@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -71,7 +72,7 @@ class UiSemanticTokenGuardrailTest {
     private val rawHexColorRegex = Regex("""\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)""")
     private val inlineColorExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-color:\s*\S+""")
     private val semanticContainerCopyAlphaRegex = Regex(
-        """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\(\s*alpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\s*\)""",
+        """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
     private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.border\s*\(""")
@@ -210,7 +211,6 @@ class UiSemanticTokenGuardrailTest {
         "ErrorRecoveryComponents.kt",
         "EstateAdminTabs.kt",
         "EstateToolsSection.kt",
-        "EstateTopObjectsSheet.kt",
         "EventReminderDialog.kt",
         "ExperiencesScreen.kt",
         "GestureEditorDialog.kt",
@@ -1487,23 +1487,185 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private fun stripCommentsPreservingOffsets(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        var blockCommentDepth = 0
+        var inLineComment = false
+        var inString = false
+        var inRawString = false
+        while (i < source.length) {
+            val ch = source[i]
+            val next = if (i + 1 < source.length) source[i + 1] else '\u0000'
+            when {
+                inLineComment -> {
+                    if (ch == '\n') {
+                        inLineComment = false
+                        out.append('\n')
+                    } else {
+                        out.append(' ')
+                    }
+                    i++
+                }
+
+                blockCommentDepth > 0 -> {
+                    if (ch == '/' && next == '*') {
+                        blockCommentDepth++
+                        out.append("  ")
+                        i += 2
+                    } else if (ch == '*' && next == '/') {
+                        blockCommentDepth--
+                        out.append("  ")
+                        i += 2
+                    } else {
+                        out.append(if (ch == '\n') '\n' else ' ')
+                        i++
+                    }
+                }
+
+                inRawString -> {
+                    if (ch == '"' && i + 2 < source.length && source[i + 1] == '"' && source[i + 2] == '"') {
+                        inRawString = false
+                        out.append("\"\"\"")
+                        i += 3
+                    } else {
+                        out.append(ch)
+                        i++
+                    }
+                }
+
+                inString -> {
+                    if (ch == '\\' && i + 1 < source.length) {
+                        out.append(ch).append(next)
+                        i += 2
+                    } else {
+                        if (ch == '"') inString = false
+                        out.append(ch)
+                        i++
+                    }
+                }
+
+                ch == '/' && next == '/' -> {
+                    inLineComment = true
+                    out.append("  ")
+                    i += 2
+                }
+
+                ch == '/' && next == '*' -> {
+                    blockCommentDepth = 1
+                    out.append("  ")
+                    i += 2
+                }
+
+                ch == '"' && i + 2 < source.length && source[i + 1] == '"' && source[i + 2] == '"' -> {
+                    inRawString = true
+                    out.append("\"\"\"")
+                    i += 3
+                }
+
+                ch == '"' -> {
+                    inString = true
+                    out.append(ch)
+                    i++
+                }
+
+                else -> {
+                    out.append(ch)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun findBalancedParenCallRanges(
+        code: String,
+        callStartRegex: Regex,
+    ): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        generateSequence(callStartRegex.find(code)) { it.next() }.forEach { match ->
+            var depth = 0
+            var inString = false
+            var idx = match.range.last
+            while (idx < code.length) {
+                val ch = code[idx]
+                if (inString) {
+                    if (ch == '\\' && idx + 1 < code.length) {
+                        idx += 2
+                        continue
+                    }
+                    if (ch == '"') inString = false
+                } else {
+                    when (ch) {
+                        '"' -> inString = true
+
+                        '(' -> depth++
+
+                        ')' -> {
+                            depth--
+                            if (depth == 0) {
+                                ranges += match.range.first..idx
+                                break
+                            }
+                        }
+                    }
+                }
+                idx++
+            }
+        }
+        return ranges
+    }
+
+    private fun lineIndexForOffset(
+        lineStartOffsets: IntArray,
+        offset: Int,
+    ): Int {
+        var lo = 0
+        var hi = lineStartOffsets.lastIndex
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lineStartOffsets[mid] <= offset) {
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return hi.coerceAtLeast(0)
+    }
+
     private fun findMidAlphaContainerFillViolations(
         relPath: String,
         lines: List<String>,
     ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val borderRanges = findBalancedParenCallRanges(code, borderLineRegex)
         val violations = mutableListOf<String>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-            if (inlineContainerAlphaExemptionRegex.find(line) != null) return@forEachIndexed
-            if (borderLineRegex.find(line) != null) return@forEachIndexed
-            val matches = generateSequence(semanticContainerCopyAlphaRegex.find(line)) { it.next() }
-            val hasMidAlpha = matches.any { match ->
-                val alpha = match.groupValues[1].toFloatOrNull() ?: return@any false
-                alpha > 0.22f && alpha < 1.0f
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(semanticContainerCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
+            val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
+            if (alpha <= 0.22f || alpha >= 1.0f) return@forEach
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            val hasExemption = (startLineIdx..endLineIdx).any { lineIdx ->
+                inlineContainerAlphaExemptionRegex.find(lines[lineIdx]) != null
             }
-            if (hasMidAlpha) {
-                violations += "$relPath:${idx + 1}: $trimmed"
+            if (hasExemption) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
             }
         }
         return violations
@@ -1541,11 +1703,53 @@ class UiSemanticTokenGuardrailTest {
             "val i = cs.primaryContainer.copy(alpha = 0.92f) // guardrail-allow-container-alpha: near-opaque HUD overlay",
             "val j = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.4f))",
             "// cs.primaryContainer.copy(alpha = 0.55f) in comment",
+            "val k = cs.primaryContainer.copy(",
+            "    alpha = 0.72f,",
+            ")",
+            "val l = cs.tertiaryContainer.copy(",
+            "    alpha = 0.85f, // guardrail-allow-container-alpha:",
+            ")",
+            "val m = cs.secondaryContainer.copy(",
+            "    alpha = 0.88f, // guardrail-allow-container-alpha: near-opaque HUD overlay",
+            ")",
+            "val n = cs.errorContainer.copy( // guardrail-allow-container-alpha: near-opaque HUD overlay",
+            "    alpha = 0.90f,",
+            ")",
+            "val o = BorderStroke(",
+            "    1.dp,",
+            "    if (active) {",
+            "        cs.primaryContainer.copy(",
+            "            alpha = 0.5f,",
+            "        )",
+            "    } else {",
+            "        cs.outlineVariant.copy(alpha = 0.5f)",
+            "    },",
+            ")",
+            "val p = Modifier.border(",
+            "    1.dp,",
+            "    cs.secondaryContainer.copy(",
+            "        alpha = 0.6f,",
+            "    ),",
+            ")",
+            "/*",
+            "val q = cs.primaryContainer.copy(",
+            "    alpha = 0.55f,",
+            ")",
+            "*/",
         )
         val violations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
-        assertTrue(
-            "Expected exactly 5 unexempted mid-alpha violations (lines 1-5), got: $violations",
-            violations.size == 5,
+        assertEquals(
+            "Expected exactly 7 unexempted mid-alpha violations with accurate starting lines, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
+                "SampleScreen.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
+                "SampleScreen.kt:3: val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
+                "SampleScreen.kt:4: val d = cs.errorContainer.copy(alpha = 0.70f)",
+                "SampleScreen.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
+                "SampleScreen.kt:12: val k = cs.primaryContainer.copy(",
+                "SampleScreen.kt:15: val l = cs.tertiaryContainer.copy(",
+            ),
+            violations,
         )
     }
 

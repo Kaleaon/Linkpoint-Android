@@ -119,7 +119,7 @@ class MemoryBudgetProfileTest {
     fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings on non-constrained RAM`() {
         for (heapMb in listOf(512L, 1024L)) {
             val heapBytes = heapMb * MIB
-            for (ramGb in listOf(0L, 6L, 8L)) {
+            for (ramGb in listOf(0L, 8L)) {
                 val ramBytes = ramGb * GIB
                 val profile = MemoryBudgetProfile.forDevice(
                     maxHeapBytes = heapBytes,
@@ -351,13 +351,66 @@ class MemoryBudgetProfileTest {
             ),
         )
         assertEquals(
-            "Non-constrained RAM above 4 GiB must preserve 512 MiB ceiling",
-            512L * MIB,
+            "6 GiB physical RAM must use intermediate 448 MiB ceiling",
+            MemoryBudgetProfile.MID_TIER_6GB_HEAP_CEILING_BYTES,
             MemoryBudgetProfile.physicalRamHeapCeilingBytes(
                 totalDeviceRamBytes = 6L * GIB,
                 isLowRamDevice = false,
             ),
         )
+        assertEquals(
+            "High-end RAM above 6 GiB must preserve 512 MiB ceiling",
+            512L * MIB,
+            MemoryBudgetProfile.physicalRamHeapCeilingBytes(
+                totalDeviceRamBytes = 8L * GIB,
+                isLowRamDevice = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `6 GiB physical RAM uses intermediate scaled JVM and GPU tier between 4 GiB and 8 GiB`() {
+        val largeHeapBytes = 512L * MIB
+        val profile4Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 4L * GIB,
+            vramBudgetMb = 512,
+        )
+        val profile6Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 6L * GIB,
+            vramBudgetMb = 512,
+        )
+        val profile8Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 8L * GIB,
+            vramBudgetMb = 512,
+        )
+
+        val maxAllowed6GbJvmBytes = (MemoryBudgetProfile.MID_TIER_6GB_HEAP_CEILING_BYTES * 55L) / 100L
+        assertTrue(
+            "6 GiB total JVM cache (${profile6Gb.totalJvmHeapCacheBytes / MIB} MiB) must stay <= 55% of 448 MiB (${maxAllowed6GbJvmBytes / MIB} MiB)",
+            profile6Gb.totalJvmHeapCacheBytes <= maxAllowed6GbJvmBytes,
+        )
+        assertTrue(
+            "6 GiB total JVM cache must sit strictly between 4 GiB and 8 GiB",
+            profile4Gb.totalJvmHeapCacheBytes < profile6Gb.totalJvmHeapCacheBytes &&
+                profile6Gb.totalJvmHeapCacheBytes < profile8Gb.totalJvmHeapCacheBytes,
+        )
+        assertTrue(
+            "6 GiB GPU geometry cache must sit strictly between 4 GiB and 8 GiB",
+            profile4Gb.totalGpuGeometryCacheBytes < profile6Gb.totalGpuGeometryCacheBytes &&
+                profile6Gb.totalGpuGeometryCacheBytes < profile8Gb.totalGpuGeometryCacheBytes,
+        )
+        assertEquals(512L * MIB, profile6Gb.gpuTextureBudgetBytes)
+
+        // Requesting 1024 MiB VRAM on 6 GiB must clamp to the 512 MiB intermediate cap.
+        val profile6GbUltraReq = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 6L * GIB,
+            vramBudgetMb = 1024,
+        )
+        assertEquals(512L * MIB, profile6GbUltraReq.gpuTextureBudgetBytes)
     }
 
     @Test
@@ -639,19 +692,31 @@ class MemoryBudgetProfileTest {
     fun `deviceTier CONSTRAINED scales down caches above 4 GiB RAM while STANDARD preserves legacy defaults`() {
         val constrained = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 8L * GIB,
+            vramBudgetMb = 256,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val standard6Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 6L * GIB,
+            vramBudgetMb = 256,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val constrained6Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
             totalDeviceRamBytes = 6L * GIB,
             vramBudgetMb = 256,
             deviceTier = DeviceTier.CONSTRAINED,
         )
         val standard = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * MIB,
-            totalDeviceRamBytes = 6L * GIB,
+            totalDeviceRamBytes = 8L * GIB,
             vramBudgetMb = 256,
             deviceTier = DeviceTier.STANDARD,
         )
         val highEnd = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * MIB,
-            totalDeviceRamBytes = 6L * GIB,
+            totalDeviceRamBytes = 8L * GIB,
             vramBudgetMb = 256,
             deviceTier = DeviceTier.HIGH_END,
         )
@@ -659,6 +724,11 @@ class MemoryBudgetProfileTest {
         assertEquals(DeviceTier.CONSTRAINED, constrained.deviceTier)
         assertEquals(DeviceTier.STANDARD, standard.deviceTier)
         assertEquals(DeviceTier.HIGH_END, highEnd.deviceTier)
+        assertTrue(
+            "CONSTRAINED 6 GiB must scale strictly below STANDARD 6 GiB",
+            constrained6Gb.totalJvmHeapCacheBytes < standard6Gb.totalJvmHeapCacheBytes &&
+                constrained6Gb.totalGpuGeometryCacheBytes < standard6Gb.totalGpuGeometryCacheBytes,
+        )
 
         // STANDARD and HIGH_END preserve exact 76 MiB GPU geometry ceiling and legacy defaults.
         assertEquals(76L * MIB, standard.totalGpuGeometryCacheBytes)

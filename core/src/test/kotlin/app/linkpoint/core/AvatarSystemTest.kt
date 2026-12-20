@@ -3379,4 +3379,230 @@ class AvatarSystemTest {
             assertEquals(passThroughId, AvatarAppearanceResolver.resolveSecondaryTexture(passThroughId, hasOwnerAvatar = false))
         }
     }
+
+    @Test
+    fun eyeOffsetZMatchesLegacyValuesWhenUnmorphedAndUnoverridden() {
+        val cases = listOf(
+            Triple(AvatarRig.REST_HEIGHT, 0f, 0f),
+            Triple(2.4f, 0.15f, 0.10f),
+            Triple(1.2f, -0.25f, -0.08f),
+            Triple(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY),
+        )
+        for ((scaleZ, hoverZ, pelvisOffsetZ) in cases) {
+            val clampedH = if (scaleZ.isFinite() && scaleZ > 0.2f) scaleZ.coerceIn(0.6f, 4.0f) else AvatarRig.REST_HEIGHT
+            val hScale = clampedH / AvatarRig.REST_HEIGHT
+            val clampedHover = if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f
+            val clampedPelvis = if (pelvisOffsetZ.isFinite()) pelvisOffsetZ.coerceIn(-3f, 3f) else 0f
+            val baseStand = -0.5f * clampedH + AvatarRig.SOLE_TO_PELVIS * hScale + clampedHover + clampedPelvis +
+                AvatarRig.PELVIS_TO_EYE * hScale
+
+            assertEquals(
+                baseStand,
+                AvatarRig.eyeOffsetZ(scaleZ, hoverZ, AvatarMotionPose.STAND, pelvisOffsetZ),
+                1e-6f,
+            )
+            assertEquals(
+                baseStand - 0.30f * hScale,
+                AvatarRig.eyeOffsetZ(scaleZ, hoverZ, AvatarMotionPose.SIT, pelvisOffsetZ),
+                1e-6f,
+            )
+            assertEquals(
+                baseStand - 0.32f * hScale,
+                AvatarRig.eyeOffsetZ(scaleZ, hoverZ, AvatarMotionPose.CROUCH, pelvisOffsetZ),
+                1e-6f,
+            )
+            assertEquals(
+                baseStand - 0.58f * hScale,
+                AvatarRig.eyeOffsetZ(scaleZ, hoverZ, AvatarMotionPose.SIT_GROUND, pelvisOffsetZ),
+                1e-6f,
+            )
+        }
+    }
+
+    @Test
+    fun eyeOffsetZMatchesComputePoseEyeMidpointUnderVisualParamsMorphsAcrossPostures() {
+        val baseVp = VisualParams.defaultParams()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val legSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_LEG_LENGTH }
+        val torsoSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_TORSO_LENGTH }
+        val neckSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_NECK_LENGTH }
+        val headSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEAD_SIZE }
+
+        val petiteMorph = VisualParams.decode(
+            VisualParams.writeSlider(
+                VisualParams.writeSlider(baseVp, heightSpec, 0.0f),
+                legSpec,
+                0.0f,
+            ),
+        )
+        val longLegsMorph = VisualParams.decode(
+            VisualParams.writeSlider(
+                VisualParams.writeSlider(baseVp, heightSpec, 0.85f),
+                legSpec,
+                1.0f,
+            ),
+        )
+        val longUpperBodyMorph = VisualParams.decode(
+            VisualParams.writeSlider(
+                VisualParams.writeSlider(
+                    VisualParams.writeSlider(baseVp, torsoSpec, 1.0f),
+                    neckSpec,
+                    1.0f,
+                ),
+                headSpec,
+                1.0f,
+            ),
+        )
+
+        val morphCases = listOf(
+            Triple("petite", 1.35f, petiteMorph),
+            Triple("long-legs", 2.15f, longLegsMorph),
+            Triple("long-torso-neck-head", 1.95f, longUpperBodyMorph),
+        )
+        val postures = listOf(
+            AvatarMotionPose.STAND,
+            AvatarMotionPose.SIT,
+            AvatarMotionPose.CROUCH,
+            AvatarMotionPose.SIT_GROUND,
+        )
+        val workspace = AvatarPoseWorkspace()
+
+        for ((label, scaleZ, morph) in morphCases) {
+            assertTrue("$label morph must be VisualParams-driven", morph.hasVisualParams)
+            val hoverZ = 0.07f
+            val pelvisOffsetZ = 0.05f
+
+            // STAND matches AvatarRig.computePose directly at phaseSeconds = 0f.
+            val standPose = AvatarRig.computePose(
+                avatarScaleZ = scaleZ,
+                hoverZ = hoverZ,
+                motion = AvatarMotionPose.STAND,
+                phaseSeconds = 0f,
+                shapeMorph = morph,
+                pelvisOffsetZ = pelvisOffsetZ,
+            )
+            val standPoseEyeMidZ = 0.5f * (standPose.jointPosition("mEyeLeft").z + standPose.jointPosition("mEyeRight").z)
+            val standEyeOffsetZ = AvatarRig.eyeOffsetZ(
+                avatarScaleZ = scaleZ,
+                hoverZ = hoverZ,
+                motion = AvatarMotionPose.STAND,
+                pelvisOffsetZ = pelvisOffsetZ,
+                shapeMorph = morph,
+            )
+            assertEquals("$label STAND eyeOffsetZ must match computePose eye midpoint", standPoseEyeMidZ, standEyeOffsetZ, 1e-4f)
+
+            // All static postures match computePoseInto with identity rotations (isolating morphed chain + posture drop).
+            for (motion in postures) {
+                val staticPose = AvatarRig.computePoseInto(
+                    workspace = workspace,
+                    avatarScaleZ = scaleZ,
+                    hoverZ = hoverZ,
+                    motion = motion,
+                    phaseSeconds = 0f,
+                    shapeMorph = morph,
+                    proceduralRotations = emptyMap(),
+                    pelvisOffsetZ = pelvisOffsetZ,
+                )
+                val expectedMidZ = 0.5f * (staticPose.jointPosition("mEyeLeft").z + staticPose.jointPosition("mEyeRight").z)
+                val actualEyeZ = AvatarRig.eyeOffsetZ(
+                    avatarScaleZ = scaleZ,
+                    hoverZ = hoverZ,
+                    motion = motion,
+                    pelvisOffsetZ = pelvisOffsetZ,
+                    shapeMorph = morph,
+                )
+                assertEquals("$label $motion eyeOffsetZ must match morphed skeleton eye midpoint", expectedMidZ, actualEyeZ, 1e-4f)
+            }
+
+            // Transient locomotion motions must not add bobbing to camera eye height.
+            for (locomotion in listOf(
+                AvatarMotionPose.WALK,
+                AvatarMotionPose.RUN,
+                AvatarMotionPose.FLY,
+                AvatarMotionPose.HOVER,
+                AvatarMotionPose.FALL,
+                AvatarMotionPose.JUMP,
+            )) {
+                assertEquals(
+                    "$label $locomotion must remain steady at STAND eye height",
+                    standEyeOffsetZ,
+                    AvatarRig.eyeOffsetZ(
+                        avatarScaleZ = scaleZ,
+                        hoverZ = hoverZ,
+                        motion = locomotion,
+                        pelvisOffsetZ = pelvisOffsetZ,
+                        shapeMorph = morph,
+                    ),
+                    1e-6f,
+                )
+            }
+        }
+
+        // Verify petite and long-upper-body actually diverge from unmorphed scalar scaling.
+        assertTrue(
+            "Petite VisualParams morph must lower eye height relative to unmorphed scalar height",
+            AvatarRig.eyeOffsetZ(1.90f, shapeMorph = petiteMorph) < AvatarRig.eyeOffsetZ(1.90f) - 0.05f,
+        )
+        assertTrue(
+            "Elongated torso/neck/head morph must raise eye height relative to unmorphed scalar height",
+            AvatarRig.eyeOffsetZ(1.90f, shapeMorph = longUpperBodyMorph) > AvatarRig.eyeOffsetZ(1.90f) + 0.03f,
+        )
+    }
+
+    @Test
+    fun eyeOffsetZMatchesComputePoseWithIndexedJointPosOverridesAndCombinedMorphs() {
+        val baseVp = VisualParams.defaultParams()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val morph = VisualParams.decode(VisualParams.writeSlider(baseVp, heightSpec, 0.25f))
+
+        val overridesMap = mapOf(
+            "mHipLeft" to Vec3(0.034f, 0.127f, -0.06f),
+            "mHipRight" to Vec3(0.034f, -0.127f, -0.06f),
+            "mKneeLeft" to Vec3(-0.001f, -0.046f, -0.35f),
+            "mKneeRight" to Vec3(-0.001f, 0.046f, -0.35f),
+            "mTorso" to Vec3(0f, 0f, 0.14f),
+            "mNeck" to Vec3(-0.010f, 0f, 0.31f),
+            "mHead" to Vec3(0f, 0f, 0.12f),
+            "mEyeLeft" to Vec3(0.098f, 0.036f, 0.11f),
+            "mEyeRight" to Vec3(0.098f, -0.036f, 0.07f),
+        )
+        val indexedOverrides = IndexedJointPosOverrides.fromMap(overridesMap)
+        val workspace = AvatarPoseWorkspace()
+
+        for (activeMorph in listOf(null, morph)) {
+            for (motion in listOf(
+                AvatarMotionPose.STAND,
+                AvatarMotionPose.SIT,
+                AvatarMotionPose.CROUCH,
+                AvatarMotionPose.SIT_GROUND,
+            )) {
+                val pose = AvatarRig.computePoseInto(
+                    workspace = workspace,
+                    avatarScaleZ = 1.75f,
+                    hoverZ = 0.04f,
+                    motion = motion,
+                    phaseSeconds = 0f,
+                    shapeMorph = activeMorph,
+                    proceduralRotations = emptyMap(),
+                    indexedJointPosOverrides = indexedOverrides,
+                    pelvisOffsetZ = 0.06f,
+                )
+                val expectedMidZ = 0.5f * (pose.jointPosition("mEyeLeft").z + pose.jointPosition("mEyeRight").z)
+                val actualEyeZ = AvatarRig.eyeOffsetZ(
+                    avatarScaleZ = 1.75f,
+                    hoverZ = 0.04f,
+                    motion = motion,
+                    pelvisOffsetZ = 0.06f,
+                    shapeMorph = activeMorph,
+                    indexedJointPosOverrides = indexedOverrides,
+                )
+                assertEquals(
+                    "morph=${activeMorph != null} $motion eyeOffsetZ must match overridden computePose eye midpoint",
+                    expectedMidZ,
+                    actualEyeZ,
+                    1e-4f,
+                )
+            }
+        }
+    }
 }
