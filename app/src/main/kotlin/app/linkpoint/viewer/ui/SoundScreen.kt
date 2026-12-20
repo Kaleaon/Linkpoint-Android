@@ -11,7 +11,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,6 +131,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
@@ -1977,7 +1977,6 @@ internal fun SoundExplorerSection(
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val performUiAudio = rememberUiAudioPerformer()
 
     val displayedEntries = remember(entries, sourceFilter, deduplicateRepeated) {
         filterSoundHistory(
@@ -2168,11 +2167,11 @@ internal fun SoundExplorerSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(
+                                .audioClickable(
                                     role = Role.Button,
                                     onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
+                                    sound = UiInteractionSound.SELECTION_TICK,
                                 ) {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
                                 }
                                 .semantics(mergeDescendants = true) {
