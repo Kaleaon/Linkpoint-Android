@@ -308,6 +308,7 @@ object GlesShaderCatalog {
     }
 
     private fun litFogAndToneMapTailSnippet(
+        highpQualifier: String,
         outAssign: String,
         indent: String,
         linearSpace: Boolean = false,
@@ -336,7 +337,15 @@ object GlesShaderCatalog {
                 $fogExpr
                 outCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
             } else {
-                outCol = lit;
+                $highpQualifier float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                $highpQualifier vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                $highpQualifier float airDist = length(vWorldPos - surfacePos);
+                float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                float fogFactor = clamp((1.0 - exp(-max(airDist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
+                float sunScatter = pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
+                $fogExpr
+                vec3 aboveCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                outCol = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
             }
             $toneMapExpr
             $outAssign = vec4(outCol, base.a);
@@ -715,7 +724,17 @@ object GlesShaderCatalog {
                         $terrainSkyFogExpr
                         finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
                     } else {
-                        finalCol = lit;
+                        ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                        ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                        ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
+                        ${d.highp} float airDist = length(vWorldPos - surfacePos);
+                        vec3 viewRay = toFrag / max(length(toFrag), 0.001);
+                        float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                        float fogFactor = clamp((1.0 - exp(-max(airDist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
+                        float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
+                        $terrainSkyFogExpr
+                        vec3 aboveCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                        finalCol = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
                     }
                     $terrainToneMap${d.outAssign} = vec4(finalCol, 1.0);
                 }
@@ -806,6 +825,14 @@ object GlesShaderCatalog {
                         float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
                         float fogFactor = clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
                         col = mix(col, srgbToLinear(uFogColor), clamp(fogFactor, 0.0, 1.0));
+                    } else {
+                        ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                        ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                        ${d.highp} float airDist = length(vWorldPos - surfacePos);
+                        float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                        float fogFactor = clamp((1.0 - exp(-max(airDist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
+                        vec3 aboveCol = mix(col, srgbToLinear(uFogColor), clamp(fogFactor, 0.0, 1.0));
+                        col = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
                     }
                     if (uToneMapEnabled > 0.5) col = linearToSrgb(acesFilm(col));
                     ${d.outAssign} = vec4(col, base.a);
@@ -823,6 +850,14 @@ object GlesShaderCatalog {
                         float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
                         float fogFactor = clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
                         col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+                    } else {
+                        ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                        ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                        ${d.highp} float airDist = length(vWorldPos - surfacePos);
+                        float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                        float fogFactor = clamp((1.0 - exp(-max(airDist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
+                        vec3 aboveCol = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+                        col = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
                     }
                     if (uToneMapEnabled > 0.5) col = acesFilm(col);
                     ${d.outAssign} = vec4(col, base.a);
@@ -1902,7 +1937,7 @@ object GlesShaderCatalog {
                         emissive += base.rgb * tex.a;
                     }
                     vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
-                    ${litFogAndToneMapTailSnippet(d.outAssign, "                    ")}
+                    ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                    ")}
                 }
             """.trimIndent()
         }
@@ -2116,7 +2151,7 @@ object GlesShaderCatalog {
                     vec3 shaded = base.rgb * accum + uLightColor * spec + fogLin * rim;
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
-                ${litFogAndToneMapTailSnippet(d.outAssign, "                ", linearSpace = true)}
+                ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                ", linearSpace = true)}
             }
         """.trimIndent()
     }
