@@ -1098,10 +1098,7 @@ fun NotificationCenterDrawer(
                                     null
                                 },
                                 onAction = if (hasOtherNotifications) {
-                                    {
-                                        selectedFilter = NotificationFilterTab.ALL
-                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    }
+                                    { selectedFilter = NotificationFilterTab.ALL }
                                 } else {
                                     null
                                 },
