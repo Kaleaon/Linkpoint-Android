@@ -59,6 +59,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -204,15 +205,14 @@ class ViewerSessionResetTest {
         getPrivateField<ConcurrentHashMap<UUID, Long>>(session, "mediaFetchCooldownUntil")[objectId] = 99_999L
         val mediaFetchJobs = getPrivateField<ConcurrentHashMap<UUID, Job>>(session, "mediaFetchJobs")
         val blocker = CompletableDeferred<Unit>()
-        lateinit var activeJob: Job
-        activeJob = scope.launch {
-            try {
-                blocker.await()
-            } finally {
-                val _ = mediaFetchJobs.remove(objectId, activeJob)
-            }
+        val activeJob = scope.launch(start = CoroutineStart.LAZY) {
+            blocker.await()
         }
         mediaFetchJobs[objectId] = activeJob
+        val _ = activeJob.invokeOnCompletion {
+            val _ = mediaFetchJobs.remove(objectId, activeJob)
+        }
+        val _ = activeJob.start()
         getPrivateField<WaterPrimTracker>(session, "waterPrimTracker").markFetched(objectId)
         getPrivateField<MutableStateFlow<Map<UUID, WaterPrimSettings>>>(session, "_waterPrims").value =
             mapOf(objectId to WaterPrimSettings(wakeStrength = 1.5f))

@@ -13093,7 +13093,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf { it != Messages.NULL_UUID }
+        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -17031,6 +17031,16 @@ class ViewerSession(
         }
     }
 
+    private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
+        is UUID -> raw
+
+        is String -> raw.trim().takeIf { it.isNotEmpty() }?.let { trimmed ->
+            runCatching { UUID.fromString(trimmed) }.getOrNull()
+        }
+
+        else -> null
+    }?.takeUnless { it == Messages.NULL_UUID }
+
     private suspend fun uploadLegacyBakedTexture(
         j2kBytes: ByteArray,
         uploadSemaphore: Semaphore,
@@ -17070,7 +17080,7 @@ class ViewerSession(
                             null
                         } else {
                             val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                            (m2?.get("new_asset") as? UUID) ?: (m2?.get("asset_id") as? UUID)
+                            parseNonNilLlsdUuid(m2?.get("new_asset")) ?: parseNonNilLlsdUuid(m2?.get("asset_id"))
                         }
                     }
                 }
@@ -26809,8 +26819,8 @@ class ViewerSession(
             }
             throw java.io.IOException(err)
         }
-        val rawAssetId = (m2["new_asset"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
-        val rawItemId = (m2["new_inventory_item"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val rawItemId = parseNonNilLlsdUuid(m2["new_inventory_item"])
         if (rawAssetId == null && rawItemId == null) {
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Asset upload completed without returning an asset or inventory item ID"
@@ -28581,9 +28591,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it != Messages.NULL_UUID
-        }
+        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
         val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
@@ -28693,9 +28701,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it != Messages.NULL_UUID
-        }
+        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
