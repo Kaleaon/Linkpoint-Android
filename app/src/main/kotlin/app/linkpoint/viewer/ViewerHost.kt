@@ -1255,6 +1255,10 @@ class ViewerHost(
     private fun cacheOperationMessage(resId: Int, vararg args: Any): String =
         LocalizedContextProvider.wrap(app).getString(resId, *args)
 
+    /** Localized login-failure message shown on the login screen. */
+    private fun loginFailureMessage(resId: Int, vararg args: Any): String =
+        LocalizedContextProvider.wrap(app).getString(resId, *args)
+
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String =
         cacheOperationMessage(
@@ -6018,7 +6022,7 @@ class ViewerHost(
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
         if (!isLocalGrid && !tosAccepted) {
             loginUi.value = LoginUi.Failed(
-                message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                message = loginFailureMessage(R.string.login_failed_tos_required, grid.label),
                 code = "terms",
                 typedReason = LoginFailureReason.TermsOfServiceNotAccepted(grid.label),
             )
@@ -6275,7 +6279,7 @@ class ViewerHost(
                 }
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(
-                    message = e.message ?: "Check the details you entered",
+                    message = e.message ?: loginFailureMessage(R.string.login_failed_check_details),
                     typedReason = LoginFailureReason.InvalidInput,
                 )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
@@ -6290,9 +6294,11 @@ class ViewerHost(
                     stopSessionForegroundService()
                 }
             } catch (e: Exception) {
-                val detail = e.message ?: e::class.simpleName ?: "Unknown error"
+                val detail =
+                    e.message ?: e::class.simpleName
+                        ?: loginFailureMessage(R.string.login_failed_unknown_error)
                 loginUi.value = LoginUi.Failed(
-                    message = "Could not connect: $detail",
+                    message = loginFailureMessage(R.string.login_failed_could_not_connect, detail),
                     typedReason = LoginFailureReason.ConnectionError(detail),
                 )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {

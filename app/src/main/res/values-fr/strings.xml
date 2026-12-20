@@ -1069,6 +1069,10 @@
     <string name="login_disconnect_kicked_title">Vous avez été déconnecté</string>
     <string name="login_disconnect_title">Session déconnectée</string>
     <string name="login_disconnect_view_chat">Voir le chat</string>
+    <string name="login_failed_check_details">Vérifiez les informations saisies</string>
+    <string name="login_failed_could_not_connect">Connexion impossible : %1$s</string>
+    <string name="login_failed_tos_required">Veuillez lire et accepter les conditions de service de %1$s sur l’écran de connexion avant de vous connecter.</string>
+    <string name="login_failed_unknown_error">Erreur inconnue</string>
     <string name="login_reconnect_generic">Reconnecter</string>
     <string name="login_reconnect_region">Reconnecter à %1$s</string>
     <string name="media_action_pause">Pause</string>

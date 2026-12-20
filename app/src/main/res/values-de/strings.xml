@@ -1026,6 +1026,10 @@
     <string name="login_disconnect_kicked_title">Du wurdest getrennt</string>
     <string name="login_disconnect_title">Sitzung getrennt</string>
     <string name="login_disconnect_view_chat">Chat anzeigen</string>
+    <string name="login_failed_check_details">Prüfe die eingegebenen Daten</string>
+    <string name="login_failed_could_not_connect">Verbindung fehlgeschlagen: %1$s</string>
+    <string name="login_failed_tos_required">Bitte lies und akzeptiere die Nutzungsbedingungen von %1$s auf dem Anmeldebildschirm, bevor du dich anmeldest.</string>
+    <string name="login_failed_unknown_error">Unbekannter Fehler</string>
     <string name="login_reconnect_generic">Erneut verbinden</string>
     <string name="login_reconnect_region">Wiederverbindung zu %1$s</string>
     <string name="media_action_pause">Pause</string>
