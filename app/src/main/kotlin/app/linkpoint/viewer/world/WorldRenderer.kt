@@ -7573,7 +7573,7 @@ class WorldRenderer(
             batterySaverEnabled = effectiveBatterySaver,
             deviceTier = deviceTier,
         )
-        val sceneVersion = session.scene.version
+        val sceneVersion = session.scene.lightVersion
         val camX = camPos[0]
         val camY = camPos[1]
         val camZ = camPos[2]
