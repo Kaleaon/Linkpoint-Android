@@ -1234,6 +1234,8 @@
     <string name="pip_action_fullscreen_desc">返回 Linkpoint 到全屏</string>
     <string name="pip_action_mute">静音</string>
     <string name="pip_action_unmute">解密的声音</string>
+    <string name="pip_announcement_entered">已进入画中画模式</string>
+    <string name="pip_announcement_exited">已退出画中画模式</string>
     <string name="presence_status_away">离开</string>
     <string name="presence_status_busy">忙碌</string>
     <string name="presence_status_offline">离线</string>

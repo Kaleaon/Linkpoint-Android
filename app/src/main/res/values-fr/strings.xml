@@ -1324,6 +1324,8 @@
     <string name="pip_action_fullscreen_desc">Retourner Linkpoint à l\'écran complet</string>
     <string name="pip_action_mute">Voix muette</string>
     <string name="pip_action_unmute">Voix sans bruit</string>
+    <string name="pip_announcement_entered">Mode PiP activé</string>
+    <string name="pip_announcement_exited">Mode PiP désactivé</string>
     <string name="presence_status_away">Absent</string>
     <string name="presence_status_busy">Occupé</string>
     <string name="presence_status_offline">Hors ligne</string>

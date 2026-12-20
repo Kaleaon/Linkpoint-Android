@@ -1234,6 +1234,8 @@
     <string name="pip_action_fullscreen_desc">Linkpointをフルスクリーンに戻す</string>
     <string name="pip_action_mute">ミュートボイス</string>
     <string name="pip_action_unmute">突然のボイス</string>
+    <string name="pip_announcement_entered">ピクチャーインピクチャーを開始しました</string>
+    <string name="pip_announcement_exited">ピクチャーインピクチャーを終了しました</string>
     <string name="presence_status_away">離席中</string>
     <string name="presence_status_busy">取り込み中</string>
     <string name="presence_status_offline">オフライン</string>

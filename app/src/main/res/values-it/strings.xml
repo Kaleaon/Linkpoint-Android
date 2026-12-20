@@ -1324,6 +1324,8 @@
     <string name="pip_action_fullscreen_desc">Riporta Linkpoint a schermo intero</string>
     <string name="pip_action_mute">Silenzia voce</string>
     <string name="pip_action_unmute">Riattiva voce</string>
+    <string name="pip_announcement_entered">Picture-in-picture attivato</string>
+    <string name="pip_announcement_exited">Picture-in-picture disattivato</string>
     <string name="presence_status_away">Assente</string>
     <string name="presence_status_busy">Occupato</string>
     <string name="presence_status_offline">Offline</string>
