@@ -471,6 +471,10 @@
         <item quantity="many">تم نسخ %1$d عنصرًا إلى \"%2$s\".</item>
         <item quantity="other">تم نسخ %1$d عنصر إلى \"%2$s\".</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">تعذر التحقق من تسليم &quot;%1$s&quot; في المخزون.</string>
+    <string name="unpack_copy_no_copy_permission">لا يملك &quot;%1$s&quot; إذن النسخ.</string>
+    <string name="unpack_copy_no_permission">ليس لديك إذن لنسخ &quot;%1$s&quot; من هذا الكائن.</string>
+    <string name="unpack_copy_not_arrived_timeout">لم يصل &quot;%1$s&quot; إلى المخزون قبل انتهاء المهلة.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="zero">جارٍ نسخ %1$d عنصر إلى المخزون…</item>
         <item quantity="one">جارٍ نسخ عنصر واحد (%1$d) إلى المخزون…</item>

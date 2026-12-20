@@ -315,13 +315,16 @@
     <string name="commerce_upload_default_shared_note">Shared Note</string>
     <string name="commerce_upload_error_audio_transcode_failed">Audio transcoding to Ogg Vorbis failed.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0 conversion failed.</string>
+    <string name="commerce_upload_error_decode_image_file">Could not decode image file &quot;%1$s&quot;.</string>
     <string name="commerce_upload_error_empty_payload">Encoded payload is empty; re-select the asset file.</string>
     <string name="commerce_upload_error_invalid_material_json">Invalid glTF PBR material JSON.</string>
     <string name="commerce_upload_error_load_selected_asset">Failed to load selected asset.</string>
+    <string name="commerce_upload_error_open_image_file">Could not open image file &quot;%1$s&quot;.</string>
     <string name="commerce_upload_error_open_output_stream">Could not open output stream.</string>
     <string name="commerce_upload_error_parse_gltf">Failed to parse glTF 3D model.</string>
     <string name="commerce_upload_error_quote_failed">Could not obtain upload fee quote from grid.</string>
     <string name="commerce_upload_error_save_glb">Could not save .glb: %1$s</string>
+    <string name="commerce_upload_error_selected_file_empty">Selected file is empty or unreadable.</string>
     <string name="commerce_upload_error_write_failed">write failed</string>
     <string name="commerce_upload_folder_scripts">Scripts</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 Mesh Pipeline</string>

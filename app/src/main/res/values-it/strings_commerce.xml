@@ -316,13 +316,16 @@
     <string name="commerce_upload_default_shared_note">Nota condivisa</string>
     <string name="commerce_upload_error_audio_transcode_failed">Transcodifica audio in Ogg Vorbis non riuscita.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Conversione Collada (.dae) %1$s glTF 2.0 non riuscita.</string>
+    <string name="commerce_upload_error_decode_image_file">Impossibile decodificare il file immagine &quot;%1$s&quot;.</string>
     <string name="commerce_upload_error_empty_payload">Il payload codificato è vuoto; seleziona di nuovo il file risorsa.</string>
     <string name="commerce_upload_error_invalid_material_json">JSON materiale PBR glTF non valido.</string>
     <string name="commerce_upload_error_load_selected_asset">Caricamento dell\'asset selezionato non riuscito.</string>
+    <string name="commerce_upload_error_open_image_file">Impossibile aprire il file immagine &quot;%1$s&quot;.</string>
     <string name="commerce_upload_error_open_output_stream">Impossibile aprire il flusso di uscita.</string>
     <string name="commerce_upload_error_parse_gltf">Analisi del modello 3D glTF non riuscita.</string>
     <string name="commerce_upload_error_quote_failed">Impossibile ottenere il preventivo della tariffa di caricamento dalla griglia.</string>
     <string name="commerce_upload_error_save_glb">Impossibile salvare .glb: %1$s</string>
+    <string name="commerce_upload_error_selected_file_empty">Il file selezionato è vuoto o illeggibile.</string>
     <string name="commerce_upload_error_write_failed">scrittura non riuscita</string>
     <string name="commerce_upload_folder_scripts">Script</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Pipeline mesh glTF 2.0</string>

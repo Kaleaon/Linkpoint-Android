@@ -446,6 +446,10 @@
     <plurals name="unpack_copied_into_folder">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 복사했습니다.</item>
     </plurals>
+    <string name="unpack_copy_delivery_unverified">인벤토리에서 &quot;%1$s&quot;의 배송을 확인할 수 없습니다.</string>
+    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot;에는 복사 권한이 없습니다.</string>
+    <string name="unpack_copy_no_permission">이 오브젝트에서 &quot;%1$s&quot;을(를) 복사할 권한이 없습니다.</string>
+    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot;이(가) 시간 초과 전에 인벤토리에 도착하지 않았습니다.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="other">항목 %1$d개를 인벤토리로 복사하는 중…</item>
     </plurals>
