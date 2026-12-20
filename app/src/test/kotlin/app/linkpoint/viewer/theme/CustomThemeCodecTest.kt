@@ -180,6 +180,13 @@ class CustomThemeCodecTest {
         assertFalse(encoded.contains('='))
         assertEquals(theme.colors, CustomThemeCodec.decodeSharedTheme(encoded)?.colors)
 
+        val padded = when (encoded.length % 4) {
+            2 -> "$encoded=="
+            3 -> "$encoded="
+            else -> encoded
+        }
+        assertEquals(theme.colors, CustomThemeCodec.decodeSharedTheme(padded)?.colors)
+
         val shareLink = CustomThemeCodec.encodeShareLink(theme)
         assertTrue(shareLink.startsWith(CustomThemeCodec.SHARE_LINK_PREFIX))
         val decodedFromLink = CustomThemeCodec.decodeSharedTheme(shareLink)

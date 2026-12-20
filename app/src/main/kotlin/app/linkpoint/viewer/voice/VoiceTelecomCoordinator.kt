@@ -132,6 +132,9 @@ class VoiceTelecomCoordinator internal constructor(
         @Volatile var answered: Boolean = !isIncoming,
         @Volatile var markedActive: Boolean = false,
         @Volatile var disconnectCauseCode: Int = DisconnectCause.LOCAL,
+        @Volatile var availableEndpoints: List<TelecomCallEndpoint> = emptyList(),
+        @Volatile var currentEndpoint: TelecomCallEndpoint? = null,
+        @Volatile var lastMuted: Boolean? = null,
         val disconnected: AtomicBoolean = AtomicBoolean(false),
         val disconnectSent: AtomicBoolean = AtomicBoolean(false),
         val handleDeferred: CompletableDeferred<TelecomCallSessionHandle> = CompletableDeferred(),
@@ -140,6 +143,7 @@ class VoiceTelecomCoordinator internal constructor(
 
     private val lock = Any()
     private var activeSession: ActiveSession? = null
+    private var pendingIncomingSession: ActiveSession? = null
 
     @Volatile
     private var latestEndpoints: List<TelecomCallEndpoint> = emptyList()
@@ -185,25 +189,31 @@ class VoiceTelecomCoordinator internal constructor(
 
     /**
      * Registers a ringing [IncomingVoiceCall] with Android Telecom so Bluetooth headsets,
-     * Android Auto, and Wear OS can answer or decline it.
+     * Android Auto, and Wear OS can answer or decline it, without disconnecting any live
+     * [activeSession] (e.g. spatial voice or an ongoing multiagent call).
      */
     fun registerIncomingCall(call: IncomingVoiceCall) {
         if (!_isTelecomRegistered.value) return
-        val existingToDisconnect: ActiveSession? = synchronized(lock) {
-            val current = activeSession
-            if (current != null && !current.disconnected.get() && current.callId == call.callId) {
+        val stalePendingToDisconnect: ActiveSession? = synchronized(lock) {
+            val currentActive = activeSession
+            if (currentActive != null && !currentActive.disconnected.get() && currentActive.callId == call.callId) {
                 return
             }
-            current
+            val currentPending = pendingIncomingSession
+            if (currentPending != null && !currentPending.disconnected.get() && currentPending.callId == call.callId) {
+                return
+            }
+            currentPending
         }
-        if (existingToDisconnect != null) {
-            disconnectSessionAsync(existingToDisconnect, DisconnectCause.LOCAL)
+        if (stalePendingToDisconnect != null) {
+            disconnectSessionAsync(stalePendingToDisconnect, DisconnectCause.CANCELED)
         }
         startTelecomCall(
             callId = call.callId,
             displayName = call.label.ifBlank { DEFAULT_CALL_LABEL },
             direction = CallAttributesCompat.DIRECTION_INCOMING,
             isSpatial = false,
+            asPendingIncoming = true,
         )
     }
 
@@ -221,14 +231,20 @@ class VoiceTelecomCoordinator internal constructor(
     ) {
         if (!_isTelecomRegistered.value) return
 
+        // Always reconcile ringing incoming invites against pendingIncomingSession regardless of
+        // whether spatial/multiagent voice or teleport continuity is currently live.
+        if (incomingCall != null) {
+            registerIncomingCall(incomingCall)
+        } else {
+            val stalePending = synchronized(lock) { pendingIncomingSession }
+            if (stalePending != null && !stalePending.disconnected.get() && !stalePending.answered) {
+                disconnectSessionAsync(stalePending, DisconnectCause.CANCELED)
+            }
+        }
+
         val isVoiceLive = voiceState == VoiceSessionState.CONNECTING ||
             voiceState == VoiceSessionState.CONNECTED ||
             voiceContinuityActive
-
-        if (incomingCall != null && !isVoiceLive) {
-            registerIncomingCall(incomingCall)
-            return
-        }
 
         if (!isVoiceLive) {
             val current = synchronized(lock) { activeSession }
@@ -249,7 +265,27 @@ class VoiceTelecomCoordinator internal constructor(
             regionName = regionName,
         )
 
-        val current = synchronized(lock) { activeSession }
+        val (current, pending) = synchronized(lock) { activeSession to pendingIncomingSession }
+        val isConnectingOrConnected = voiceState == VoiceSessionState.CONNECTING ||
+            voiceState == VoiceSessionState.CONNECTED
+
+        // Promote a pending incoming session into activeSession once voice transitions to a
+        // multiagent channel (either from idle or after answering during spatial/multiagent voice).
+        if (
+            pending != null &&
+            !pending.disconnected.get() &&
+            !isSpatialChannel &&
+            isConnectingOrConnected &&
+            (pending.answered || current == null)
+        ) {
+            promotePendingIncomingSession(
+                pending = pending,
+                resolvedDisplayName = resolvedDisplayName,
+                voiceState = voiceState,
+            )
+            return
+        }
+
         if (current != null && !current.disconnected.get()) {
             // Case 1: Spatial session continuing across a region teleport / parcel transition.
             val spatialReuse = current.isSpatial && (isSpatialChannel || voiceContinuityActive)
@@ -302,12 +338,14 @@ class VoiceTelecomCoordinator internal constructor(
 
     /** Notifies Telecom that the user answered a ringing incoming call in-app or via notification. */
     fun onLocalCallAnswered(callId: String) {
-        val current = synchronized(lock) { activeSession } ?: return
-        if (current.callId != callId || current.disconnected.get()) return
-        current.answered = true
+        val target = synchronized(lock) {
+            findMatchingSession(pendingIncomingSession, callId)
+                ?: findMatchingSession(activeSession, callId)
+        } ?: return
+        target.answered = true
         scope.launch {
-            val handle = awaitHandleOrNull(current) ?: return@launch
-            if (!current.disconnected.get()) {
+            val handle = awaitHandleOrNull(target) ?: return@launch
+            if (!target.disconnected.get()) {
                 val _ = runCatching { handle.answerAudio() }
             }
         }
@@ -315,25 +353,40 @@ class VoiceTelecomCoordinator internal constructor(
 
     /** Notifies Telecom that a ringing incoming call was rejected locally. */
     fun onIncomingCallRejectedLocally(callId: String? = null) {
-        val current = synchronized(lock) { activeSession } ?: return
-        if (!current.isIncoming || current.answered || current.disconnected.get()) return
-        if (callId != null && current.callId != callId) return
-        disconnectSessionAsync(current, DisconnectCause.REJECTED)
+        val target = synchronized(lock) {
+            findUnansweredIncomingSession(pendingIncomingSession, callId)
+                ?: findUnansweredIncomingSession(activeSession, callId)
+        } ?: return
+        disconnectSessionAsync(target, DisconnectCause.REJECTED)
     }
 
     /** Notifies Telecom that a ringing incoming call timed out without being answered. */
     fun onIncomingCallTimedOut(callId: String? = null) {
-        val current = synchronized(lock) { activeSession } ?: return
-        if (!current.isIncoming || current.answered || current.disconnected.get()) return
-        if (callId != null && current.callId != callId) return
-        disconnectSessionAsync(current, DisconnectCause.MISSED)
+        val target = synchronized(lock) {
+            findUnansweredIncomingSession(pendingIncomingSession, callId)
+                ?: findUnansweredIncomingSession(activeSession, callId)
+        } ?: return
+        disconnectSessionAsync(target, DisconnectCause.MISSED)
+    }
+
+    /**
+     * Tears down an answered pending incoming Telecom session when accepting the invite fails
+     * (e.g. credential resolution failed), leaving any live [activeSession] untouched.
+     */
+    fun onIncomingCallAcceptFailed(callId: String) {
+        val target = synchronized(lock) {
+            findMatchingSession(pendingIncomingSession, callId)
+        } ?: return
+        disconnectSessionAsync(target, DisconnectCause.LOCAL)
     }
 
     /** Notifies Telecom that the local user hung up the active voice call. */
     fun onLocalHangUp() {
-        val current = synchronized(lock) { activeSession } ?: return
-        if (current.disconnected.get()) return
-        disconnectSessionAsync(current, DisconnectCause.LOCAL)
+        val target = synchronized(lock) {
+            val current = activeSession?.takeIf { !it.disconnected.get() }
+            current ?: pendingIncomingSession?.takeIf { !it.disconnected.get() && it.answered }
+        } ?: return
+        disconnectSessionAsync(target, DisconnectCause.LOCAL)
     }
 
     /**
@@ -341,8 +394,10 @@ class VoiceTelecomCoordinator internal constructor(
      * Returns `true` when a matching endpoint is available and the switch request was dispatched.
      */
     fun requestEndpointChange(deviceType: Int): Boolean {
-        val current = synchronized(lock) { activeSession } ?: return false
-        if (current.disconnected.get()) return false
+        val current = synchronized(lock) {
+            activeSession?.takeIf { !it.disconnected.get() }
+                ?: pendingIncomingSession?.takeIf { !it.disconnected.get() }
+        } ?: return false
         val hearingAidNames = runCatching { bridge.getHearingAidProductNames() }.getOrDefault(emptySet())
         val usbHeadsetNames = runCatching { bridge.getUsbHeadsetProductNames() }.getOrDefault(emptySet())
         val target = latestEndpoints.firstOrNull { endpoint ->
@@ -379,11 +434,86 @@ class VoiceTelecomCoordinator internal constructor(
         return true
     }
 
-    /** Disconnects any active Telecom call and releases resources cleanly. */
+    /** Disconnects any active or pending incoming Telecom calls and releases resources cleanly. */
     fun close() {
-        val current = synchronized(lock) { activeSession }
-        if (current != null) {
-            disconnectSessionAsync(current, DisconnectCause.LOCAL)
+        val sessions = synchronized(lock) {
+            listOfNotNull(activeSession, pendingIncomingSession).distinct()
+        }
+        sessions.forEach { session ->
+            disconnectSessionAsync(session, DisconnectCause.LOCAL)
+        }
+    }
+
+    private fun findMatchingSession(session: ActiveSession?, callId: String): ActiveSession? = session?.takeIf { !it.disconnected.get() && it.callId == callId }
+
+    private fun findUnansweredIncomingSession(session: ActiveSession?, callId: String?): ActiveSession? = session?.takeIf {
+        it.isIncoming &&
+            !it.answered &&
+            !it.disconnected.get() &&
+            (callId == null || it.callId == callId)
+    }
+
+    private fun isPrimarySession(session: ActiveSession): Boolean = synchronized(lock) {
+        activeSession === session || (activeSession == null && pendingIncomingSession === session)
+    }
+
+    private fun promotePendingIncomingSession(
+        pending: ActiveSession,
+        resolvedDisplayName: String,
+        voiceState: VoiceSessionState,
+    ) {
+        val superseded: ActiveSession? = synchronized(lock) {
+            if (pendingIncomingSession !== pending || pending.disconnected.get()) {
+                return
+            }
+            val previousActive = activeSession
+            activeSession = pending
+            pendingIncomingSession = null
+            previousActive
+        }
+
+        if (superseded != null && superseded !== pending && !superseded.disconnected.get()) {
+            disconnectSessionAsync(superseded, DisconnectCause.LOCAL)
+        }
+
+        pending.displayName = resolvedDisplayName
+        _activeCallDisplayName.value = resolvedDisplayName
+        _hasActiveTelecomCall.value = true
+
+        if (superseded != null) {
+            if (_isCallOnHold.value) {
+                _isCallOnHold.value = false
+                onTelecomHoldChanged(false)
+            }
+            latestEndpoints = pending.availableEndpoints
+            latestCurrentEndpoint = pending.currentEndpoint
+            if (latestEndpoints.isNotEmpty() || latestCurrentEndpoint != null) {
+                publishProjectedRouting()
+            }
+            val pendingMuted = pending.lastMuted
+            if (pendingMuted != null && lastReportedMute != pendingMuted) {
+                lastReportedMute = pendingMuted
+                onTelecomMuteChanged(pendingMuted)
+            }
+        }
+
+        if (!pending.answered) {
+            pending.answered = true
+            scope.launch {
+                val handle = awaitHandleOrNull(pending) ?: return@launch
+                if (!pending.disconnected.get()) {
+                    val _ = runCatching { handle.answerAudio() }
+                }
+            }
+        }
+        if (voiceState == VoiceSessionState.CONNECTED && !pending.markedActive) {
+            pending.markedActive = true
+            scope.launch {
+                val handle = awaitHandleOrNull(pending) ?: return@launch
+                if (!pending.disconnected.get()) {
+                    val _ = runCatching { handle.setActive() }
+                }
+            }
         }
     }
 
@@ -393,6 +523,7 @@ class VoiceTelecomCoordinator internal constructor(
         direction: Int,
         isSpatial: Boolean,
         markActiveImmediately: Boolean = false,
+        asPendingIncoming: Boolean = false,
     ) {
         val isIncoming = direction == CallAttributesCompat.DIRECTION_INCOMING
         val session = ActiveSession(
@@ -403,13 +534,21 @@ class VoiceTelecomCoordinator internal constructor(
             answered = !isIncoming,
             markedActive = markActiveImmediately,
         )
-        synchronized(lock) {
-            activeSession = session
+        val shouldUpdatePrimaryUiState = synchronized(lock) {
+            if (asPendingIncoming) {
+                pendingIncomingSession = session
+                activeSession == null
+            } else {
+                activeSession = session
+                true
+            }
         }
-        _activeCallDisplayName.value = displayName
         _hasActiveTelecomCall.value = true
-        _isCallOnHold.value = false
-        lastReportedMute = null
+        if (shouldUpdatePrimaryUiState) {
+            _activeCallDisplayName.value = displayName
+            _isCallOnHold.value = false
+            lastReportedMute = null
+        }
 
         val request = TelecomCallRequest(
             callId = callId,
@@ -435,11 +574,16 @@ class VoiceTelecomCoordinator internal constructor(
                     onDisconnect = { _ ->
                         session.disconnectSent.set(true)
                         val firstDisconnect = session.disconnected.compareAndSet(false, true)
+                        val wasPendingAlongsideActive = synchronized(lock) {
+                            pendingIncomingSession === session &&
+                                activeSession != null &&
+                                activeSession !== session
+                        }
                         clearSessionIfCurrent(session)
                         if (firstDisconnect) {
                             if (session.isIncoming && !session.answered) {
                                 onTelecomRejectIncoming(session.callId)
-                            } else {
+                            } else if (!wasPendingAlongsideActive) {
                                 onTelecomHangUp()
                             }
                         }
@@ -447,13 +591,17 @@ class VoiceTelecomCoordinator internal constructor(
                     onSetActive = {
                         if (session.disconnected.get()) return@addCall
                         session.markedActive = true
-                        _isCallOnHold.value = false
-                        onTelecomHoldChanged(false)
+                        if (isPrimarySession(session)) {
+                            _isCallOnHold.value = false
+                            onTelecomHoldChanged(false)
+                        }
                     },
                     onSetInactive = {
                         if (session.disconnected.get()) return@addCall
-                        _isCallOnHold.value = true
-                        onTelecomHoldChanged(true)
+                        if (isPrimarySession(session)) {
+                            _isCallOnHold.value = true
+                            onTelecomHoldChanged(true)
+                        }
                     },
                     onSessionReady = { handle ->
                         if (session.disconnected.get()) {
@@ -481,21 +629,28 @@ class VoiceTelecomCoordinator internal constructor(
                         collectorJobs += launch {
                             handle.availableEndpoints.collect { endpoints ->
                                 if (session.disconnected.get()) return@collect
-                                latestEndpoints = endpoints
-                                publishProjectedRouting()
+                                session.availableEndpoints = endpoints
+                                if (isPrimarySession(session)) {
+                                    latestEndpoints = endpoints
+                                    publishProjectedRouting()
+                                }
                             }
                         }
                         collectorJobs += launch {
                             handle.currentEndpoint.collect { endpoint ->
                                 if (session.disconnected.get()) return@collect
-                                latestCurrentEndpoint = endpoint
-                                publishProjectedRouting()
+                                session.currentEndpoint = endpoint
+                                if (isPrimarySession(session)) {
+                                    latestCurrentEndpoint = endpoint
+                                    publishProjectedRouting()
+                                }
                             }
                         }
                         collectorJobs += launch {
                             handle.isMuted.collect { muted ->
                                 if (session.disconnected.get()) return@collect
-                                if (lastReportedMute != muted) {
+                                session.lastMuted = muted
+                                if (isPrimarySession(session) && lastReportedMute != muted) {
                                     lastReportedMute = muted
                                     onTelecomMuteChanged(muted)
                                 }
@@ -556,15 +711,24 @@ class VoiceTelecomCoordinator internal constructor(
     }.getOrNull()
 
     private fun clearSessionIfCurrent(session: ActiveSession) {
-        val cleared = synchronized(lock) {
+        var clearedActive = false
+        var clearedPending = false
+        var remainingSession: ActiveSession? = null
+        synchronized(lock) {
             if (activeSession === session) {
                 activeSession = null
-                true
-            } else {
-                false
+                clearedActive = true
             }
+            if (pendingIncomingSession === session) {
+                pendingIncomingSession = null
+                clearedPending = true
+            }
+            remainingSession = activeSession ?: pendingIncomingSession
         }
-        if (cleared) {
+        if (!clearedActive && !clearedPending) return
+
+        val remaining = remainingSession
+        if (remaining == null) {
             latestEndpoints = emptyList()
             latestCurrentEndpoint = null
             lastReportedMute = null
@@ -573,6 +737,21 @@ class VoiceTelecomCoordinator internal constructor(
             _activeCallDisplayName.value = null
             _telecomRoutingState.value = VoiceAudioRoutingState()
             setTelecomOwnership(false)
+        } else if (clearedActive) {
+            _activeCallDisplayName.value = remaining.displayName
+            _hasActiveTelecomCall.value = true
+            if (_isCallOnHold.value) {
+                _isCallOnHold.value = false
+                onTelecomHoldChanged(false)
+            }
+            latestEndpoints = remaining.availableEndpoints
+            latestCurrentEndpoint = remaining.currentEndpoint
+            publishProjectedRouting()
+            val remainingMuted = remaining.lastMuted
+            if (remainingMuted != null && lastReportedMute != remainingMuted) {
+                lastReportedMute = remainingMuted
+                onTelecomMuteChanged(remainingMuted)
+            }
         }
     }
 
