@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_pose_title">ポーズキャプチャ用のカメラアクセス</string>
+    <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_texture_title">テクスチャ撮影用のカメラアクセス</string>
     <string name="chat_action_back_cd">バックナンバー</string>
     <string name="chat_action_block">ブロック</string>
     <string name="chat_action_unblock">ブロック解除</string>
@@ -216,6 +220,8 @@
     <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>
     <string name="mic_permission_recovery_open_settings">設定を開く</string>
+    <string name="mic_permission_recovery_sound_upload_body">マイクの権限がオフになっています。アップロード用のサウンドクリップを録音するには、Androidの設定を開いてマイクへのアクセスを許可してください。</string>
+    <string name="mic_permission_recovery_sound_upload_title">音声録音用のマイクアクセス</string>
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_mark_as_read">既読にする</string>
@@ -414,12 +420,18 @@
     <plurals name="social_chat_group_roster_subtitle">
         <item quantity="other">%1$s · %2$d人参加中</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="other">ロスター、%1$d人参加中</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">個人ブロックを解除</string>
     <string name="social_chat_group_roster_unblock_personally_cd">%1$sの個人ブロックを解除</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$sのグループテキストのミュートを解除</string>
     <string name="social_chat_group_roster_unmute_voice_cd">%1$sのグループボイスのミュートを解除</string>
     <string name="social_chat_group_session_joined_empty">グループセッションに参加しました。接続中に送信されたメッセージはここに表示されます。</string>
     <string name="social_chat_groups">グループ</string>
+    <string name="social_chat_history_next_cd">次の送信メッセージ</string>
+    <string name="social_chat_history_prev_cd">前の送信メッセージ</string>
+    <string name="social_chat_history_recalling">送信メッセージを呼び出し中</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP招待</string>
     <string name="social_chat_is_typing">%1$s は、…</string>
     <string name="social_chat_landmark_save">保存</string>
@@ -433,6 +445,9 @@
     <string name="social_chat_logs_chip">ログ</string>
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
+    <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
+    <string name="social_chat_mention_chip_distance_cd">%1$s をメンション（%2$dメートル先）</string>
+    <string name="social_chat_mention_distance_short">· %1$dメートル</string>
     <string name="social_chat_message_actions">メッセージのアクション</string>
     <string name="social_chat_messages">メッセージ</string>
     <string name="social_chat_model_download_body">%1$sと%2$sの間の翻訳にはオフライン言語パック（約%3$d MB）のダウンロードが必要です。翻訳は端末内でプライベートに実行されます。</string>
@@ -463,6 +478,12 @@
     <string name="social_chat_translate_action">翻訳</string>
     <string name="social_chat_translated_from">%1$sから翻訳</string>
     <string name="social_chat_translating">翻訳中…</string>
+    <string name="social_chat_translation_error_delete_failed">削除に失敗しました</string>
+    <string name="social_chat_translation_error_download_failed">ダウンロードに失敗しました</string>
+    <string name="social_chat_translation_error_insufficient_storage">ストレージ容量が不足しています</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">言語パックをダウンロードするための空き容量が不足しています</string>
+    <string name="social_chat_translation_error_offline_pack_required">オフライン言語パックが必要です</string>
+    <string name="social_chat_translation_error_translation_failed">翻訳に失敗しました</string>
     <string name="social_chat_translation_pack_required">言語パックが必要です</string>
     <string name="social_chat_translation_retry">再試行</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
@@ -718,8 +739,11 @@
     <string name="social_logs_sync_dm_title">サーバーのダイレクトメッセージ履歴を同期</string>
     <string name="social_logs_unknown_error">不明なエラー</string>
     <string name="social_lovense_allow_session_cd">このセッションで %1$s を許可</string>
+    <string name="social_lovense_consent_announcement">%1$s（オーナー %2$s）からの Lovense 触覚リクエスト。コマンド: %3$s</string>
     <string name="social_lovense_deny_control_cd">%1$s の Lovense 制御を拒否</string>
+    <string name="social_lovense_owner_unknown">不明</string>
     <string name="social_lovense_panic_stop_cd">すべての Lovense デバイスを緊急停止</string>
+    <string name="social_lovense_scripted_object">スクリプトオブジェクト</string>
     <string name="social_lovense_trust_owner_cd">Lovense 制御で所有者 %1$s を信頼</string>
     <string name="social_notifications_close_cd">通知を閉じる</string>
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
@@ -730,11 +754,18 @@
     <string name="social_outfits_status_saved">%1$sを保存しました</string>
     <string name="social_outfits_status_saved_and_wearing">「%1$s」を保存して着用しました</string>
     <string name="social_people_a_resident_fallback">住人</string>
+    <string name="social_people_add_friend">フレンドを追加</string>
     <string name="social_people_badge_blocked">ブロック中</string>
     <string name="social_people_badge_friend">フレンド</string>
+    <string name="social_people_detail_section_moderation">モデレーション</string>
+    <string name="social_people_detail_section_social">ソーシャル</string>
+    <string name="social_people_detail_section_utilities">ユーティリティ</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="other">オンライン %1$d人 · 合計 %2$d件</item>
+    </plurals>
     <string name="social_people_friends_search_clear">フレンド検索をクリア</string>
     <string name="social_people_friends_search_empty">検索に一致するフレンドがいません。</string>
     <string name="social_people_friends_search_label">フレンドを検索</string>
@@ -757,6 +788,14 @@
     <string name="social_people_offer_teleport">テレポートの提供</string>
     <string name="social_people_pay_l">L$を支払って下さい</string>
     <string name="social_people_pay_linden">L$を支払って下さい</string>
+    <string name="social_people_pending_requests_accept">承認</string>
+    <string name="social_people_pending_requests_decline">拒否</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="other">保留中のフレンド申請 (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">編集</string>
+    <string name="social_people_perm_short_map">マップ</string>
+    <string name="social_people_perm_short_online">オンライン</string>
     <string name="social_people_permissions">許可:</string>
     <string name="social_people_profile">プロフィール</string>
     <string name="social_people_radar_legend_blocked">ブロック</string>
@@ -1089,13 +1128,32 @@
     <string name="social_rlva_audit_panel_title">RLVa状態と監査</string>
     <string name="social_rlva_disable">RLVa を無効化</string>
     <string name="social_rlva_emergency_clear_all">緊急: すべての制限を解除</string>
+    <string name="social_rlva_flag_always_run_locked">常時走行ロック中</string>
+    <string name="social_rlva_flag_camera_locked">カメラロック中</string>
+    <string name="social_rlva_flag_env_locked">環境ロック中</string>
+    <string name="social_rlva_flag_fly_locked">飛行ロック中</string>
+    <string name="social_rlva_flag_ground_sit_locked">地面に座るロック中</string>
+    <string name="social_rlva_flag_hud_touch_locked">HUD タッチロック中</string>
+    <string name="social_rlva_flag_huds_hidden">HUD 非表示</string>
+    <string name="social_rlva_flag_inventory_locked">インベントリロック中</string>
+    <string name="social_rlva_flag_location_hidden">位置非表示</string>
+    <string name="social_rlva_flag_minimap_hidden">ミニマップ非表示</string>
+    <string name="social_rlva_flag_names_hidden">名前非表示</string>
+    <string name="social_rlva_flag_sit_locked">座るロック中</string>
+    <string name="social_rlva_flag_sprint_locked">スプリントロック中</string>
+    <string name="social_rlva_flag_tp_lures_blocked">TP ルアーをブロック中</string>
+    <string name="social_rlva_flag_vision_sphere">視界スフィア</string>
+    <string name="social_rlva_flag_world_map_locked">ワールドマップロック中</string>
     <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">カメラ ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">着席 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">オブジェクト</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
+    <string name="social_script_perm_block_object_cd">オブジェクト %1$s をブロック (所有者: %2$s)</string>
     <string name="social_script_perm_deny_cd">%2$s の %1$s を拒否 (所有者: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s に %1$s を許可 (所有者: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">%2$s からの %1$s リクエストを無視 (所有者: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">アクティブRLVa 3.4 +ガード:%1$s</string>
     <string name="social_social_and_rlva_deny">デンディ</string>
     <string name="social_social_and_rlva_grant">助成金</string>

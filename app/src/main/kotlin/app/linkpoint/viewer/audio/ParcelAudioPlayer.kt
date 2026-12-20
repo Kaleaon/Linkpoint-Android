@@ -106,6 +106,11 @@ data class ParcelAudioState(
     val meteredPaused: Boolean = false,
     /** True when the resident explicitly chose to play parcel audio on a metered network for this session. */
     val meteredOverrideActive: Boolean = false,
+    /**
+     * True while a parcel/custom audio session remains configured and unmuted so [app.linkpoint.viewer.ViewerService]
+     * retains `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK` across transient background pauses and reconnects.
+     */
+    val mediaContinuityActive: Boolean = false,
 ) {
     /** True while parcel audio media is playing, buffering, or actively commanded to play. */
     val isMediaPlaying: Boolean
@@ -254,7 +259,7 @@ class ParcelAudioPlayer(
                 settings,
             ) { st, parcel, pm, pb, cfg ->
                 Inputs(
-                    connected = st == ConnectionState.CONNECTED,
+                    connected = ParcelAudioPlaybackControlLogic.allowsParcelStreams(st),
                     musicUrl = parcel?.musicUrl?.takeIf { it.isNotBlank() },
                     parcelName = parcel?.name?.takeIf { it.isNotBlank() },
                     media = pm,
@@ -519,6 +524,7 @@ class ParcelAudioPlayer(
         lastMusicConfigured = false
         lastMediaConfigured = false
         suspendedForCacheReset = false
+        _state.value = _state.value.copy(mediaContinuityActive = false)
         mediaSessionController.release()
         music.release()
         media.release()
@@ -725,6 +731,11 @@ class ParcelAudioPlayer(
             if (i.playback.timeSeconds > 0f) media.seekTo((i.playback.timeSeconds * 1000).toInt())
             lastSeek = i.playback.timeSeconds
         }
+        val mediaContinuityActive = ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+            musicConfigured = musicConfigured,
+            mediaConfigured = mediaConfigured,
+            masterMuted = i.cfg.masterMuted,
+        )
         _state.value = _state.value.copy(
             musicUrl = i.musicUrl,
             customMusicUrl = custom,
@@ -734,6 +745,7 @@ class ParcelAudioPlayer(
             mediaWanted = mediaWanted,
             meteredPaused = meteredPaused,
             meteredOverrideActive = meteredOverride,
+            mediaContinuityActive = mediaContinuityActive,
         )
         syncMediaSession(
             parcelNameOverride = i.parcelName,
@@ -798,6 +810,7 @@ class ParcelAudioPlayer(
 
     fun release() {
         suspendedForCacheReset = false
+        _state.value = _state.value.copy(mediaContinuityActive = false)
         mediaSessionController.release()
         music.release()
         media.release()
