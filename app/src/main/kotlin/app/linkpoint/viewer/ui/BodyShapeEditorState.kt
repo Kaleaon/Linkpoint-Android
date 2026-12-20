@@ -747,10 +747,7 @@ internal data class BodyShapeEditorState(
             draftWearables[key]
         }
         val resolvedDraft = if (hasMatchingDirtyDraft) {
-            existingDraft ?: run {
-                val slotSpecs = VisualParams.slidersFor(slot)
-                if (slotSpecs.isNotEmpty()) wearable.withVisualParams(params, slotSpecs) else wearable
-            }
+            existingDraft ?: wearable.withSlotVisualParams(params, slot)
         } else {
             wearable
         }
@@ -1004,9 +1001,7 @@ internal data class BodyShapeEditorState(
 
         fun initial(appearance: AvatarAppearanceState?): BodyShapeEditorState = BodyShapeEditorState().onAppearanceUpdate(appearance)
 
-        internal fun paramIndicesFor(slot: WearableType): Set<Int> = VisualParams.slidersFor(slot)
-            .mapNotNull { spec -> spec.paramIndex.takeIf { it >= 0 } }
-            .toSet()
+        internal fun paramIndicesFor(slot: WearableType): Set<Int> = VisualParams.wireIndicesFor(slot)
 
         private fun copySlotParamBytes(
             from: ByteArray,
