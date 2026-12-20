@@ -1245,7 +1245,14 @@
     <string name="world_chat_error_command_failed">Befehl fehlgeschlagen</string>
     <string name="world_chat_error_no_nearby_resident">Kein Bewohner in der Nähe passend zu "%1$s"</string>
     <string name="world_chat_error_region_lookup_failed">Regionssuche fehlgeschlagen</string>
+    <string name="world_chat_error_teleport_altitude_not_started">Höhenteleport konnte nicht gestartet werden</string>
+    <string name="world_chat_error_teleport_camera_not_started">Kamera-Teleport konnte nicht gestartet werden</string>
+    <string name="world_chat_error_teleport_ground_not_started">Bodenteleport konnte nicht gestartet werden</string>
+    <string name="world_chat_error_teleport_local_not_started">Lokaler Teleport konnte nicht gestartet werden</string>
     <string name="world_chat_error_teleport_location_rlva">Teleportieren nach Standort ist durch RLVa eingeschränkt</string>
+    <string name="world_chat_error_teleport_region_failed">Teleport nach \"%1$s\" fehlgeschlagen: %2$s</string>
+    <string name="world_chat_error_teleport_region_not_started">Teleport nach \"%1$s\" konnte nicht gestartet werden</string>
+    <string name="world_chat_error_teleport_target_failed">Teleport zu %1$s nicht möglich</string>
     <string name="world_chat_error_terrain_height_unloaded">Geländehöhe ist noch nicht geladen</string>
     <string name="world_chat_history_hide_cd">Letzten lokalen Chat ausblenden</string>
     <string name="world_chat_history_show_cd">Letzten lokalen Chat anzeigen</string>
@@ -1253,6 +1260,22 @@
         <item quantity="one">Letzten lokalen Chat anzeigen, %1$d ungelesene Nachricht</item>
         <item quantity="other">Letzten lokalen Chat anzeigen, %1$d ungelesene Nachrichten</item>
     </plurals>
+    <string name="world_chat_status_autopilot_stopped">Autopilot gestoppt</string>
+    <string name="world_chat_status_chat_cleared">Chatverlauf gelöscht</string>
+    <string name="world_chat_status_client_ao_disabled">Client-AO deaktiviert</string>
+    <string name="world_chat_status_client_ao_enabled">Client-AO aktiviert</string>
+    <string name="world_chat_status_draw_distance_set">Sichtweite auf %1$d m gesetzt</string>
+    <string name="world_chat_status_following">Folge %1$s</string>
+    <string name="world_chat_status_home_set">Heimatort gesetzt</string>
+    <string name="world_chat_status_landmark_created">Landmarke erstellt</string>
+    <string name="world_chat_status_landmark_created_named">Landmarke \"%1$s\" erstellt</string>
+    <string name="world_chat_status_looking_at">Blicke auf %1$s</string>
+    <string name="world_chat_status_teleport_altitude">Teleportiere auf Höhe %1$d m</string>
+    <string name="world_chat_status_teleport_camera">Teleportiere zur Kamera (%1$d, %2$d, %3$d)</string>
+    <string name="world_chat_status_teleport_coords">Teleportiere nach %1$d, %2$d, %3$d</string>
+    <string name="world_chat_status_teleport_ground">Teleportiere zum Boden (%1$d m)</string>
+    <string name="world_chat_status_teleport_home">Teleportiere nach Hause</string>
+    <string name="world_chat_status_teleport_target">Teleportiere zu %1$s</string>
     <string name="world_chat_toast_open_history_action">Letzten lokalen Chat öffnen</string>
     <string name="world_clear_overlays_cd">Alle aktiven Kategorie-Leuchtfeuer und Transparenz-Hervorhebungen deaktivieren</string>
     <string name="world_clear_overlays_chip">Overlays aus</string>

@@ -1349,7 +1349,14 @@
     <string name="world_chat_error_command_failed">Ошибка выполнения команды</string>
     <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
     <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
+    <string name="world_chat_error_teleport_altitude_not_started">Не удалось начать телепорт на высоту</string>
+    <string name="world_chat_error_teleport_camera_not_started">Не удалось начать телепорт к камере</string>
+    <string name="world_chat_error_teleport_ground_not_started">Не удалось начать телепорт на землю</string>
+    <string name="world_chat_error_teleport_local_not_started">Не удалось начать локальный телепорт</string>
     <string name="world_chat_error_teleport_location_rlva">Телепортация по координатам ограничена RLVa</string>
+    <string name="world_chat_error_teleport_region_failed">Телепорт в \"%1$s\" не удался: %2$s</string>
+    <string name="world_chat_error_teleport_region_not_started">Не удалось начать телепорт в \"%1$s\"</string>
+    <string name="world_chat_error_teleport_target_failed">Не удалось телепортироваться к %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">Высота рельефа ещё не загружена</string>
     <string name="world_chat_history_hide_cd">Скрыть недавний локальный чат</string>
     <string name="world_chat_history_show_cd">Показать недавний локальный чат</string>
@@ -1359,6 +1366,22 @@
         <item quantity="many">Показать недавний локальный чат, %1$d непрочитанных сообщений</item>
         <item quantity="other">Показать недавний локальный чат, %1$d непрочитанного сообщения</item>
     </plurals>
+    <string name="world_chat_status_autopilot_stopped">Автопилот остановлен</string>
+    <string name="world_chat_status_chat_cleared">История чата очищена</string>
+    <string name="world_chat_status_client_ao_disabled">Клиентский AO отключён</string>
+    <string name="world_chat_status_client_ao_enabled">Клиентский AO включён</string>
+    <string name="world_chat_status_draw_distance_set">Дистанция отрисовки установлена на %1$d м</string>
+    <string name="world_chat_status_following">Следование за %1$s</string>
+    <string name="world_chat_status_home_set">Домашняя точка установлена</string>
+    <string name="world_chat_status_landmark_created">Метка создана</string>
+    <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
+    <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
+    <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
+    <string name="world_chat_status_teleport_coords">Телепорт в %1$d, %2$d, %3$d</string>
+    <string name="world_chat_status_teleport_ground">Телепорт на землю (%1$d м)</string>
+    <string name="world_chat_status_teleport_home">Телепорт домой</string>
+    <string name="world_chat_status_teleport_target">Телепорт к %1$s</string>
     <string name="world_chat_toast_open_history_action">Открыть недавний локальный чат</string>
     <string name="world_clear_overlays_cd">Отключить все активные маяки категорий и подсветку прозрачного</string>
     <string name="world_clear_overlays_chip">Скрыть слои</string>

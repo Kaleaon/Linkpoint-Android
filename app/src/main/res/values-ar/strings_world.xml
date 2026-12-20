@@ -1453,7 +1453,14 @@
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق "%1$s"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
+    <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
+    <string name="world_chat_error_teleport_ground_not_started">تعذر بدء الانتقال الفوري إلى الأرض</string>
+    <string name="world_chat_error_teleport_local_not_started">تعذر بدء الانتقال الفوري المحلي</string>
     <string name="world_chat_error_teleport_location_rlva">الانتقال حسب الموقع مقيّد بواسطة RLVa</string>
+    <string name="world_chat_error_teleport_region_failed">فشل الانتقال الفوري إلى \"%1$s\": %2$s</string>
+    <string name="world_chat_error_teleport_region_not_started">تعذر بدء الانتقال الفوري إلى \"%1$s\"</string>
+    <string name="world_chat_error_teleport_target_failed">تعذر الانتقال الفوري إلى %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">لم يتم تحميل ارتفاع التضاريس بعد</string>
     <string name="world_chat_history_hide_cd">إخفاء الدردشة المحلية الأخيرة</string>
     <string name="world_chat_history_show_cd">إظهار الدردشة المحلية الأخيرة</string>
@@ -1465,6 +1472,22 @@
         <item quantity="many">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
         <item quantity="other">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="world_chat_status_autopilot_stopped">تم إيقاف الطيار الآلي</string>
+    <string name="world_chat_status_chat_cleared">تم مسح سجل المحادثة</string>
+    <string name="world_chat_status_client_ao_disabled">تم تعطيل AO للعميل</string>
+    <string name="world_chat_status_client_ao_enabled">تم تمكين AO للعميل</string>
+    <string name="world_chat_status_draw_distance_set">تم تعيين مسافة الرسم إلى %1$d م</string>
+    <string name="world_chat_status_following">جارٍ اتباع %1$s</string>
+    <string name="world_chat_status_home_set">تم تعيين موقع المنزل</string>
+    <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
+    <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
+    <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
+    <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
+    <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>
+    <string name="world_chat_status_teleport_ground">جارٍ الانتقال الفوري إلى الأرض (%1$d م)</string>
+    <string name="world_chat_status_teleport_home">جارٍ الانتقال الفوري إلى المنزل</string>
+    <string name="world_chat_status_teleport_target">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="world_chat_toast_open_history_action">فتح الدردشة المحلية الأخيرة</string>
     <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
     <string name="world_clear_overlays_chip">مسح الطبقات</string>
