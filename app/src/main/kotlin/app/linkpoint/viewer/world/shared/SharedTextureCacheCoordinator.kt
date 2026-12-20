@@ -1036,6 +1036,26 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
+    /**
+     * Evict any resident media texture (regardless of active/visible status) whose dimensions
+     * exceed the backend's current cap (`backend.mediaTextureExceedsCap`). Called when a runtime
+     * device tier downgrade lowers the effective media texture dimension cap.
+     */
+    fun evictOversizedMediaTextures() {
+        if (mediaTextures.isEmpty()) return
+        var oversized: MutableSet<UUID>? = null
+        for ((key, texture) in mediaTextures) {
+            if (backend.mediaTextureExceedsCap(texture)) {
+                if (oversized == null) oversized = LinkedHashSet()
+                val _ = oversized.add(key.id)
+            }
+        }
+        if (oversized == null) return
+        for (id in oversized) {
+            evictMedia(id, removeFromLru = true)
+        }
+    }
+
     private fun evictMedia(id: UUID, removeFromLru: Boolean) {
         if (removeFromLru) {
             lru.remove(LruEntryKey.Media(id))

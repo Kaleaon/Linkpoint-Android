@@ -178,6 +178,23 @@ interface AisOperations {
         usedAis = true,
     )
 
+    suspend fun updateItemThumbnail(
+        itemId: String,
+        thumbnailId: UUID?,
+    ): String = throw AisCapabilityUnavailableException(
+        501,
+        "updateItemThumbnail not implemented by ${this::class.simpleName}",
+    )
+
+    suspend fun updateItemThumbnailWithVersions(
+        itemId: String,
+        thumbnailId: UUID?,
+    ): AisMutationResult<String> = AisMutationResult(
+        value = updateItemThumbnail(itemId, thumbnailId),
+        categoryVersions = emptyMap(),
+        usedAis = true,
+    )
+
     suspend fun moveItem(
         itemId: String,
         targetFolderId: String,
@@ -523,7 +540,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
-        val versions = extractCategoryVersions(response.body)
+        val versions = extractCategoryVersions(response.body, defaultFolderId = folderId)
         if (versions.isNotEmpty()) {
             onFolderVersionsUpdated?.invoke(versions)
         }
@@ -597,6 +614,39 @@ class AisClient(
                 body = bodyPayload,
                 headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
             )
+        val versions = extractCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
+        return AisMutationResult(
+            value = extractIdFromResponse(response.body, itemId),
+            categoryVersions = versions,
+            usedAis = true,
+        )
+    }
+
+    override suspend fun updateItemThumbnail(
+        itemId: String,
+        thumbnailId: UUID?,
+    ): String = updateItemThumbnailWithVersions(itemId, thumbnailId).value
+
+    override suspend fun updateItemThumbnailWithVersions(
+        itemId: String,
+        thumbnailId: UUID?,
+    ): AisMutationResult<String> {
+        val effectiveThumbnail = thumbnailId?.takeUnless { it == Llsd.NIL_UUID }
+        val thumbnailMap: Map<String, Any> = if (effectiveThumbnail != null) {
+            mapOf("asset_id" to effectiveThumbnail)
+        } else {
+            emptyMap()
+        }
+        val bodyPayload = Llsd.toXml(mapOf("thumbnail" to thumbnailMap))
+        val response = executeWithRetry(
+            method = "PATCH",
+            url = "$baseUrl/item/$itemId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+        )
         val versions = extractCategoryVersions(response.body)
         if (versions.isNotEmpty()) {
             onFolderVersionsUpdated?.invoke(versions)

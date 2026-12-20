@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,7 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -427,6 +429,225 @@ internal fun BatchTeleportConfirmDialog(
                     .testTag("contact_set_batch_tp_message_input"),
             )
         }
+    }
+}
+
+internal enum class TeleportMessageMode(val defaultMessage: String) {
+    OFFER("Join me"),
+    REQUEST("Could you send me a teleport?"),
+}
+
+internal data class PendingTeleportPrompt(
+    val targetId: UUID,
+    val recipientName: String,
+    val mode: TeleportMessageMode,
+    val isFriend: Boolean = false,
+)
+
+internal const val MAX_TELEPORT_MESSAGE_UTF8_BYTES = 254
+
+/**
+ * Truncates [text] so its UTF-8 encoding does not exceed [maxBytes] without splitting
+ * multi-byte code points or surrogate pairs.
+ */
+internal fun truncateTeleportMessageUtf8(
+    text: String,
+    maxBytes: Int = MAX_TELEPORT_MESSAGE_UTF8_BYTES,
+): String {
+    if (maxBytes <= 0 || text.isEmpty()) return ""
+    var bytes = 0
+    var index = 0
+    while (index < text.length) {
+        val cp = Character.codePointAt(text, index)
+        val cpBytes = when {
+            cp <= 0x7F -> 1
+            cp <= 0x7FF -> 2
+            cp <= 0xFFFF -> 3
+            else -> 4
+        }
+        if (bytes + cpBytes > maxBytes) break
+        bytes += cpBytes
+        index += Character.charCount(cp)
+    }
+    return if (index == text.length) text else text.substring(0, index)
+}
+
+/**
+ * Shared prompt dialog for single-target teleport offers and requests, allowing the resident
+ * to customize the outgoing message (truncated to 254 UTF-8 bytes) and optionally adjust
+ * incoming friend teleport policies inline.
+ */
+@Composable
+internal fun TeleportMessageDialog(
+    recipientName: String,
+    mode: TeleportMessageMode,
+    onConfirm: (message: String) -> Unit,
+    onDismiss: () -> Unit,
+    isFriend: Boolean = false,
+    autoAcceptFriendTp: Boolean? = null,
+    onAutoAcceptFriendTpChange: ((Boolean) -> Unit)? = null,
+    busyExemptFriendsFromTpDecline: Boolean? = null,
+    onBusyExemptFriendsFromTpDeclineChange: ((Boolean) -> Unit)? = null,
+) {
+    var message by remember(recipientName, mode) { mutableStateOf(mode.defaultMessage) }
+    val cs = MaterialTheme.colorScheme
+    val fallbackRecipient = stringResource(R.string.social_people_resident_fallback)
+    val resolvedRecipient = recipientName.ifBlank { fallbackRecipient }
+    val titleRes = when (mode) {
+        TeleportMessageMode.OFFER -> R.string.social_teleport_offer_dialog_title
+        TeleportMessageMode.REQUEST -> R.string.social_teleport_request_dialog_title
+    }
+    val helperRes = when (mode) {
+        TeleportMessageMode.OFFER -> R.string.social_teleport_dialog_offer_helper
+        TeleportMessageMode.REQUEST -> R.string.social_teleport_dialog_request_helper
+    }
+    val confirmLabelRes = when (mode) {
+        TeleportMessageMode.OFFER -> R.string.social_teleport_dialog_send_offer
+        TeleportMessageMode.REQUEST -> R.string.social_teleport_dialog_send_request
+    }
+    val recipientLine = if (isFriend) {
+        stringResource(R.string.social_teleport_dialog_recipient_friend, resolvedRecipient)
+    } else {
+        stringResource(R.string.social_teleport_dialog_recipient, resolvedRecipient)
+    }
+    val showFriendPolicyCard = autoAcceptFriendTp != null &&
+        onAutoAcceptFriendTpChange != null &&
+        busyExemptFriendsFromTpDecline != null &&
+        onBusyExemptFriendsFromTpDeclineChange != null
+
+    ThemedDialog(
+        title = stringResource(titleRes),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("teleport_message_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    val resolved = truncateTeleportMessageUtf8(message.trim())
+                        .ifBlank { mode.defaultMessage }
+                    onConfirm(resolved)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("teleport_message_confirm_btn"),
+            ) {
+                Text(stringResource(confirmLabelRes))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("teleport_message_cancel_btn"),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.social_info_cancel))
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = recipientLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("teleport_message_recipient"),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThemedTextField(
+                    value = message,
+                    onValueChange = { message = truncateTeleportMessageUtf8(it) },
+                    label = { Text(stringResource(R.string.social_contact_sets_teleport_message_label)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("teleport_message_input"),
+                )
+                Text(
+                    text = stringResource(helperRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("teleport_message_helper"),
+                )
+            }
+            if (showFriendPolicyCard) {
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("teleport_message_friend_policy_card"),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.social_teleport_dialog_friend_policy_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.social_presence_auto_accept_friend_tp_title),
+                            summary = stringResource(R.string.social_presence_auto_accept_friend_tp_summary),
+                            checked = autoAcceptFriendTp,
+                            onCheckedChange = onAutoAcceptFriendTpChange,
+                            modifier = Modifier.testTag("teleport_dialog_auto_accept_friend_tp_switch"),
+                        )
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.social_presence_busy_exempt_friends_tp_title),
+                            summary = stringResource(R.string.social_presence_busy_exempt_friends_tp_summary),
+                            checked = busyExemptFriendsFromTpDecline,
+                            onCheckedChange = onBusyExemptFriendsFromTpDeclineChange,
+                            modifier = Modifier.testTag("teleport_dialog_busy_exempt_friends_tp_switch"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HostTeleportMessageDialog(
+    host: ViewerHost,
+    prompt: PendingTeleportPrompt,
+    onConfirm: (message: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val presence by host.session.presenceConfig.collectAsState()
+    TeleportMessageDialog(
+        recipientName = prompt.recipientName,
+        mode = prompt.mode,
+        isFriend = prompt.isFriend,
+        autoAcceptFriendTp = presence.autoAcceptFriendTp,
+        onAutoAcceptFriendTpChange = { enabled ->
+            host.updateFriendTeleportPolicy(autoAcceptFriendTp = enabled)
+        },
+        busyExemptFriendsFromTpDecline = presence.busyExemptFriendsFromTpDecline,
+        onBusyExemptFriendsFromTpDeclineChange = { enabled ->
+            host.updateFriendTeleportPolicy(busyExemptFriendsFromTpDecline = enabled)
+        },
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+internal fun HostTeleportPromptDispatcher(
+    host: ViewerHost,
+    prompt: PendingTeleportPrompt?,
+    onDismiss: () -> Unit,
+) {
+    prompt?.let { active ->
+        HostTeleportMessageDialog(
+            host = host,
+            prompt = active,
+            onConfirm = { msg ->
+                onDismiss()
+                val _ = runConnectedSessionAction(host.session) {
+                    when (active.mode) {
+                        TeleportMessageMode.OFFER -> host.session.offerTeleport(active.targetId, msg)
+                        TeleportMessageMode.REQUEST -> host.session.requestTeleport(active.targetId, msg)
+                    }
+                }
+            },
+            onDismiss = onDismiss,
+        )
     }
 }
 

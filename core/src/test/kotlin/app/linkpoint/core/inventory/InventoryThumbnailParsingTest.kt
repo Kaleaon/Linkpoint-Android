@@ -20,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.time.Instant
-import java.util.Date
 import java.util.UUID
 
 class InventoryThumbnailParsingTest {
@@ -239,10 +238,10 @@ class InventoryThumbnailParsingTest {
             assertEquals(0, parseWithCreatedAt(LlsdDate("not-a-date"))?.creationDate)
             assertEquals(0, parseWithCreatedAt(null)?.creationDate)
 
-            // Existing Number, java.util.Date, and String inputs keep working.
+            // Existing Number, Instant, and String inputs keep working.
             assertEquals(1_700_000_123, parseWithCreatedAt(1_700_000_123)?.creationDate)
             assertEquals(1_700_000_456, parseWithCreatedAt(1_700_000_456L)?.creationDate)
-            assertEquals(1_700_000_789, parseWithCreatedAt(Date(1_700_000_789_000L))?.creationDate)
+            assertEquals(1_700_000_789, parseWithCreatedAt(Instant.ofEpochSecond(1_700_000_789L))?.creationDate)
             assertEquals(1_700_001_000, parseWithCreatedAt("1700001000")?.creationDate)
             assertEquals(expectedIsoEpoch, parseWithCreatedAt("2026-04-01T12:34:56Z")?.creationDate)
         } finally {

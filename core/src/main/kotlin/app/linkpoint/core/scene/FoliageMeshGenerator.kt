@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -378,16 +379,33 @@ object FoliageMeshGenerator {
     /**
      * Compute a cache key discriminator for terrain-conforming grass:
      * returns `0L` for trees or when [heightmap] is absent/unloaded at [obj]'s position (allowing
-     * full cross-object geometry sharing), and a non-zero key incorporating `obj.localId` and
-     * `heightmap.version` when the grass patch conforms to loaded terrain.
+     * full cross-object geometry sharing), and a non-zero key incorporating `obj.localId`,
+     * `heightmap.version`, `obj.position`, `obj.rotation`, and `obj.scale` when the grass patch
+     * conforms to loaded terrain.
      */
     fun terrainConformanceKey(obj: SimObject, heightmap: Heightmap?): Long {
         if (!PCode.isGrass(obj.pcode) || heightmap == null) return 0L
         if (heightmap.at(obj.position.x, obj.position.y) == null) return 0L
-        val versionBits = (heightmap.version.toLong() and 0xFFFF_FFFFL) shl 32
-        val idBits = obj.localId and 0xFFFF_FFFFL
-        val key = versionBits xor (idBits * 0x9E37_79B9L)
+        var key = mixTerrainKey(heightmap.version.toLong(), obj.localId)
+        key = mixTerrainKey(key, normalizedFloatBits(obj.position.x))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.position.y))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.position.z))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.x))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.y))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.z))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.rotation.w))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.scale.x))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.scale.y))
+        key = mixTerrainKey(key, normalizedFloatBits(obj.scale.z))
         return if (key == 0L) 1L else key
+    }
+
+    private fun normalizedFloatBits(value: Float): Long = (if (value == 0f) 0f else value).toBits().toLong() and 0xFFFF_FFFFL
+
+    private fun mixTerrainKey(acc: Long, value: Long): Long {
+        var h = acc xor value
+        h *= 0x517cc1b727220a95L
+        return h xor (h ushr 32)
     }
 
     /**
@@ -578,9 +596,45 @@ object FoliageMeshGenerator {
         obj: SimObject,
         detailTier: Int = 3,
         heightmap: Heightmap? = null,
+    ): List<MeshFace> = buildGrassInternal(
+        speciesId = obj.treeSpecies,
+        position = obj.position,
+        rotation = obj.rotation,
+        scale = obj.scale,
+        detailTier = detailTier,
+        sampleHeight = if (heightmap != null) { x, y -> heightmap.at(x, y) } else null,
+    )
+
+    /**
+     * Generate grass geometry from immutable object transform and [HeightmapSnapshot] data so
+     * background tessellation workers never read mutable [SimObject] or [Heightmap] state.
+     */
+    fun buildGrassFromSnapshot(
+        speciesId: Int?,
+        position: Vec3,
+        rotation: Quat,
+        scale: Vec3,
+        detailTier: Int = 3,
+        heightmapSnapshot: HeightmapSnapshot? = null,
+    ): List<MeshFace> = buildGrassInternal(
+        speciesId = speciesId,
+        position = position,
+        rotation = rotation,
+        scale = scale,
+        detailTier = detailTier,
+        sampleHeight = if (heightmapSnapshot != null) { x, y -> heightmapSnapshot.at(x, y) } else null,
+    )
+
+    private fun buildGrassInternal(
+        speciesId: Int?,
+        position: Vec3,
+        rotation: Quat,
+        scale: Vec3,
+        detailTier: Int,
+        sampleHeight: ((Float, Float) -> Float?)?,
     ): List<MeshFace> {
         val tier = detailTier.coerceIn(0, 3)
-        val spec = grassSpecies(obj.treeSpecies)
+        val spec = grassSpecies(speciesId)
         val maxVerts = MAX_VERTICES_BY_TIER[tier]
         val maxTris = MAX_TRIANGLES_BY_TIER[tier]
 
@@ -592,9 +646,9 @@ object FoliageMeshGenerator {
         }
         val builder = FaceBuilder(FACE_GRASS)
         val rng = DeterministicRng(spec.speciesId * 3571 + 29173)
-        val scaleX = abs(obj.scale.x).coerceAtLeast(MIN_SCALE_EPS)
-        val scaleY = abs(obj.scale.y).coerceAtLeast(MIN_SCALE_EPS)
-        val scaleZ = abs(obj.scale.z).coerceAtLeast(MIN_SCALE_EPS)
+        val scaleX = abs(scale.x).coerceAtLeast(MIN_SCALE_EPS)
+        val scaleY = abs(scale.y).coerceAtLeast(MIN_SCALE_EPS)
+        val scaleZ = abs(scale.z).coerceAtLeast(MIN_SCALE_EPS)
 
         for (i in 0 until clusterCount) {
             // 2 crossed double-sided cards per cluster = 16 verts, 8 tris.
@@ -606,7 +660,7 @@ object FoliageMeshGenerator {
                 val dist = (0.14f + 0.30f * sqrt(i.toFloat() / clusterCount.toFloat())).coerceAtMost(0.42f)
                 (cos(angle) * dist) to (sin(angle) * dist)
             }
-            val baseZ = computeGrassLocalBaseZ(obj, lx, ly, scaleX, scaleY, scaleZ, heightmap)
+            val baseZ = computeGrassLocalBaseZ(position, rotation, lx, ly, scaleX, scaleY, scaleZ, sampleHeight)
             val bladeHeight = spec.bladeHeightFraction * (0.80f + rng.nextFloat() * 0.32f)
             val halfW = (spec.bladeWidth * (0.85f + rng.nextFloat() * 0.30f) * 0.5f).coerceIn(0.04f, 0.24f)
             val yaw = rng.nextFloat() * PI.toFloat()
@@ -630,33 +684,34 @@ object FoliageMeshGenerator {
     }
 
     private fun computeGrassLocalBaseZ(
-        obj: SimObject,
+        position: Vec3,
+        rotation: Quat,
         localX: Float,
         localY: Float,
         scaleX: Float,
         scaleY: Float,
         scaleZ: Float,
-        heightmap: Heightmap?,
+        sampleHeight: ((Float, Float) -> Float?)?,
     ): Float {
-        if (heightmap == null) return -0.5f
+        if (sampleHeight == null) return -0.5f
         val localOffset = Vec3(localX * scaleX, localY * scaleY, 0f)
-        val worldOffset = obj.rotation.rotate(localOffset)
-        val wx = obj.position.x + worldOffset.x
-        val wy = obj.position.y + worldOffset.y
-        val terrainZ = sampleBilinearTerrainHeight(heightmap, wx, wy) ?: return -0.5f
-        val localDeltaZ = ((terrainZ - obj.position.z) / scaleZ).coerceIn(-MAX_LOCAL_TERRAIN_Z_OFFSET, MAX_LOCAL_TERRAIN_Z_OFFSET)
+        val worldOffset = rotation.rotate(localOffset)
+        val wx = position.x + worldOffset.x
+        val wy = position.y + worldOffset.y
+        val terrainZ = sampleBilinearTerrainHeight(sampleHeight, wx, wy) ?: return -0.5f
+        val localDeltaZ = ((terrainZ - position.z) / scaleZ).coerceIn(-MAX_LOCAL_TERRAIN_Z_OFFSET, MAX_LOCAL_TERRAIN_Z_OFFSET)
         return localDeltaZ.takeIf { it.isFinite() } ?: -0.5f
     }
 
-    private fun sampleBilinearTerrainHeight(heightmap: Heightmap, x: Float, y: Float): Float? {
+    private fun sampleBilinearTerrainHeight(sampleHeight: (Float, Float) -> Float?, x: Float, y: Float): Float? {
         val x0 = floor(x).toInt().coerceIn(0, Heightmap.SIZE - 1)
         val y0 = floor(y).toInt().coerceIn(0, Heightmap.SIZE - 1)
         val x1 = (x0 + 1).coerceAtMost(Heightmap.SIZE - 1)
         val y1 = (y0 + 1).coerceAtMost(Heightmap.SIZE - 1)
-        val h00 = heightmap.at(x0.toFloat(), y0.toFloat()) ?: return null
-        val h10 = heightmap.at(x1.toFloat(), y0.toFloat()) ?: h00
-        val h01 = heightmap.at(x0.toFloat(), y1.toFloat()) ?: h00
-        val h11 = heightmap.at(x1.toFloat(), y1.toFloat()) ?: h00
+        val h00 = sampleHeight(x0.toFloat(), y0.toFloat()) ?: return null
+        val h10 = sampleHeight(x1.toFloat(), y0.toFloat()) ?: h00
+        val h01 = sampleHeight(x0.toFloat(), y1.toFloat()) ?: h00
+        val h11 = sampleHeight(x1.toFloat(), y1.toFloat()) ?: h00
         val fx = (x - x0).coerceIn(0f, 1f)
         val fy = (y - y0).coerceIn(0f, 1f)
         val h0 = h00 + (h10 - h00) * fx

@@ -92,6 +92,10 @@ object McpRuntime {
 
     @Volatile var appFunctionsEnabledProvider: () -> Boolean = { true }
 
+    @Volatile var externalRoutineIntentEnabledProvider: () -> Boolean = { false }
+
+    @Volatile var externalRoutineTriggerTokenProvider: () -> String = { "" }
+
     @Volatile var isSessionConnected: () -> Boolean = { false }
 
     internal fun updateStatus(next: McpRuntimeStatus) {

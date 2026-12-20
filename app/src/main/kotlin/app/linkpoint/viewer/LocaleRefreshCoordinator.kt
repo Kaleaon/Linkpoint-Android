@@ -66,7 +66,7 @@ object LocaleRefreshCoordinator {
             },
             refreshMcpApprovalNotifications = {
                 val host = app?.hostOrNull
-                host?.mcpApprovalNotifications?.refreshActiveNotification()
+                host?.mcpApprovalNotifications?.refreshActiveNotification(context)
             },
             refreshUpdateNotifications = {
                 val host = app?.hostOrNull
@@ -87,11 +87,11 @@ object LocaleRefreshCoordinator {
             },
             refreshParcelAudioMedia = {
                 val host = app?.hostOrNull
-                host?.refreshParcelAudioLocale()
+                host?.refreshParcelAudioLocale(context)
             },
             refreshVoiceLiveCaptions = {
                 val host = app?.hostOrNull
-                host?.refreshVoiceLiveCaptionsLocale()
+                host?.refreshVoiceLiveCaptionsLocale(context)
             },
             refreshLocalGridService = {
                 LocalGridService.ensureNotificationChannel(context)
@@ -119,7 +119,7 @@ object LocaleRefreshCoordinator {
             },
             refreshPresenceConfig = {
                 val host = app?.hostOrNull
-                host?.refreshPresenceConfigForLocale()
+                host?.refreshPresenceConfigForLocale(context)
             },
             refreshWearLocale = {
                 val _ = WearPresencePublisher.publishLocaleUpdate(appContext)

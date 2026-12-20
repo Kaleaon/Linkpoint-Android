@@ -56,6 +56,8 @@ class PresenceSettingsComposeRobolectricTest {
             autoResponseNonFriendsMessage = PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
             autoResponseMutedEnabled = false,
             autoResponseMutedMessage = PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+            autoAcceptFriendTp = false,
+            busyExemptFriendsFromTpDecline = false,
         )
     }
 
@@ -413,5 +415,33 @@ class PresenceSettingsComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Auto-Response").assertDoesNotExist()
+    }
+
+    @Test
+    fun presenceSettingsDialogPersistsFriendTeleportPolicyToggles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        resetPresenceDefaults(app)
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PresenceSettingsDialog(
+                    host = app.host,
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("presence_settings_save").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("presence_auto_accept_friend_tp_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("presence_busy_exempt_friends_tp_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("presence_settings_save").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(dismissed)
+        assertTrue(app.host.session.presenceConfig.value.autoAcceptFriendTp)
+        assertTrue(app.host.session.presenceConfig.value.busyExemptFriendsFromTpDecline)
+        assertTrue(app.host.prefs.autoAcceptFriendTp)
+        assertTrue(app.host.prefs.busyExemptFriendsFromTpDecline)
     }
 }

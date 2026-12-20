@@ -127,7 +127,7 @@ internal fun evaluatePlanetPreFlight(
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
 ): PlanetPreFlightDecision {
     val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
-    val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context)
+    val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
     return evaluatePlanetPreFlight(
         vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
@@ -455,7 +455,7 @@ class PlanetRenderer(
                 memoryBudgetProfile = memoryBudgetProfile,
                 workload = FilamentEngineWorkload.PLANET,
                 isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
-                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
+                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false),
             )
         },
         onVulkanInitFailed = { t ->
@@ -474,7 +474,7 @@ class PlanetRenderer(
      */
     private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+            RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
     private var renderer: Renderer? = null
     private var scene: Scene? = null
     private var view: View? = null

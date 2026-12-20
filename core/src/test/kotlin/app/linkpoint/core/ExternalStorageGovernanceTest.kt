@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
@@ -485,5 +486,127 @@ class ExternalStorageGovernanceTest {
         assertEquals(0L, ov.sharedExternalBytesUsed)
         assertEquals(0L, ov.activeGridBytesUsed)
         assertEquals(0L, manager.allGridsTotalBytesUsed())
+    }
+
+    @Test
+    fun overviewSeparatesReclaimableAndPreservedBytesAcrossActiveInactiveAndSharedContributors() {
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val kitelyKey = GridCacheKey.fromGrid(Grid.KITELY)
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "clear-lifecycle-separation"),
+            initialTotalLimitBytes = 256L * mib,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                    purgePriority = 0,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 2L * mib,
+                            perGridBytes = mapOf(
+                                agniKey to 3L * mib,
+                                osgridKey to 4L * mib,
+                            ),
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                    purgePriority = 1,
+                    bytesUsedProvider = { 30L * mib },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
+                    purgePriority = 2,
+                    bytesUsedProvider = { 6L * mib },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK,
+                    purgePriority = 3,
+                    perGridBytesProvider = {
+                        mapOf(
+                            agniKey to 1L * mib,
+                            osgridKey to 2L * mib,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                    purgePriority = 4,
+                    bytesUsedProvider = { 5L * mib },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                    purgePriority = 5,
+                    bytesUsedProvider = { 1L * mib },
+                    perGridBytesProvider = {
+                        mapOf(
+                            agniKey to 7L * mib,
+                            osgridKey to 8L * mib,
+                            kitelyKey to 9L * mib,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
+                    purgePriority = 6,
+                    bytesUsedProvider = { 3L * mib },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+        manager.textures.putImmediate("agni-tex", ByteArray(4096) { 0x42 })
+
+        val ov = manager.overview()
+
+        // Active grid (agni): 4096 B bucket + 3 MiB webview + 1 MiB lookbook reclaimable; 7 MiB chat logs preserved.
+        val expectedAgniReclaimable = 4096L + 3L * mib + 1L * mib
+        val expectedAgniPreserved = 7L * mib
+        assertEquals(expectedAgniReclaimable + expectedAgniPreserved, ov.activeGridBytesUsed)
+        assertEquals(expectedAgniReclaimable, ov.activeGridReclaimableBytes)
+        assertEquals(expectedAgniPreserved, ov.activeGridPreservedBytes)
+
+        val agniEntry = ov.gridEntries.first { it.gridKey == agniKey }
+        assertTrue(agniEntry.isActive)
+        assertEquals(expectedAgniReclaimable + expectedAgniPreserved, agniEntry.bytesUsed)
+        assertEquals(expectedAgniReclaimable, agniEntry.reclaimableBytes)
+        assertEquals(expectedAgniPreserved, agniEntry.preservedBytes)
+
+        // Inactive grid (osgrid): 4 MiB webview + 2 MiB lookbook reclaimable; 8 MiB chat logs preserved.
+        val osgridEntry = ov.gridEntries.first { it.gridKey == osgridKey }
+        assertEquals(14L * mib, osgridEntry.bytesUsed)
+        assertEquals(6L * mib, osgridEntry.reclaimableBytes)
+        assertEquals(8L * mib, osgridEntry.preservedBytes)
+
+        // Chat-log-only inactive grid (kitely): 0 B reclaimable; 9 MiB preserved.
+        val kitelyEntry = ov.gridEntries.first { it.gridKey == kitelyKey }
+        assertEquals(9L * mib, kitelyEntry.bytesUsed)
+        assertEquals(0L, kitelyEntry.reclaimableBytes)
+        assertEquals(9L * mib, kitelyEntry.preservedBytes)
+
+        // Shared storage: webview (2 MiB) + translation (30 MiB) reclaimable; filamat (6) + bug reports (5) + legacy chat (1) + appsearch (3) = 15 MiB preserved.
+        assertEquals(47L * mib, ov.sharedExternalBytesUsed)
+        assertEquals(32L * mib, ov.sharedReclaimableExternalBytes)
+        assertEquals(15L * mib, ov.sharedPreservedExternalBytes)
+        assertEquals(7, ov.sharedExternalContributorBytes.size)
+        assertEquals(ov.sharedExternalBytesUsed, ov.sharedExternalContributorBytes.values.sum())
+
+        // All grids + clear-all reclaimable excludes all preserved per-grid and shared bytes.
+        val expectedAllGridsReclaimable = expectedAgniReclaimable + 6L * mib
+        val expectedAllGridsPreserved = (7L + 8L + 9L) * mib
+        assertEquals(expectedAllGridsReclaimable, ov.allGridsReclaimableBytes)
+        assertEquals(expectedAllGridsPreserved, ov.allGridsPreservedBytes)
+        assertEquals(expectedAllGridsReclaimable + expectedAllGridsPreserved, ov.allGridsBytesUsed)
+        assertEquals(expectedAllGridsReclaimable + 32L * mib, ov.clearAllReclaimableBytes)
     }
 }

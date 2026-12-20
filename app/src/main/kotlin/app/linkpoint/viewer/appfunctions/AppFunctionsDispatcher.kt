@@ -22,6 +22,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
 
 /** Platform-agnostic error categories mapped to `AppFunctionException` error codes on API 36+. */
 internal enum class AppFunctionErrorKind {
@@ -40,6 +41,8 @@ internal enum class AppFunctionErrorKind {
  */
 internal sealed interface AppFunctionErrorReason {
     data object Disabled : AppFunctionErrorReason
+    data object ExternalIntentDisabled : AppFunctionErrorReason
+    data object InvalidTriggerToken : AppFunctionErrorReason
     data class UnknownFunction(val functionIdentifier: String) : AppFunctionErrorReason
     data object KillSwitchEngaged : AppFunctionErrorReason
     data object RunnerUninitialized : AppFunctionErrorReason
@@ -71,6 +74,10 @@ internal sealed interface AppFunctionErrorReason {
 
     fun formatLocalized(context: Context): String = when (this) {
         Disabled -> context.getString(R.string.app_functions_error_disabled)
+
+        ExternalIntentDisabled -> context.getString(R.string.external_routine_intent_error_disabled)
+
+        InvalidTriggerToken -> context.getString(R.string.external_routine_intent_error_invalid_token)
 
         is UnknownFunction -> context.getString(R.string.app_functions_error_unknown_function, functionIdentifier)
 
@@ -147,6 +154,8 @@ internal data class AppFunctionsExecutionContext(
     val quickRoutineRunner: QuickRoutineRunner?,
     val routinesProvider: () -> List<QuickRoutine>,
     val isAppFunctionsEnabled: () -> Boolean,
+    val isExternalRoutineIntentEnabled: () -> Boolean = { false },
+    val externalRoutineTriggerToken: () -> String = { "" },
 )
 
 /**
@@ -215,6 +224,73 @@ internal object AppFunctionsDispatcher {
             quickRoutineRunner = McpRuntime.quickRoutineRunner,
             routinesProvider = McpRuntime.routinesProvider,
             isAppFunctionsEnabled = McpRuntime.appFunctionsEnabledProvider,
+            isExternalRoutineIntentEnabled = McpRuntime.externalRoutineIntentEnabledProvider,
+            externalRoutineTriggerToken = McpRuntime.externalRoutineTriggerTokenProvider,
+        )
+    }
+
+    /**
+     * Dispatches an opt-in explicit external routine intent (`app.linkpoint.viewer.action.RUN_ROUTINE`)
+     * for API 29-35 automation apps (Tasker, MacroDroid, ADB).
+     *
+     * Requires both explicit user opt-in and a matching per-install encrypted trigger token before
+     * delegating to [dispatchQuickRoutine]. Never starts `McpBridgeService` or auto-logins.
+     */
+    suspend fun dispatchExternalRoutineIntent(
+        routineId: String?,
+        routineName: String?,
+        triggerToken: String?,
+        callingSource: String,
+        execContext: AppFunctionsExecutionContext,
+    ): AppFunctionDispatchResult {
+        val policy = execContext.policyController
+        val clientName = buildExternalIntentClientName(callingSource)
+        if (!execContext.isExternalRoutineIntentEnabled()) {
+            policy.recordAuditEvent(
+                clientName = clientName,
+                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
+                summary = "Blocked external routine intent while opt-in toggle is disabled",
+                decision = McpAuditDecision.DENIED_BY_POLICY,
+                note = "External intent triggers are disabled by default",
+            )
+            return AppFunctionDispatchResult.Error(
+                kind = AppFunctionErrorKind.DISABLED,
+                reason = AppFunctionErrorReason.ExternalIntentDisabled,
+            )
+        }
+
+        val expectedToken = execContext.externalRoutineTriggerToken().trim()
+        val suppliedToken = triggerToken?.trim().orEmpty()
+        val tokenValid = expectedToken.length >= MIN_TRIGGER_TOKEN_LENGTH &&
+            suppliedToken.isNotEmpty() &&
+            MessageDigest.isEqual(
+                expectedToken.toByteArray(Charsets.UTF_8),
+                suppliedToken.toByteArray(Charsets.UTF_8),
+            )
+        if (!tokenValid) {
+            policy.recordAuditEvent(
+                clientName = clientName,
+                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
+                summary = "Rejected external routine intent with missing or invalid trigger token",
+                decision = McpAuditDecision.DENIED_BY_POLICY,
+                note = "Invalid trigger token",
+            )
+            return AppFunctionDispatchResult.Error(
+                kind = AppFunctionErrorKind.DENIED,
+                reason = AppFunctionErrorReason.InvalidTriggerToken,
+            )
+        }
+
+        val arguments = buildJsonObject {
+            val cleanId = routineId?.trim().orEmpty()
+            val cleanName = routineName?.trim().orEmpty()
+            if (cleanId.isNotEmpty()) put("routineId", cleanId)
+            if (cleanName.isNotEmpty()) put("routineName", cleanName)
+        }
+        return dispatchQuickRoutine(
+            arguments = arguments,
+            clientName = clientName,
+            execContext = execContext,
         )
     }
 
@@ -394,7 +470,8 @@ internal object AppFunctionsDispatcher {
             )
 
         val disallowedStep = matched.steps.firstOrNull { step ->
-            !McpAppFunctionsSchema.isToolExposedToAppFunctions(step.toolName)
+            !QuickRoutineRunner.isToolAllowedInRoutine(step.toolName) ||
+                !McpAppFunctionsSchema.isToolExposedToAppFunctions(step.toolName)
         }
         if (disallowedStep != null) {
             policy.recordAuditEvent(
@@ -506,6 +583,13 @@ internal object AppFunctionsDispatcher {
         val cleaned = callingPackage.trim()
         return if (cleaned.isEmpty()) "AppFunctions" else "AppFunctions ($cleaned)"
     }
+
+    internal fun buildExternalIntentClientName(callingSource: String): String {
+        val cleaned = callingSource.trim().take(64)
+        return if (cleaned.isEmpty()) "External Intent" else "External Intent ($cleaned)"
+    }
+
+    private const val MIN_TRIGGER_TOKEN_LENGTH: Int = 16
 
     internal fun schemaForFunctionId(functionIdentifier: String): JsonObject? {
         val toolName = McpAppFunctionsSchema.toolNameFromFunctionId(functionIdentifier) ?: return null

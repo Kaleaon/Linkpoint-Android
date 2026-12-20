@@ -106,6 +106,7 @@ object VisualLensLinkExtractor {
 
                 is PairingPayload.LocalRegion,
                 is PairingPayload.McpClient,
+                is PairingPayload.RoutineTrigger,
                 -> {
                     actions += VisualLensActionItem.Pairing(
                         rawUri = trimmed,

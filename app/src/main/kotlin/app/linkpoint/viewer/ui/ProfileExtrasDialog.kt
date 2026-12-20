@@ -126,6 +126,7 @@ private class ProfileExtrasDialogState {
     var inspectedGroup by mutableStateOf<AvatarGroupEntry?>(null)
     var showGroupInviteDialog by mutableStateOf(false)
     var showFriendControlsDialog by mutableStateOf(false)
+    var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
 
     var picks by mutableStateOf<List<AvatarPickSummary>>(emptyList())
     var picksState by mutableStateOf<AsyncLoadState<List<AvatarPickSummary>>>(AsyncLoadState.Idle)
@@ -722,6 +723,38 @@ fun ProfileExtrasDialog(
                     setStatus(message, isError = true)
                 },
                 onDismiss = { showGroupInviteDialog = false },
+            )
+        }
+
+        pendingTeleportPrompt?.let { prompt ->
+            HostTeleportMessageDialog(
+                host = host,
+                prompt = prompt,
+                onConfirm = { msg ->
+                    pendingTeleportPrompt = null
+                    val res = runCatching {
+                        when (prompt.mode) {
+                            TeleportMessageMode.OFFER -> host.session.offerTeleport(prompt.targetId, msg)
+                            TeleportMessageMode.REQUEST -> host.session.requestTeleport(prompt.targetId, msg)
+                        }
+                    }
+                    if (res.isSuccess) {
+                        val successRes = when (prompt.mode) {
+                            TeleportMessageMode.OFFER -> R.string.social_profile_status_sent_tp_offer
+                            TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_sent
+                        }
+                        setStatus(context.getString(successRes, resolvedTitle))
+                    } else {
+                        val err = res.exceptionOrNull()
+                        if (err is CancellationException) throw err
+                        val fallbackRes = when (prompt.mode) {
+                            TeleportMessageMode.OFFER -> R.string.social_profile_error_send_tp_offer
+                            TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_failed
+                        }
+                        setStatus(err?.message ?: context.getString(fallbackRes), isError = true)
+                    }
+                },
+                onDismiss = { pendingTeleportPrompt = null },
             )
         }
 
@@ -2184,12 +2217,12 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
             ThemedButton(
                 enabled = isConnected,
                 onClick = {
-                    val res = runCatching { host.session.offerTeleport(id) }
-                    if (res.isSuccess) {
-                        setStatus(context.getString(R.string.social_profile_status_sent_tp_offer, resolvedTitle))
-                    } else {
-                        setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_tp_offer), isError = true)
-                    }
+                    pendingTeleportPrompt = PendingTeleportPrompt(
+                        targetId = id,
+                        recipientName = resolvedTitle,
+                        mode = TeleportMessageMode.OFFER,
+                        isFriend = friendRecord != null,
+                    )
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -2201,15 +2234,12 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
             ThemedButton(
                 enabled = isConnected,
                 onClick = {
-                    val res = runCatching { host.session.requestTeleport(id) }
-                    if (res.isSuccess) {
-                        setStatus(context.getString(R.string.social_profile_request_tp_sent, resolvedTitle))
-                    } else {
-                        setStatus(
-                            res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_request_tp_failed),
-                            isError = true,
-                        )
-                    }
+                    pendingTeleportPrompt = PendingTeleportPrompt(
+                        targetId = id,
+                        recipientName = resolvedTitle,
+                        mode = TeleportMessageMode.REQUEST,
+                        isFriend = friendRecord != null,
+                    )
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_request_tp_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
