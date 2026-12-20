@@ -4319,6 +4319,9 @@ class GlesWorldRenderer(
                 categoryBeacons = categoryBeacons,
                 beaconHalfWidth = effectiveFilter.beaconWidthMeters,
                 frustumCuller = activeBeaconCuller,
+                cameraPos = viewCamPos,
+                lighting = lighting,
+                bloomStrength = aurora.bloomStrength,
             )
         }
 
