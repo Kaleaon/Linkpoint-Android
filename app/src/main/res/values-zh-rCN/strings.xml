@@ -777,7 +777,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件物品</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">无法粘贴为链接</string>
     <string name="inventory_clipboard_paste_cd">将%1$s粘贴到%2$s</string>
+    <string name="inventory_clipboard_paste_failed">无法粘贴</string>
     <string name="inventory_clipboard_paste_link_cd">将指向%1$s的链接粘贴到%2$s</string>
     <string name="inventory_clipboard_pasted">已将“%1$s”粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link">已将指向“%1$s”的链接粘贴到%2$s。</string>

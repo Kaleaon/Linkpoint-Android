@@ -835,7 +835,9 @@
         <item quantity="many">%1$d elementos</item>
         <item quantity="other">%1$d elementos</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">No se pudo pegar como enlace</string>
     <string name="inventory_clipboard_paste_cd">Pegar %1$s en %2$s</string>
+    <string name="inventory_clipboard_paste_failed">No se pudo pegar</string>
     <string name="inventory_clipboard_paste_link_cd">Pegar enlace a %1$s en %2$s</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>

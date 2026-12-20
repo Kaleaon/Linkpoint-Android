@@ -301,6 +301,7 @@
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
     <string name="commerce_texture_rgb_opaque">RGB 불투명</string>
     <string name="commerce_texture_rgba_alpha">RGBA (알파)</string>
+    <string name="commerce_texture_uuid_clip_label">텍스처 UUID</string>
     <string name="commerce_upload_animation_priority_range">애니메이션 우선 순위 (0–6)</string>
     <string name="commerce_upload_balance_pill">균형: %1$s</string>
     <string name="commerce_upload_base_color_rgba">기본 색상 RGBA(%1$s, %2$s, %3$s, %4$s)</string>

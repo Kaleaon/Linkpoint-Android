@@ -12,7 +12,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease -x lintVitalRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 210 MiB (`220,200,960` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
 5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
-Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` + `cmake/3.22.1` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` (local pre-commit and pre-push guardrails) are executable. You can also run it manually:
 
@@ -362,9 +362,9 @@ a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 `chmod +x` in CI), a dependency verification failure after upgrading a
 library or plugin in `gradle/libs.versions.toml` (for open Dependabot Gradle
 PRs on `dependabot/gradle/*`, maintainers can run
-`.github/workflows/refresh-verification-metadata.yml` by commenting
-`/refresh-verification` on the PR or triggering `workflow_dispatch` with
-`pr_number` from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
+`.github/workflows/refresh-verification-metadata.yml` by triggering
+`workflow_dispatch` with `pr_number` from the Actions tab or
+`gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
 otherwise refresh `gradle/verification-metadata.xml` and
 `gradle/verification-keyring.keys` locally with
 `./gradlew :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :macrobenchmark:assembleBenchmark :wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:checkReleaseAarMetadata :wear:lintDebug :wear:lintRelease :wear:assembleDebug :wear:assembleRelease :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,

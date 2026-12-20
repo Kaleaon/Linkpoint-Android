@@ -864,7 +864,9 @@
         <item quantity="many">Объектов: %1$d</item>
         <item quantity="other">Объектов: %1$d</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">Не удалось вставить как ссылку</string>
     <string name="inventory_clipboard_paste_cd">Вставить %1$s в %2$s</string>
+    <string name="inventory_clipboard_paste_failed">Не удалось вставить</string>
     <string name="inventory_clipboard_paste_link_cd">Вставить ссылку на %1$s в %2$s</string>
     <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>

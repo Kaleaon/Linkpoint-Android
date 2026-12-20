@@ -19,6 +19,15 @@ data class PendingChatCommand(
     val message: String,
 )
 
+/** Pending `linkpoint://routine/<id>` trigger awaiting explicit user confirmation. */
+data class PendingRoutineTrigger(
+    val routineId: String,
+    val sourceLabel: String,
+    val routineName: String? = null,
+    val routineSummary: String? = null,
+    val stepSummaries: List<String> = emptyList(),
+)
+
 /** Loading/loaded/error state for the in-app Group Inspector opened from a viewer URI. */
 sealed class UriGroupInspectorState {
     data class Loading(
@@ -88,7 +97,10 @@ interface ViewerUriRouteTarget {
 
     fun onLocalRegionPairing(payload: PairingPayload.LocalRegion) = Unit
 
-    fun onRunRoutineTrigger(payload: PairingPayload.RoutineTrigger) = Unit
+    fun onRunRoutineTrigger(
+        payload: PairingPayload.RoutineTrigger,
+        sourceLabel: String? = null,
+    ) = Unit
 
     fun onRecordBreadcrumb(
         category: String,
@@ -125,8 +137,11 @@ class ViewerUriRouter(
             }
 
             is PairingPayload.RoutineTrigger -> {
-                target.onRecordBreadcrumb("routine", "Routine trigger URI received: ${pairing.routineId}")
-                target.onRunRoutineTrigger(pairing)
+                target.onRecordBreadcrumb(
+                    "routine",
+                    "Routine trigger URI queued for confirmation: ${pairing.routineId}",
+                )
+                target.onRunRoutineTrigger(pairing, sourceLabel)
                 return true
             }
 
@@ -145,7 +160,7 @@ class ViewerUriRouter(
         sourceLabel: String? = null,
     ): Boolean {
         val uri = NfcPairingHelper.extractUriFromNdefIntent(intent) ?: return false
-        return route(uri, sourceLabel)
+        return route(uri, sourceLabel = sourceLabel ?: "NFC")
     }
 
     fun routeAction(
