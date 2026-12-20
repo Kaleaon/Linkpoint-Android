@@ -1350,7 +1350,19 @@ open class ViewerService : Service() {
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
-            VoiceCallNotifications.ensureChannels(localized, nm)
+            val host = (context.applicationContext as? LinkpointApp)?.hostOrNull
+            if (host != null) {
+                VoiceCallNotifications.ensureChannels(
+                    context = localized,
+                    nm = nm,
+                    incomingRevision = host.incomingVoiceCallChannelRevision.value,
+                    incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
+                    missedRevision = host.missedVoiceCallChannelRevision.value,
+                    missedToneUri = host.missedVoiceCallToneUri.value,
+                )
+            } else {
+                VoiceCallNotifications.ensureChannels(localized, nm)
+            }
         }
 
         @OptIn(UnstableApi::class)

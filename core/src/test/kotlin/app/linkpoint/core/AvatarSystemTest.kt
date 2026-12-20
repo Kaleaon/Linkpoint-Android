@@ -3107,4 +3107,104 @@ class AvatarSystemTest {
             )
         }
     }
+
+    @Test
+    fun resolveFaceAndSecondaryTextureFiltersAllBomSentinelsForUnownedObjectsAndPreservesOwnedAttachments() {
+        assertEquals(11, AvatarTextureSlots.BOM_CHANNELS.size)
+
+        val avatarId = UUID.randomUUID()
+        val bakedBySlot = AvatarTextureSlots.BOM_CHANNELS.associate { it.bakedSlot to UUID.randomUUID() }
+        val ownerTextures = TextureEntry(
+            default = face(FaceAppearance.BLANK_ID),
+            faces = bakedBySlot.mapValues { (_, texId) -> face(texId) },
+        )
+        val ownerAppearance = AvatarAppearanceState(
+            avatarId = avatarId,
+            textures = ownerTextures,
+            authoritativeTexturesReceived = true,
+        )
+
+        // 1. All 11 official BoM sentinels on unowned objects resolve to null with isBom=false, isInvisible=false.
+        for (channel in AvatarTextureSlots.BOM_CHANNELS) {
+            val unownedBase = AvatarAppearanceResolver.resolveFaceTexture(
+                id = channel.sentinelUuid,
+                hasOwnerAvatar = false,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerTextures,
+            )
+            assertNull("Unowned ${channel.label} BoM base sentinel must resolve to null", unownedBase.textureId)
+            assertFalse("Unowned ${channel.label} BoM base sentinel must keep isBom=false", unownedBase.isBom)
+            assertFalse("Unowned ${channel.label} BoM base sentinel must keep isInvisible=false", unownedBase.isInvisible)
+            assertNull("Unowned ${channel.label} BoM base sentinel must have bomSlot=null", unownedBase.bomSlot)
+
+            val unownedSecondary = AvatarAppearanceResolver.resolveSecondaryTexture(
+                id = channel.sentinelUuid,
+                hasOwnerAvatar = false,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerTextures,
+            )
+            assertNull("Unowned ${channel.label} BoM secondary sentinel must resolve to null", unownedSecondary)
+
+            // Preserving isBom=false ensures AlphaResolver still hides fully transparent unowned faces normally.
+            assertTrue(
+                "Unowned face with filtered ${channel.label} sentinel must keep standard transparent-face hiding",
+                AlphaResolver.shouldHideTransparentFace(
+                    hud = false,
+                    isInvisibleTexture = unownedBase.isInvisible,
+                    faceAlpha = 1f,
+                    isBom = unownedBase.isBom,
+                    textureFullyTransparent = true,
+                ),
+            )
+
+            // 2. Owned avatar attachments still resolve all 11 BoM sentinels to the owner's baked texture with isBom=true.
+            val ownedBase = AvatarAppearanceResolver.resolveFaceTexture(
+                id = channel.sentinelUuid,
+                hasOwnerAvatar = true,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerTextures,
+            )
+            assertEquals("Owned ${channel.label} BoM base sentinel must map to baked texture", bakedBySlot[channel.bakedSlot], ownedBase.textureId)
+            assertTrue("Owned ${channel.label} BoM base sentinel must set isBom=true", ownedBase.isBom)
+            assertFalse("Owned ${channel.label} BoM base sentinel must not be invisible", ownedBase.isInvisible)
+            assertEquals(channel.bakedSlot, ownedBase.bomSlot)
+
+            val ownedSecondary = AvatarAppearanceResolver.resolveSecondaryTexture(
+                id = channel.sentinelUuid,
+                hasOwnerAvatar = true,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerTextures,
+            )
+            assertEquals("Owned ${channel.label} BoM secondary sentinel must map to baked texture", bakedBySlot[channel.bakedSlot], ownedSecondary)
+        }
+
+        // 3. Invisible and transparent built-in textures resolve to null with isInvisible=true, isBom=false.
+        for (invisibleId in listOf(AvatarTextureSlots.IMG_INVISIBLE, AvatarTextureSlots.IMG_TRANSPARENT)) {
+            val resolved = AvatarAppearanceResolver.resolveFaceTexture(invisibleId, hasOwnerAvatar = false)
+            assertNull(resolved.textureId)
+            assertFalse(resolved.isBom)
+            assertTrue(resolved.isInvisible)
+            assertNull(AvatarAppearanceResolver.resolveSecondaryTexture(invisibleId, hasOwnerAvatar = false))
+        }
+
+        // 4. Null, NULL_ID, and BLANK_ID resolve to null with isBom=false, isInvisible=false.
+        for (unsetId in listOf(null, FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID)) {
+            val resolved = AvatarAppearanceResolver.resolveFaceTexture(unsetId, hasOwnerAvatar = false)
+            assertNull(resolved.textureId)
+            assertFalse(resolved.isBom)
+            assertFalse(resolved.isInvisible)
+            assertNull(AvatarAppearanceResolver.resolveSecondaryTexture(unsetId, hasOwnerAvatar = false))
+        }
+
+        // 5. Regular texture UUIDs and synthetic media UUIDs pass through unchanged when unowned.
+        val regularTexId = UUID.randomUUID()
+        val syntheticMediaId = UUID.randomUUID()
+        for (passThroughId in listOf(regularTexId, syntheticMediaId)) {
+            val resolved = AvatarAppearanceResolver.resolveFaceTexture(passThroughId, hasOwnerAvatar = false)
+            assertEquals(passThroughId, resolved.textureId)
+            assertFalse(resolved.isBom)
+            assertFalse(resolved.isInvisible)
+            assertEquals(passThroughId, AvatarAppearanceResolver.resolveSecondaryTexture(passThroughId, hasOwnerAvatar = false))
+        }
+    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -75,6 +76,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +96,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -572,9 +576,15 @@ fun IncomingVoiceCallBanner(
                     }
                 }
             }
-            Row(
+            val densityTokens = LocalLinkpointLook.current.densityTokens
+            val actionButtonPadding = PaddingValues(
+                horizontal = INCOMING_CALL_ACTION_HORIZONTAL_PADDING,
+                vertical = densityTokens.controlVerticalPadding,
+            )
+            IncomingCallActionLayout(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
                 ThemedButton(
                     onClick = onAccept,
@@ -583,8 +593,8 @@ fun IncomingVoiceCallBanner(
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                     ),
+                    contentPadding = actionButtonPadding,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_accept_button"),
                 ) {
@@ -597,8 +607,8 @@ fun IncomingVoiceCallBanner(
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                    contentPadding = actionButtonPadding,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_decline_button"),
                 ) {
@@ -610,8 +620,8 @@ fun IncomingVoiceCallBanner(
                     ThemedButton(
                         onClick = onSilence,
                         variant = ThemedButtonVariant.TONAL,
+                        contentPadding = actionButtonPadding,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("voice_incoming_silence_button"),
                     ) {
@@ -628,6 +638,141 @@ fun IncomingVoiceCallBanner(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private val INCOMING_CALL_ACTION_HORIZONTAL_PADDING = 12.dp
+private val INCOMING_CALL_ACTION_FIT_SLACK = 2.dp
+private val INCOMING_CALL_ACTION_CHROME_WIDTH = 48.dp // 2 * 12dp horizontal padding + 18dp icon + 6dp spacer
+private val INCOMING_CALL_ACTION_MIN_LABEL_WIDTH_AT_1X = 64.dp
+
+/**
+ * Responsive action container for [IncomingVoiceCallBanner] that keeps all actions on a single
+ * equal-width row when every label fits without truncation, wraps `Silence` onto a balanced
+ * second row while keeping `Accept` and `Decline` side by side on compact phones, and reflows
+ * buttons onto separate full-width rows at extreme font scales (such as 2.0x).
+ *
+ * Implemented with standard [Layout] (never `BoxWithConstraints`) so `IntrinsicSize.Min` theme
+ * containers such as LCARS `PanelSpineContainer` can measure safely.
+ */
+@Composable
+private fun IncomingCallActionLayout(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 8.dp,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        if (measurables.isEmpty()) {
+            return@Layout layout(constraints.minWidth, constraints.minHeight) {}
+        }
+
+        val hGap = horizontalSpacing.roundToPx()
+        val vGap = verticalSpacing.roundToPx()
+        val fitSlackPx = INCOMING_CALL_ACTION_FIT_SLACK.roundToPx()
+        val effectiveFontScale = fontScale.coerceAtLeast(1f)
+        val minButtonWidthPx = (
+            INCOMING_CALL_ACTION_CHROME_WIDTH + INCOMING_CALL_ACTION_MIN_LABEL_WIDTH_AT_1X * effectiveFontScale
+            ).roundToPx()
+        val hasBoundedWidth = constraints.hasBoundedWidth
+        val availableWidth = constraints.maxWidth
+        val requiredWidths = measurables.map { measurable ->
+            maxOf(measurable.maxIntrinsicWidth(Constraints.Infinity) + fitSlackPx, minButtonWidthPx)
+        }
+
+        fun fitsEvenly(indices: List<Int>): Boolean {
+            if (!hasBoundedWidth || indices.size <= 1) return true
+            val totalGaps = hGap * (indices.size - 1)
+            val slotWidth = (availableWidth - totalGaps) / indices.size
+            if (slotWidth <= 0) return false
+            return indices.all { index -> requiredWidths[index] <= slotWidth }
+        }
+
+        val rows: List<List<Int>> = when {
+            !hasBoundedWidth -> listOf(measurables.indices.toList())
+
+            measurables.size == 3 -> when {
+                fitsEvenly(listOf(0, 1, 2)) -> listOf(listOf(0, 1, 2))
+                fitsEvenly(listOf(0, 1)) -> listOf(listOf(0, 1), listOf(2))
+                else -> listOf(listOf(0), listOf(1), listOf(2))
+            }
+
+            measurables.size == 2 -> when {
+                fitsEvenly(listOf(0, 1)) -> listOf(listOf(0, 1))
+                else -> listOf(listOf(0), listOf(1))
+            }
+
+            else -> buildList {
+                var current = mutableListOf<Int>()
+                for (i in measurables.indices) {
+                    val candidate = current + i
+                    if (current.isNotEmpty() && !fitsEvenly(candidate)) {
+                        add(current)
+                        current = mutableListOf(i)
+                    } else {
+                        current += i
+                    }
+                }
+                if (current.isNotEmpty()) add(current)
+            }
+        }
+
+        val measuredRows = rows.map { row ->
+            val totalGaps = hGap * (row.size - 1)
+            val baseSlotWidth = if (hasBoundedWidth) {
+                (availableWidth - totalGaps).coerceAtLeast(0) / row.size
+            } else {
+                0
+            }
+            val remainder = if (hasBoundedWidth) {
+                (availableWidth - totalGaps).coerceAtLeast(0) % row.size
+            } else {
+                0
+            }
+            row.mapIndexed { position, childIndex ->
+                val childConstraints = if (hasBoundedWidth) {
+                    val width = baseSlotWidth + if (position < remainder) 1 else 0
+                    Constraints(
+                        minWidth = width,
+                        maxWidth = width,
+                        minHeight = 0,
+                        maxHeight = Constraints.Infinity,
+                    )
+                } else {
+                    constraints.copy(minWidth = 0, minHeight = 0)
+                }
+                measurables[childIndex].measure(childConstraints)
+            }
+        }
+
+        val rowHeights = measuredRows.map { row -> row.maxOfOrNull { it.height } ?: 0 }
+        val totalHeight = (rowHeights.sum() + vGap * (measuredRows.size - 1))
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val totalWidth = if (hasBoundedWidth) {
+            availableWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        } else {
+            val widestRow = measuredRows.maxOfOrNull { row ->
+                row.sumOf { it.width } + hGap * (row.size - 1)
+            } ?: 0
+            widestRow.coerceIn(constraints.minWidth, constraints.maxWidth)
+        }
+
+        layout(totalWidth, totalHeight) {
+            var y = 0
+            measuredRows.forEachIndexed { rowIndex, row ->
+                val rowHeight = rowHeights[rowIndex]
+                var x = 0
+                row.forEach { placeable ->
+                    val yOffset = (rowHeight - placeable.height) / 2
+                    placeable.placeRelative(x = x, y = y + yOffset)
+                    x += placeable.width + hGap
+                }
+                y += rowHeight + vGap
             }
         }
     }
@@ -1451,9 +1596,9 @@ private fun ParticipantMixerRow(
     val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, displayName)
 
     val participantState = when {
-        muted -> "Muted"
-        participant.speaking -> "Speaking"
-        else -> "Silent"
+        muted -> stringResource(R.string.social_voice_badge_muted)
+        participant.speaking -> stringResource(R.string.social_voice_badge_speaking)
+        else -> stringResource(R.string.social_voice_badge_silent)
     }
 
     Surface(
