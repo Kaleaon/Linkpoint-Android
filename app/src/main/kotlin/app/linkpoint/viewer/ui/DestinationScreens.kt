@@ -55,7 +55,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -123,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -1069,10 +1069,9 @@ private fun TransactionsMetricTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
         shape = look.tileShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier,
     ) {
         Column(
@@ -1157,10 +1156,12 @@ private fun TransactionsInsightsSection(
                     modifier = Modifier.weight(1f),
                 )
                 if (isOverBudget && !expanded) {
-                    Surface(
-                        shape = look.badgeShape,
-                        color = cs.errorContainer,
+                    val alertPillShape = look.badgeShape
+                    ThemedSurface(
+                        shape = alertPillShape,
+                        containerColor = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
+                        useDefaultBorder = false,
                         modifier = Modifier.testTag("transactions_budget_alert_pill"),
                     ) {
                         Text(

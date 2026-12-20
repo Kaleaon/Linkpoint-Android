@@ -2918,7 +2918,7 @@ private fun PlacesTabStrip(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
             PlacesTabChip(
@@ -3259,50 +3259,6 @@ private fun PlacesPanelHeaderActions(
             onToggle = onToggleCollapsed,
             testTag = "places_collapse_toggle",
         )
-    }
-}
-
-@Composable
-private fun PlacesTabStrip(
-    effectiveTab: PlacesTab,
-    onSelectTab: (PlacesTab) -> Unit,
-) {
-    val tabItems = listOf(
-        Triple(
-            PlacesTab.FAVORITES,
-            stringResource(R.string.world_places_tab_favorites),
-            "places_tab_favorites",
-        ),
-        Triple(
-            PlacesTab.LANDMARKS,
-            stringResource(R.string.world_places_tab_landmarks),
-            "places_tab_landmarks",
-        ),
-        Triple(
-            PlacesTab.HISTORY,
-            stringResource(R.string.world_places_tab_history),
-            "places_tab_history",
-        ),
-        Triple(
-            PlacesTab.DESTINATIONS,
-            stringResource(R.string.world_places_tab_destinations),
-            "places_tab_destinations",
-        ),
-    )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
-            PlacesTabChip(
-                label = label,
-                selected = effectiveTab == tab,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag(tag),
-            )
-        }
     }
 }
 

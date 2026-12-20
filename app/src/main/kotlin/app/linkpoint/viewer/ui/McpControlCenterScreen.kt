@@ -1251,15 +1251,14 @@ private fun ExternalRoutineIntentCard(
     onRotateToken: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_external_routine_intent_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.external_routine_intent_card_title),

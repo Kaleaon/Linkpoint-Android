@@ -3925,10 +3925,9 @@ private fun ParcelMediaConfigCard(
     val mimeAutoLabel = stringResource(R.string.settings_parcel_admin_media_mime_none)
     val selectedMimeLabel = draft.mediaType.trim().ifBlank { mimeAutoLabel }
 
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -3966,10 +3965,9 @@ private fun ParcelMediaConfigCard(
                 },
             )
             Box(modifier = Modifier.fillMaxWidth()) {
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -4113,10 +4111,9 @@ private fun ParcelSearchListingCard(
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     val showDirectory = (draft.flags and ParcelFlags.SHOW_DIRECTORY) != 0L
 
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -4148,10 +4145,9 @@ private fun ParcelSearchListingCard(
                 modifier = Modifier.testTag("parcel_search_show_directory_switch"),
             )
             Box(modifier = Modifier.fillMaxWidth()) {
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

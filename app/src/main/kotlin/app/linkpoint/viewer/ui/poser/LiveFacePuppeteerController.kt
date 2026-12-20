@@ -113,12 +113,6 @@ class CameraXLiveFaceSessionFactory(
         val mainExecutor = ContextCompat.getMainExecutor(appContext)
         val landmarkerResult = FaceCaptureBridge.createStreamLandmarker(
             context = appContext,
-            onFrame = { frame ->
-                if (!closed.get()) onFrame(frame)
-            },
-            onError = { err ->
-                if (!closed.get()) onError(err)
-            },
         )
         val landmarker: FaceLandmarker? = landmarkerResult.getOrNull()
         if (landmarker == null) {
@@ -151,6 +145,9 @@ class CameraXLiveFaceSessionFactory(
                                     FaceCaptureBridge.processImageProxy(
                                         landmarker = landmarker,
                                         imageProxy = imageProxy,
+                                        onFrame = { frame ->
+                                            if (!closed.get()) onFrame(frame)
+                                        },
                                         onError = { err ->
                                             if (!closed.get()) onError(err)
                                         },
