@@ -24731,12 +24731,12 @@ class ViewerSession(
             experienceFetchInFlight.removeAll(uncached)
         }
 
-        if (missingOwnerIds.isNotEmpty()) {
-            requestNames(missingOwnerIds.toList())
-        }
         if (fetchedById.isNotEmpty()) {
             publishExperienceSummariesSnapshot()
             applyCachedSummariesToPrompts(fetchedById)
+        }
+        if (missingOwnerIds.isNotEmpty()) {
+            requestNames(missingOwnerIds.toList())
         }
     }
 
@@ -25891,12 +25891,13 @@ class ViewerSession(
 
     private fun updateExperiencePermissionNotification(prompt: ExperiencePermissionPrompt) {
         val refId = experiencePermissionRefId(prompt)
-        val title = prompt.displayTitle
-        val subtitle = buildExperienceNotificationSubtitle(prompt)
-        val body = prompt.displayDescription.ifBlank {
-            "This Experience is requesting permission to animate, attach temporary objects, control your camera, and teleport you."
-        }
         mutateNotifications { list ->
+            val latest = _experiencePermissions.value.firstOrNull { it.experienceId == prompt.experienceId } ?: prompt
+            val title = latest.displayTitle
+            val subtitle = buildExperienceNotificationSubtitle(latest)
+            val body = latest.displayDescription.ifBlank {
+                "This Experience is requesting permission to animate, attach temporary objects, control your camera, and teleport you."
+            }
             list.map { item ->
                 if (item.referenceId == refId && item.isActive) {
                     item.copy(
