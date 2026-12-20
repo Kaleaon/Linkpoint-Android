@@ -245,6 +245,24 @@ object AvatarRig {
     private val IDX_TORSO = JOINT_INDEX.getValue("mTorso")
     private val IDX_CHEST = JOINT_INDEX.getValue("mChest")
     private val IDX_HEAD = JOINT_INDEX.getValue("mHead")
+
+    private val IS_HEAD_REGION_JOINT: BooleanArray = BooleanArray(JOINTS.size) { i ->
+        var cur = i
+        while (cur >= 0) {
+            if (cur == IDX_HEAD) return@BooleanArray true
+            cur = PARENT_INDEX[cur]
+        }
+        false
+    }
+
+    /**
+     * Returns true when [jointName] is `mHead` or any descendant of `mHead` (`mSkull`, `mEyeLeft`,
+     * `mEyeRight`, `HEAD`, `mFaceRoot`, and all Bento `mFace*` bones), excluding `mNeck` and `NECK`.
+     */
+    fun isHeadRegionJoint(jointName: String): Boolean {
+        val idx = JOINT_INDEX[jointName] ?: return false
+        return IS_HEAD_REGION_JOINT[idx]
+    }
     private val IDX_COLLAR_LEFT = JOINT_INDEX.getValue("mCollarLeft")
     private val IDX_COLLAR_RIGHT = JOINT_INDEX.getValue("mCollarRight")
     private val IDX_SHOULDER_LEFT = JOINT_INDEX.getValue("mShoulderLeft")

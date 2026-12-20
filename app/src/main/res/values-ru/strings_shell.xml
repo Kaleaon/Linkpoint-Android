@@ -564,6 +564,7 @@
     <string name="service_title_reconnecting_grid">%1$s · Переподключение (%2$s)</string>
     <string name="shell_action_copy_link">Копировать ссылку</string>
     <string name="shell_action_link_copied">Ссылка скопирована</string>
+    <string name="shell_appearance_canonical_badge">Канонический</string>
     <string name="shell_apply_action">Применить</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Получение %1$d имени объекта…</item>
@@ -817,11 +818,13 @@
     <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
+    <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
     <string name="shell_grid_splash_endpoint_reset_password">Сбросить пароль</string>
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
+    <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">URL путеводителя мест для %1$s не настроен.</string>
     <string name="shell_grid_splash_note">Примечание: %1$s</string>
@@ -1078,6 +1081,7 @@
     <string name="shell_notification_center_response">Ответ</string>
     <string name="shell_notification_center_submit">Отправить</string>
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
+    <string name="shell_notification_web_link_clipboard_label">Веб-ссылка</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
@@ -1145,6 +1149,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
+    <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
     <string name="shell_skin_switch_metro_off">Выкл</string>
     <string name="shell_skin_switch_metro_on">Вкл</string>
     <string name="shell_skin_switch_off">ВЫКЛ</string>

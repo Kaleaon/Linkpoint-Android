@@ -76,8 +76,11 @@ jobs:
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
           STALE_LOG="${RUNNER_TEMP}/branch-hygiene-stale.log"
+          MERGED_REPORT="${RUNNER_TEMP}/branch-hygiene-merged.json"
+          STALE_REPORT="${RUNNER_TEMP}/branch-hygiene-stale.json"
           : > "${MERGED_LOG}"
           : > "${STALE_LOG}"
+          rm -f "${MERGED_REPORT}" "${STALE_REPORT}"
 
           MERGED_ARGS=(
             --fetch
@@ -85,6 +88,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}"
             --protect import-build
             --protect tests-only
+            --report-json "${MERGED_REPORT}"
           )
           if [ "${DRY_RUN}" = "true" ]; then
             MERGED_ARGS+=(--dry-run)
@@ -104,6 +108,7 @@ jobs:
               --repo "${GITHUB_REPOSITORY}"
               --protect import-build
               --protect tests-only
+              --report-json "${STALE_REPORT}"
             )
             if [ "${DRY_RUN}" = "true" ]; then
               STALE_ARGS+=(--dry-run)
@@ -111,11 +116,16 @@ jobs:
             python3 tools/ci/prune_merged_branches.py "${STALE_ARGS[@]}" 2>&1 | tee "${STALE_LOG}" || STALE_EXIT=$?
           fi
 
-          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND MERGED_LOG STALE_LOG MERGED_EXIT STALE_EXIT STALE_RAN
+          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND MERGED_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT STALE_EXIT STALE_RAN
           python3 - <<'PY'
+          import json
           import os
           import re
+          import sys
           from pathlib import Path
+
+          sys.path.insert(0, "tools/ci")
+          import prune_merged_branches
 
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if not summary_path:
@@ -132,6 +142,21 @@ jobs:
 
           merged_text = Path(os.environ["MERGED_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
           stale_text = Path(os.environ["STALE_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
+
+          def load_report(env_key: str):
+              raw_path = os.environ.get(env_key)
+              if not raw_path:
+                  return None
+              path = Path(raw_path)
+              if not path.is_file():
+                  return None
+              try:
+                  return json.loads(path.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  return None
+
+          merged_report = load_report("MERGED_REPORT")
+          stale_report = load_report("STALE_REPORT")
 
           def parse_counts(log_text: str) -> str:
               m_dry = re.search(r"Dry-run:\s+(\d+)\s+.+?branch\(es\)\s+eligible", log_text)
@@ -168,6 +193,11 @@ jobs:
           preserved_post_merge = list(dict.fromkeys(
               extract_preserved_post_merge(merged_text) + extract_preserved_post_merge(stale_text)
           ))
+          triage_lines = prune_merged_branches.render_hygiene_triage_markdown(
+              merged_report,
+              stale_report,
+              dry_run=dry_run,
+          )
 
           lines = [
               "### Branch Hygiene Summary",
@@ -180,6 +210,8 @@ jobs:
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",
               f"- **Preserved post-merge commit branches:** `{len(preserved_post_merge)}`",
+              "",
+              *triage_lines,
               "",
               "#### Merged / closed-PR branch reconciliation output",
               "```text",

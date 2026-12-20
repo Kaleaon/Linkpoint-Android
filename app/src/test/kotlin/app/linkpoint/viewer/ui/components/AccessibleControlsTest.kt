@@ -869,6 +869,18 @@ class AccessibleControlsTest {
         )
         assertEquals("Zoom 1.00x", TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero))
         assertEquals("Zoom 2.00x, panned", TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)))
+        val localizedLabels = TexturePreviewAccessibility.PreviewSemanticsLabels(
+            zoomState = "Zoomstufe %1\$s",
+            zoomPannedState = "Zoomstufe %1\$s, verschoben",
+        )
+        assertEquals(
+            "Zoomstufe 1.00x",
+            TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero, localizedLabels),
+        )
+        assertEquals(
+            "Zoomstufe 2.00x, verschoben",
+            TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f), localizedLabels),
+        )
 
         // At 1x zoom: Zoom in is available, pan/reset actions are omitted
         val actionsAt1x =
