@@ -42,10 +42,12 @@ import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
@@ -54,6 +56,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -11886,6 +11889,10 @@ class ViewerHost(
             waterActive = true,
             materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
             objects = diagObjects,
+            assetTelemetry = assetPipelineTelemetrySnapshot(),
+            networkTelemetry = networkTelemetrySnapshot(),
+            streamerStats = textureStreamerTelemetrySnapshot(),
+            simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
@@ -11894,6 +11901,30 @@ class ViewerHost(
             snapshot = fallbackSnap,
         )
     }
+
+    /** Compute an on-demand snapshot of texture, mesh, and material cache/HTTP/decode telemetry. */
+    fun assetPipelineTelemetrySnapshot(): AssetPipelineTelemetry = AssetPipelineTelemetry(
+        textures = textures.telemetrySnapshot(),
+        meshes = meshes.telemetrySnapshot(),
+        materials = materials.telemetrySnapshot(),
+        texturePreloadPending = textures.preloadPending,
+    )
+
+    /** Compute an on-demand snapshot of shared texture streamer queue depth and GPU staging counts. */
+    fun textureStreamerTelemetrySnapshot(): TextureStreamerTelemetry = sharedRenderPool.stats().let { st ->
+        TextureStreamerTelemetry(
+            queuedCount = st.streamingQueued,
+            activeCount = st.streamingActive,
+            readyForGpuCount = st.readyForGpuCount,
+            readyForGpuBytes = st.readyForGpuBytes,
+            asyncStreamsCompleted = st.asyncStreamsCompleted,
+            asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
+            failedStreams = st.failedStreams,
+        )
+    }
+
+    /** Compute an on-demand snapshot of UDP circuit bandwidth, loss, and EventQueue poll latency. */
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = session.networkTelemetrySnapshot()
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
         activeRenderEngineRegistry.register(engine)

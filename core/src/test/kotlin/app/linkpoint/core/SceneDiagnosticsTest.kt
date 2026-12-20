@@ -1,9 +1,12 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
@@ -14,7 +17,9 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.ScreenCoverageMetrics
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -1419,5 +1424,139 @@ class SceneDiagnosticsTest {
         val sanitizedTg = Json.parseToJsonElement(sanitizedJson).jsonObject["thermalGovernor"]!!.jsonObject
         assertEquals(JsonNull, sanitizedTg["thermalHeadroom"])
         assertEquals(0f, sanitizedTg["emaFrameTimeMs"]!!.jsonPrimitive.float, 0.001f)
+    }
+
+    @Test
+    fun `toJson and toMarkdown serialize asset streamer network and sim telemetry with null backward compatibility`() {
+        val populated = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Telemetry Region",
+            waterHeight = 20.0f,
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3(0f, 1f, 0f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 64.0f,
+            drawnCount = 10,
+            inSightTotalCount = 12,
+            regionObjectCount = 50,
+            avatarsCount = 2,
+            attachmentsCount = 1,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    ramHits = 80,
+                    diskHits = 15,
+                    misses = 5,
+                    httpErrors = 1,
+                    activeHttpRequests = 2,
+                    pending = 3,
+                    decodeCount = 10,
+                    decodeAvgMs = 4.5f,
+                    decodeMaxMs = 12.0f,
+                    decodeLastMs = 3.2f,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    ramHits = 40,
+                    diskHits = 8,
+                    misses = 2,
+                    decodeCount = 5,
+                    decodeAvgMs = 2.1f,
+                    decodeMaxMs = 6.0f,
+                    decodeLastMs = 1.9f,
+                ),
+                materials = AssetFetcherTelemetry(
+                    ramHits = 20,
+                    diskHits = 4,
+                    misses = 1,
+                    decodeCount = 4,
+                    decodeAvgMs = 0.8f,
+                    decodeMaxMs = 1.5f,
+                    decodeLastMs = 0.7f,
+                ),
+            ),
+            streamerStats = TextureStreamerTelemetry(
+                queuedCount = 7,
+                activeCount = 2,
+                readyForGpuCount = 14,
+                readyForGpuBytes = 4L * 1024L * 1024L,
+                failedStreams = 1,
+                asyncStreamsCompleted = 42,
+            ),
+            networkTelemetry = NetworkTelemetry(
+                udpInKbps = 128.4f,
+                udpOutKbps = 24.6f,
+                packetsSent = 500,
+                packetsReceived = 800,
+                packetsResent = 4,
+                packetsLost = 1,
+                packetLossRatio = 0.002f,
+                windowPacketLossRatio = 0.01f,
+                bytesOut = 50_000,
+                bytesIn = 240_000,
+                pingRttMs = 48,
+                eventQueuePollCount = 12,
+                eventQueueLastPollMs = 140,
+                eventQueueAvgPollMs = 185.5f,
+                eventQueueMaxPollMs = 420,
+            ),
+            simTelemetry = SimTelemetry(
+                timeDilation = 0.99f,
+                simFps = 44.8f,
+                physicsFps = 45.0f,
+                activeAgents = 18,
+                activeScripts = 320,
+                pingRttMs = 48,
+                updatedAtMs = 1_735_000_000_000L,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val json = SceneDiagnosticsFormatter.toJson(populated, prettyPrint = false)
+        val root = Json.parseToJsonElement(json).jsonObject
+        val assetJson = root["assetTelemetry"]!!.jsonObject
+        assertEquals(80, assetJson["textures"]!!.jsonObject["ramHits"]!!.jsonPrimitive.int)
+        assertEquals(4.5f, assetJson["textures"]!!.jsonObject["decodeAvgMs"]!!.jsonPrimitive.float, 0.01f)
+        val streamerJson = root["streamerStats"]!!.jsonObject
+        assertEquals(7, streamerJson["queuedCount"]!!.jsonPrimitive.int)
+        assertEquals(42, streamerJson["asyncStreamsCompleted"]!!.jsonPrimitive.int)
+        val netJson = root["networkTelemetry"]!!.jsonObject
+        assertEquals(128.4f, netJson["udpInKbps"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(48, netJson["pingRttMs"]!!.jsonPrimitive.int)
+        assertEquals(420, netJson["eventQueueMaxPollMs"]!!.jsonPrimitive.int)
+        val simJson = root["simTelemetry"]!!.jsonObject
+        assertEquals(44.8f, simJson["simFps"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(18, simJson["activeAgents"]!!.jsonPrimitive.int)
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(populated)
+        assertTrue(md.contains("Asset Pipeline"))
+        assertTrue(md.contains("Texture Streamer"))
+        assertTrue(md.contains("Network & Simulator"))
+
+        val nullCompat = populated.copy(
+            assetTelemetry = null,
+            streamerStats = null,
+            networkTelemetry = null,
+            simTelemetry = null,
+        )
+        val nullJson = SceneDiagnosticsFormatter.toJson(nullCompat, prettyPrint = false)
+        val nullRoot = Json.parseToJsonElement(nullJson).jsonObject
+        assertTrue(nullRoot["assetTelemetry"] == null || nullRoot["assetTelemetry"] == JsonNull)
+        assertTrue(nullRoot["streamerStats"] == null || nullRoot["streamerStats"] == JsonNull)
+        assertTrue(nullRoot["networkTelemetry"] == null || nullRoot["networkTelemetry"] == JsonNull)
+        assertTrue(nullRoot["simTelemetry"] == null || nullRoot["simTelemetry"] == JsonNull)
+
+        val nullMd = SceneDiagnosticsFormatter.toMarkdown(nullCompat)
+        assertFalse(nullMd.contains("## Asset Pipeline"))
+        assertFalse(nullMd.contains("## Texture Streamer"))
+        assertFalse(nullMd.contains("## Network & Simulator"))
     }
 }
