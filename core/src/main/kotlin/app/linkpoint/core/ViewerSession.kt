@@ -834,6 +834,16 @@ class ViewerSession(
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
 
+    /** Duration (ms) of the latest completed EventQueueGet HTTP poll, or `-1L` when unmeasured. */
+    @Volatile private var lastEventQueueLatencyMs: Long = -1L
+
+    /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
+    val eventQueueLatencyMs: Long? get() = lastEventQueueLatencyMs.takeIf { it >= 0L }
+
+    internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
+        lastEventQueueLatencyMs = latencyMs
+    }
+
     @Volatile private var currentCircuitCode: Int = 0
 
     @Volatile private var lastRebindStartedAt: Long = 0L
@@ -6307,6 +6317,9 @@ class ViewerSession(
                         },
                         onStatus = { status ->
                             lastEventQueueStatus = status
+                        },
+                        onPollElapsed = { elapsedMs, _ ->
+                            lastEventQueueLatencyMs = elapsedMs.coerceAtLeast(0L)
                         },
                         onEventError = { messageName, err ->
                             errorRecoveryManager?.logTelemetry(
@@ -34109,6 +34122,7 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
+        lastEventQueueLatencyMs = -1L
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false

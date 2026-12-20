@@ -208,6 +208,28 @@ data class WorldStats(
     val graphicsPssMb: Int = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
     /** Throttled off-thread `Debug.MemoryInfo` total process PSS in MB (`-1` when unmeasured). */
     val totalPssMb: Int = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
+    /** Rolling mean GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationMeanMs: Float? = null,
+    /** Rolling median (p50) GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationP50Ms: Float? = null,
+    /** Rolling 95th-percentile (p95) GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationP95Ms: Float? = null,
+    /** Explicit GPU duration measurement source (`null` when unmeasured). */
+    val gpuDurationSource: String? = null,
+    /** Live simulator FPS (`null` when unmeasured). */
+    val simFps: Float? = null,
+    /** Live simulator time dilation in `[0f, 1f]` (`null` when unmeasured). */
+    val timeDilation: Float? = null,
+    /** Live UDP ping RTT in milliseconds (`null` when unmeasured). */
+    val pingRttMs: Long? = null,
+    /** Live UDP packet loss ratio in `[0f, 1f]` (`null` when unmeasured). */
+    val packetLossRatio: Float? = null,
+    /** Latest EventQueueGet poll latency in milliseconds (`null` when unmeasured). */
+    val eventQueueLatencyMs: Long? = null,
+    /** Rolling mean JPEG 2000 decode latency in milliseconds (`null` when unmeasured). */
+    val j2kMeanDecodeMs: Float? = null,
+    /** Texture cache hit rate in `[0f, 1f]` (`null` when unmeasured). */
+    val textureCacheHitRate: Float? = null,
 )
 
 /**
@@ -1016,6 +1038,7 @@ internal object PostFrameGovernorReconciliation {
         textureBytes: Long,
         geometryBytes: Long,
         shadowBufferBytes: Long,
+        gpuWaitNanos: Long = FramePacingTelemetry.UNMEASURED_DURATION_NS,
     ) {
         frameTelemetry.recordRenderLoopFrame(
             frameDurationNanos = frameResult.effectiveFrameDurationNanos,
@@ -1029,6 +1052,7 @@ internal object PostFrameGovernorReconciliation {
             textureBytes = textureBytes,
             geometryBytes = geometryBytes,
             shadowBufferBytes = shadowBufferBytes,
+            gpuWaitNanos = gpuWaitNanos,
         )
     }
 
@@ -3786,15 +3810,18 @@ class WorldRenderer(
                 frameTimeNanos = frameTimeNanos,
             )
             textureDestroyer.onFrameCompleted()
-            val workNanos = System.nanoTime() - workStartNs
+            val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
+            val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
             val frameResult = framePacing.recordRenderedFrame(
                 frameTimeNanos = frameTimeNanos,
-                workNanos = workNanos,
+                workNanos = cpuWorkNanos,
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
+                gpuWaitNanos = frameSwapPhaseNs,
+                displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -4317,6 +4344,11 @@ class WorldRenderer(
         nowNanos: Long,
     ) {
         val snap = frameTelemetry.snapshot(nowNanos)
+        val sim = session.simTelemetry.value
+        val circuit = session.currentCircuit
+        val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
+        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+        val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
@@ -4346,6 +4378,17 @@ class WorldRenderer(
             nativePssMb = snap.nativePssMb,
             graphicsPssMb = snap.graphicsPssMb,
             totalPssMb = snap.totalPssMb,
+            gpuDurationMeanMs = snap.gpuDurationMeanMs,
+            gpuDurationP50Ms = snap.gpuDurationP50Ms,
+            gpuDurationP95Ms = snap.gpuDurationP95Ms,
+            gpuDurationSource = snap.gpuDurationSource,
+            simFps = sim.simFps,
+            timeDilation = sim.timeDilation,
+            pingRttMs = liveRtt,
+            packetLossRatio = liveLoss,
+            eventQueueLatencyMs = session.eventQueueLatencyMs,
+            j2kMeanDecodeMs = j2k.meanDecodeMs,
+            textureCacheHitRate = textureFetcherRef.cacheHitRate,
         )
     }
 
@@ -4881,15 +4924,18 @@ class WorldRenderer(
                 frameTimeNanos = frameTimeNanos,
             )
             textureDestroyer.onFrameCompleted()
-            val workNanos = System.nanoTime() - workStartNs
+            val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
+            val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
             val frameResult = framePacing.recordRenderedFrame(
                 frameTimeNanos = frameTimeNanos,
-                workNanos = workNanos,
+                workNanos = cpuWorkNanos,
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
+                gpuWaitNanos = frameSwapPhaseNs,
+                displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -4981,6 +5027,7 @@ class WorldRenderer(
             textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
+            gpuWaitNanos = frameSwapPhaseNs,
         )
     }
 

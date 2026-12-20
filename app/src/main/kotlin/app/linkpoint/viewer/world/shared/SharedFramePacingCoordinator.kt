@@ -333,16 +333,31 @@ class SharedFramePacingCoordinator(
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
+        val displayPeriodNanos = (1_000_000_000.0 / AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)).toLong()
+        val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
+        val healthyAdpfGpuNanos = if (safeGpuWaitNanos <= 0L) {
+            0L
+        } else if (swapInterval <= 1) {
+            safeGpuWaitNanos
+        } else {
+            (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+        }
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
             maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos, backpressureFloorNanos)
         } else {
-            safeWorkNanos
+            safeWorkNanos + healthyAdpfGpuNanos
         }
         val adpfGpuDurationNanos = if (backpressureActive) {
-            countedGpuWaitNanos
+            val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
+            val measuredBackpressureGpuNanos = if (swapInterval <= 1) {
+                safeGpuWaitNanos
+            } else {
+                (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+            }
+            maxOf(measuredBackpressureGpuNanos, backpressureGpuFloorNanos)
         } else {
-            0L
+            healthyAdpfGpuNanos
         }
 
         val previousTier = currentBudget.tier
@@ -396,7 +411,7 @@ class SharedFramePacingCoordinator(
             deadlineThresholdNanos,
             (targetIntervalNanos * 5L) / 4L,
         )
-        val adpfGpuDurationNanos = 0L
+        val adpfGpuDurationNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {

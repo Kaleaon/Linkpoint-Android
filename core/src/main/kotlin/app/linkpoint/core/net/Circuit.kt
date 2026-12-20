@@ -74,6 +74,15 @@ class Circuit @JvmOverloads constructor(
     private val packetsResentCount = AtomicLong(0L)
     private val packetsLostCount = AtomicLong(0L)
 
+    /** Total UDP packets transmitted on this circuit. */
+    val packetsSent: Long get() = packetsSentCount.get()
+
+    /** Total reliable UDP packets retransmitted on this circuit. */
+    val packetsResent: Long get() = packetsResentCount.get()
+
+    /** Total reliable UDP packets dropped after exhausting retries on this circuit. */
+    val packetsLost: Long get() = packetsLostCount.get()
+
     /** Estimated packet loss ratio in `[0f, 1f]` computed from resent and dropped reliable packets. */
     val packetLossRatio: Float
         get() {
