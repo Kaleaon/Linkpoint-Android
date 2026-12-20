@@ -1036,6 +1036,7 @@ class ModalTransitionAudioScopeComposeTest {
                                     cropRect = NormalizedCropRect.DEFAULT,
                                     onCropChange = {},
                                     onConfirmScan = {},
+                                    onRecapture = {},
                                     onCancel = {
                                         if (hasScanResult) {
                                             showingCrop = false
