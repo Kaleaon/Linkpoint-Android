@@ -479,13 +479,19 @@
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
     <string name="settings_brand_header_title">Linkpoint-Einstellungen</string>
+    <string name="settings_cache_bg_gltf_cached"> · %1$d glTF zwischengespeichert</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
         <item quantity="one">Automatische Speicherbereinigung aktiv · %1$d Avatar-Asset vorgewärmt</item>
         <item quantity="other">Automatische Speicherbereinigung aktiv · %1$d Avatar-Assets vorgewärmt</item>
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Auto-Bereinigung pausiert · asynchrones glTF- &amp; Asset-Caching aktiv</string>
     <string name="settings_cache_bg_panel_title">Hintergrund-Caching &amp; Auto-Bereinigung</string>
+    <string name="settings_cache_bg_queued"> · %1$d in Warteschlange</string>
+    <string name="settings_cache_bg_writes">Hintergrund-Schreibvorgänge: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Cache-Speicherdiagramm mit %1$s von %2$s belegt</string>
+    <string name="settings_cache_bucket_disabled">Deaktiviert</string>
+    <string name="settings_cache_bucket_hits_misses"> · %1$d Treffer / %2$d Fehlzugriffe</string>
+    <string name="settings_cache_bucket_items"> · %1$d Elemente</string>
     <string name="settings_cache_bucket_usage_cd">%1$s-Cache-Nutzung</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="one">%1$s / %2$s · %3$d Eintrag</item>
@@ -583,12 +589,16 @@
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
+    <string name="settings_cache_size_gb">%1$d GB</string>
+    <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s von %3$s belegt</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
         <item quantity="one">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grid)</item>
         <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
+    <string name="settings_cache_unit_gb">GB</string>
+    <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Aktiv</string>
     <string name="settings_cellular_data_saver_badge_standby">Bereitschaft</string>
     <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>
