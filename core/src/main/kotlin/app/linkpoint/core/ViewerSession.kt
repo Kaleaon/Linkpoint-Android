@@ -8026,6 +8026,7 @@ class ViewerSession(
                         hoverHeight = effectiveHover,
                         enforceMonotonicCofVersion = isSelf,
                         attachments = m.attachments,
+                        persistedVisualParams = m.visualParams,
                     )
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
@@ -15658,7 +15659,7 @@ class ViewerSession(
     private fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
         val c = circuit ?: return
         val appearance = scene.avatarAppearance(selfId)
-        val existingParams = appearance?.visualParams
+        val existingParams = appearance?.persistedVisualParams
         val params = when {
             visualParams != null && visualParams.isNotEmpty() -> visualParams
             existingParams != null && existingParams.isNotEmpty() -> existingParams
@@ -15971,7 +15972,7 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) return
         val wearablesSnapshot = HashMap(wornWearables.value)
         val appearance = scene.avatarAppearance(selfId)
-        val existingParams = appearance?.visualParams
+        val existingParams = appearance?.persistedVisualParams
         val params = when {
             visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
             existingParams != null && existingParams.isNotEmpty() -> existingParams.copyOf()
@@ -20596,6 +20597,7 @@ class ViewerSession(
                 }
             }
             persisted = true
+            val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
 
             if (appearanceBakeCoordinator.isSsaEnabled) {
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
@@ -20620,7 +20622,7 @@ class ViewerSession(
             } else {
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-                sendAgentSetAppearance(visualParams)
+                sendAgentSetAppearance(persistedVisualParams)
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
@@ -20906,6 +20908,30 @@ class ViewerSession(
     }
 
     /**
+     * Derive grid-sync visual parameters by applying only [savedWearable] onto the persisted
+     * parameter baseline in [scene], commit that result as the new persisted baseline, and update
+     * only [savedWearable]'s bytes in the live preview array so other dirty slots remain visible
+     * locally without leaking to the simulator.
+     */
+    private fun commitSavedWearableVisualParams(savedWearable: LLWearable): ByteArray {
+        val myId = selfId
+        val prev = scene.avatarAppearance(myId)
+        val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
+            ?: VisualParams.defaultParams()
+        val persistedNext = savedWearable.applyToVisualParams(persistedBase)
+        if (myId != null) {
+            val previewBase = prev?.visualParams?.takeIf { it.isNotEmpty() } ?: persistedBase
+            val previewNext = savedWearable.applyToVisualParams(previewBase)
+            scene.commitPersistedVisualParams(
+                avatarId = myId,
+                persistedVisualParams = persistedNext,
+                previewVisualParams = previewNext,
+            )
+        }
+        return persistedNext
+    }
+
+    /**
      * Persist edited [visualParams] in-place onto the currently worn modifiable body shape wearable.
      *
      * Fetches the current shape asset via `ViewerAsset` (preserving unedited parameters and
@@ -20982,9 +21008,9 @@ class ViewerSession(
                 )
                 updatedWearables
             }
-            applyLocalVisualParams(visualParams)
+            val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
             syncWearableAppearanceToGrid(
-                visualParams = visualParams,
+                visualParams = persistedVisualParams,
                 successMessage = "Saved body shape \"${savedItem.name}\"",
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
@@ -21086,9 +21112,9 @@ class ViewerSession(
                 )
                 updatedWearables
             }
-            applyLocalVisualParams(visualParams)
+            val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
             syncWearableAppearanceToGrid(
-                visualParams = visualParams,
+                visualParams = persistedVisualParams,
                 successMessage = "Saved and equipped new shape \"$cleanName\"",
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
@@ -21262,9 +21288,7 @@ class ViewerSession(
             updatedWearables
         }
 
-        val effectiveVisualParams = visualParams
-            ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        applyLocalVisualParams(effectiveVisualParams)
+        val effectiveVisualParams = commitSavedWearableVisualParams(preparedWearable)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
@@ -21396,9 +21420,7 @@ class ViewerSession(
             }
         }
 
-        val effectiveVisualParams = visualParams
-            ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        applyLocalVisualParams(effectiveVisualParams)
+        val effectiveVisualParams = commitSavedWearableVisualParams(prepared)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
@@ -23230,7 +23252,7 @@ class ViewerSession(
         val rawItems = inv.items[folderId].orEmpty()
         val unresolvedLinks = unresolvedFolderOutfitLinks(rawItems, inv)
         if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
-            if (!wearablesSyncedFromServer) {
+            if (!wornWearablesStore.isSyncedFromServer) {
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 val syncMsg = "Syncing current wearables from server; try again in a moment"
@@ -23254,7 +23276,7 @@ class ViewerSession(
                     folderId = folderId,
                     notifyUnsyncedWearables = false,
                 )
-                return if (result is OutfitActionResult.Success && result.itemCount == 0 && !wearablesSyncedFromServer) {
+                return if (result is OutfitActionResult.Success && result.itemCount == 0 && !wornWearablesStore.isSyncedFromServer) {
                     OutfitActionResult.Failed(syncMsg)
                 } else {
                     result
@@ -23707,6 +23729,7 @@ class ViewerSession(
                     folderId = folderId,
                     updatedWearables = prepared.updatedWearables,
                     appliedWearables = prepared.appliedWearables,
+                    appliedWearableSlots = prepared.appliedWearableEntries.mapTo(HashSet()) { it.first },
                     attachments = prepared.attachments,
                     replacedIds = prepared.replacedIds,
                     modifiedStackableSlots = prepared.modifiedStackableSlots,
