@@ -864,6 +864,7 @@ fun WorldMinimapOverlay(
     val panSouthLabel = stringResource(R.string.world_map_pan_south_cd)
     val panEastLabel = stringResource(R.string.world_map_pan_east_cd)
     val panWestLabel = stringResource(R.string.world_map_pan_west_cd)
+    val maskedResidentName = stringResource(R.string.world_minimap_masked_resident_name)
     val stepPan: (stepRight: Float, stepUp: Float) -> Unit = { stepRight, stepUp ->
         val (nextX, nextY) = MiniMapNavigation.applyStepPan(
             selfPos = currentSelfPosState.value,
@@ -1106,8 +1107,7 @@ fun WorldMinimapOverlay(
                                 rlvaCanShowNames = rlvaCanShowNames,
                                 onSelectNearest = { pip -> selectedPipId = pip.id },
                                 labels = minimapLabels,
-                                maskedResidentName =
-                                    stringResource(R.string.world_minimap_masked_resident_name),
+                                maskedResidentName = maskedResidentName,
                                 panNorthLabel = panNorthLabel,
                                 panSouthLabel = panSouthLabel,
                                 panEastLabel = panEastLabel,
