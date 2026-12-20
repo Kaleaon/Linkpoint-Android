@@ -30,28 +30,50 @@ class GeometryConsolidationTest {
     )
 
     @Test
-    fun `STRIDE is 24 bytes and HALF2 UV encoding round-trips unit range and clamps non-finite values to zero`() {
-        assertEquals(24, Geometry.STRIDE)
+    fun `STRIDE is 28 bytes and FLOAT2 UV packing preserves full precision and clamps non-finite values to zero`() {
+        assertEquals(28, Geometry.STRIDE)
 
-        val unitSamples = floatArrayOf(0f, 0.001f, 0.125f, 0.25f, 0.3333f, 0.5f, 0.75f, 0.999f, 1.0f, -1.5f, 4.25f)
-        for (sample in unitSamples) {
-            val encoded = Geometry.encodeUvHalf(sample)
-            val decoded = halfBitsToFloat(encoded)
-            val tolerance = if (sample in -1f..1f) 1e-3f else 5e-3f
-            assertEquals("HALF2 round-trip mismatch for $sample", sample, decoded, tolerance)
+        val samples = floatArrayOf(
+            0f,
+            0.001f,
+            0.125f,
+            0.25f,
+            0.3333f,
+            0.5f,
+            0.75f,
+            0.999f,
+            1.0f,
+            -1.5f,
+            4.25f,
+            -20.5f,
+            256.5f,
+            12345f / 65535f,
+            65534f / 65535f,
+        )
+        for (sample in samples) {
+            assertEquals("FLOAT2 sanitize mismatch for $sample", sample, Geometry.sanitizeUv(sample), 0f)
         }
 
         // Non-finite UVs must clamp to 0f rather than emitting NaN or +/-Infinity.
-        assertEquals(0.toShort(), Geometry.encodeUvHalf(Float.NaN))
-        assertEquals(0.toShort(), Geometry.encodeUvHalf(Float.POSITIVE_INFINITY))
-        assertEquals(0.toShort(), Geometry.encodeUvHalf(Float.NEGATIVE_INFINITY))
-        assertEquals(0f, halfBitsToFloat(Geometry.encodeUvHalf(Float.NaN)), 0f)
-        assertEquals(0f, halfBitsToFloat(Geometry.encodeUvHalf(Float.POSITIVE_INFINITY)), 0f)
-        assertEquals(0f, halfBitsToFloat(Geometry.encodeUvHalf(Float.NEGATIVE_INFINITY)), 0f)
+        assertEquals(0f, Geometry.sanitizeUv(Float.NaN), 0f)
+        assertEquals(0f, Geometry.sanitizeUv(Float.POSITIVE_INFINITY), 0f)
+        assertEquals(0f, Geometry.sanitizeUv(Float.NEGATIVE_INFINITY), 0f)
+
+        val uvBuf = ByteBuffer.allocateDirect(24).order(ByteOrder.nativeOrder())
+        Geometry.putUvFloat2(uvBuf, -20.5f, 256.5f)
+        Geometry.putUvFloat2(uvBuf, 12345f / 65535f, 65534f / 65535f)
+        Geometry.putUvFloat2(uvBuf, Float.NaN, Float.NEGATIVE_INFINITY)
+        uvBuf.flip()
+        assertEquals(-20.5f, uvBuf.getFloat(), 0f)
+        assertEquals(256.5f, uvBuf.getFloat(), 0f)
+        assertEquals(12345f / 65535f, uvBuf.getFloat(), 0f)
+        assertEquals(65534f / 65535f, uvBuf.getFloat(), 0f)
+        assertEquals(0f, uvBuf.getFloat(), 0f)
+        assertEquals(0f, uvBuf.getFloat(), 0f)
     }
 
     @Test
-    fun `packDynamicVerticesInto writes 24-byte vertices with HALF2 UVs at offset 20`() {
+    fun `static and dynamic packing write 28-byte vertices with exact FLOAT2 UVs at offsets 20 and 24`() {
         val positions = floatArrayOf(
             0f, 0f, 0f,
             1f, 0f, 0f,
@@ -62,16 +84,18 @@ class GeometryConsolidationTest {
             0f, 0f, 1f,
             0f, 0f, 1f,
         )
+        val meshU = 12345f / 65535f
+        val meshV = 65534f / 65535f
         val uvs = floatArrayOf(
-            0.0f,
-            0.25f,
-            0.5f,
-            1.0f,
+            -20.5f,
+            256.5f,
+            meshU,
+            meshV,
             Float.NaN,
             Float.POSITIVE_INFINITY,
         )
         val indices = intArrayOf(0, 1, 2)
-        val out = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val dynamicOut = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
         val bounds = FloatArray(6)
 
         Geometry.packDynamicVerticesInto(
@@ -80,17 +104,28 @@ class GeometryConsolidationTest {
             normals = normals,
             uvs = uvs,
             indices = indices,
-            out = out,
+            out = dynamicOut,
             outBoundsMinMax = bounds,
         )
 
-        assertEquals(3 * 24, out.remaining())
-        assertEquals(0.0f, halfBitsToFloat(out.getShort(0 * Geometry.STRIDE + 20)), 0f)
-        assertEquals(0.25f, halfBitsToFloat(out.getShort(0 * Geometry.STRIDE + 22)), 1e-4f)
-        assertEquals(0.5f, halfBitsToFloat(out.getShort(1 * Geometry.STRIDE + 20)), 1e-4f)
-        assertEquals(1.0f, halfBitsToFloat(out.getShort(1 * Geometry.STRIDE + 22)), 1e-4f)
-        assertEquals(0.0f, halfBitsToFloat(out.getShort(2 * Geometry.STRIDE + 20)), 0f)
-        assertEquals(0.0f, halfBitsToFloat(out.getShort(2 * Geometry.STRIDE + 22)), 0f)
+        val staticFace = MeshFace(
+            faceIndex = 0,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+        )
+        val staticOut = Geometry.packStaticFace(staticFace).vertexBuffer
+
+        for (out in listOf(dynamicOut, staticOut)) {
+            assertEquals(3 * 28, out.remaining())
+            assertEquals(-20.5f, out.getFloat(0 * Geometry.STRIDE + 20), 0f)
+            assertEquals(256.5f, out.getFloat(0 * Geometry.STRIDE + 24), 0f)
+            assertEquals(meshU, out.getFloat(1 * Geometry.STRIDE + 20), 0f)
+            assertEquals(meshV, out.getFloat(1 * Geometry.STRIDE + 24), 0f)
+            assertEquals(0.0f, out.getFloat(2 * Geometry.STRIDE + 20), 0f)
+            assertEquals(0.0f, out.getFloat(2 * Geometry.STRIDE + 24), 0f)
+        }
     }
 
     @Test
@@ -265,7 +300,7 @@ class GeometryConsolidationTest {
         cache["mesh-a"] = faces
 
         // Cache byte accounting equals exact total consolidated buffer bytes without double-counting.
-        val expectedTotalBytes = 70_000L * 24L + 210_000L * 4L
+        val expectedTotalBytes = 70_000L * 28L + 210_000L * 4L
         assertEquals(expectedTotalBytes, cache.totalEstimatedBytes)
 
         // Evict all entries, keeping face0 active while face1 and face2 retire.

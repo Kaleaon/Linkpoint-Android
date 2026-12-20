@@ -819,8 +819,10 @@ object AccessibleControlsDefaults {
     ): String = when {
         entry.kind == ChatKind.LOCAL && entry.chatType == 0 ->
             labels.whispersBody.announceFormat(entry.text)
+
         entry.kind == ChatKind.LOCAL && entry.chatType == 2 ->
             labels.shoutsBody.announceFormat(entry.text)
+
         else -> entry.text
     }
 
@@ -854,7 +856,9 @@ object AccessibleControlsDefaults {
         if (entries.size == 1) {
             return when (latest.kind) {
                 ChatKind.IM -> labels.incomingMessageFrom.announceFormat(sender, latestBody)
+
                 ChatKind.SYSTEM -> labels.systemNotice.announceFormat(latestBody)
+
                 ChatKind.LOCAL, ChatKind.OBJECT_IM ->
                     labels.incomingFrom.announceFormat(sender, latestBody)
             }
@@ -1052,11 +1056,6 @@ fun <T, K> rememberFrozenOrderList(
     }
 }
 
-/**
- * Pure state machine that suppresses historical chat scrollback on mount, filters outgoing and
- * muted messages, and coalesces bursts of newly arrived chat/IM or group-chat messages into
- * rate-limited polite announcements (`throttleMs`, default 1.5s).
- */
 /** Localized TalkBack chat-announcement templates; English defaults preserve tests. */
 data class ChatAnnouncementLabels(
     val unknownSender: String = "Unknown",
@@ -1233,6 +1232,11 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
 
 private fun String.announceFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
 
+/**
+ * Pure state machine that suppresses historical chat scrollback on mount, filters outgoing and
+ * muted messages, and coalesces bursts of newly arrived chat/IM or group-chat messages into
+ * rate-limited polite announcements (`throttleMs`, default 1.5s).
+ */
 class ChatAnnouncementCoalescer(
     val throttleMs: Long = AccessibleControlsDefaults.CHAT_ANNOUNCE_THROTTLE_MS,
     val labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
@@ -1446,10 +1450,6 @@ class ChatAnnouncementCoalescer(
     }
 }
 
-/**
- * Pure transition-key and announcement helpers for Auto-Pilot and Mini-Map waypoint strips so
- * 10 Hz `distanceMeters` updates never re-trigger TalkBack speech (WCAG 2.2 SC 4.1.3).
- */
 /** Localized Auto-Pilot TalkBack announcement templates; English defaults preserve tests. */
 data class AutoPilotAnnouncementLabels(
     val stopped: String = "Auto-Pilot stopped",
@@ -1468,12 +1468,16 @@ fun autoPilotAnnouncementLabels(): AutoPilotAnnouncementLabels = AutoPilotAnnoun
     walkingTo = stringResource(R.string.world_minimap_autopilot_announce_walking_to),
     arrived = stringResource(R.string.world_minimap_autopilot_announce_arrived),
     walkingToWaypoint =
-        stringResource(R.string.world_minimap_autopilot_announce_walking_to_waypoint),
+    stringResource(R.string.world_minimap_autopilot_announce_walking_to_waypoint),
     waypointEnded = stringResource(R.string.world_minimap_autopilot_announce_waypoint_ended),
 )
 
 private fun String.autoPilotAnnounceFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
 
+/**
+ * Pure transition-key and announcement helpers for Auto-Pilot and Mini-Map waypoint strips so
+ * 10 Hz `distanceMeters` updates never re-trigger TalkBack speech (WCAG 2.2 SC 4.1.3).
+ */
 object AutoPilotAnnouncementHelper {
     data class TransitionSnapshot(
         val key: String,

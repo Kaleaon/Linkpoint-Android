@@ -3770,12 +3770,18 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
             val stick = touchJoystickState
             val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
+            val dpadStrafeActive = resolveDpadStrafeActive(
+                theaterCockpitActive = theaterCockpitActive,
+                mode = activeCamMode,
+                preferredHorizontalMode = joystickHorizontalMode,
+            )
             val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
                 mode = activeCamMode,
                 stick = stick,
                 uiTurn = uiTurn,
                 stepStrafe = stepStrafe,
                 stepTurn = stepTurn,
+                dpadStrafeActive = dpadStrafeActive,
             )
             val activeTurnRate = when {
                 abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
@@ -8669,12 +8675,20 @@ internal data class ResolvedTouchHorizontalMovement(
     val stepTurn: Int,
 )
 
+internal fun resolveDpadStrafeActive(
+    theaterCockpitActive: Boolean,
+    mode: CameraMode,
+    preferredHorizontalMode: JoystickHorizontalMode,
+): Boolean = theaterCockpitActive &&
+    effectiveJoystickHorizontalMode(mode, preferredHorizontalMode) == JoystickHorizontalMode.STRAFE
+
 internal fun resolveTouchHorizontalMovementForCameraMode(
     mode: CameraMode,
     stick: TouchJoystickState,
     uiTurn: Int,
     stepStrafe: Int,
     stepTurn: Int,
+    dpadStrafeActive: Boolean = false,
 ): ResolvedTouchHorizontalMovement {
     val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
     return if (mode == CameraMode.MOUSELOOK) {
@@ -8694,13 +8708,17 @@ internal fun resolveTouchHorizontalMovementForCameraMode(
     } else {
         val activeTurnRate = when {
             stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
-            uiTurn != 0 -> uiTurn.toFloat()
+            !dpadStrafeActive && uiTurn != 0 -> uiTurn.toFloat()
             else -> 0f
         }
-        val strafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
+        val strafe = when {
+            stick.active && stick.strafeDir != 0 -> stick.strafeDir
+            dpadStrafeActive && uiTurn != 0 -> uiTurn
+            else -> stepStrafe
+        }
         val turn = when {
             stickTurnDir != 0 -> stickTurnDir
-            uiTurn != 0 -> uiTurn
+            !dpadStrafeActive && uiTurn != 0 -> uiTurn
             else -> stepTurn
         }
         ResolvedTouchHorizontalMovement(
