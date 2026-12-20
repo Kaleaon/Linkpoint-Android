@@ -1752,9 +1752,7 @@
     <string name="voice_missed_call_title">Chamada de voz perdida</string>
     <string name="voice_missed_channel">Chamadas de voz perdidas</string>
     <string name="voice_missed_group_call_title">Chamada de voz em grupo perdida</string>
-    <string name="voice_moderation_mute_all_failed">Não foi possível silenciar todos os participantes neste canal.</string>
     <string name="voice_moderation_speaker_failed">Não foi possível atualizar a moderação do participante. Tente novamente.</string>
-    <string name="voice_moderation_unmute_all_failed">Não foi possível ativar o som de todos os participantes neste canal.</string>
     <string name="voice_status_connected">Conectado.</string>
     <string name="voice_status_connecting">Conectando…</string>
     <string name="voice_status_listen_only">Ouça-apenas</string>

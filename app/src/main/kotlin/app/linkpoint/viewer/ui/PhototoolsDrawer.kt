@@ -2346,14 +2346,19 @@ private fun PhototoolsCameraRailSection(
                 ThemedChip(
                     selected = selectedEasing == easing,
                     onClick = { selectedEasing = easing },
-                    label = { Text(easing.label) },
+                    label = { Text(stringResource(easing.labelRes())) },
                     modifier = Modifier.testTag("phototools_rail_easing_${easing.name.lowercase()}"),
                 )
             }
         }
+        val draftRailName = stringResource(
+            R.string.phototools_camera_rail_default_name,
+            savedRails.size + 1,
+            durationSeconds.roundToInt(),
+        )
         fun buildDraftRail(recordOnPlay: Boolean): CameraRail = CameraRail(
             id = UUID.randomUUID().toString(),
-            name = "Rail ${savedRails.size + 1} (${durationSeconds.roundToInt()}s)",
+            name = draftRailName,
             keyframes = selectedKeyframes,
             durationSeconds = durationSeconds,
             easing = selectedEasing,
@@ -3062,8 +3067,8 @@ internal fun CustomSnapshotDimensionsRow(
     enabled: Boolean,
     onCustomSizeChange: (CustomSnapshotSize) -> Unit,
     testTagPrefix: String,
-    host: ViewerHost? = null,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

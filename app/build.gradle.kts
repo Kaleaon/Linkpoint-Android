@@ -637,7 +637,14 @@ android {
     // hosts (evaluated at execution time so host CPU/RAM values are not baked
     // into the configuration cache), cap larger hosts at defaultCap (2), and
     // allow explicit override via -Plinkpoint.appTestMaxParallelForks=<N> or
-    // -Plinkpoint.maxTestForks=<N>.
+    // -Plinkpoint.maxTestForks=<N>. Metaspace cap raised 512m -> 1024m and
+    // forkEvery=100 added 2026-12-20: at 4,889 tests / 797 app test files both
+    // CI executors died with OutOfMemoryError: Metaspace (34 tests) because
+    // Robolectric sandbox classloaders are cached for the life of the fork and
+    // forkEvery was unset (never recycle). The cap is a ceiling, not an
+    // allocation; forkEvery bounds retained class metadata regardless of suite
+    // growth. Heap stays 1536m (no heap OOM observed). RSS figures above predate
+    // the cap raise and should be re-measured with verify_gradle_memory_budget.
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.appTestMaxParallelForks")
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
@@ -656,6 +663,7 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
+            test.forkEvery = 100
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             val defaultCap = appTestDefaultMaxForksCap
             if (configuredAppTestMaxParallelForks != null) {
@@ -679,7 +687,7 @@ android {
                 )
             }
             test.jvmArgs(
-                "-XX:MaxMetaspaceSize=512m",
+                "-XX:MaxMetaspaceSize=1024m",
                 "-XX:+UseG1GC",
                 "-XX:SoftRefLRUPolicyMSPerMB=50",
             )

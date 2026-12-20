@@ -1757,7 +1757,7 @@ internal fun SettingsScreen(
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = ctx.getString(R.string.settings_lovense_discovery_error, e.message ?: "unreachable")
+                                                            lovenseFeedback = formatLovenseError(ctx, R.string.settings_lovense_discovery_error, e)
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -1781,12 +1781,11 @@ internal fun SettingsScreen(
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
-                                                            lovenseFeedback =
-                                                                if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
+                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.message)
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = ctx.getString(R.string.settings_lovense_pulse_error, e.message ?: "unreachable")
+                                                            lovenseFeedback = formatLovenseError(ctx, R.string.settings_lovense_pulse_error, e)
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -2533,7 +2532,9 @@ internal fun LocalRegionSettingsPanel(
                 enabled = false
                 prefs.localGridEnabled = false
                 LocalGridRuntime.update(
-                    LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+                    LocalGridStatus.Failed(
+                        e.message ?: context.getString(R.string.settings_local_region_service_start_failed),
+                    ),
                 )
             }
         } else {
@@ -2731,4 +2732,20 @@ internal fun LocalRegionSettingsPanel(
             )
         }
     }
+}
+
+private fun formatLovenseError(
+    ctx: android.content.Context,
+    @androidx.annotation.StringRes errorRes: Int,
+    err: Exception,
+): String = ctx.getString(errorRes, err.message ?: ctx.getString(R.string.settings_lovense_unreachable))
+
+private fun formatLovensePulseFeedback(
+    ctx: android.content.Context,
+    ok: Boolean,
+    message: String,
+): String = if (ok) {
+    ctx.getString(R.string.settings_lovense_test_pulse_sent)
+} else {
+    ctx.getString(R.string.settings_lovense_test_pulse_failed, message)
 }

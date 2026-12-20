@@ -305,7 +305,7 @@ fun PoserDrawer(
                                 localSelectedBone = joint.boneName
                             }
                         },
-                        label = { Text(joint.displayName) },
+                        label = { Text(stringResource(joint.labelRes())) },
                         modifier =
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -314,8 +314,9 @@ fun PoserDrawer(
                 }
             }
 
+            val activeJointLabel = stringResource(activeJoint.labelRes())
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_pitch, activeJoint.displayName),
+                label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
                 value = currentRot.pitchDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -329,7 +330,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_pitch_slider"),
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_yaw, activeJoint.displayName),
+                label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
                 value = currentRot.yawDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -343,7 +344,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_yaw_slider"),
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_roll, activeJoint.displayName),
+                label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
                 value = currentRot.rollDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -486,7 +487,10 @@ private fun PoserPublishAndCaptureSection(
                 val msg = writeResult.fold(
                     onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
                     onFailure = { err ->
-                        ctx.getString(R.string.world_poser_export_failed, err.message ?: ctx.getString(R.string.world_poser_export_io_error))
+                        ctx.getString(
+                            R.string.world_poser_export_failed,
+                            err.message ?: ctx.getString(R.string.world_poser_export_io_error),
+                        )
                     },
                 )
                 val _ = snack.showSnackbar(msg)

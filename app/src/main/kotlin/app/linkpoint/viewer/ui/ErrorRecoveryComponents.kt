@@ -255,7 +255,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                             reportNotice = if (captured != null) {
                                 host.bugReporter.uploadReportByIdNow(captured.id).message
                             } else {
-                                "Could not capture diagnostic bug report."
+                                ctx.getString(R.string.shell_bug_report_capture_failed)
                             }
                         } finally {
                             sendingToEndpoint = false

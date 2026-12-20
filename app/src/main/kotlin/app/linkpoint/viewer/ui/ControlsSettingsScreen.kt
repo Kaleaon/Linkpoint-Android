@@ -752,12 +752,14 @@ private fun BindingRow(
     onEditGamepad: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val primaryVisibleLabel = primaryKey?.displayLabel() ?: "Unbound"
-    val secondaryVisibleLabel = secondaryKey?.displayLabel() ?: "+ Alt"
-    val gamepadVisibleLabel = if (gamepadCode != 0) KeyChord.gamepadButtonLabel(gamepadCode) else "Pad —"
-    val primaryState = if (primaryKey != null) "Bound" else "Unbound"
-    val secondaryState = if (secondaryKey != null) "Bound" else "Unbound"
-    val gamepadState = if (gamepadCode != 0) "Bound" else "Unbound"
+    val unboundLabel = stringResource(R.string.settings_controls_binding_unbound)
+    val boundLabel = stringResource(R.string.settings_controls_binding_bound)
+    val primaryVisibleLabel = primaryKey?.displayLabel() ?: unboundLabel
+    val secondaryVisibleLabel = secondaryKey?.displayLabel() ?: stringResource(R.string.settings_controls_binding_add_alt)
+    val gamepadVisibleLabel = if (gamepadCode != 0) KeyChord.gamepadButtonLabel(gamepadCode) else stringResource(R.string.settings_controls_binding_pad_none)
+    val primaryState = if (primaryKey != null) boundLabel else unboundLabel
+    val secondaryState = if (secondaryKey != null) boundLabel else unboundLabel
+    val gamepadState = if (gamepadCode != 0) boundLabel else unboundLabel
 
     Surface(
         modifier = Modifier.fillMaxWidth(),

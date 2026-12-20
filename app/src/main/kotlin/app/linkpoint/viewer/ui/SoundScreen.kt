@@ -342,16 +342,15 @@ fun SoundScreen(host: ViewerHost) {
                 val parcelMusic = parcel?.musicUrl?.takeIf { it.isNotBlank() }
                 val activeUrl = audio.activeMusicUrl
                 val meta = audio.musicMeta
-                val musicStatus = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
+                val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
                 ThemedToolPanel(
                     title = stringResource(R.string.world_sound_parcel_music_title),
                     subtitle = buildString {
-                        append(musicStatus)
+                        append(musicStatusLabel)
                         meta.bitrateKbps?.let { append(" · $it kbps") }
                     },
                     accentColor = MaterialTheme.colorScheme.secondary,
                 ) {
-                    val musicStatusLabel = musicStatus
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

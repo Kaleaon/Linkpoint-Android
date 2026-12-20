@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -152,11 +153,11 @@ internal fun rememberGridLiveInfoState(
     host: ViewerHost,
     grid: Grid,
 ): GridLiveInfoState {
+    val context = LocalContext.current
     var liveInfo by remember(grid.key) { mutableStateOf<GridLiveInfo?>(null) }
     var infoError by remember(grid.key) { mutableStateOf<String?>(null) }
     var loadingInfo by remember(grid.key) { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(grid.key, refreshNonce) {
         if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
@@ -899,8 +900,8 @@ internal fun SlurlWebView(
     contentDescription: String? = null,
     appLanguageTag: String = "",
 ) {
+    val context = LocalContext.current
     val latestCallback by rememberUpdatedState(onSlurlSelected)
-    val context = androidx.compose.ui.platform.LocalContext.current
     val resolvedContentDescription = contentDescription?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.shell_slurl_webview_default_cd)
     var lastLoaded by remember(gridCacheKey) { mutableStateOf("") }

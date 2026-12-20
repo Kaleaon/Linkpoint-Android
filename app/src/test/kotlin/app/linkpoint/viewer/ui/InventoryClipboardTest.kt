@@ -476,7 +476,7 @@ class InventoryClipboardTest {
                 R.plurals.inventory_clipboard_pasted_link_many,
                 2,
                 2,
-                "My Inventory",
+                UiText.StringResource(R.string.inventory_picker_root_my_inventory),
             ),
             InventoryClipboardPolicy.formatPasteLinkNotice(
                 InventoryPasteLinkBatchResult(succeededPayloads = listOf(p1, p2), failedPayloads = emptyList()),

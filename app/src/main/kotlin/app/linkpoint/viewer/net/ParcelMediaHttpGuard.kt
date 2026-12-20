@@ -49,8 +49,7 @@ object ParcelMediaHttpGuard {
     }
 
     /** True when [url] is a playable public parcel-media URL within the cleartext scope. */
-    internal fun isAllowedParcelMediaUrl(url: String): Boolean =
-        StreamUrlResolver.isPlayableHttpUrl(url) && EndpointPolicy.isParcelMediaUrlAllowed(url)
+    internal fun isAllowedParcelMediaUrl(url: String): Boolean = StreamUrlResolver.isPlayableHttpUrl(url) && EndpointPolicy.isParcelMediaUrlAllowed(url)
 
     /**
      * True when a redirect from [fromScheme] to [targetUrl] stays within the

@@ -255,14 +255,14 @@ fun ScriptCautionModal(
     val ownerLabel = prompt.objectOwner.ifBlank { stringResource(R.string.system_dialog_unknown_fallback) }
     val permsLabel = prompt.permissionLabels.joinToString(", ")
     val title = if (prompt.isDebitRequest) {
-        "L$ Debit Permission Warning"
+        stringResource(R.string.social_script_caution_debit_title)
     } else {
-        "Elevated Script Permission Warning"
+        stringResource(R.string.social_script_caution_elevated_title)
     }
     val warningBody = if (prompt.isDebitRequest) {
-        "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+        stringResource(R.string.social_script_caution_debit_body)
     } else {
-        "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
+        stringResource(R.string.social_script_caution_elevated_body, permsLabel)
     }
 
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
@@ -1400,10 +1400,10 @@ private fun NotificationCard(
                         ?: item.attachmentName
                         ?: liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
-                        ?: "Attachment"
+                        ?: stringResource(R.string.social_notice_attachment_fallback)
                     val attachmentType = liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
-                        ?: "Item"
+                        ?: stringResource(R.string.social_notice_item_fallback)
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = cs.surfaceContainerHighest,

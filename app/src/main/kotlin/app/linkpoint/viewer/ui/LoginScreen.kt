@@ -650,7 +650,7 @@ fun LoginScreen(host: ViewerHost) {
         },
         onConfirmScannedLocalRegion = { scanned ->
             scannedCustomGridUri = scanned.loginUrl
-            scannedCustomGridLabel = scanned.label ?: "Local Region"
+            scannedCustomGridLabel = scanned.label ?: context.getString(R.string.shell_local_region_default_name)
             password = scanned.inviteCode
             passwordEditedManually = true
             showAddGridDialog = true

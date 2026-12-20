@@ -325,37 +325,24 @@ internal object TexturePreviewAccessibility {
 
     fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset = clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
 
-    fun formatZoomState(
-        zoom: Float,
-        pan: Offset,
-        labels: PreviewSemanticsLabels = PreviewSemanticsLabels.DEFAULT,
-    ): String {
-        val multiplier = AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))
-        val template = if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
-            labels.zoomPannedState
+    fun formatZoomState(zoom: Float, pan: Offset): UiText {
+        val zoomMult = AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))
+        return if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
+            UiText.StringResource(R.string.commerce_inv_texture_zoom_panned_state, zoomMult)
         } else {
-            labels.zoomState
+            UiText.StringResource(R.string.commerce_inv_texture_zoom_state, zoomMult)
         }
-        return template.replace("%1\$s", multiplier)
     }
-
-    private fun formatPreviewDescription(itemName: String): String = "Texture preview of $itemName"
 
     data class PreviewSemanticsLabels(
-        val zoomIn: String = "Zoom in",
-        val zoomOut: String = "Zoom out",
-        val panLeft: String = "Pan left",
-        val panRight: String = "Pan right",
-        val panUp: String = "Pan up",
-        val panDown: String = "Pan down",
-        val resetView: String = "Reset view",
-        val zoomState: String = "Zoom %1\$s",
-        val zoomPannedState: String = "Zoom %1\$s, panned",
-    ) {
-        companion object {
-            val DEFAULT = PreviewSemanticsLabels()
-        }
-    }
+        val zoomIn: String,
+        val zoomOut: String,
+        val panLeft: String,
+        val panRight: String,
+        val panUp: String,
+        val panDown: String,
+        val resetView: String,
+    )
 
     fun buildPreviewSemantics(
         itemName: String,
@@ -365,11 +352,12 @@ internal object TexturePreviewAccessibility {
         onZoomOut: () -> Unit,
         onPan: (dx: Float, dy: Float) -> Unit,
         onReset: () -> Unit,
-        previewDescription: String = formatPreviewDescription(itemName),
-        labels: PreviewSemanticsLabels = PreviewSemanticsLabels.DEFAULT,
+        previewDescription: String,
+        zoomStateDescription: String,
+        labels: PreviewSemanticsLabels,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = previewDescription
-        stateDescription = formatZoomState(zoom, pan, labels)
+        stateDescription = zoomStateDescription
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
                 add(
@@ -519,6 +507,7 @@ fun InventoryTexturePreviewDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val layout = LocalLinkpointLayout.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -654,6 +643,7 @@ fun InventoryTexturePreviewDialog(
                             onPan = applyPan,
                             onReset = resetView,
                             previewDescription = stringResource(R.string.commerce_inv_texture_preview_cd, item.name),
+                            zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString(),
                             labels = TexturePreviewAccessibility.PreviewSemanticsLabels(
                                 zoomIn = stringResource(R.string.world_map_action_zoom_in),
                                 zoomOut = stringResource(R.string.world_map_action_zoom_out),
@@ -662,8 +652,6 @@ fun InventoryTexturePreviewDialog(
                                 panUp = stringResource(R.string.commerce_inv_pan_up_cd),
                                 panDown = stringResource(R.string.commerce_inv_pan_down_cd),
                                 resetView = stringResource(R.string.commerce_inv_reset_view_cd),
-                                zoomState = stringResource(R.string.commerce_inv_texture_zoom_state),
-                                zoomPannedState = stringResource(R.string.commerce_inv_texture_zoom_panned_state),
                             ),
                         ),
                     )

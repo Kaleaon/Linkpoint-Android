@@ -1469,7 +1469,7 @@ private class WorldScreenState(
         val sv = surfaceViewRef ?: return
         capturingPhoto = true
         capturing360 = true
-        captureStatus = "Capturing 360° panorama…"
+        captureStatus = ctx.getString(R.string.world_snapshot_360_capturing)
         val metadata = currentSnapshotMetadata()
         scope.launch {
             try {
@@ -1491,7 +1491,7 @@ private class WorldScreenState(
                     },
                 )
                 if (captured != null && captured.size == 6) {
-                    captureStatus = "Stitching 360° equirectangular JPEG…"
+                    captureStatus = ctx.getString(R.string.world_snapshot_360_stitching)
                     val stitched = SnapshotCapture.stitch360PanoramaBitmap(
                         faces = captured.toTypedArray(),
                         outWidth = outWidth,
@@ -1509,7 +1509,11 @@ private class WorldScreenState(
                         )
                         host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                        captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
+                        captureStatus = if (saved != null) {
+                            ctx.getString(R.string.world_snapshot_360_saved, saved)
+                        } else {
+                            ctx.getString(R.string.world_snapshot_360_stitch_failed)
+                        }
                         snapshotPreviewIs360 = true
                         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                         snapshotPreviewMotionClip = null
@@ -1518,11 +1522,11 @@ private class WorldScreenState(
                         activeTool = ActiveWorldTool.NONE
                     } else {
                         performHaptic(HapticEffect.REJECT)
-                        captureStatus = "360° stitch failed"
+                        captureStatus = ctx.getString(R.string.world_snapshot_360_stitch_failed)
                     }
                 } else {
                     performHaptic(HapticEffect.REJECT)
-                    captureStatus = "360° capture interrupted"
+                    captureStatus = ctx.getString(R.string.world_snapshot_360_interrupted)
                 }
             } finally {
                 renderer.cubemapPoseOverride = null
@@ -4103,7 +4107,7 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
                 accepted = preview !is WorldDropAction.Rejected,
-                label = preview.label,
+                label = preview.label.asString(),
                 icon = preview.overlayIcon(),
                 testTag = "world_drag_drop_overlay",
             )
@@ -4477,7 +4481,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         maxOverlayWidth = topStartAvailableWidth,
                         showLagMeter = showLagMeter,
                         simTelemetry = simTelemetry,
-                        regionName = host.session.region.value?.name,
+                        regionName = currentRegion?.name,
                         onDisableLagMeter = { host.setShowLagMeter(false) },
                     )
                 }
@@ -7761,11 +7765,11 @@ internal fun WorldStatsAndPerformanceOverlay(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                 )
-                val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
-                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
-                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                val particlesLabel = "${stats.particles} Particles"
-                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
+                val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
+                val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
+                val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
+                val particlesLabel = stringResource(R.string.world_hud_stats_particles, stats.particles)
+                val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
                 Text(
                     stringResource(
                         R.string.world_world_avatars_particles,
@@ -7899,6 +7903,7 @@ internal fun BoxScope.WorldMinimapHud(
         host.recenterMiniMap()
     }
     val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
+    val residentFallbackLabel = stringResource(R.string.world_minimap_resident_fallback)
     val trackedAvatarId = miniMapState.trackedAvatarId
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
@@ -7908,7 +7913,7 @@ internal fun BoxScope.WorldMinimapHud(
         val label = if (!rlvaCanShowNames) {
             MinimapAccessibility.MASKED_RESIDENT_NAME
         } else {
-            av.name?.takeIf { it.isNotBlank() } ?: "Resident"
+            av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
         }
         host.syncTrackedMiniMapAvatarBeacon(
             avatarId = av.id,
@@ -9667,7 +9672,7 @@ private class WorldDragAndStylusState {
                             rayEndIsIntersection = action.targetPosition != null,
                         )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
+                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_rezzed_in_world, action.item.name)
                         }
                         onFeedback(msg, !result.isSuccess)
                     }
@@ -9675,7 +9680,7 @@ private class WorldDragAndStylusState {
                     is WorldDropAction.WearItem -> {
                         val result = host.session.wearItemResult(action.item, replace = false)
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: "Wearing ${action.item.name}."
+                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_wearing_item, action.item.name)
                         }
                         onFeedback(msg, !result.isSuccess)
                     }
@@ -9683,7 +9688,7 @@ private class WorldDragAndStylusState {
                     is WorldDropAction.ApplyTexture -> {
                         val liveObj = host.session.scene.get(action.targetLocalId)
                         if (liveObj == null) {
-                            onFeedback("Target object is no longer in range.", true)
+                            onFeedback(context.getString(R.string.world_drop_target_out_of_range), true)
                         } else {
                             val te = liveObj.textures ?: TextureEntry(
                                 FaceAppearance(
@@ -9707,12 +9712,12 @@ private class WorldDragAndStylusState {
                                 te.copyWithDefault(updatedFace, clearExplicit = true)
                             }
                             host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
-                            onFeedback(action.label, false)
+                            onFeedback(action.label.asString(context), false)
                         }
                     }
 
                     is WorldDropAction.Rejected -> {
-                        onFeedback(action.reason, true)
+                        onFeedback(action.reason.asString(context), true)
                     }
                 }
             }

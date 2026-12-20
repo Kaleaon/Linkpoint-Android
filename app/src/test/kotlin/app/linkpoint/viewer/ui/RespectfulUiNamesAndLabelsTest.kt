@@ -132,8 +132,14 @@ class RespectfulUiNamesAndLabelsTest {
     fun worldScreenAndMeshUploadDialogUsePlainViewerLabels() {
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val statsSection = worldSrc.substringAfter("else if (showRenderStats)").substringBefore("AnimatedVisibility(")
-        assertTrue("WorldScreen stats must use Shadows label", statsSection.contains("Shadows"))
-        assertTrue("WorldScreen stats must use Particles label", statsSection.contains("Particles"))
+        assertTrue(
+            "WorldScreen stats must use Shadows label resource",
+            statsSection.contains("R.string.world_hud_stats_shadows_suffix"),
+        )
+        assertTrue(
+            "WorldScreen stats must use Particles label resource",
+            statsSection.contains("R.string.world_hud_stats_particles"),
+        )
         assertFalse("WorldScreen stats must not expose raw CSM token", statsSection.contains("CSM"))
         assertFalse("WorldScreen stats must not expose raw ptcl token", statsSection.contains("ptcl"))
 

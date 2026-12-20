@@ -1652,9 +1652,7 @@
     <string name="voice_missed_call_title">音声通話の不在着信</string>
     <string name="voice_missed_channel">不在着信（音声）</string>
     <string name="voice_missed_group_call_title">グループ音声通話の不在着信</string>
-    <string name="voice_moderation_mute_all_failed">このチャンネルの全員をミュートできませんでした。</string>
     <string name="voice_moderation_speaker_failed">発言者のモデレーションを更新できませんでした。もう一度お試しください。</string>
-    <string name="voice_moderation_unmute_all_failed">このチャンネルの全員のミュートを解除できませんでした。</string>
     <string name="voice_status_connected">コネクティッド</string>
     <string name="voice_status_connecting">コネクティング</string>
     <string name="voice_status_listen_only">リスニングのみ</string>

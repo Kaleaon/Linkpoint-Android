@@ -30,6 +30,7 @@ import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -1153,15 +1154,27 @@ class AutoBugReporter(
      */
     suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
 
+    /** Localized upload summary; English fallback keeps context-free unit tests stable. */
+    private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String =
+        context?.getString(resId, *args) ?: fallback
+
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
             val endpoint = uploadEndpoint.value.trim()
             if (!isValidEndpoint(endpoint, endpointPolicy)) {
-                _lastUploadSummary.value = "Configure a valid HTTPS reporting endpoint first."
+                _lastUploadSummary.value =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_configure_endpoint,
+                        "Configure a valid HTTPS reporting endpoint first.",
+                    )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (appKey.isBlank()) {
-                _lastUploadSummary.value = "Ingest key not configured; reports remain safely queued on device."
+                _lastUploadSummary.value =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_ingest_key_missing_many,
+                        "Ingest key not configured; reports remain safely queued on device.",
+                    )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (isRemoteUploadBlocked(endpoint)) {
@@ -1172,7 +1185,11 @@ class AutoBugReporter(
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (!isManual && !networkOnlineProvider() && !isLoopbackEndpoint(endpoint)) {
-                _lastUploadSummary.value = "Offline — pending bug reports queued until connectivity returns."
+                _lastUploadSummary.value =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_offline_queued,
+                        "Offline — pending bug reports queued until connectivity returns.",
+                    )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             val currentVersion = currentAppVersionLabel()
@@ -1183,7 +1200,11 @@ class AutoBugReporter(
                 }
             if (pending.isEmpty()) {
                 clearPreUiCrashMarker()
-                _lastUploadSummary.value = "All captured reports have already been sent."
+                _lastUploadSummary.value =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_all_sent,
+                        "All captured reports have already been sent.",
+                    )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             _uploadingReports.value = true
@@ -1219,10 +1240,30 @@ class AutoBugReporter(
                 }
                 val summary =
                     when {
-                        haltedOnAuth -> "Bug reporting key rejected (HTTP 401); reports remain queued."
-                        failed == 0 -> "Sent $sent bug report(s) to reporting endpoint."
-                        sent == 0 -> "Failed to send $failed bug report(s); queued to retry."
-                        else -> "Sent $sent report(s); $failed remain queued."
+                        haltedOnAuth ->
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_auth_rejected_many,
+                                "Bug reporting key rejected (HTTP 401); reports remain queued.",
+                            )
+                        failed == 0 ->
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_sent_many,
+                                "Sent $sent bug report(s) to reporting endpoint.",
+                                sent,
+                            )
+                        sent == 0 ->
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_failed_many,
+                                "Failed to send $failed bug report(s); queued to retry.",
+                                failed,
+                            )
+                        else ->
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_sent_some_queued,
+                                "Sent $sent report(s); $failed remain queued.",
+                                sent,
+                                failed,
+                            )
                     }
                 _lastUploadSummary.value = summary
                 Log.i(TAG, summary)
@@ -1241,12 +1282,20 @@ class AutoBugReporter(
         uploadMutex.withLock {
             val endpoint = uploadEndpoint.value.trim()
             if (!isValidEndpoint(endpoint, endpointPolicy)) {
-                val msg = "Configure a valid HTTPS reporting endpoint first."
+                val msg =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_configure_endpoint,
+                        "Configure a valid HTTPS reporting endpoint first.",
+                    )
                 _lastUploadSummary.value = msg
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
             if (appKey.isBlank()) {
-                val msg = "Endpoint ingest key not configured; report remains queued on device."
+                val msg =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_ingest_key_missing_one,
+                        "Endpoint ingest key not configured; report remains queued on device.",
+                    )
                 _lastUploadSummary.value = msg
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
@@ -1256,7 +1305,11 @@ class AutoBugReporter(
             }
             val report = _reports.value.firstOrNull { it.id == reportId }
             if (report == null) {
-                val msg = "Bug report is no longer available on device."
+                val msg =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_report_unavailable,
+                        "Bug report is no longer available on device.",
+                    )
                 _lastUploadSummary.value = msg
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
@@ -1265,34 +1318,58 @@ class AutoBugReporter(
                 when (val outcome = uploadSingleReport(report, endpoint)) {
                     UploadOutcome.Sent -> {
                         authRejectedDuringSession = false
-                        val msg = "Sent report ${report.fingerprint} to reporting endpoint."
+                        val msg =
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_sent_one,
+                                "Sent report ${report.fingerprint} to reporting endpoint.",
+                                report.fingerprint,
+                            )
                         _lastUploadSummary.value = msg
                         SingleUploadResult(uploaded = true, message = msg)
                     }
 
                     UploadOutcome.AuthRejected -> {
                         authRejectedDuringSession = true
-                        val msg = "Bug reporting key rejected (HTTP 401); report remains queued."
+                        val msg =
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_auth_rejected_one,
+                                "Bug reporting key rejected (HTTP 401); report remains queued.",
+                            )
                         _lastUploadSummary.value = msg
                         SingleUploadResult(uploaded = false, message = msg)
                     }
 
                     UploadOutcome.SecretRejected -> {
                         val msg =
-                            "Server rejected report ${report.fingerprint} (HTTP 422 secret check); " +
-                                "will not retry as-is."
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_secret_rejected,
+                                "Server rejected report ${report.fingerprint} (HTTP 422 secret check); " +
+                                    "will not retry as-is.",
+                                report.fingerprint,
+                            )
                         _lastUploadSummary.value = msg
                         SingleUploadResult(uploaded = false, message = msg)
                     }
 
                     UploadOutcome.DroppedTooLarge -> {
-                        val msg = "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation)."
+                        val msg =
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_dropped_oversized,
+                                "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation).",
+                                report.fingerprint,
+                            )
                         _lastUploadSummary.value = msg
                         SingleUploadResult(uploaded = false, message = msg)
                     }
 
                     is UploadOutcome.TransientFailure -> {
-                        val msg = "Upload failed for report ${report.fingerprint} (${outcome.error})."
+                        val msg =
+                            uploadMessage(
+                                R.string.shell_bug_report_upload_failed_one,
+                                "Upload failed for report ${report.fingerprint} (${outcome.error}).",
+                                report.fingerprint,
+                                outcome.error,
+                            )
                         _lastUploadSummary.value = msg
                         SingleUploadResult(uploaded = false, message = msg)
                     }

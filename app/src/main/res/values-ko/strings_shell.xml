@@ -570,6 +570,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">읽지 않음 %1$d건</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">질화 된 추락 보고서가 준비되었습니다. 보고서 엔드포인트, GitHub Issues, 다운로드 또는 세부 사항을 검사하십시오.</string>
     <string name="shell_bug_report_all_count">전체 (%1$d)</string>
@@ -588,6 +591,7 @@
     <string name="shell_bug_report_auto_upload_title">로깅 / 보고 엔드포인트에 자동 업로드</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">버팀대 HTTPS 엔드포인트</string>
     <string name="shell_bug_report_capabilities">기능 (%1$s): %2$s</string>
+    <string name="shell_bug_report_capture_failed">진단 버그 보고서를 캡처할 수 없습니다.</string>
     <string name="shell_bug_report_captured_section">캡처된 보고서 (%1$d)</string>
     <string name="shell_bug_report_captured_test">민감 정보가 제거된 테스트 버그 보고서를 수집했습니다.</string>
     <string name="shell_bug_report_capturing_and_sending">수집 및 전송 중…</string>
@@ -596,6 +600,7 @@
     <string name="shell_bug_report_clear_all">모든 것</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
+    <string name="shell_bug_report_cleared_filamat_cache">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">%1$d 캡처 된 보고서 정리</item>
     </plurals>
@@ -609,12 +614,17 @@
     <string name="shell_bug_report_copy_report_cd">보고서 복사</string>
     <string name="shell_bug_report_could_not_create">버그 보고서를 만들 수 없습니다.</string>
     <string name="shell_bug_report_could_not_load_image">선택한 이미지를 불러올 수 없습니다.</string>
+    <string name="shell_bug_report_crash_announcement">이전 세션의 충돌이 감지되었습니다: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">충돌 감지됨 — 버그 보고서 보내기</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">사용자 정의 .mat 쉐이더는 모바일 OpenGL ES .filamat binaries 및 캐시의 persist로 기본적으로 On-device를 컴파일합니다.</string>
     <string name="shell_bug_report_delete_report_cd">보고서 삭제</string>
+    <string name="shell_bug_report_detail_3d_scene_report">3D 장면 보고서</string>
+    <string name="shell_bug_report_detail_stack_trace">스택 추적</string>
     <string name="shell_bug_report_details">제품 정보</string>
     <string name="shell_bug_report_device_summary">기기: %1$s · Android %2$s · %3$s
 지역: %4$s · 테마: %5$s/%6$s · 머티리얼: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">자동 버그 캡처와 정제를 확인하기 위해 진단에서 수동으로 실행했습니다.</string>
+    <string name="shell_bug_report_diagnostic_test_title">진단 테스트 버그 보고서</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">충돌 보고서 알림 닫기</string>
     <string name="shell_bug_report_downloads">다운로드: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">다운로드 폴더로 내보내기 실패: %1$s</string>
@@ -653,6 +663,7 @@
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s면 %2$d: 정점%3$d/면%4$d (퇴화=%5$d) · 법선반전=%6$s (불일치=%7$d, 내부=%8$d) · UV반전=%9$s (삼각%10$d) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D 메시 무결성 검사</string>
     <string name="shell_bug_report_mesh_scan_copied">3D 메시 진단 보고서를 클립보드에 복사했습니다.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">3D 메시 메타데이터 스캔과 함께 미리 채워진 GitHub 이슈를 열었습니다.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -719,6 +730,7 @@
     <string name="shell_bug_report_sending_to_endpoint">엔드포인트로 전송 중…</string>
     <string name="shell_bug_report_session_diag_profile_title">세션 진단 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">세션 진단</string>
+    <string name="shell_bug_report_shader_error_detail">오류: %1$s</string>
     <string name="shell_bug_report_shader_error_state">셰이더 오류</string>
     <string name="shell_bug_report_share">공유</string>
     <string name="shell_bug_report_share_report_cd">보고서 공유</string>
@@ -734,6 +746,21 @@
     <string name="shell_bug_report_steps_to_reproduce_what_happened">퇴직 단계 &amp; 무슨 일이 있었</string>
     <string name="shell_bug_report_test_capture">관련 기사</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">검사되는 합계: %1$s · 건강한: %2$s · 조각: %3$s</string>
+    <string name="shell_bug_report_upload_all_sent">캡처된 보고서가 모두 이미 전송되었습니다.</string>
+    <string name="shell_bug_report_upload_auth_rejected_many">버그 보고 키가 거부되었습니다(HTTP 401). 보고서는 대기열에 남아 있습니다.</string>
+    <string name="shell_bug_report_upload_auth_rejected_one">버그 보고 키가 거부되었습니다(HTTP 401). 보고서는 대기열에 남아 있습니다.</string>
+    <string name="shell_bug_report_upload_configure_endpoint">먼저 유효한 HTTPS 보고 엔드포인트를 구성하세요.</string>
+    <string name="shell_bug_report_upload_dropped_oversized">너무 큰 보고서 %1$s을(를) 삭제했습니다(잘라낸 후 HTTP 413).</string>
+    <string name="shell_bug_report_upload_failed_many">버그 보고서 %1$d개 전송에 실패했습니다. 재시도를 위해 대기열에 있습니다.</string>
+    <string name="shell_bug_report_upload_failed_one">보고서 %1$s 업로드에 실패했습니다(%2$s).</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_many">수집 키가 구성되지 않았습니다. 보고서는 기기 대기열에 안전하게 남아 있습니다.</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_one">엔드포인트 수집 키가 구성되지 않았습니다. 보고서는 기기 대기열에 남아 있습니다.</string>
+    <string name="shell_bug_report_upload_offline_queued">오프라인 — 연결이 돌아올 때까지 보류 중인 버그 보고서가 대기열에 있습니다.</string>
+    <string name="shell_bug_report_upload_report_unavailable">버그 보고서를 기기에서 더 이상 사용할 수 없습니다.</string>
+    <string name="shell_bug_report_upload_secret_rejected">서버가 보고서 %1$s을(를) 거부했습니다(HTTP 422 비밀 검사). 그대로 재시도하지 않습니다.</string>
+    <string name="shell_bug_report_upload_sent_many">버그 보고서 %1$d개를 보고 엔드포인트로 전송했습니다.</string>
+    <string name="shell_bug_report_upload_sent_one">보고서 %1$s을(를) 보고 엔드포인트로 전송했습니다.</string>
+    <string name="shell_bug_report_upload_sent_some_queued">보고서 %1$d개를 전송했습니다. %2$d개가 대기열에 남아 있습니다.</string>
     <string name="shell_bug_report_viewer">구경꾼: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">무엇을 하고 계신가요? (선택 사항)</string>
     <string name="shell_cancel_action">취소</string>
@@ -842,6 +869,7 @@
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
+    <string name="shell_local_region_default_name">로컬 리전</string>
     <string name="shell_login_128kbps">128KBPS의 경우</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
@@ -950,6 +978,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · 그리드 로그인</string>
     <string name="shell_login_sound">사운드</string>
     <string name="shell_login_start_at">시작하다</string>
+    <string name="shell_login_start_custom_placeholder">사용자 지정 리전 또는 SLurl</string>
     <string name="shell_login_start_favorites">즐겨찾기</string>
     <string name="shell_login_start_recent_locations">최근 위치</string>
     <string name="shell_login_swiss_grid_access">01 · 그리드 접속</string>
@@ -1148,6 +1177,8 @@
     <string name="shell_split_cockpit_pane_search">검색</string>
     <string name="shell_split_cockpit_pane_sound">사운드</string>
     <string name="shell_split_cockpit_pane_voice">음성</string>
+    <string name="shell_state_off">꺼짐</string>
+    <string name="shell_state_on">켜짐</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>
