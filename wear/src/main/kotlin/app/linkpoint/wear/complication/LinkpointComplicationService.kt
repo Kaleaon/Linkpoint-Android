@@ -15,6 +15,7 @@ import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.wear.R
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.ui.WearMainActivity
+import app.linkpoint.wear.ui.isolateWearDynamicName
 
 /**
  * Pure, testable builder for Linkpoint Watch Face Complication data.
@@ -83,7 +84,8 @@ internal fun buildLinkpointComplicationData(
             contentDescription = cdText,
         ).setTitle(
             PlainComplicationText.Builder(
-                norm.regionName ?: context.getString(R.string.wear_app_name),
+                norm.regionName?.let { isolateWearDynamicName(it) }
+                    ?: context.getString(R.string.wear_app_name),
             ).build(),
         ).setTapAction(tapAction)
             .build()
