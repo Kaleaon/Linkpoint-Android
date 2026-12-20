@@ -87,6 +87,10 @@
             android:name="asset_statements"
             android:resource="@string/asset_statements" />
 
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.Linkpoint.Splash"
@@ -123,6 +127,14 @@
                 <data
                     android:scheme="linkpoint"
                     android:host="pair"
+                    android:pathPrefix="/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:scheme="linkpoint"
+                    android:host="routine"
                     android:pathPrefix="/" />
             </intent-filter>
             <intent-filter>
@@ -166,6 +178,16 @@
             android:name=".ViewerService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging|microphone|mediaPlayback" />
+
+        <service
+            android:name="app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".LocalGridService"
@@ -223,6 +245,18 @@
             android:name=".notifications.EventReminderReceiver"
             android:exported="false" />
 
+        <!-- Opt-in explicit intent bridge for API 29-35 automation apps (Tasker, MacroDroid, ADB).
+             Disabled by default and gated by a per-install Keystore-encrypted trigger token,
+             Emergency Kill Switch, and QuickRoutineRunner allowlist. -->
+        <receiver
+            android:name="app.linkpoint.viewer.appfunctions.ExternalRoutineTriggerReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="app.linkpoint.viewer.action.RUN_ROUTINE" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".notifications.EventReminderBootReceiver"
             android:enabled="false"
@@ -231,6 +265,15 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".locale.LocalePackageReplacedReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

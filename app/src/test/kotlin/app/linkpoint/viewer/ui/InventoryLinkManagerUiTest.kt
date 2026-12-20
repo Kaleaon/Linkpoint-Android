@@ -5,6 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -255,7 +264,8 @@ class InventoryLinkManagerUiTest {
 
         assertEquals(1, deletedBatches.size)
         assertEquals(setOf(summerLink.id, clubLink.id), deletedBatches[0].toSet())
-        val _ = composeRule.onNodeWithTag("link_manager_result_banner")
+        val _ = composeRule.onNodeWithTag("link_manager_result_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_result_summary")
             .assertIsDisplayed()
             .assertTextContains("Done: 2 succeeded, 1 skipped, 0 failed.")
     }
@@ -374,8 +384,8 @@ class InventoryLinkManagerUiTest {
         // 3. Switch to Replace tab, uncheck clubLink, pick bodyV60 replacement, toggle deleteLinksOnly
         val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
         val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
-        val _ = composeRule.onNodeWithTag("link_manager_replace_cb_${clubLink.id}").performClick()
-        val _ = composeRule.onNodeWithTag("link_manager_replace_cb_${clubLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").assertIsOff()
         val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_target_card")
         val _ = composeRule.onNodeWithTag("link_manager_change_replacement").performClick()
         val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").performClick()
@@ -464,7 +474,8 @@ class InventoryLinkManagerUiTest {
         val _ = composeRule.onNodeWithTag("link_manager_primary_cta").performClick()
         val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").performClick()
 
-        val _ = composeRule.onNodeWithTag("link_manager_result_banner")
+        val _ = composeRule.onNodeWithTag("link_manager_result_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_result_summary")
             .assertIsDisplayed()
             .assertTextContains("Done: 0 succeeded, 0 skipped, 2 failed.")
         composeRule.onNodeWithTag("link_manager_result_errors_list").assertDoesNotExist()
@@ -566,7 +577,8 @@ class InventoryLinkManagerUiTest {
         assertEquals(2, deletedBatches.size)
         assertEquals(listOf(clubLink.id), deletedBatches[1])
         composeRule.onNodeWithTag("link_manager_retry_failed").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("link_manager_result_banner")
+        val _ = composeRule.onNodeWithTag("link_manager_result_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_result_summary")
             .assertTextContains("Done: 1 succeeded, 0 skipped, 0 failed.")
     }
 
@@ -922,5 +934,228 @@ class InventoryLinkManagerUiTest {
         )
         assertEquals(null, deleteTarget)
         assertEquals(listOf(summerLink.id, folderLink.id), deleteRetryLinks.map { it.id })
+    }
+
+    @Test
+    fun findAndBrokenCheckboxesExposeLocalizedEntityLabelsAndDisabledState() {
+        val state = sampleState()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // FindLinkRow checkboxes have entity-qualified accessible names and preserve disabled COF state
+        val _ = composeRule.onNodeWithTag("link_manager_find_cb_${summerLink.id}")
+            .assertContentDescriptionEquals("Select, ${summerLink.name}")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertIsEnabled()
+            .assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_find_cb_${cofLink.id}")
+            .assertContentDescriptionEquals("Select, ${cofLink.name}")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertIsNotEnabled()
+
+        // Switch to Broken Links tab and verify BrokenLinkRow checkbox accessible name
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_broken_cb_${brokenOutfitLink.id}")
+            .assertContentDescriptionEquals("Select, ${brokenOutfitLink.name}")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertIsEnabled()
+            .assertIsOff()
+    }
+
+    @Test
+    fun replaceAffectedRowExposesSingleToggleableWithoutDuplicateChildCheckbox() {
+        val state = sampleState()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+
+        val rowNode = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}")
+        val _ = rowNode
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+            .assertHeightIsAtLeast(48.dp)
+
+        // Decorative child indicator must not expose its own ToggleableState or click action
+        val indicatorSemantics = composeRule.onNodeWithTag(
+            "link_manager_replace_cb_${summerLink.id}",
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+        assertEquals(null, indicatorSemantics.config.getOrNull(SemanticsProperties.ToggleableState))
+        assertEquals(null, indicatorSemantics.config.getOrNull(SemanticsActions.OnClick))
+
+        val _ = rowNode.performClick()
+        val _ = rowNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+    }
+
+    @Test
+    fun tabsScopeChipsAndSectionHeadersExposeGroupAndHeadingSemantics() {
+        val state = sampleState()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Segmented tabs row exposes SelectableGroup
+        val findTabNode = composeRule.onNodeWithTag("link_manager_tab_find").fetchSemanticsNode()
+        assertTrue(
+            "LinkManagerSegmentedTabs container must expose SelectableGroup",
+            findTabNode.parent?.config?.contains(SemanticsProperties.SelectableGroup) == true,
+        )
+
+        // Affected outfits & folders header exposes Heading
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_header")
+        val _ = composeRule.onNodeWithText("Affected outfits & folders (2)")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        // Switch to Broken Links tab: scope chip row exposes SelectableGroup and folder header exposes Heading
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        val myOutfitsChipNode = composeRule.onNodeWithTag("link_manager_scope_my_outfits").fetchSemanticsNode()
+        assertTrue(
+            "Broken links scope chip row must expose SelectableGroup",
+            myOutfitsChipNode.parent?.config?.contains(SemanticsProperties.SelectableGroup) == true,
+        )
+        val _ = composeRule.onNodeWithText("My Outfits / Summer Casual Outfit")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    fun resultBannerSeparatesButtonsAndUsesAssertiveForErrorsOrCancellationAndPoliteForSuccess() {
+        val state = sampleState()
+        var nextResult = LinkBulkOperationResult(
+            succeededCount = 2,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = false,
+            affectedFolderIds = setOf(summerOutfitId, clubOutfitId),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> nextResult },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // 1. Success result -> polite live region on summary, no live region on outer banner container
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").performClick()
+
+        val successBannerNode = composeRule.onNodeWithTag("link_manager_result_banner").fetchSemanticsNode()
+        assertEquals(null, successBannerNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val _ = composeRule.onNodeWithTag("link_manager_result_summary")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertTextContains("Done: 2 succeeded, 0 skipped, 0 failed.")
+
+        // 2. Error result -> assertive live region on summary; details toggle & retry remain independent buttons
+        nextResult = LinkBulkOperationResult(
+            succeededCount = 1,
+            skippedCount = 0,
+            failedCount = 1,
+            cancelled = false,
+            affectedFolderIds = setOf(summerOutfitId),
+            errors = listOf(
+                LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.DELETE_FAILED,
+                    folderId = clubOutfitId,
+                    folderName = "Club Neon Outfit",
+                ),
+            ),
+        )
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").performClick()
+
+        val errorBannerNode = composeRule.onNodeWithTag("link_manager_result_banner").fetchSemanticsNode()
+        assertEquals(null, errorBannerNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val _ = composeRule.onNodeWithTag("link_manager_result_summary")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            .assertTextContains("Done: 1 succeeded, 0 skipped, 1 failed.")
+
+        val detailsToggle = composeRule.onNodeWithTag("link_manager_result_details_toggle")
+        val _ = detailsToggle
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .performClick()
+        val _ = detailsToggle
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+
+        val _ = composeRule.onNodeWithTag("link_manager_retry_failed")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+
+        // 3. Cancelled result with zero failed items -> still uses assertive live region
+        nextResult = LinkBulkOperationResult(
+            succeededCount = 1,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = true,
+            affectedFolderIds = setOf(summerOutfitId),
+        )
+        val _ = composeRule.onNodeWithTag("link_manager_retry_failed").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_result_summary")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            .assertTextContains("Cancelled: 1 succeeded, 0 skipped, 0 failed.")
     }
 }

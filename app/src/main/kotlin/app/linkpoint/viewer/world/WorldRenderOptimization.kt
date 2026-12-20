@@ -681,14 +681,21 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Resolve Filament `ColorGrading.Builder` LUT precision and Display P3 wide-color-gamut output.
+     * Resolve Filament `ColorGrading.Builder` LUT precision, output color space, and temporal
+     * dithering policy.
      *
-     * - Falls back to [ColorGradingLutQuality.MEDIUM] and [DisplayOutputColorSpace.SRGB] whenever
-     *   in-app Battery Saver, OS Power Save mode, or thermal throttling / headroom pressure is active.
+     * - Falls back to [ColorGradingLutQuality.MEDIUM] and disables temporal dithering whenever
+     *   in-app Battery Saver, OS Power Save mode, constrained hardware tier, or thermal throttling /
+     *   headroom pressure is active.
      * - Otherwise upgrades LUT precision to [ColorGradingLutQuality.ULTRA] when Phototools grading
-     *   is active or [ColorGradingLutQuality.HIGH] for normal EEP/world rendering, and enables
-     *   [DisplayOutputColorSpace.DISPLAY_P3] when the display reports `Display.isWideColorGamut`.
+     *   is active or [ColorGradingLutQuality.HIGH] for normal EEP/world rendering, with temporal
+     *   dithering enabled.
+     * - Always resolves [DisplayOutputColorSpace.SRGB] and `wideColorGamutEnabled = false` on
+     *   Filament 1.82.0 because Filament's `ColorGrading` always outputs `Rec709-sRGB-D65` and does
+     *   not expose native Display P3 output in its Android bindings. Keeping [displayWideColorGamut]
+     *   and [DisplayOutputColorSpace.DISPLAY_P3] lets future Filament versions re-enable P3 cleanly.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun resolveColorGradingOutputProfile(
         phototoolsGradingActive: Boolean,
         displayWideColorGamut: Boolean,
@@ -717,15 +724,10 @@ object WorldRenderOptimization {
         } else {
             ColorGradingLutQuality.HIGH
         }
-        val outputColorSpace = if (displayWideColorGamut) {
-            DisplayOutputColorSpace.DISPLAY_P3
-        } else {
-            DisplayOutputColorSpace.SRGB
-        }
         return ColorGradingOutputProfile(
             lutQuality = lutQuality,
-            outputColorSpace = outputColorSpace,
-            wideColorGamutEnabled = displayWideColorGamut,
+            outputColorSpace = DisplayOutputColorSpace.SRGB,
+            wideColorGamutEnabled = false,
             temporalDitheringEnabled = true,
         )
     }
@@ -994,7 +996,16 @@ object WorldRenderOptimization {
             !postProcessingSupported
         val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
-        val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
+        val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
+            presetLevel = clampedPresetLevel,
+            ssrRequested = ssrEnabled && postProcessingSupported,
+            dynamicSkyIbl = dynamicSkyIbl,
+            batterySaver = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+        )
+        val effectiveSsr = ssrPlan.enabled
 
         val hdrColorBufferQuality = if (
             !throttled &&
@@ -1087,11 +1098,11 @@ object WorldRenderOptimization {
             ssaoRadius = ssaoRadius,
             ssaoIntensity = ssaoIntensity,
             ssaoBilateralThreshold = ssaoBilateralThreshold,
-            ssrEnabled = effectiveSsr,
-            ssrThickness = 0.10f,
-            ssrBias = 0.01f,
-            ssrMaxDistance = 3.0f,
-            ssrStride = 2.0f,
+            ssrEnabled = ssrPlan.enabled,
+            ssrThickness = ssrPlan.thickness,
+            ssrBias = ssrPlan.bias,
+            ssrMaxDistance = ssrPlan.maxDistance,
+            ssrStride = ssrPlan.stride,
             requiresPostProcessing = requiresPost,
             taaUpscalingEnabled = taaUpscalingEnabled,
             taaUpscalingFactor = taaUpscalingFactor,

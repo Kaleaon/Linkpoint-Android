@@ -17,9 +17,12 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="other">メンション %1$d件</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">メンション</string>
+    <string name="chat_ai_digest_open_slurl_cd">SLURL を開く</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="other">SLURL %1$d件</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">共有された SLURL</string>
     <string name="chat_ai_thread_opt_out">このチャットでAI支援を一時停止</string>
     <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
     <string name="chat_ai_tier_aicore">端末内AI要約</string>
@@ -224,6 +227,7 @@
     <string name="mic_permission_recovery_sound_upload_title">音声録音用のマイクアクセス</string>
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
+    <string name="notif_action_mark_as_read">既読にする</string>
     <string name="notif_action_reply">返信</string>
     <string name="notif_catch_up_sender_label">キャッチアップ要約</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
@@ -545,6 +549,8 @@
     <string name="social_display_name_format_title">表示名 フォーマット</string>
     <string name="social_groups_grid_sent_no_groups">グリッドからグループ一覧がまだ送信されていません。</string>
     <string name="social_info_activate_gesture">ゲスチャーを活性化</string>
+    <string name="social_info_active_group_title_none">アクティブなグループタイトルなし</string>
+    <string name="social_info_active_group_title_tag">アクティブなグループタイトルタグ</string>
     <string name="social_info_add_event_ics">イベントの追加(.ics)</string>
     <string name="social_info_add_layer">レイヤーの追加</string>
     <string name="social_info_add_stack">Add (スタック)</string>
@@ -556,6 +562,7 @@
     <string name="social_info_assign_to_stand_walk_run">スタンド、ウォーク、ラン、フライ、シット、またはその他のAOスロットに割り当てる</string>
     <string name="social_info_attach_wear_clothing_body_parts">現在の衣類と添付ファイルをこのフォルダに置き換えます</string>
     <string name="social_info_attached_badge">装着中</string>
+    <string name="social_info_back_to_groups">グループ一覧に戻る</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · 現在のフォルダ</string>
     <string name="social_info_by_sender">によって %1$s</string>
     <string name="social_info_cancel">キャンセル</string>
@@ -601,6 +608,7 @@
     <string name="social_info_folder_actions">フォルダ操作</string>
     <string name="social_info_folder_fallback">フォルダ</string>
     <string name="social_info_folder_name">フォルダ名</string>
+    <string name="social_info_group_action_roles">ロール</string>
     <string name="social_info_group_active_tag_prefix">アクティブタグ · </string>
     <string name="social_info_group_active_title_header">%1$s · 有効なタイトル</string>
     <string name="social_info_group_chat_active_suffix"> · チャット有効</string>
@@ -610,7 +618,9 @@
     <string name="social_info_group_notice_fallback">グループ通知</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">グループ通知(%1$d)</string>
+    <string name="social_info_group_notices_muted">通知オフ</string>
     <string name="social_info_group_notices_off">通知オフ</string>
+    <string name="social_info_group_notices_on">通知オン</string>
     <string name="social_info_group_receives_notices">グループ通知を受信</string>
     <string name="social_info_group_roles_count">グループロール (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">グループをタップして規約・通知を表示、グループチャットを開く、またはタイトルを有効化</string>
@@ -832,6 +842,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">サインアップ クイック切り替えのために、ここにアカウントを追加するためにチェックをオンにします。</string>
     <string name="social_presence_and_logs_stored_lines">%1$s・%2$s保存ライン</string>
     <string name="social_presence_and_logs_switch">スイッチ</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">フレンドからテレポートの招待が届いたら自動的にテレポートします</string>
+    <string name="social_presence_auto_accept_friend_tp_title">フレンドからのテレポートを自動承認</string>
     <string name="social_presence_auto_away_background_summary">アプリ切り替え時にすぐ退席中にし、戻ったらオンラインへ復帰します</string>
     <string name="social_presence_auto_away_background_title">バックグラウンド時に自動退席</string>
     <string name="social_presence_auto_away_minutes">%1$d分</string>
@@ -848,6 +860,8 @@
     <string name="social_presence_busy_decline_inventory_title">取り込み中にインベントリ提供を自動辞退</string>
     <string name="social_presence_busy_decline_tp_summary">取り込み中は受信したテレポート招待を自動で辞退します</string>
     <string name="social_presence_busy_decline_tp_title">取り込み中にテレポートを自動辞退</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">取り込み中モードでもフレンドからの招待を有効のままにします</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">取り込み中の自動拒否からフレンドを除外</string>
     <string name="social_presence_collapse_away_busy_messages">カスタム離席・取り込み中メッセージを折りたたむ</string>
     <string name="social_presence_custom_away_busy_replies_summary">タップして離席・取り込み中の自動IMメッセージを編集</string>
     <string name="social_presence_custom_away_busy_replies_title">カスタム離席・取り込み中返信</string>
@@ -1159,6 +1173,15 @@
     <string name="social_social_and_rlva_requests">リクエスト: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) はデフォルトで無効になっています。RLVa-enabled の添付ファイルを使用する場合は、Settings → Advanced &amp; Safety で有効にします。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa はアクティブです。 オブジェクトは、ビューアの制限を提示していません。</string>
+    <string name="social_teleport_dialog_friend_policy_title">フレンドからの受信テレポート</string>
+    <string name="social_teleport_dialog_offer_helper">空欄の場合は \'Join me\' を送信します（最大254バイト）</string>
+    <string name="social_teleport_dialog_recipient">宛先: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">宛先: %1$s（フレンド）</string>
+    <string name="social_teleport_dialog_request_helper">空欄の場合は既定のリクエストメッセージを送信します（最大254バイト）</string>
+    <string name="social_teleport_dialog_send_offer">招待を送信</string>
+    <string name="social_teleport_dialog_send_request">リクエストを送信</string>
+    <string name="social_teleport_offer_dialog_title">テレポートを招待</string>
+    <string name="social_teleport_request_dialog_title">テレポートをリクエスト</string>
     <string name="social_texture_picker_empty">ロードされたインベントリフォルダに見つかったテクスチャはありません。</string>
     <string name="social_texture_picker_load_more">テキストフォルダをロードする</string>
     <string name="social_texture_picker_loading">在庫のテクスチャを読み込みます…</string>

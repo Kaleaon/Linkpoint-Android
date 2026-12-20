@@ -12,8 +12,8 @@ import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Strictly on-device MediaPipe Tasks Vision [FaceLandmarker] bridge for Avatar Poser Studio.
@@ -33,6 +34,28 @@ object FaceCaptureBridge {
 
     const val DEFAULT_MODEL_ASSET_PATH = "face_landmarker.task"
     internal const val MAX_PHOTO_FACE_EDGE_PX = 1024
+
+    private val lastVideoTimestampMs = AtomicLong(Long.MIN_VALUE)
+
+    /**
+     * Returns a strictly monotonically increasing non-negative timestamp in milliseconds for
+     * MediaPipe [RunningMode.VIDEO] frames, preventing duplicate or non-increasing timestamps
+     * from being rejected by `detectForVideo`.
+     */
+    internal fun nextVideoTimestampMs(nowMs: Long = SystemClock.uptimeMillis()): Long {
+        val clampedNow = maxOf(0L, nowMs)
+        return lastVideoTimestampMs.updateAndGet { prev ->
+            if (prev == Long.MIN_VALUE) {
+                clampedNow
+            } else {
+                maxOf(clampedNow, prev + 1L)
+            }
+        }
+    }
+
+    internal fun resetVideoTimestampForTest() {
+        lastVideoTimestampMs.set(Long.MIN_VALUE)
+    }
 
     /** Convert a MediaPipe [FaceLandmarkerResult] into a pure-Kotlin [FaceCaptureFrame]. */
     fun mapFaceLandmarkerResult(result: FaceLandmarkerResult): FaceCaptureFrame? {
@@ -61,11 +84,9 @@ object FaceCaptureBridge {
         )
     }
 
-    /** Create a streaming on-device MediaPipe [FaceLandmarker] for CameraX `ImageAnalysis`. */
+    /** Create a synchronous [RunningMode.VIDEO] MediaPipe [FaceLandmarker] for CameraX `ImageAnalysis`. */
     fun createStreamLandmarker(
         context: Context,
-        onFrame: (FaceCaptureFrame?) -> Unit,
-        onError: (Throwable) -> Unit,
         modelAssetPath: String = DEFAULT_MODEL_ASSET_PATH,
     ): Result<FaceLandmarker> = runCatching {
         val baseOptions = BaseOptions.builder()
@@ -73,65 +94,71 @@ object FaceCaptureBridge {
             .build()
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
             .setBaseOptions(baseOptions)
-            .setRunningMode(RunningMode.LIVE_STREAM)
+            .setRunningMode(RunningMode.VIDEO)
             .setNumFaces(1)
             .setMinFaceDetectionConfidence(0.5f)
             .setMinFacePresenceConfidence(0.5f)
             .setMinTrackingConfidence(0.5f)
             .setOutputFaceBlendshapes(true)
             .setOutputFacialTransformationMatrixes(true)
-            .setResultListener { result, _ ->
-                onFrame(mapFaceLandmarkerResult(result))
-            }
-            .setErrorListener { err ->
-                onError(err)
-            }
             .build()
         FaceLandmarker.createFromOptions(context, options)
     }
 
-    /** Process a single CameraX [ImageProxy] frame on-device and always close [imageProxy]. */
+    /**
+     * Process a single CameraX [ImageProxy] frame synchronously on-device, recycling the frame
+     * bitmap and closing both `MPImage` and [imageProxy] deterministically.
+     */
     fun processImageProxy(
         landmarker: FaceLandmarker,
         imageProxy: ImageProxy,
+        onFrame: (FaceCaptureFrame?) -> Unit,
         onError: (Throwable) -> Unit,
     ) {
-        processImageProxy(
+        processImageProxyInternal(
             imageProxy = imageProxy,
+            onFrame = onFrame,
             onError = onError,
-            detectAsync = { mpImage, timestampMs ->
-                landmarker.detectAsync(mpImage, timestampMs)
+            detectForVideo = { bitmap, rotationDegrees, timestampMs ->
+                val mpImage = BitmapImageBuilder(bitmap).build()
+                try {
+                    val imageProcessingOptions = ImageProcessingOptions.builder()
+                        .setRotationDegrees(rotationDegrees)
+                        .build()
+                    mapFaceLandmarkerResult(
+                        landmarker.detectForVideo(mpImage, imageProcessingOptions, timestampMs),
+                    )
+                } finally {
+                    mpImage.close()
+                }
             },
         )
     }
 
-    internal fun processImageProxy(
+    internal fun processImageProxyInternal(
         imageProxy: ImageProxy,
+        onFrame: (FaceCaptureFrame?) -> Unit,
         onError: (Throwable) -> Unit,
-        detectAsync: (MPImage, Long) -> Unit,
+        timestampProvider: () -> Long = { nextVideoTimestampMs() },
+        bitmapProvider: (ImageProxy) -> Bitmap = { it.toBitmap() },
+        detectForVideo: (bitmap: Bitmap, rotationDegrees: Int, timestampMs: Long) -> FaceCaptureFrame?,
     ) {
-        var rawBitmap: Bitmap? = null
-        var rotatedBitmap: Bitmap? = null
-        var handedOffToDetector = false
+        var bitmap: Bitmap? = null
         try {
-            val raw = imageProxy.toBitmap()
-            rawBitmap = raw
+            val frameBitmap = bitmapProvider(imageProxy)
+            bitmap = frameBitmap
             val rotation = imageProxy.imageInfo.rotationDegrees
-            val bitmap = rotateIfNeeded(raw, rotation)
-            rotatedBitmap = bitmap
-            val mpImage = BitmapImageBuilder(bitmap).build()
-            detectAsync(mpImage, SystemClock.uptimeMillis())
-            handedOffToDetector = true
+            val timestampMs = timestampProvider()
+            val frame = detectForVideo(frameBitmap, rotation, timestampMs)
+            onFrame(frame)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (err: Throwable) {
             onError(err)
         } finally {
-            val raw = rawBitmap
-            val rotated = rotatedBitmap
-            if (raw != null && raw !== rotated && !raw.isRecycled) {
-                raw.recycle()
-            }
-            if (!handedOffToDetector && rotated != null && !rotated.isRecycled) {
-                rotated.recycle()
+            val toRecycle = bitmap
+            if (toRecycle != null && !toRecycle.isRecycled) {
+                toRecycle.recycle()
             }
             imageProxy.close()
         }
@@ -151,36 +178,38 @@ object FaceCaptureBridge {
             maxEdgePx = MAX_PHOTO_FACE_EDGE_PX,
             preferredConfig = Bitmap.Config.ARGB_8888,
         ) ?: return null
-        var argb: Bitmap = decoded
+        var argb: Bitmap? = null
         var rotated: Bitmap? = null
         try {
-            argb = if (decoded.config == Bitmap.Config.ARGB_8888) {
+            val resolvedArgb = if (decoded.config == Bitmap.Config.ARGB_8888) {
                 decoded
             } else {
-                decoded.copy(Bitmap.Config.ARGB_8888, false)
+                decoded.copy(Bitmap.Config.ARGB_8888, false) ?: return null
             }
-            if (argb !== decoded && !decoded.isRecycled) {
+            argb = resolvedArgb
+            if (resolvedArgb !== decoded && !decoded.isRecycled) {
                 decoded.recycle()
             }
             val rotationDegrees = PoseCaptureBridge.readExifRotationDegrees(
                 contentResolver,
                 uri,
             )
-            val oriented = rotateIfNeeded(argb, rotationDegrees)
+            val oriented = rotateIfNeeded(resolvedArgb, rotationDegrees)
             rotated = oriented
             return oriented
         } finally {
             val result = rotated
+            val resolvedArgb = argb
             if (result == null) {
-                if (argb !== decoded && !argb.isRecycled) {
-                    argb.recycle()
+                if (resolvedArgb != null && resolvedArgb !== decoded && !resolvedArgb.isRecycled) {
+                    resolvedArgb.recycle()
                 }
                 if (!decoded.isRecycled) {
                     decoded.recycle()
                 }
             } else {
-                if (argb !== result && !argb.isRecycled) {
-                    argb.recycle()
+                if (resolvedArgb != null && resolvedArgb !== result && !resolvedArgb.isRecycled) {
+                    resolvedArgb.recycle()
                 }
                 if (decoded !== result && !decoded.isRecycled) {
                     decoded.recycle()
@@ -194,40 +223,84 @@ object FaceCaptureBridge {
         context: Context,
         uri: Uri,
         modelAssetPath: String = DEFAULT_MODEL_ASSET_PATH,
+    ): Result<FaceCaptureFrame?> = detectFaceFromUriInternal(
+        context = context,
+        uri = uri,
+        detectBitmap = { argb ->
+            detectWithImageLandmarker(
+                context = context,
+                argb = argb,
+                modelAssetPath = modelAssetPath,
+            )
+        },
+    )
+
+    internal suspend fun detectFaceFromUriInternal(
+        context: Context,
+        uri: Uri,
+        decodeBitmap: () -> Bitmap? = {
+            decodePhotoBitmap(context.contentResolver, uri)
+        },
+        copyToArgb8888: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, false) },
+        detectBitmap: (Bitmap) -> FaceCaptureFrame?,
     ): Result<FaceCaptureFrame?> = withContext(Dispatchers.IO) {
         try {
-            val bitmap = decodePhotoBitmap(context.contentResolver, uri)
+            val decoded = decodeBitmap()
                 ?: return@withContext Result.failure(IOException())
+            var argb: Bitmap? = null
             try {
-                val baseOptions = BaseOptions.builder()
-                    .setModelAssetPath(modelAssetPath)
-                    .build()
-                val options = FaceLandmarker.FaceLandmarkerOptions.builder()
-                    .setBaseOptions(baseOptions)
-                    .setRunningMode(RunningMode.IMAGE)
-                    .setNumFaces(1)
-                    .setMinFaceDetectionConfidence(0.5f)
-                    .setMinFacePresenceConfidence(0.5f)
-                    .setOutputFaceBlendshapes(true)
-                    .setOutputFacialTransformationMatrixes(true)
-                    .build()
-                val landmarker = FaceLandmarker.createFromOptions(context, options)
-                try {
-                    val mpImage = BitmapImageBuilder(bitmap).build()
-                    val result = landmarker.detect(mpImage)
-                    Result.success(mapFaceLandmarkerResult(result))
-                } finally {
-                    landmarker.close()
+                val resolvedArgb = if (decoded.config == Bitmap.Config.ARGB_8888) {
+                    decoded
+                } else {
+                    copyToArgb8888(decoded)
+                        ?: return@withContext Result.failure(IOException())
                 }
+                argb = resolvedArgb
+                Result.success(detectBitmap(resolvedArgb))
             } finally {
-                if (!bitmap.isRecycled) {
-                    bitmap.recycle()
+                val copiedArgb = argb
+                if (copiedArgb != null && copiedArgb !== decoded && !copiedArgb.isRecycled) {
+                    copiedArgb.recycle()
+                }
+                if (!decoded.isRecycled) {
+                    decoded.recycle()
                 }
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (err: Throwable) {
             Result.failure(err)
+        }
+    }
+
+    private fun detectWithImageLandmarker(
+        context: Context,
+        argb: Bitmap,
+        modelAssetPath: String,
+    ): FaceCaptureFrame? {
+        val baseOptions = BaseOptions.builder()
+            .setModelAssetPath(modelAssetPath)
+            .build()
+        val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+            .setBaseOptions(baseOptions)
+            .setRunningMode(RunningMode.IMAGE)
+            .setNumFaces(1)
+            .setMinFaceDetectionConfidence(0.5f)
+            .setMinFacePresenceConfidence(0.5f)
+            .setOutputFaceBlendshapes(true)
+            .setOutputFacialTransformationMatrixes(true)
+            .build()
+        val landmarker = FaceLandmarker.createFromOptions(context, options)
+        try {
+            val mpImage = BitmapImageBuilder(argb).build()
+            try {
+                val result = landmarker.detect(mpImage)
+                return mapFaceLandmarkerResult(result)
+            } finally {
+                mpImage.close()
+            }
+        } finally {
+            landmarker.close()
         }
     }
 

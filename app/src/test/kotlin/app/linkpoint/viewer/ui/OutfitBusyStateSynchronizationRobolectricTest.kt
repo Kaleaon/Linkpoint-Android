@@ -314,7 +314,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         setSessionInventory(host.session, sampleInventoryState())
         setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, null)
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
 
         try {
             composeRule.setContent {
@@ -370,7 +370,7 @@ class OutfitBusyStateSynchronizationRobolectricTest {
         setSessionInventory(host.session, sampleInventoryState())
         setConnectionState(host.session, ConnectionState.CONNECTED)
         setActiveOutfitOperation(host.session, null)
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
 
         try {
             composeRule.setContent {

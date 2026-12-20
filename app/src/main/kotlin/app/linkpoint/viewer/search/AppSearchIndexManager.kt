@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.search
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.appsearch.app.AppSearchSession
 import androidx.appsearch.app.GenericDocument
@@ -9,7 +10,9 @@ import androidx.appsearch.app.RemoveByDocumentIdRequest
 import androidx.appsearch.app.SearchSpec
 import androidx.appsearch.app.SetSchemaRequest
 import androidx.appsearch.platformstorage.PlatformStorage
+import androidx.core.content.edit
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.LauncherShortcutActions
 import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
@@ -77,11 +80,40 @@ object AppSearchNamespaces {
     private const val PREFIX_LANDMARK = "landmark_"
     private const val PREFIX_FRIEND = "friend_"
     private const val PREFIX_OUTFIT = "outfit_"
+    private const val CANONICAL_ACCOUNT_HASH_LENGTH = 64
     private val NON_SAFE_CHARS = Regex("[^a-zA-Z0-9._-]")
 
     fun sanitizeScope(accountScope: String): String {
         val cleaned = accountScope.trim().replace(NON_SAFE_CHARS, "_")
         return cleaned.ifEmpty { "default" }
+    }
+
+    fun extractAccountScopeFromNamespace(namespace: String): String? = when {
+        namespace.startsWith(PREFIX_LANDMARK) -> namespace.removePrefix(PREFIX_LANDMARK).takeIf { it.isNotEmpty() }
+        namespace.startsWith(PREFIX_FRIEND) -> namespace.removePrefix(PREFIX_FRIEND).takeIf { it.isNotEmpty() }
+        namespace.startsWith(PREFIX_OUTFIT) -> namespace.removePrefix(PREFIX_OUTFIT).takeIf { it.isNotEmpty() }
+        else -> null
+    }
+
+    /**
+     * Returns `true` when [accountScope] is a canonical `<gridCacheKey>_<64-hex-sha256>` scope
+     * whose grid prefix matches [gridCacheKey]. Splits at the last underscore before the fixed
+     * 64-character `AccountKey` hash so `GridCacheKey` values containing underscores (for example
+     * `host_8002-<16-char-sha256>`) match without colliding with shorter prefixes.
+     */
+    fun matchesGridCacheKey(accountScope: String, gridCacheKey: String): Boolean {
+        if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+        val trimmed = accountScope.trim().lowercase(Locale.ROOT)
+        val sepIdx = trimmed.lastIndexOf('_')
+        if (sepIdx <= 0 || sepIdx >= trimmed.length - 1) return false
+        val hashPart = trimmed.substring(sepIdx + 1)
+        if (hashPart.length != CANONICAL_ACCOUNT_HASH_LENGTH) return false
+        for (ch in hashPart) {
+            val isHex = (ch in '0'..'9') || (ch in 'a'..'f')
+            if (!isHex) return false
+        }
+        val gridPart = trimmed.substring(0, sepIdx)
+        return GridCacheKey.sanitize(gridPart) == GridCacheKey.sanitize(gridCacheKey)
     }
 
     fun landmarkNamespace(accountScope: String): String = "$PREFIX_LANDMARK${sanitizeScope(accountScope)}"
@@ -301,6 +333,9 @@ class AppSearchIndexManager internal constructor(
     private val executor: Executor = ioDispatcher.asExecutor()
     private var backend: AppSearchSessionBackend? = null
     private var initialized: Boolean = false
+    private val registeredScopes = LinkedHashSet<String>()
+    private var scopeRegistryLoaded: Boolean = false
+    private var legacyNamespaceScanCompleted: Boolean = false
 
     // Bumped by close(). Operations capture it when scheduled/started; one
     // scheduled before close() (e.g. a background sync queued ahead of an
@@ -355,7 +390,9 @@ class AppSearchIndexManager internal constructor(
             val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             val namespace = AppSearchNamespaces.landmarkNamespace(accountScope)
             val docs = buildLandmarkDocuments(namespace, landmarks, maxLandmarks)
-            syncNamespaceLocked(active, namespace, docs) { it.id }
+            if (syncNamespaceLocked(active, namespace, docs) { it.id }) {
+                recordIndexedScopeLocked(accountScope)
+            }
             true
         }
     }
@@ -370,7 +407,9 @@ class AppSearchIndexManager internal constructor(
             val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             val namespace = AppSearchNamespaces.friendNamespace(accountScope)
             val docs = buildFriendDocuments(namespace, friends, maxFriends)
-            syncNamespaceLocked(active, namespace, docs) { it.id }
+            if (syncNamespaceLocked(active, namespace, docs) { it.id }) {
+                recordIndexedScopeLocked(accountScope)
+            }
             true
         }
     }
@@ -385,7 +424,9 @@ class AppSearchIndexManager internal constructor(
             val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
             val namespace = AppSearchNamespaces.outfitNamespace(accountScope)
             val docs = buildOutfitDocuments(namespace, outfits)
-            syncNamespaceLocked(active, namespace, docs) { it.id }
+            if (syncNamespaceLocked(active, namespace, docs) { it.id }) {
+                recordIndexedScopeLocked(accountScope)
+            }
             true
         }
     }
@@ -398,9 +439,91 @@ class AppSearchIndexManager internal constructor(
         if (accountScope.isBlank()) return@withContext false
         mutex.withLock {
             val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            runCatchingNonCancel {
+            val removed = runCatchingNonCancel {
                 active.removeByNamespaces(AppSearchNamespaces.allNamespacesForAccount(accountScope))
             }
+            if (removed) {
+                removeIndexedScopesLocked(setOf(AppSearchNamespaces.sanitizeScope(accountScope)))
+            }
+            removed
+        }
+    }
+
+    /**
+     * Purges all indexed landmarks, friends, and outfits for every account belonging to
+     * [gridCacheKey], leaving other grids intact. On the first call before the persisted scope
+     * registry is populated, also scans existing [GenericDocument] namespaces so legacy
+     * pre-upgrade entries for [gridCacheKey] are removed.
+     */
+    suspend fun clearGrid(
+        gridCacheKey: String,
+        expectedGeneration: Long = closeGeneration.get(),
+    ): Boolean = withContext(ioDispatcher) {
+        if (gridCacheKey.isBlank()) return@withContext false
+        mutex.withLock {
+            val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
+            ensureScopeRegistryLoadedLocked()
+            val normalizedGrid = GridCacheKey.sanitize(gridCacheKey)
+            val matchedScopes = LinkedHashSet<String>()
+            val namespacesToRemove = LinkedHashSet<String>()
+
+            for (scope in registeredScopes) {
+                if (AppSearchNamespaces.matchesGridCacheKey(scope, normalizedGrid)) {
+                    val _ = matchedScopes.add(scope)
+                    val _ = namespacesToRemove.addAll(AppSearchNamespaces.allNamespacesForAccount(scope))
+                }
+            }
+
+            var scannedLegacy = false
+            val discoveredOtherScopes = LinkedHashSet<String>()
+            if (!legacyNamespaceScanCompleted) {
+                val scannedDocs = try {
+                    val docs = active.search("", emptyList(), LEGACY_NAMESPACE_SCAN_LIMIT)
+                    scannedLegacy = true
+                    docs
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                for (doc in scannedDocs) {
+                    val scope = AppSearchNamespaces.extractAccountScopeFromNamespace(doc.namespace) ?: continue
+                    val sanitized = AppSearchNamespaces.sanitizeScope(scope)
+                    if (AppSearchNamespaces.matchesGridCacheKey(sanitized, normalizedGrid)) {
+                        val _ = matchedScopes.add(sanitized)
+                        val _ = namespacesToRemove.add(doc.namespace)
+                        val _ = namespacesToRemove.addAll(AppSearchNamespaces.allNamespacesForAccount(sanitized))
+                    } else {
+                        val _ = discoveredOtherScopes.add(sanitized)
+                    }
+                }
+            }
+
+            val removed = if (namespacesToRemove.isEmpty()) {
+                true
+            } else {
+                runCatchingNonCancel {
+                    active.removeByNamespaces(namespacesToRemove.toList())
+                }
+            }
+
+            if (scannedLegacy || (removed && matchedScopes.isNotEmpty())) {
+                var registryDirty = false
+                if (discoveredOtherScopes.isNotEmpty() && registeredScopes.addAll(discoveredOtherScopes)) {
+                    registryDirty = true
+                }
+                if (removed && matchedScopes.isNotEmpty() && registeredScopes.removeAll(matchedScopes)) {
+                    registryDirty = true
+                }
+                if (scannedLegacy && !legacyNamespaceScanCompleted) {
+                    legacyNamespaceScanCompleted = true
+                    registryDirty = true
+                }
+                if (registryDirty) {
+                    persistScopeRegistryLocked()
+                }
+            }
+            removed
         }
     }
 
@@ -410,9 +533,16 @@ class AppSearchIndexManager internal constructor(
     ): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             val active = ensureBackendLocked(expectedGeneration) ?: return@withContext false
-            runCatchingNonCancel {
+            val removed = runCatchingNonCancel {
                 active.removeAll()
             }
+            if (removed) {
+                ensureScopeRegistryLoadedLocked()
+                registeredScopes.clear()
+                legacyNamespaceScanCompleted = true
+                persistScopeRegistryLocked()
+            }
+            removed
         }
     }
 
@@ -459,7 +589,7 @@ class AppSearchIndexManager internal constructor(
         namespace: String,
         desiredDocs: List<T>,
         idOf: (T) -> String,
-    ) {
+    ): Boolean {
         val desiredIds = desiredDocs.mapTo(LinkedHashSet(desiredDocs.size), idOf)
         val existingIds = try {
             active.queryDocumentIds(namespace)
@@ -473,7 +603,50 @@ class AppSearchIndexManager internal constructor(
             val _ = runCatchingNonCancel { active.removeByIds(namespace, staleIds) }
         }
         if (desiredDocs.isNotEmpty()) {
-            val _ = runCatchingNonCancel { active.putDocuments(desiredDocs) }
+            return runCatchingNonCancel { active.putDocuments(desiredDocs) }
+        }
+        return false
+    }
+
+    private fun scopeRegistryPrefs(): SharedPreferences? = context?.getSharedPreferences(SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun ensureScopeRegistryLoadedLocked() {
+        if (scopeRegistryLoaded) return
+        scopeRegistryLoaded = true
+        val sp = scopeRegistryPrefs() ?: return
+        val stored = sp.getStringSet(KEY_INDEXED_ACCOUNT_SCOPES, null)
+        if (!stored.isNullOrEmpty()) {
+            for (scope in stored) {
+                if (scope.isNotBlank()) {
+                    val _ = registeredScopes.add(AppSearchNamespaces.sanitizeScope(scope))
+                }
+            }
+        }
+        legacyNamespaceScanCompleted = sp.getBoolean(KEY_LEGACY_NAMESPACE_SCAN_COMPLETED, false)
+    }
+
+    private fun recordIndexedScopeLocked(accountScope: String) {
+        ensureScopeRegistryLoadedLocked()
+        val sanitized = AppSearchNamespaces.sanitizeScope(accountScope)
+        if (registeredScopes.add(sanitized)) {
+            persistScopeRegistryLocked()
+        }
+    }
+
+    private fun removeIndexedScopesLocked(scopes: Set<String>) {
+        if (scopes.isEmpty()) return
+        ensureScopeRegistryLoadedLocked()
+        if (registeredScopes.removeAll(scopes)) {
+            persistScopeRegistryLocked()
+        }
+    }
+
+    private fun persistScopeRegistryLocked() {
+        val sp = scopeRegistryPrefs() ?: return
+        val snapshot = HashSet(registeredScopes)
+        sp.edit {
+            putStringSet(KEY_INDEXED_ACCOUNT_SCOPES, snapshot)
+            putBoolean(KEY_LEGACY_NAMESPACE_SCAN_COMPLETED, legacyNamespaceScanCompleted)
         }
     }
 
@@ -539,6 +712,10 @@ class AppSearchIndexManager internal constructor(
     companion object {
         const val MAX_INDEXED_OUTFITS: Int = CachedOutfitMetadataCodec.MAX_CACHED_OUTFITS
         const val LEGACY_LOCAL_STORAGE_DIR_NAME: String = "appsearch"
+        internal const val SCOPE_REGISTRY_PREFS_NAME: String = "linkpoint_appsearch_scope_registry"
+        private const val KEY_INDEXED_ACCOUNT_SCOPES: String = "indexed_account_scopes"
+        private const val KEY_LEGACY_NAMESPACE_SCAN_COMPLETED: String = "legacy_namespace_scan_completed"
+        private const val LEGACY_NAMESPACE_SCAN_LIMIT: Int = Int.MAX_VALUE
 
         fun legacyLocalStorageDirectory(context: Context): File = File(context.filesDir, LEGACY_LOCAL_STORAGE_DIR_NAME)
 

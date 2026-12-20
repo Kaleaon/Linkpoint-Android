@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Nada para exibir ainda.</string>
     <string name="async_state_error_default">Algo deu errado. Tente novamente.</string>
     <string name="async_state_timeout_default">Esta solicitação expirou. Tente novamente.</string>
+    <string name="auto_media_current_parcel">Terreno atual</string>
+    <string name="auto_media_custom_stream">Transmissão personalizada</string>
+    <string name="auto_media_custom_stream_empty">Nenhuma transmissão personalizada definida</string>
+    <string name="auto_media_parcel_media">Mídia de áudio do terreno</string>
+    <string name="auto_media_parcel_music">Música do terreno</string>
+    <string name="auto_media_root_title">Áudio do Linkpoint</string>
     <string name="autopilot_following_status">Seguindo %1$s · %2$s</string>
     <string name="autopilot_walking_status">Caminhando até %1$s · %2$s</string>
     <string name="camera_mode_follow">Siga.</string>
@@ -796,6 +802,8 @@
         <item quantity="other">Itens %1$d indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexando pastas (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Alternar para visualização em grade</string>
+    <string name="inventory_layout_switch_to_list">Alternar para visualização em lista</string>
     <string name="inventory_load_failed">Não foi possível carregar esta pasta</string>
     <string name="inventory_multi_select_clear">Afastem-se.</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +848,8 @@
     <string name="inventory_properties_save_failed">Não foi possível salvar as propriedades do item.</string>
     <string name="inventory_properties_saved">Propriedades guardadas para \"%1$s\".</string>
     <string name="inventory_properties_title">Propriedades do Item</string>
+    <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
+    <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_received_items">Itens Recebidos</string>
@@ -1233,6 +1243,8 @@
     <string name="phototools_camera_rail_stop">Parar trilho</string>
     <string name="phototools_dof_summary">Lentes em tempo real borram para retratos.</string>
     <string name="phototools_error_unknown">Erro desconhecido.</string>
+    <string name="phototools_frame_mask_label">Máscara de quadro</string>
+    <string name="phototools_guides_label">Guias</string>
     <string name="phototools_gyro_dutch_roll_summary">Incline o telefone no sentido horário ou anti-horário para girar o horizonte</string>
     <string name="phototools_gyro_dutch_roll_title">Inclinação holandesa</string>
     <string name="phototools_gyro_lock_framing">Travar enquadramento</string>
@@ -1328,7 +1340,14 @@
     <string name="qs_tile_voice_mic_live">Mic ativo</string>
     <string name="qs_tile_voice_mute_label">Voz do Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desativada</string>
+    <string name="quick_reply_channel_conference_im">Conferência</string>
+    <string name="quick_reply_channel_group_im">Grupo</string>
+    <string name="quick_reply_channel_private_im">MI direto</string>
     <string name="quick_reply_dismiss">Descartar</string>
+    <string name="quick_reply_error_missing_target">O destino da resposta não está disponível.</string>
+    <string name="quick_reply_error_offline">Offline — reconecte-se para enviar.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloqueado pela restrição RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Não foi possível enviar a resposta. Tente novamente.</string>
     <string name="quick_reply_hint">Responder…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d nova mensagem</item>
@@ -1447,12 +1466,18 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de login da região local</string>
     <string name="settings_local_region_entity_invite_code">Código de convite</string>
     <string name="settings_local_region_entity_login_url">URL de login</string>
+    <string name="shortcut_run_routine_long">Executar rotina: %1$s</string>
     <string name="shortcut_switch_account_long">Alternar para %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleportar para casa</string>
     <string name="shortcut_teleport_home_short">Teleportar para casa</string>
     <string name="shortcut_teleport_landmark_long">Teleportar para %1$s</string>
     <string name="shortcut_upload_texture_long">Enviar textura</string>
     <string name="shortcut_upload_texture_short">Enviar textura</string>
+    <string name="snapshot_custom_height_label">Altura</string>
+    <string name="snapshot_custom_lock_aspect_cd">Bloquear proporção</string>
+    <string name="snapshot_custom_swap_orientation_cd">Trocar largura e altura</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Desbloquear proporção</string>
+    <string name="snapshot_custom_width_label">Largura</string>
     <string name="snapshot_preview_animated_webp_failed">Não foi possível exportar o loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_label">Loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_summary">Exportar WebP em loop a 15 fps (até 3 s, máx. 5 MB) para Discord e mensagens</string>
@@ -1615,9 +1640,6 @@
     <string name="transactions_send_linden">Enviar L$</string>
     <string name="transactions_session_inflow">Entradas da sessão</string>
     <string name="transactions_session_outflow">Saídas da sessão</string>
-    <string name="transactions_tab_all">Todos</string>
-    <string name="transactions_tab_payments">Pagamentos</string>
-    <string name="transactions_tab_receipts">Recibos</string>
     <string name="upload_encoding_on_device">Codificando %1$s no dispositivo…</string>
     <string name="upload_failed_detail">Falha no envio do recurso: %1$s</string>
     <string name="upload_failed_generic">Falha no envio do recurso</string>
