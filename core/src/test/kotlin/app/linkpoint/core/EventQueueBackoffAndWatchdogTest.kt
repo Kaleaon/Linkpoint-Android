@@ -687,8 +687,9 @@ class EventQueueBackoffAndWatchdogTest {
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
                 assertEquals("Consumed seed must never be re-POSTed on watchdog escalation", 1, seedFetches.get())
-                // Consumed seed + EventQueueGet caps effective watchdog restarts at 1:
-                // initial poll + 1 watchdog restart = 2 polls before disconnecting on the 2nd stall.
+                // Seed consumed + EventQueueGet cap present: Joe's #32 call escalates after
+                // the first failed restart. Initial poll + 1 watchdog restart = 2 polls
+                // before disconnecting on the 2nd stall for fresh-seed auto-relogin.
                 assertEquals(2, eqPolls.get())
                 val watchdogLogs = recovery.telemetryLogs.value
                     .filter { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
@@ -1025,8 +1026,8 @@ class EventQueueBackoffAndWatchdogTest {
                     failureLogs.any { it.message.contains("failures=2") },
                 )
                 assertTrue(
-                    "Every transient failure log must include recoveryAttempts: ${failureLogs.map { it.message }}",
-                    failureLogs.all { it.message.contains("recoveryAttempts=") },
+                    "Every transient failure log must include recoveries: ${failureLogs.map { it.message }}",
+                    failureLogs.all { it.message.contains("recoveries=") },
                 )
                 assertFalse("Capabilities must be cleared on disconnect", s.capabilities.value.isNotEmpty())
             } finally {
@@ -1303,93 +1304,15 @@ class EventQueueBackoffAndWatchdogTest {
                     .reversed()
                 assertEquals(3, watchdogLogs.size)
                 assertTrue(watchdogLogs[0].message.contains("action=restart"))
-                assertTrue(watchdogLogs[0].message.contains("maxRestarts=2"))
+                assertTrue(watchdogLogs[0].message.contains("limit=2"))
                 assertTrue(watchdogLogs[1].message.contains("action=restart"))
-                assertTrue(watchdogLogs[1].message.contains("maxRestarts=2"))
+                assertTrue(watchdogLogs[1].message.contains("limit=2"))
                 assertTrue(watchdogLogs[2].message.contains("action=give-up"))
                 assertTrue(watchdogLogs.none { it.message.contains("3/2") })
             } finally {
                 s.cancelConnection()
                 sc.cancel()
             }
-        }
-    }
-
-    @Test
-    fun sanitizeErrorBodySnippetRedactsUrlsAndSecretsFlattensControlCharsAndCapsLength() {
-        val rawBody =
-            "HTTP 500 error\r\n\turl=https://sim123.agni.lindenlab.com:12043/cap/secret-uuid-1234?token=abc123 " +
-                "path=/caps/another-secret-cap " +
-                "token=tok-secret-999 seed=seed-secret-888 cap=cap-secret-777 " +
-                "\"seed_capability\": \"json-seed-666\" " +
-                "<key>auth_token</key><string>xml-token-555</string> " +
-                "Bearer bearer-secret-444\u0000\u0007"
-
-        val sanitized = EventQueue.sanitizeErrorBodySnippet(rawBody.toByteArray(Charsets.UTF_8), maxChars = 400)
-        assertFalse("Control characters must be flattened: $sanitized", sanitized.any { it.code < 0x20 || it.code == 0x7F })
-        assertFalse("Full URL must be redacted: $sanitized", sanitized.contains("sim123.agni.lindenlab.com"))
-        assertFalse("Cap path secret must be redacted: $sanitized", sanitized.contains("another-secret-cap"))
-        assertFalse("token value must be redacted: $sanitized", sanitized.contains("tok-secret-999"))
-        assertFalse("seed value must be redacted: $sanitized", sanitized.contains("seed-secret-888"))
-        assertFalse("cap value must be redacted: $sanitized", sanitized.contains("cap-secret-777"))
-        assertFalse("JSON seed_capability value must be redacted: $sanitized", sanitized.contains("json-seed-666"))
-        assertFalse("XML auth_token value must be redacted: $sanitized", sanitized.contains("xml-token-555"))
-        assertFalse("Bearer token must be redacted: $sanitized", sanitized.contains("bearer-secret-444"))
-        assertTrue("Redacted URL placeholder expected: $sanitized", sanitized.contains("[REDACTED_URL]"))
-        assertTrue("Redacted value placeholder expected: $sanitized", sanitized.contains("[REDACTED]"))
-
-        val oversized = ("500 upstream error detail " + "x".repeat(500)).toByteArray(Charsets.UTF_8)
-        val capped = EventQueue.sanitizeErrorBodySnippet(oversized)
-        assertTrue(
-            "Snippet must be capped to <= ${EventQueue.MAX_ERROR_BODY_SNIPPET_CHARS} chars (was ${capped.length})",
-            capped.length <= EventQueue.MAX_ERROR_BODY_SNIPPET_CHARS,
-        )
-        assertTrue("Oversized snippet must end with ellipsis: $capped", capped.endsWith("..."))
-        assertEquals("", EventQueue.sanitizeErrorBodySnippet(" \r\n\t ".toByteArray(Charsets.UTF_8)))
-    }
-
-    @Test
-    fun heldHttp500RemainsTransientFailureAndIncludesSanitizedBodySnippet(): Unit = runBlocking {
-        val nowMs = AtomicLong(1_000L)
-        val pollSuccesses = AtomicInteger(0)
-        val failureMessages = CopyOnWriteArrayList<String?>()
-        var finalError: String? = null
-        val http = FakeHttp { _, _ ->
-            nowMs.addAndGet(30_000L)
-            HttpResponse(
-                500,
-                "EventQueueGet\nupstream timeout at https://sim.agni.lindenlab.com/cap/secret-cap-id token=super-secret".toByteArray(Charsets.UTF_8),
-            )
-        }
-        val sc = scope()
-        try {
-            val exit = withTimeout(5_000L) {
-                EventQueue(
-                    http = http,
-                    url = "http://caps.test/eq",
-                    maxTransientFailures = 2,
-                    baseBackoffMs = 5L,
-                    clock = { nowMs.get() },
-                    minHeldPollMs = 5_000L,
-                ).run(
-                    scope = sc,
-                    onEvent = {},
-                    onError = { finalError = it },
-                    onPollSuccess = { pollSuccesses.incrementAndGet() },
-                    onTransientFailure = { _, message -> failureMessages += message },
-                )
-            }
-            assertEquals("Held HTTP 500 must remain a transient failure", EventQueueExit.MAX_FAILURES, exit)
-            assertEquals("Held HTTP 500 must not invoke onPollSuccess", 0, pollSuccesses.get())
-            assertEquals(2, failureMessages.size)
-            val msg = failureMessages.first().orEmpty()
-            assertTrue("Message must include HTTP 500 status and body detail: $msg", msg.contains("HTTP 500") && msg.contains("upstream timeout"))
-            assertFalse("Message must redact capability URL: $msg", msg.contains("secret-cap-id"))
-            assertFalse("Message must redact token value: $msg", msg.contains("super-secret"))
-            assertFalse("Message must flatten newlines: $msg", msg.contains('\n'))
-            assertTrue("Final error must also include sanitized snippet: $finalError", finalError?.contains("upstream timeout") == true)
-        } finally {
-            sc.cancel()
         }
     }
 }

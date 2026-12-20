@@ -224,6 +224,12 @@
     <string name="mcp_bridge_notification_channel">MCP-Agentenserver</string>
     <string name="mcp_bridge_notification_title">Linkpoint MCP-Server</string>
     <string name="mcp_bridge_relay_off">Aus (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">Relay geschlossen (%1$d) · neuer Versuch in %2$ds</string>
+    <string name="mcp_bridge_relay_status_connected">Verbunden über verschlüsseltes WSS-Relay</string>
+    <string name="mcp_bridge_relay_status_connecting">Verbinde mit Internet-Relay…</string>
+    <string name="mcp_bridge_relay_status_disconnected">Getrennt</string>
+    <string name="mcp_bridge_relay_status_off">Aus</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">Verbinde erneut (%1$s)… · neuer Versuch in %2$ds</string>
     <string name="mcp_bridge_scope_internet_relay">Internet-WSS-Relay</string>
     <string name="mcp_bridge_scope_lan">Privates WLAN / LAN</string>
     <string name="mcp_bridge_scope_loopback">Nur Gerät (127.0.0.1)</string>
