@@ -576,7 +576,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(expectedUnlitFogMask, MaterialVariantWarmupCoordinator.UNLIT_FOG_VARIANT_MASK)
         assertEquals(expectedUnlitSkinnedMask, MaterialVariantWarmupCoordinator.UNLIT_SKINNED_VARIANT_MASK)
 
-        for (litSkinnedVsmName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend")) {
+        for (litSkinnedVsmName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass")) {
             val maskNoSsrNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedVsmName, ssrEnabled = false, vsmEnabled = false)
             assertEquals("Lit skinned material $litSkinnedVsmName must include SKINNING", expectedSkinnedMask, maskNoSsrNoVsm)
             assertEquals("Lit skinned material $litSkinnedVsmName must omit SSR when disabled", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.SSR)
@@ -604,18 +604,6 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 maskSsrAndVsm,
             )
         }
-
-        val twoPassNoSsr = MaterialVariantWarmupCoordinator.variantMaskFor("prim_lit_blend_2pass", ssrEnabled = false, vsmEnabled = true)
-        assertEquals(
-            "prim_lit_blend_2pass must include SKINNING and omit VSM even when vsmEnabled is true",
-            expectedSkinnedMask,
-            twoPassNoSsr,
-        )
-        assertEquals(
-            "prim_lit_blend_2pass must add SSR and still omit VSM when both enabled",
-            expectedSkinnedMask or Material.UserVariantFilterBit.SSR,
-            MaterialVariantWarmupCoordinator.variantMaskFor("prim_lit_blend_2pass", ssrEnabled = true, vsmEnabled = true),
-        )
 
         for (litStaticName in listOf("terrain", "prim_mirror", "unknown_lit_material")) {
             val maskNoSsrNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = false, vsmEnabled = false)
