@@ -363,10 +363,55 @@ class SceneStore(
             outIds = hitIds,
         )
         val out = ArrayList<SimObject>(hitIds.size + avatarIds.size * 2)
+        val seenIds = if (animeshIds.isNotEmpty()) HashSet<Long>(hitIds.size + animeshIds.size * 2) else null
         for (i in 0 until hitIds.size) {
             val id = hitIds[i]
             if (id == ignoreLocalId) continue
-            objects[id]?.let { out += it }
+            objects[id]?.let {
+                seenIds?.add(id)
+                out += it
+            }
+        }
+        if (animeshIds.isNotEmpty() && seenIds != null) {
+            for (animeshRootId in animeshIds) {
+                val root = objects[animeshRootId] ?: continue
+                if (attachmentRoot(root) != null) continue
+                if (root.localId != ignoreLocalId && seenIds.add(root.localId)) {
+                    out += root
+                }
+                val directChildren = childrenByParent[root.localId] ?: continue
+                for (cid in directChildren) {
+                    if (cid == ignoreLocalId) continue
+                    val child = objects[cid] ?: continue
+                    if (child.sculpt?.kind == SculptKind.MESH && seenIds.add(cid)) {
+                        out += child
+                    }
+                    val grandChildren = childrenByParent[cid]
+                    if (grandChildren != null && grandChildren.isNotEmpty()) {
+                        var frontier = ArrayList<Long>(grandChildren)
+                        var depth = 1
+                        while (frontier.isNotEmpty() && depth++ < 8) {
+                            var next: ArrayList<Long>? = null
+                            for (j in 0 until frontier.size) {
+                                val gcid = frontier[j]
+                                if (gcid != ignoreLocalId) {
+                                    val gchild = objects[gcid]
+                                    if (gchild != null && gchild.sculpt?.kind == SculptKind.MESH && seenIds.add(gcid)) {
+                                        out += gchild
+                                    }
+                                }
+                                childrenByParent[gcid]?.let { kids ->
+                                    if (kids.isNotEmpty()) {
+                                        val dst = next ?: ArrayList<Long>().also { next = it }
+                                        dst.addAll(kids)
+                                    }
+                                }
+                            }
+                            frontier = next ?: break
+                        }
+                    }
+                }
+            }
         }
         for (avatar in avatars()) {
             if (avatar.localId == ignoreLocalId) continue
@@ -1805,14 +1850,14 @@ class SceneStore(
     }
 
     private fun reindexSingleAndDescendants(rootObj: SimObject) {
-        updateSingleSpatialAndAnimesh(rootObj)
+        updateSingleSpatialAndAnimesh(rootObj, refreshAnimeshRoot = true)
         var frontier = childrenByParent[rootObj.localId]?.toList().orEmpty()
         var depth = 0
         while (frontier.isNotEmpty() && depth++ < 8) {
             val next = ArrayList<Long>()
             for (cid in frontier) {
                 val child = objects[cid] ?: continue
-                updateSingleSpatialAndAnimesh(child)
+                updateSingleSpatialAndAnimesh(child, refreshAnimeshRoot = false)
                 childrenByParent[cid]?.let { next.addAll(it) }
             }
             frontier = next
@@ -1910,7 +1955,7 @@ class SceneStore(
         }
     }
 
-    private fun spatialBoundingRadius(obj: SimObject): Float {
+    private fun rawSpatialRadius(obj: SimObject): Float {
         val pad = if (
             abs(obj.params.shearX) > 1e-4f ||
             abs(obj.params.shearY) > 1e-4f ||
@@ -1920,19 +1965,119 @@ class SceneStore(
         } else {
             0.5f
         }
-        val minRadius = if (obj.isAnimesh) ANIMESH_MIN_SPATIAL_RADIUS else 1f
-        return (pad * obj.scale.length()).coerceAtLeast(minRadius)
+        return pad * obj.scale.length()
+    }
+
+    /**
+     * Compute the spatial bounding radius for [obj], expanding non-HUD Animesh roots and mesh
+     * children to at least [ANIMESH_MIN_SPATIAL_RADIUS] and the maximum extent of the Animesh
+     * root and its child prims.
+     */
+    fun spatialBoundingRadius(
+        obj: SimObject,
+        resolvedAnimeshRoot: SimObject? = animeshRoot(obj),
+    ): Float {
+        val isAnimeshAnchored = resolvedAnimeshRoot != null &&
+            (resolvedAnimeshRoot.localId == obj.localId || obj.sculpt?.kind == SculptKind.MESH)
+        if (!isAnimeshAnchored) {
+            return rawSpatialRadius(obj).coerceAtLeast(1f)
+        }
+        var maxRadius = maxOf(
+            ANIMESH_MIN_SPATIAL_RADIUS,
+            rawSpatialRadius(resolvedAnimeshRoot),
+            rawSpatialRadius(obj),
+        )
+        val directChildren = childrenByParent[resolvedAnimeshRoot.localId] ?: return maxRadius
+        var deepFrontier: ArrayList<Long>? = null
+        for (cid in directChildren) {
+            val child = objects[cid] ?: continue
+            val childRadius = rawSpatialRadius(child)
+            if (childRadius > maxRadius) maxRadius = childRadius
+            val grandChildren = childrenByParent[cid]
+            if (grandChildren != null && grandChildren.isNotEmpty()) {
+                val dst = deepFrontier ?: ArrayList<Long>().also { deepFrontier = it }
+                dst.addAll(grandChildren)
+            }
+        }
+        var frontier = deepFrontier
+        var depth = 1
+        while (frontier != null && frontier.isNotEmpty() && depth++ < 8) {
+            var next: ArrayList<Long>? = null
+            for (i in 0 until frontier.size) {
+                val cid = frontier[i]
+                val child = objects[cid] ?: continue
+                val childRadius = rawSpatialRadius(child)
+                if (childRadius > maxRadius) maxRadius = childRadius
+                val grandChildren = childrenByParent[cid]
+                if (grandChildren != null && grandChildren.isNotEmpty()) {
+                    val dst = next ?: ArrayList<Long>().also { next = it }
+                    dst.addAll(grandChildren)
+                }
+            }
+            frontier = next
+        }
+        return maxRadius
+    }
+
+    private fun isAttachedOrHasAttachedAncestor(obj: SimObject): Boolean {
+        if (obj.attachmentPoint != 0) return true
+        var cur = obj
+        var depth = 0
+        while (cur.parentId != 0L && depth++ < 8) {
+            val parent = objects[cur.parentId] ?: break
+            if (parent.isAvatar || parent.attachmentPoint != 0) return true
+            cur = parent
+        }
+        return false
+    }
+
+    private fun upsertOrRemoveSpatialEntry(obj: SimObject, resolvedAnimeshRoot: SimObject? = animeshRoot(obj)) {
+        if (obj.isAvatar || isAttachedOrHasAttachedAncestor(obj)) {
+            worldSpatialIndex.remove(obj.localId)
+            return
+        }
+        val anchorObj = if (
+            resolvedAnimeshRoot != null &&
+            resolvedAnimeshRoot.localId != obj.localId &&
+            obj.sculpt?.kind == SculptKind.MESH
+        ) {
+            resolvedAnimeshRoot
+        } else {
+            obj
+        }
+        val wt = worldTransform(anchorObj)
+        if (wt != null) {
+            val radius = spatialBoundingRadius(obj, resolvedAnimeshRoot)
+            worldSpatialIndex.upsert(obj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
+        } else {
+            worldSpatialIndex.remove(obj.localId)
+        }
+    }
+
+    private fun refreshAnimeshLinksetSpatialEntries(root: SimObject) {
+        if (root.isAvatar || isAttachedOrHasAttachedAncestor(root)) return
+        val rootWt = worldTransform(root) ?: return
+        val radius = spatialBoundingRadius(root, root)
+        worldSpatialIndex.upsert(root.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
+        val childIds = childrenByParent[root.localId] ?: return
+        var frontier = childIds.toList()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                val child = objects[cid] ?: continue
+                if (!child.isAvatar && !isAttachedOrHasAttachedAncestor(child) && child.sculpt?.kind == SculptKind.MESH) {
+                    worldSpatialIndex.upsert(child.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
+                }
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
     }
 
     private fun updateSpatialSubtree(rootObj: SimObject, movedIdsOut: MutableList<Long>) {
         movedIdsOut += rootObj.localId
-        if (!rootObj.isAvatar && attachmentRoot(rootObj) == null) {
-            val wt = worldTransform(rootObj)
-            if (wt != null) {
-                val radius = spatialBoundingRadius(rootObj)
-                worldSpatialIndex.upsert(rootObj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
-            }
-        }
+        upsertOrRemoveSpatialEntry(rootObj)
         val childIds = childrenByParent[rootObj.localId] ?: return
         var frontier = childIds.toList()
         var depth = 0
@@ -1941,13 +2086,7 @@ class SceneStore(
             for (cid in frontier) {
                 val child = objects[cid] ?: continue
                 movedIdsOut += cid
-                if (!child.isAvatar && attachmentRoot(child) == null) {
-                    val wt = worldTransform(child)
-                    if (wt != null) {
-                        val radius = spatialBoundingRadius(child)
-                        worldSpatialIndex.upsert(child.localId, wt.first.x, wt.first.y, wt.first.z, radius)
-                    }
-                }
+                upsertOrRemoveSpatialEntry(child)
                 childrenByParent[cid]?.let { next.addAll(it) }
             }
             frontier = next
@@ -1970,7 +2109,7 @@ class SceneStore(
         return false
     }
 
-    private fun updateSingleSpatialAndAnimesh(obj: SimObject) {
+    private fun updateSingleSpatialAndAnimesh(obj: SimObject, refreshAnimeshRoot: Boolean = true) {
         if (obj.isAvatar) {
             worldSpatialIndex.remove(obj.localId)
             animeshIds.remove(obj.localId)
@@ -1994,12 +2133,9 @@ class SceneStore(
             worldSpatialIndex.remove(obj.localId)
             return
         }
-        val wt = worldTransform(obj)
-        if (wt != null) {
-            val radius = spatialBoundingRadius(obj)
-            worldSpatialIndex.upsert(obj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
-        } else {
-            worldSpatialIndex.remove(obj.localId)
+        upsertOrRemoveSpatialEntry(obj, root)
+        if (refreshAnimeshRoot && root != null && root.localId != obj.localId) {
+            refreshAnimeshLinksetSpatialEntries(root)
         }
     }
 
