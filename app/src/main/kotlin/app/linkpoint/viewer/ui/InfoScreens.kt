@@ -623,25 +623,9 @@ fun InventoryScreen(
             }
         }
 
-        fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(
-            host = host,
-            ctx = ctx,
-            folder = folder,
-            runMutation = ::runMutation,
-            onNotice = { outfitNotice = it },
-            onError = { error = it },
-            onBulkFailures = { bulkFailureDetails = it },
-        )
+        fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
-        fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(
-            host = host,
-            ctx = ctx,
-            folder = folder,
-            runMutation = ::runMutation,
-            onNotice = { outfitNotice = it },
-            onError = { error = it },
-            onBulkFailures = { bulkFailureDetails = it },
-        )
+        fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
         val nowEpochSec = remember(inv, filterState.tab, recentWindow, forceRefreshNonce) {
             System.currentTimeMillis() / 1000L
