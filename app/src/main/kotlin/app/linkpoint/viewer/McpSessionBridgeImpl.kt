@@ -1516,6 +1516,17 @@ class McpSessionBridgeImpl(
                 text = "ui_interact requires 'action': tap, long_press, swipe, scroll, text, back, wait_for, or focus.",
             )
         }
+        // Fail closed while any MCP approval overlay is pending: those prompts
+        // render globally on non-MCP screens, so mutating automated input could
+        // tap Approve on its own ASK-guarded tool call.
+        if (host.mcpPolicy.pendingApprovals.value.isNotEmpty() && action in UI_INTERACT_PENDING_APPROVAL_BLOCKED_ACTIONS) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Policy error: ui_interact '$action' is blocked while an MCP approval " +
+                    "prompt is pending. Pending MCP approval prompts require human interaction " +
+                    "and cannot be driven by automated input.",
+            )
+        }
         // The MCP Agent screen holds the permission/profile/approval controls.
         // Automated input there would let an agent grant itself Full Control,
         // so mutating ui_interact actions are refused while it is showing;
@@ -2435,6 +2446,19 @@ class McpSessionBridgeImpl(
         }.toString()
     }
 }
+
+private val UI_INTERACT_PENDING_APPROVAL_BLOCKED_ACTIONS = setOf(
+    "tap",
+    "long_press",
+    "double_tap",
+    "text",
+    "type_text",
+    "swipe",
+    "scroll",
+    "back",
+    "focus",
+    "key",
+)
 
 private fun JsonObject.argString(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 private fun JsonObject.argTrimmedOrNull(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull?.trim()

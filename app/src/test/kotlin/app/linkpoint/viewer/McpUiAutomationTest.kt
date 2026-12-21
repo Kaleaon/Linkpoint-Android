@@ -165,4 +165,53 @@ class McpUiAutomationTest {
         assertEquals(50f, a.centerX)
         assertEquals(100, a.width)
     }
+
+    @Test
+    fun `selector matching blocks mcp_approve tags and approval button descendants`() {
+        val nodes = listOf(
+            node("0/0", text = "Approve", testTag = "mcp_approve_once_button", clickable = true),
+            node("0/0/0", depth = 2, text = "Approve Once Label", clickable = false),
+            node("0/1", text = "Allow for session", testTag = "mcp_approve_session_button", clickable = true),
+            node("0/2", text = "Deny", testTag = "mcp_deny_button", clickable = true),
+            node("0/3", text = "Continue", testTag = "normal_continue_button", clickable = true),
+        )
+        assertTrue(isProtectedMcpApprovalTag("mcp_approve_once_button"))
+        assertTrue(isProtectedMcpApprovalTag("MCP_APPROVE_SESSION_BUTTON"))
+        assertFalse(isProtectedMcpApprovalTag("mcp_deny_button"))
+        assertFalse(isProtectedMcpApprovalTag(null))
+
+        assertNull(findMcpUiNode(nodes, McpUiSelector(testTag = "mcp_approve_once_button")))
+        assertNull(findMcpUiNode(nodes, McpUiSelector(testTag = "mcp_approve_session_button")))
+        assertNull(findMcpUiNode(nodes, McpUiSelector(text = "Approve")))
+        assertNull(findMcpUiNode(nodes, McpUiSelector(text = "Approve Once Label")))
+        assertNull(findMcpUiNode(nodes, McpUiSelector(text = "Allow for session")))
+        assertEquals("0/3", findMcpUiNode(nodes, McpUiSelector(testTag = "normal_continue_button"))?.id)
+    }
+
+    @Test
+    fun `withSyntheticInputDispatch tracks nested active state and resets on exception`() {
+        assertFalse(McpUiAutomation.isSyntheticInputActive)
+        val result = McpUiAutomation.withSyntheticInputDispatch {
+            assertTrue(McpUiAutomation.isSyntheticInputActive)
+            McpUiAutomation.withSyntheticInputDispatch {
+                assertTrue(McpUiAutomation.isSyntheticInputActive)
+            }
+            assertTrue(McpUiAutomation.isSyntheticInputActive)
+            42
+        }
+        assertEquals(42, result)
+        assertFalse(McpUiAutomation.isSyntheticInputActive)
+
+        var caught = false
+        try {
+            McpUiAutomation.withSyntheticInputDispatch {
+                assertTrue(McpUiAutomation.isSyntheticInputActive)
+                error("synthetic failure")
+            }
+        } catch (_: IllegalStateException) {
+            caught = true
+        }
+        assertTrue(caught)
+        assertFalse(McpUiAutomation.isSyntheticInputActive)
+    }
 }
