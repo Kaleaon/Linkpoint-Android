@@ -395,6 +395,11 @@ internal class GlesTextureCache(
         sharedPool?.textureStreamer?.updateFilamentPreparationConfig(enabled = false)
     }
 
+    internal val textureFetcher: TextureFetcher
+        get() = fetcher
+
+    internal fun peekUncompressedPoolTexture(id: UUID): TextureData? = sharedPool?.peekTexture(id)?.data?.takeIf { !it.pixelFormat.isCompressed }
+
     internal fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
 
     internal fun isTopDownGlId(glId: Int): Boolean = glId != 0 && glId in topDownGlIds

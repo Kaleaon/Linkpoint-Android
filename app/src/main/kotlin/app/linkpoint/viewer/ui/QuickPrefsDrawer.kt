@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
@@ -79,6 +80,7 @@ fun QuickPrefsDrawer(
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
@@ -181,6 +183,14 @@ fun QuickPrefsDrawer(
                     }
                 },
                 tagPrefix = "quick_prefs_hud_layout",
+                visibility = hudClusterVisibility,
+                onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                onMiniMapVisibleChange = host::setMiniMapVisible,
+                onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                onShowAllClusters = host::showAllHudClusters,
             )
 
             ThemedHorizontalDivider()

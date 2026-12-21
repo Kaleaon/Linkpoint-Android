@@ -252,6 +252,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -2078,6 +2079,8 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
+    private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
+    val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     val multiHudState = MultiHudState().apply {
         val initial = hudOverlayLayoutSettings.value
         val _ = setGlobalLayout(
@@ -4039,6 +4042,8 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
+    internal val canUndoQuickRoutineStateFlow = MutableStateFlow(false)
+    val canUndoQuickRoutine: StateFlow<Boolean> = canUndoQuickRoutineStateFlow.asStateFlow()
     internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
@@ -4159,7 +4164,7 @@ class ViewerHost(
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
-    val zenModeActive = MutableStateFlow(false)
+    val zenModeActive = MutableStateFlow(layoutPackController.layoutState.value.zen)
     val pendingZenModeRequest = MutableStateFlow<Pair<Long, Boolean>?>(null)
     val activeStartupOverlay = MutableStateFlow("NONE")
     val pendingStartupOverlayNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -10461,6 +10466,7 @@ class ViewerHost(
     fun setMiniMapVisible(visible: Boolean) {
         prefs.miniMapVisible = visible
         miniMapState.update { it.copy(visible = visible) }
+        _hudClusterVisibility.update { it.copy(showMiniMap = visible) }
         layoutPackController.setPanelVisible("map", visible)
     }
 
@@ -10708,6 +10714,8 @@ class ViewerHost(
     fun stopQuickRoutine() = mcpController.stopQuickRoutine()
 
     fun dismissQuickRoutineStatus() = mcpController.dismissQuickRoutineStatus()
+
+    fun undoLastQuickRoutine() = mcpController.undoLastQuickRoutine()
 
     fun saveCustomRoutine(routine: QuickRoutine) = mcpController.saveCustomRoutine(routine)
 
@@ -11643,18 +11651,21 @@ class ViewerHost(
     fun setPerformanceMonitorEnabled(enabled: Boolean) {
         prefs.performanceMonitorEnabled = enabled
         performanceMonitorEnabled.value = enabled
+        _hudClusterVisibility.update { it.copy(performanceMonitorEnabled = enabled) }
         bugReporter.recordBreadcrumb("settings", "Performance monitor overlay ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setShowRenderStats(enabled: Boolean) {
         prefs.showRenderStats = enabled
         showRenderStats.value = enabled
+        _hudClusterVisibility.update { it.copy(showRenderStats = enabled) }
         bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
     }
 
     fun setShowLagMeter(enabled: Boolean) {
         prefs.showLagMeter = enabled
         showLagMeter.value = enabled
+        _hudClusterVisibility.update { it.copy(showLagMeter = enabled) }
         bugReporter.recordBreadcrumb("settings", "Lag Meter HUD ${if (enabled) "shown" else "hidden"}")
     }
 
@@ -12288,6 +12299,56 @@ class ViewerHost(
 
     fun resetHudOverlayLayoutSettings() {
         updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
+    }
+
+    fun setHudTopEssentialsBarVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showTopEssentialsBar == visible) return
+        prefs.hudShowTopEssentialsBar = visible
+        _hudClusterVisibility.update { it.copy(showTopEssentialsBar = visible) }
+    }
+
+    fun setHudMovementPadVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showMovementPad == visible) return
+        prefs.hudShowMovementPad = visible
+        _hudClusterVisibility.update { it.copy(showMovementPad = visible) }
+    }
+
+    fun setHudActionClusterVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showActionCluster == visible) return
+        prefs.hudShowActionCluster = visible
+        _hudClusterVisibility.update { it.copy(showActionCluster = visible) }
+    }
+
+    fun setHudBottomChatBarVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showBottomChatBar == visible) return
+        prefs.hudShowBottomChatBar = visible
+        _hudClusterVisibility.update { it.copy(showBottomChatBar = visible) }
+    }
+
+    fun setPerformanceOverlaysVisible(enabled: Boolean) {
+        if (enabled) {
+            if (!_hudClusterVisibility.value.showPerformanceOverlays) {
+                setShowRenderStats(true)
+            }
+        } else {
+            if (performanceMonitorEnabled.value) setPerformanceMonitorEnabled(false)
+            if (showRenderStats.value) setShowRenderStats(false)
+            if (showLagMeter.value) setShowLagMeter(false)
+        }
+    }
+
+    fun showAllHudClusters() {
+        val next = _hudClusterVisibility.value.withAllPrimaryClustersShown()
+        if (next == _hudClusterVisibility.value) return
+        prefs.hudShowTopEssentialsBar = true
+        prefs.hudShowMovementPad = true
+        prefs.hudShowActionCluster = true
+        prefs.hudShowBottomChatBar = true
+        _hudClusterVisibility.value = next
+    }
+
+    internal fun reloadHudClusterVisibilityFromPrefs() {
+        _hudClusterVisibility.value = prefs.hudClusterVisibilitySettings
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------

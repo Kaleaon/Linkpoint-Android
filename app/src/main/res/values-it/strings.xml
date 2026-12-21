@@ -1846,6 +1846,12 @@
     <string name="uri_parcel_inspector_no_description">Nessuna descrizione.</string>
     <string name="uri_parcel_inspector_title">Info lotto</string>
     <string name="uri_parcel_inspector_unavailable">Impossibile caricare i dettagli del lotto.</string>
+    <string name="uri_routine_confirm_body">Conferma prima di eseguire questa routine avviata da %1$s:</string>
+    <string name="uri_routine_confirm_run">Esegui routine</string>
+    <string name="uri_routine_confirm_steps_header">Passaggi (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origine: %1$s</string>
+    <string name="uri_routine_confirm_title">Eseguire la routine?</string>
+    <string name="uri_routine_confirm_unknown_body">Nessuna routine salvata corrisponde a \"%1$s\" (origine: %2$s).</string>
     <string name="voice_action_busy_calling">Connessione chiamata vocale…</string>
     <string name="voice_action_busy_moderating">Aggiornamento moderazione vocale…</string>
     <string name="voice_action_busy_switching">Aggiornamento canale vocale…</string>

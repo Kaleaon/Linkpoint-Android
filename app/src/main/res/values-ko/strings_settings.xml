@@ -1097,7 +1097,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_blocked">이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_key">이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">익스피리언스 불러오는 중…</string>
     <string name="settings_land_experiences_owner_only">소유자: %1$s</string>

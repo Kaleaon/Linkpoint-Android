@@ -336,3 +336,62 @@ data class HudOverlayLayoutSettings(
         }
     }
 }
+
+/**
+ * Unified persisted visibility model for all six 2D World HUD clusters:
+ * 1. Top Essentials Bar (`showTopEssentialsBar`)
+ * 2. Movement Pad (`showMovementPad`)
+ * 3. Action Cluster (`showActionCluster`)
+ * 4. Bottom Chat Bar (`showBottomChatBar`)
+ * 5. Mini-Map (`showMiniMap`, backed by legacy `minimap_visible`)
+ * 6. Performance / Diagnostics overlays (`performanceMonitorEnabled`, `showRenderStats`,
+ *    `showLagMeter`, backed by legacy `performance_monitor_enabled`, `show_render_stats`,
+ *    and `show_lag_meter`).
+ */
+data class HudClusterVisibilitySettings(
+    val showTopEssentialsBar: Boolean = DEFAULT_SHOW_TOP_ESSENTIALS_BAR,
+    val showMovementPad: Boolean = DEFAULT_SHOW_MOVEMENT_PAD,
+    val showActionCluster: Boolean = DEFAULT_SHOW_ACTION_CLUSTER,
+    val showBottomChatBar: Boolean = DEFAULT_SHOW_BOTTOM_CHAT_BAR,
+    val showMiniMap: Boolean = DEFAULT_SHOW_MINIMAP,
+    val performanceMonitorEnabled: Boolean = DEFAULT_PERFORMANCE_MONITOR_ENABLED,
+    val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
+    val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
+) {
+    /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
+    val showPerformanceOverlays: Boolean
+        get() = performanceMonitorEnabled || showRenderStats || showLagMeter
+
+    /** True when all four primary 2D HUD clusters are visible. */
+    val allPrimaryClustersVisible: Boolean
+        get() = showTopEssentialsBar && showMovementPad && showActionCluster && showBottomChatBar
+
+    /** True when at least one primary 2D HUD cluster is hidden. */
+    val hasHiddenPrimaryClusters: Boolean
+        get() = !allPrimaryClustersVisible
+
+    /** True when every visibility flag matches first-launch defaults. */
+    val isDefault: Boolean
+        get() = this == DEFAULT
+
+    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in Minimap and Performance toggles. */
+    fun withAllPrimaryClustersShown(): HudClusterVisibilitySettings = copy(
+        showTopEssentialsBar = true,
+        showMovementPad = true,
+        showActionCluster = true,
+        showBottomChatBar = true,
+    )
+
+    companion object {
+        const val DEFAULT_SHOW_TOP_ESSENTIALS_BAR = true
+        const val DEFAULT_SHOW_MOVEMENT_PAD = true
+        const val DEFAULT_SHOW_ACTION_CLUSTER = true
+        const val DEFAULT_SHOW_BOTTOM_CHAT_BAR = true
+        const val DEFAULT_SHOW_MINIMAP = false
+        const val DEFAULT_PERFORMANCE_MONITOR_ENABLED = false
+        const val DEFAULT_SHOW_RENDER_STATS = false
+        const val DEFAULT_SHOW_LAG_METER = false
+
+        val DEFAULT = HudClusterVisibilitySettings()
+    }
+}
