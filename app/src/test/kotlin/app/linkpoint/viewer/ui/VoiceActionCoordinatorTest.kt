@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.voice.VoiceActionResult
 import app.linkpoint.core.voice.VoiceFailure
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -20,12 +19,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class VoiceActionCoordinatorTest {
 
     @Test

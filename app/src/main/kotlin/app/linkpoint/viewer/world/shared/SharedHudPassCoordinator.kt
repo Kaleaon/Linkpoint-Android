@@ -69,6 +69,7 @@ class SharedHudPassCoordinator(
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     private val canShowHudProvider: () -> Boolean = { true },
     private val canTouchHudProvider: (UUID?) -> Boolean = { true },
+    private val requestMeshForLod: (UUID, String) -> Unit = { id, _ -> requestMesh(id) },
 ) {
     constructor(
         session: ViewerSession,
@@ -87,8 +88,8 @@ class SharedHudPassCoordinator(
                 val _ = session.touchObject(localId, faceIndex, position, uv, st, normal, binormal)
             }
         },
-        requestMesh = meshes::request,
-        peekMesh = { id, lod -> meshes.peek(id, lod) },
+        requestMesh = { id -> val _ = meshes.request(id, highPriority = true) },
+        peekMesh = { id, lod -> meshes.peekNonBlocking(id, lod, highPriority = true) },
         hasMeshFailure = { id -> meshes.failure(id) != null },
         requestSculpt = sculpts::request,
         peekSculpt = sculpts::peek,
@@ -103,6 +104,7 @@ class SharedHudPassCoordinator(
         onHudClickActionProvider = onHudClickActionProvider,
         canShowHudProvider = session.rlva::canShowHud,
         canTouchHudProvider = session.rlva::canTouchHud,
+        requestMeshForLod = { id, lod -> val _ = meshes.request(id, preferredLod = lod, highPriority = true) },
     )
 
     private fun canTouchHudRoot(hudRootLocalId: Long, fallbackRoot: SimObject? = null): Boolean {
@@ -858,8 +860,9 @@ class SharedHudPassCoordinator(
                 val image = peekSculpt(s.assetId) ?: return null
                 return listOf(Sculpt.build(image, s.type))
             }
-            requestMesh(s.assetId)
-            return peekMesh(s.assetId, selectMeshLodName(o))?.faces
+            val lod = selectMeshLodName(o)
+            requestMeshForLod(s.assetId, lod)
+            return peekMesh(s.assetId, lod)?.faces
         }
         return PlanarUvProjector.applyIfNeeded(
             PrimVolume.build(o.params).faces,

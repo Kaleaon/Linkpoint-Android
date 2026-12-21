@@ -36,12 +36,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -96,8 +99,21 @@ import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal fun handleDressingRoomTrimEvent(
+    tier: MemoryTrimTier,
+    onNormalTrim: (MemoryTrimTier) -> Unit,
+    onAggressiveTrim: () -> Unit,
+) {
+    if (tier.isAggressive) {
+        onAggressiveTrim()
+    } else {
+        onNormalTrim(tier)
+    }
+}
 
 private data class DressingRoomLoadState(
     val loaded: Boolean = false,
@@ -197,6 +213,20 @@ internal fun OfflineDressingRoomSheet(
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.destroy()
+        }
+    }
+
+    val currentRenderer by rememberUpdatedState(activeRenderer)
+    LaunchedEffect(host) {
+        host.dressingRoomTrimEvent.drop(1).collect { event ->
+            handleDressingRoomTrimEvent(
+                tier = event.tier,
+                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onAggressiveTrim = {
+                    currentRenderer?.destroy()
+                    force2DFallback = true
+                },
+            )
         }
     }
 
