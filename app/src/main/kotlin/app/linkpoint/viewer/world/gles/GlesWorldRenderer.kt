@@ -1487,6 +1487,7 @@ class GlesWorldRenderer(
                 sculpts = sculpts,
                 textures = texCache,
                 isEs3 = glContext.isEs3,
+                supportsUintIndices = glContext.supportsUintIndices,
                 sharedPool = sharedPool,
                 lodFactorProvider = { lodFactor },
                 geometrySignature = { objectSignature(it, null, 0L) },
@@ -2710,6 +2711,7 @@ class GlesWorldRenderer(
         maxBonesSupported: Int,
     ): GlesDrawnObject? {
         val isEs3 = glContext.isEs3
+        val supportsUintIndices = glContext.supportsUintIndices
         val attName = attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
         val isSelfAtt = attachRoot != null && ownerAv?.localId == selfLocalId
 
@@ -2800,8 +2802,13 @@ class GlesWorldRenderer(
                 }
             }
             val bufs =
-                AvatarBodyMesh.skinFor(pose).mapNotNull {
-                    GlesGeometryBuilder.uploadStatic(it, dynamicUsage = true, isEs3 = isEs3)
+                AvatarBodyMesh.skinFor(pose).flatMap {
+                    GlesGeometryBuilder.uploadStaticFaces(
+                        it,
+                        dynamicUsage = true,
+                        isEs3 = isEs3,
+                        supportsUintIndices = supportsUintIndices,
+                    )
                 }
             if (bufs.isEmpty()) return null
             val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
@@ -2971,24 +2978,34 @@ class GlesWorldRenderer(
                         val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
                         for (idx in decoded.faces.indices) {
                             val comp = compacted[idx]
-                            val uploaded =
-                                if (comp != null) {
-                                    GlesGeometryBuilder.uploadRigged(
+                            if (comp != null) {
+                                val uploaded =
+                                    GlesGeometryBuilder.uploadRiggedFaces(
                                         comp.face,
                                         (comp.activeJointIndices.size - 1).coerceAtLeast(0),
                                         isEs3 = isEs3,
+                                        supportsUintIndices = supportsUintIndices,
                                     )
-                                } else {
-                                    GlesGeometryBuilder.uploadStatic(
-                                        MeshSkinner.skinFace(decoded.faces[idx], skin, initialPose, pal),
-                                        dynamicUsage = true,
-                                        isEs3 = isEs3,
-                                    )
+                                for (buf in uploaded) {
+                                    builtBufs += buf
+                                    activeList += comp.activeJointIndices
+                                    cpuFaces += null
                                 }
-                            if (uploaded != null) {
-                                builtBufs += uploaded
-                                activeList += comp?.activeJointIndices
-                                cpuFaces += if (comp != null) null else decoded.faces[idx]
+                            } else {
+                                for (subFace in GlesGeometryBuilder.prepareFacesForUpload(decoded.faces[idx], supportsUintIndices)) {
+                                    val uploaded =
+                                        GlesGeometryBuilder.uploadStatic(
+                                            MeshSkinner.skinFace(subFace, skin, initialPose, pal),
+                                            dynamicUsage = true,
+                                            isEs3 = isEs3,
+                                            supportsUintIndices = supportsUintIndices,
+                                        )
+                                    if (uploaded != null) {
+                                        builtBufs += uploaded
+                                        activeList += null
+                                        cpuFaces += subFace
+                                    }
+                                }
                             }
                         }
                         bufs = builtBufs
@@ -3000,16 +3017,19 @@ class GlesWorldRenderer(
                         val pal = MeshSkinner.palette(skin, initialPose)
                         val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
                         val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
-                        for (face in decoded.faces) {
-                            val uploaded =
-                                GlesGeometryBuilder.uploadStatic(
-                                    MeshSkinner.skinFace(face, skin, initialPose, pal),
-                                    dynamicUsage = true,
-                                    isEs3 = isEs3,
-                                )
-                            if (uploaded != null) {
-                                builtBufs += uploaded
-                                cpuFaces += face
+                        for (rawFace in decoded.faces) {
+                            for (face in GlesGeometryBuilder.prepareFacesForUpload(rawFace, supportsUintIndices)) {
+                                val uploaded =
+                                    GlesGeometryBuilder.uploadStatic(
+                                        MeshSkinner.skinFace(face, skin, initialPose, pal),
+                                        dynamicUsage = true,
+                                        isEs3 = isEs3,
+                                        supportsUintIndices = supportsUintIndices,
+                                    )
+                                if (uploaded != null) {
+                                    builtBufs += uploaded
+                                    cpuFaces += face
+                                }
                             }
                         }
                         bufs = builtBufs
@@ -3019,16 +3039,19 @@ class GlesWorldRenderer(
                     val pal = MeshSkinner.palette(skin, initialPose)
                     val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
                     val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
-                    for (face in decoded.faces) {
-                        val uploaded =
-                            GlesGeometryBuilder.uploadStatic(
-                                MeshSkinner.skinFace(face, skin, initialPose, pal),
-                                dynamicUsage = true,
-                                isEs3 = isEs3,
-                            )
-                        if (uploaded != null) {
-                            builtBufs += uploaded
-                            cpuFaces += face
+                    for (rawFace in decoded.faces) {
+                        for (face in GlesGeometryBuilder.prepareFacesForUpload(rawFace, supportsUintIndices)) {
+                            val uploaded =
+                                GlesGeometryBuilder.uploadStatic(
+                                    MeshSkinner.skinFace(face, skin, initialPose, pal),
+                                    dynamicUsage = true,
+                                    isEs3 = isEs3,
+                                    supportsUintIndices = supportsUintIndices,
+                                )
+                            if (uploaded != null) {
+                                builtBufs += uploaded
+                                cpuFaces += face
+                            }
                         }
                     }
                     bufs = builtBufs
@@ -3177,13 +3200,15 @@ class GlesWorldRenderer(
                         o.textures,
                     )
                 } ?: return null
+            val preparedFlexFaces = baseFaces.flatMap { GlesGeometryBuilder.prepareFacesForUpload(it, supportsUintIndices) }
             val bufs =
-                baseFaces.mapNotNull {
+                preparedFlexFaces.mapNotNull {
                     GlesGeometryBuilder.uploadStatic(
                         it,
                         dynamicUsage = true,
                         isEs3 = isEs3,
                         scratchPool = sharedPool.geometryScratchPool,
+                        supportsUintIndices = supportsUintIndices,
                     )
                 }
             sharedPool.consumeGeometryAfterGpuUpload(flexKey, keepCpuFacesForSkinning = false)
@@ -3194,7 +3219,7 @@ class GlesWorldRenderer(
                 faces = bufs,
                 apps = bufs.map { o.textures?.face(it.faceIndex) },
                 ownsFaces = true,
-                baseFlexMesh = baseFaces,
+                baseFlexMesh = preparedFlexFaces,
                 ownerAvatarLocalId = ownerAv?.localId,
                 isBodyAttachment = attachRoot != null,
                 isSelfAttachment = isSelfAtt,
@@ -3232,13 +3257,17 @@ class GlesWorldRenderer(
     private fun uploadFromSharedOrBuild(
         sharedKey: SharedGeometryKey,
         isEs3: Boolean,
+        supportsUintIndices: Boolean = glContext.supportsUintIndices,
         cpuFacesProvider: () -> List<MeshFace>?,
     ): List<GlesMeshBuffer>? {
         val entry = sharedPool.getGeometry(sharedKey)
         if (entry != null) {
             val existingPacked = entry.currentGlesPacked()
             if (existingPacked != null &&
-                existingPacked.all { it.vertexCount <= 65535 || it.useUintIndices == isEs3 }
+                existingPacked.all {
+                    (it.vertexCount <= GlesGeometryBuilder.MAX_USHORT_VERTICES && !it.useUintIndices) ||
+                        (it.useUintIndices && supportsUintIndices)
+                }
             ) {
                 sharedPool.recordPackedHit()
                 val uploaded =
@@ -3253,17 +3282,21 @@ class GlesWorldRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = entry.faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+                val packed =
+                    entry.faces.flatMap {
+                        GlesGeometryBuilder.packStaticFaces(it, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
+                    }
                 sharedPool.attachGlesPacked(sharedKey, entry.faces, packed)
                 return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
             }
             val uploaded =
-                entry.faces.mapNotNull {
-                    GlesGeometryBuilder.uploadStatic(
+                entry.faces.flatMap {
+                    GlesGeometryBuilder.uploadStaticFaces(
                         it,
                         dynamicUsage = false,
                         isEs3 = isEs3,
                         scratchPool = sharedPool.geometryScratchPool,
+                        supportsUintIndices = supportsUintIndices,
                     )
                 }
             sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
@@ -3271,16 +3304,20 @@ class GlesWorldRenderer(
         }
         val faces = cpuFacesProvider() ?: return null
         if (sharedPool.isBackendSwapPinned) {
-            val packed = faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+            val packed =
+                faces.flatMap {
+                    GlesGeometryBuilder.packStaticFaces(it, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
+                }
             sharedPool.putGeometry(sharedKey, faces, glesPacked = packed)
             return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
         }
-        return faces.mapNotNull {
-            GlesGeometryBuilder.uploadStatic(
+        return faces.flatMap {
+            GlesGeometryBuilder.uploadStaticFaces(
                 it,
                 dynamicUsage = false,
                 isEs3 = isEs3,
                 scratchPool = sharedPool.geometryScratchPool,
+                supportsUintIndices = supportsUintIndices,
             )
         }
     }
@@ -3296,7 +3333,12 @@ class GlesWorldRenderer(
         val key = MeshCacheKey(assetId, lod, mask, planarKey)
         meshCache[key]?.let { return it }
         val uploaded =
-            uploadFromSharedOrBuild(SharedGeometryKey.Mesh(assetId, lod, mask, planarKey), isEs3, cpuFacesProvider)
+            uploadFromSharedOrBuild(
+                SharedGeometryKey.Mesh(assetId, lod, mask, planarKey),
+                isEs3,
+                glContext.supportsUintIndices,
+                cpuFacesProvider,
+            )
                 ?: return null
         meshCache[key] = uploaded
         return uploaded
@@ -3309,11 +3351,17 @@ class GlesWorldRenderer(
         maxBoneIndex: Int,
         maxBonesLimit: Int,
         isEs3: Boolean,
+        supportsUintIndices: Boolean = glContext.supportsUintIndices,
     ): List<GlesMeshBuffer> {
         val key = SharedGeometryKey.RiggedMesh(assetId, lod, maxBoneIndex, maxBonesLimit)
         val entry = sharedPool.getGeometry(key)
         val existingPacked = entry?.currentGlesPacked()
-        if (existingPacked != null && existingPacked.all { it.vertexCount <= 65535 || it.useUintIndices == isEs3 }) {
+        if (existingPacked != null &&
+            existingPacked.all {
+                (it.vertexCount <= GlesGeometryBuilder.MAX_USHORT_VERTICES && !it.useUintIndices) ||
+                    (it.useUintIndices && supportsUintIndices)
+            }
+        ) {
             sharedPool.recordPackedHit()
             val uploaded =
                 existingPacked.mapNotNull {
@@ -3327,17 +3375,26 @@ class GlesWorldRenderer(
             return uploaded
         }
         if (sharedPool.isBackendSwapPinned) {
-            val packed = faces.mapNotNull { GlesGeometryBuilder.packRigged(it, maxBoneIndex, isEs3 = isEs3) }
+            val packed =
+                faces.flatMap {
+                    GlesGeometryBuilder.packRiggedFaces(
+                        it,
+                        maxBoneIndex,
+                        isEs3 = isEs3,
+                        supportsUintIndices = supportsUintIndices,
+                    )
+                }
             sharedPool.attachGlesPacked(key, faces, packed)
             return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
         }
         val uploaded =
-            faces.mapNotNull {
-                GlesGeometryBuilder.uploadRigged(
+            faces.flatMap {
+                GlesGeometryBuilder.uploadRiggedFaces(
                     it,
                     maxBoneIndex,
                     isEs3 = isEs3,
                     scratchPool = sharedPool.geometryScratchPool,
+                    supportsUintIndices = supportsUintIndices,
                 )
             }
         sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
