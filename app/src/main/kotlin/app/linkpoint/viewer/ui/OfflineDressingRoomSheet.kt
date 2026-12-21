@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -168,9 +169,17 @@ internal fun OfflineDressingRoomSheet(
         }
     }
 
-    val preFlight = remember(context) { evaluateDressingRoomPreFlight(context) }
+    val requestedBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentApiPreference by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val preFlight = remember(context, requestedBackend, filamentApiPreference) {
+        evaluateDressingRoomPreFlight(
+            context = context,
+            requestedBackend = requestedBackend,
+            filamentApiPreference = filamentApiPreference,
+        )
+    }
     val activeSnapshot = loadState.snapshot
-    val rendererHolder = remember(activeSnapshot, preFlight.isFilamentSupported, force2DFallback) {
+    val rendererHolder = remember(activeSnapshot, preFlight, force2DFallback) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
             null to false
         } else {
@@ -194,9 +203,15 @@ internal fun OfflineDressingRoomSheet(
     val activeRenderer = rendererHolder.first
     val rendererInitFailed = rendererHolder.second
 
-    DisposableEffect(activeRenderer) {
+    DisposableEffect(host, activeRenderer) {
+        if (activeRenderer != null) {
+            host.registerActiveRenderEngine(activeRenderer)
+        }
         onDispose {
-            activeRenderer?.destroy()
+            if (activeRenderer != null) {
+                host.unregisterActiveRenderEngine(activeRenderer)
+                activeRenderer.destroy()
+            }
         }
     }
 
