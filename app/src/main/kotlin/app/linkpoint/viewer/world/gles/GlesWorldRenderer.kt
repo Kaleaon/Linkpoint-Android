@@ -188,8 +188,6 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
-import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange
-import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnTrim
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -6646,11 +6644,6 @@ class GlesWorldRenderer(
             tier = trimTier,
             protectActiveFrame = !fromStoppedHandler && started,
             trimTextures = { tier, protect -> textures?.trimMemory(tier, protectActiveFrame = protect) },
-            clearLegacyBumpLuminanceCache = {
-                if (legacyBumpCache.clearLuminanceCache()) {
-                    retainedDrawCache.invalidate()
-                }
-            },
             trimAndSweepGeometry = { aggressive ->
                 val activeBuffers = collectActiveMeshBuffers()
                 primCache.trim(aggressive, activeBuffers)
@@ -6739,14 +6732,8 @@ class GlesWorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
-        val previousTier = deviceTier
         val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
-        if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier) &&
-            legacyBumpCache.clearLuminanceCache()
-        ) {
-            retainedDrawCache.invalidate()
-        }
         envPasses?.releaseParticleBuffers()
         envPasses?.releaseWeatherBuffers()
         envPasses?.updateDeviceTier(nextTier)
@@ -6836,9 +6823,6 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
-            if (legacyBumpCache.clearLuminanceCache()) {
-                retainedDrawCache.invalidate()
-            }
         }
         if (request.flushMedia) {
             textures?.clearMediaTextures()
@@ -6870,9 +6854,6 @@ class GlesWorldRenderer(
     }
 
     private fun evictInactiveCachesOnRegionChange() {
-        if (legacyBumpCache.clearLuminanceCache()) {
-            retainedDrawCache.invalidate()
-        }
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive = true, activeFaces = activeBuffers)
         foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
@@ -8667,7 +8648,6 @@ internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
-    clearLegacyBumpLuminanceCache: () -> Unit,
     trimAndSweepGeometry: (Boolean) -> Unit,
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
@@ -8680,9 +8660,6 @@ internal fun runGlesMemoryTrim(
 ) {
     val aggressive = tier.isAggressive
     trimTextures(tier, protectActiveFrame)
-    if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
-        clearLegacyBumpLuminanceCache()
-    }
     trimAndSweepGeometry(aggressive)
     releaseParticleBuffers()
     releaseWeatherBuffers()
