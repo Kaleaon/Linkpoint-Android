@@ -38,6 +38,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -195,7 +196,7 @@ internal fun WorldGesturesSheetContent(
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             item(key = "sec_active") {
                 ThemedSectionTitle(
@@ -305,7 +306,7 @@ private fun WorldActiveGestureRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -377,7 +378,7 @@ private fun WorldInventoryGestureRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
