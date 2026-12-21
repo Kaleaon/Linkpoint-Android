@@ -2185,72 +2185,32 @@ private fun MapInspectorTeleportHeader(
         } else {
             null
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ThemedTextField(
-                value = destination,
-                onValueChange = { onDestinationChange(it) },
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .linkpointFieldError(destinationError)
-                    .testTag("map_destination_input"),
-                label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
-                placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
-                isError = destinationError != null,
-                supportingText = if (destination.isNotBlank()) {
-                    {
-                        Text(
-                            text = parsedDestination?.let {
-                                stringResource(R.string.world_map_destination_label, it.toDisplayLabel())
-                            } ?: destinationError.orEmpty(),
-                        )
-                    }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(
-                    onGo = { if (destination.isNotBlank()) triggerTeleport() },
-                ),
-                singleLine = true,
-                trailingIcon = {
-                    ThemedIconButton(
-                        onClick = {
-                            val slurlToCopy = destination.trim().ifBlank {
-                                val pos = host.session.agentPosition.value
-                                val sx = pos?.x?.toInt() ?: 128
-                                val sy = pos?.y?.toInt() ?: 128
-                                val sz = pos?.z?.toInt() ?: 30
-                                "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
-                            }
-                            scope.launch {
-                                clipboard.setClipEntry(
-                                    ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
-                                )
-                                snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
-                            }
-                        },
-                        modifier = Modifier.testTag("map_copy_slurl"),
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.world_places_action_copy_slurl), modifier = Modifier.size(18.dp))
-                    }
-                },
-            )
-            ThemedButton(
-                enabled = isConnected && destination.isNotBlank() && !isSearching,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_find_button"),
-                onClick = { triggerRegionSearch(destination, false, null) },
-            ) { Text(stringResource(R.string.world_map_find)) }
-            ThemedButton(
-                enabled = isConnected && destination.isNotBlank(),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
-                onClick = triggerTeleport,
-            ) { Text(stringResource(R.string.world_map_go)) }
-        }
+        MapDestinationBar(
+            destination = destination,
+            onDestinationChange = onDestinationChange,
+            parsedDestination = parsedDestination,
+            destinationError = destinationError,
+            isConnected = isConnected,
+            isSearching = isSearching,
+            onCopySlurl = {
+                val slurlToCopy = destination.trim().ifBlank {
+                    val pos = host.session.agentPosition.value
+                    val sx = pos?.x?.toInt() ?: 128
+                    val sy = pos?.y?.toInt() ?: 128
+                    val sz = pos?.z?.toInt() ?: 30
+                    "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
+                }
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
+                    )
+                    snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
+                }
+            },
+            onFind = { triggerRegionSearch(destination, false, null) },
+            onTeleport = triggerTeleport,
+            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2305,6 +2265,117 @@ private fun MapInspectorTeleportHeader(
                 onDismiss = { showSlurlQrSheet = false },
                 onScanQrClick = launchMapQrScanner,
             )
+        }
+    }
+}
+
+private val MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH = 420.dp
+private const val MAP_DESTINATION_BAR_STACK_FONT_SCALE = 1.3f
+
+@Composable
+internal fun MapDestinationBar(
+    destination: String,
+    onDestinationChange: (String) -> Unit,
+    parsedDestination: SlurlDestination?,
+    destinationError: String?,
+    isConnected: Boolean,
+    isSearching: Boolean,
+    onCopySlurl: () -> Unit,
+    onFind: () -> Unit,
+    onTeleport: () -> Unit,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+) {
+    val fontScale = LocalDensity.current.fontScale
+    val destinationField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        ThemedTextField(
+            value = destination,
+            onValueChange = onDestinationChange,
+            modifier = fieldModifier
+                .then(inputModifier)
+                .linkpointFieldError(destinationError)
+                .testTag("map_destination_input"),
+            label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
+            placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
+            isError = destinationError != null,
+            supportingText = if (destination.isNotBlank()) {
+                {
+                    Text(
+                        text = parsedDestination?.let {
+                            stringResource(R.string.world_map_destination_label, it.toDisplayLabel())
+                        } ?: destinationError.orEmpty(),
+                    )
+                }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(
+                onGo = { if (destination.isNotBlank()) onTeleport() },
+            ),
+            singleLine = true,
+            trailingIcon = {
+                ThemedIconButton(
+                    onClick = onCopySlurl,
+                    modifier = Modifier.testTag("map_copy_slurl"),
+                ) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.world_places_action_copy_slurl),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+        )
+    }
+    val findButton: @Composable () -> Unit = {
+        ThemedButton(
+            enabled = isConnected && destination.isNotBlank() && !isSearching,
+            variant = ThemedButtonVariant.TONAL,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("map_find_button"),
+            onClick = onFind,
+        ) { Text(stringResource(R.string.world_map_find)) }
+    }
+    val goButton: @Composable () -> Unit = {
+        ThemedButton(
+            enabled = isConnected && destination.isNotBlank(),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("map_teleport_button"),
+            onClick = onTeleport,
+        ) { Text(stringResource(R.string.world_map_go)) }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stackActions =
+            maxWidth < MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH ||
+                fontScale >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
+        if (stackActions) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                destinationField(Modifier.fillMaxWidth())
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 6.dp,
+                ) {
+                    findButton()
+                    goButton()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                destinationField(Modifier.weight(1f))
+                findButton()
+                goButton()
+            }
         }
     }
 }
