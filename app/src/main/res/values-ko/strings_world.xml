@@ -741,6 +741,7 @@
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 충돌(%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">마우스룩에서 일시 중지됨</string>
+    <string name="world_ao_subtitle_no_override">활성 · %1$s (오버라이드 미지정)</string>
     <string name="world_ao_subtitle_off">꺼짐 · %1$s(%2$d개 애니메이션)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">가구 착석 시 일시 중지됨</string>
     <string name="world_ao_subtitle_yielded">%1$s에 양보됨</string>

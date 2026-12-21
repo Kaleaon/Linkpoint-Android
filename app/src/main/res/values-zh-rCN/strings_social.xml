@@ -348,6 +348,8 @@
     <string name="outfits_worn_attachment_touch_desc">触发附件脚本或缩放菜单</string>
     <string name="outfits_worn_attachment_touch_failed">无法触摸 %1$s。</string>
     <string name="outfits_worn_attachment_touched">已触摸 %1$s。</string>
+    <string name="outfits_worn_layer">%1$s · 图层 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 必需身体部位</string>
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>

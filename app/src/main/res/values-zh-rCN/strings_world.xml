@@ -741,6 +741,7 @@
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
+    <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
     <string name="world_ao_subtitle_off">已关闭 · %1$s（%2$d 个动画）</string>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
