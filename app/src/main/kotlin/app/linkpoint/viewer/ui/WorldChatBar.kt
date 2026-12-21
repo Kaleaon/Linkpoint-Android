@@ -699,6 +699,7 @@ internal fun validateSlashCommandError(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     commandLineEnabled: Boolean = true,
+    context: Context? = null,
 ): String? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
@@ -715,61 +716,61 @@ internal fun validateSlashCommandError(
     val prefix = if (hasSlash) "/" else ""
     return when {
         cmdToken == "gth" ->
-            "Usage: ${prefix}gth <altitude>"
+            context?.getString(R.string.world_chat_error_usage_gth, prefix) ?: "Usage: ${prefix}gth <altitude>"
 
         cmdToken == "gtp" ->
-            "Usage: ${prefix}gtp <x> <y> [z]"
+            context?.getString(R.string.world_chat_error_usage_gtp, prefix) ?: "Usage: ${prefix}gtp <x> <y> [z]"
 
         cmdToken == "flr" ->
-            "Usage: ${prefix}flr"
+            context?.getString(R.string.world_chat_error_usage_flr, prefix) ?: "Usage: ${prefix}flr"
 
         cmdToken == "tp2cam" ->
-            "Usage: ${prefix}tp2cam"
+            context?.getString(R.string.world_chat_error_usage_tp2cam, prefix) ?: "Usage: ${prefix}tp2cam"
 
         cmdToken == "tp2" ->
-            "Usage: ${prefix}tp2 <resident name>"
+            context?.getString(R.string.world_chat_error_usage_tp2, prefix) ?: "Usage: ${prefix}tp2 <resident name>"
 
         cmdToken == "tph" ->
-            "Usage: ${prefix}tph"
+            context?.getString(R.string.world_chat_error_usage_tph, prefix) ?: "Usage: ${prefix}tph"
 
         cmdToken == "mapto" ->
-            "Usage: ${prefix}mapto <region> [x y z]"
+            context?.getString(R.string.world_chat_error_usage_mapto, prefix) ?: "Usage: ${prefix}mapto <region> [x y z]"
 
         cmdToken == "dd" ->
-            "Usage: ${prefix}dd <meters>"
+            context?.getString(R.string.world_chat_error_usage_dd, prefix) ?: "Usage: ${prefix}dd <meters>"
 
         cmdToken == "cao" ->
-            "Usage: ${prefix}cao <on|off|toggle>"
+            context?.getString(R.string.world_chat_error_usage_cao, prefix) ?: "Usage: ${prefix}cao <on|off|toggle>"
 
         cmdToken == "clrchat" ->
-            "Usage: ${prefix}clrchat"
+            context?.getString(R.string.world_chat_error_usage_clrchat, prefix) ?: "Usage: ${prefix}clrchat"
 
         cmdToken == "calc" -> {
             if (argText.isEmpty()) {
-                "Usage: ${prefix}calc <expression>"
+                context?.getString(R.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
             } else {
                 val err = (SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error)?.message
-                if (err != null) "Invalid expression: $err" else "Usage: ${prefix}calc <expression>"
+                if (err != null) context?.getString(R.string.world_chat_error_invalid_expression, err) ?: "Invalid expression: $err" else context?.getString(R.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
             }
         }
 
         cmdToken == "tp" || cmdToken == "teleport" ->
-            "Usage: /tp x y [z] or /tp Region/x/y/z"
+            context?.getString(R.string.world_chat_error_usage_tp) ?: "Usage: /tp x y [z] or /tp Region/x/y/z"
 
         cmdToken == "follow" ->
-            "Usage: /follow <resident name>"
+            context?.getString(R.string.world_chat_error_usage_follow) ?: "Usage: /follow <resident name>"
 
         cmdToken == "lookat" ->
-            "Usage: /lookat <resident name>"
+            context?.getString(R.string.world_chat_error_usage_lookat) ?: "Usage: /lookat <resident name>"
 
         cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
-            "Usage: /$cmdToken <message>"
+            context?.getString(R.string.world_chat_error_usage_message_command, cmdToken) ?: "Usage: /$cmdToken <message>"
 
         cmdToken.toIntOrNull() != null ->
-            "Enter a message after /$cmdToken"
+            context?.getString(R.string.world_chat_error_usage_message_after_channel, cmdToken) ?: "Enter a message after /$cmdToken"
 
         else ->
-            "Invalid slash command: $trimmed"
+            context?.getString(R.string.world_chat_error_invalid_slash_command, trimmed) ?: "Invalid slash command: $trimmed"
     }
 }
 
@@ -1695,6 +1696,7 @@ fun WorldChatBar(
                     raw = payloadText,
                     range = range,
                     commandLineEnabled = chatBarCommandLineEnabled,
+                    context = context,
                 )
             }
 
