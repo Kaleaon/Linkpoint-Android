@@ -1224,9 +1224,7 @@ fun NotificationCenterDrawer(
         }
         LinkpointSnackbarHost(
             hostState = snack,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .safeAreaChromePadding(),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
