@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -90,6 +89,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -802,7 +803,7 @@ internal fun NotificationsSettingsPanel(
             onCheckedChange = { host.setNotifyChatBubbles(it) },
             modifier = Modifier.testTag("settings_notify_chat_bubbles_toggle"),
         )
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         Text(
             text = stringResource(R.string.radar_alerts_sheet_title),
             style = MaterialTheme.typography.titleSmall,
@@ -1021,7 +1022,7 @@ internal fun ConnectionSettingsPanel(
                 modifier = Modifier.testTag("settings_battery_optimization_unavailable_notice"),
             )
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1058,7 +1059,7 @@ internal fun ConnectionSettingsPanel(
                 modifier = Modifier.testTag("settings_local_handoff_release_toggle"),
             )
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Column(
             modifier = Modifier
                 .fillMaxWidth()

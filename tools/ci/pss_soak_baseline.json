@@ -1,5 +1,11 @@
 {
   "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+    "timestampUtc": "2026-12-21T16:53:07Z",
+    "deviceProfile": "pixel6Api34Atd",
+    "gpuMode": "swiftshader_indirect"
+  },
   "defaults": {
     "softThresholdPct": 20.0,
     "hardThresholdPct": 50.0,
@@ -8,24 +14,27 @@
       "peakNativeAndGraphicsPssKb": 16384.0,
       "slopeKbPerCycle": 256.0,
       "medianGrowthKb": 2048.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
       "backgroundTrimCacheResidencyDeltaBytes": 32768.0,
       "lowMemoryTrimCacheResidencyDeltaBytes": 32768.0
     }
   },
   "backends": {
     "filament": {
-      "peakTotalPssKb": 440000.0,
+      "peakTotalPssKb": 465000.0,
       "peakNativeAndGraphicsPssKb": 229376.0,
       "slopeKbPerCycle": 512.0,
       "medianGrowthKb": 4096.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
       "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
       "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
     },
     "gles": {
-      "peakTotalPssKb": 400000.0,
+      "peakTotalPssKb": 445000.0,
       "peakNativeAndGraphicsPssKb": 196608.0,
       "slopeKbPerCycle": 512.0,
       "medianGrowthKb": 4096.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
       "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
       "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
     }

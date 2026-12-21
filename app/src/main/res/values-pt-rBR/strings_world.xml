@@ -769,6 +769,7 @@
     <string name="world_ao_sit_mode_smart_summary">Usa o sentar do AO em assentos sem script; cede para móveis com script</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflito de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Pausado em Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Ativo · %1$s (nenhuma substituição atribuída)</string>
     <string name="world_ao_subtitle_off">Desligado · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Pausado ao sentar em móvel</string>
     <string name="world_ao_subtitle_yielded">Cedido para %1$s</string>
@@ -2136,6 +2137,7 @@
     <string name="world_map_bookmark_save">Salvar</string>
     <string name="world_map_canvas_cd">Mapa mundial</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
+    <string name="world_map_center_badge_you">VOCÊ</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2152,11 +2154,23 @@
     <string name="world_map_fwd">Avançar</string>
     <string name="world_map_go">Vá.</string>
     <string name="world_map_grid_coords_fallback">Grade %1$d, %2$d</string>
+    <string name="world_map_grid_description">Mapa de regiões 5 por 5 centrado na região atual %1$s</string>
     <string name="world_map_ground_default_hint">Solo padrão (%1$d m)</string>
     <string name="world_map_home_set_failed">Não foi possível definir o local de início</string>
     <string name="world_map_home_set_success">Local de início definido na posição atual</string>
     <string name="world_map_hud_coords">Grade %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Número inválido</string>
+    <string name="world_map_item_type_adult_event">Evento adulto</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terreno adulto à venda</string>
+    <string name="world_map_item_type_classified">Classificado</string>
+    <string name="world_map_item_type_general_event">Evento geral</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terreno à venda</string>
+    <string name="world_map_item_type_moderate_event">Evento moderado</string>
+    <string name="world_map_item_type_popular_place">Local popular</string>
+    <string name="world_map_item_type_residents">Residentes</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Item do mapa</string>
     <string name="world_map_jump_dialog_title">Ir para coordenadas do grid</string>
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Grade X (0–65535)</string>
@@ -2276,6 +2290,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Teletransporte para a região ou SLurl</string>
     <string name="world_map_teleporting_to">Teleportando para %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleportando para %1$s em %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, região atual</string>
+    <string name="world_map_tile_named">%1$s, grade %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Bloco de água offline em %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Região na grade %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Aguardando dados da região.</string>
     <string name="world_minimap_about_land">Sobre o terreno</string>
     <string name="world_minimap_action_inspect_target">Inspecionar %1$s</string>
@@ -2875,6 +2893,7 @@
     <string name="world_shared_media_detail_state">Estado da mídia</string>
     <string name="world_shared_media_details_heading">Detalhes do objeto e da mídia</string>
     <string name="world_shared_media_dismiss_banner_cd">Dispensar aviso de status</string>
+    <string name="world_shared_media_error_https_downgrade">A navegação de uma página HTTPS segura para um endereço HTTP sem criptografia foi bloqueada.</string>
     <string name="world_shared_media_error_navigation_blocked">A navegação foi bloqueada pelas permissões de mídia ou lista de permissões deste objeto.</string>
     <string name="world_shared_media_error_navigation_disabled">A navegação está desativada pelas permissões de mídia deste objeto.</string>
     <string name="world_shared_media_error_no_browser">Nenhum aplicativo de navegador está disponível para abrir este link.</string>
@@ -2884,6 +2903,7 @@
     <string name="world_shared_media_error_touch_rlva">O toque está bloqueado pelo RLVa além de %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">O toque está bloqueado pelo RLVa a esta distância.</string>
     <string name="world_shared_media_error_unsupported_scheme">Este link usa um tipo de endereço não suportado e foi bloqueado.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Este fluxo de mídia usa HTTP sem criptografia e está bloqueado pela política de segurança.</string>
     <string name="world_shared_media_error_video_generic">Não foi possível reproduzir este fluxo de mídia. Toque em Tentar novamente.</string>
     <string name="world_shared_media_error_video_http_auth">Este fluxo de mídia requer permissão ou o acesso foi negado (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Este fluxo de mídia não foi encontrado (HTTP %1$d).</string>
@@ -3286,7 +3306,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tocar: Andar · Segurar: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatares: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Desenho: %1$s chamadas · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3294,8 +3314,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Fases: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Fila: %1$sm/%2$st (falha de %3$s) · Ptcl: %4$s · Pré-carregamento: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Cena: %1$s/%2$s desenhado (%3$s cortado) · %4$s luzes · %5$s água</string>
-    <string name="world_world_performance_source_fallback">Alternativo</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Loop de renderização</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sinc.: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sente-se</string>
     <string name="world_world_tap_any_3d_object_or">Toque em qualquer objeto 3D ou anexo para inspecionar</string>

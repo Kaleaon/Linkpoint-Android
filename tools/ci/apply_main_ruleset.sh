@@ -7,15 +7,19 @@
 # GitHub Environment.
 #
 # Usage:
-#   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--phase phase1|phase2] [--dry-run | --verify | --verify-effective]
+#   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--phase phase1|phase2] [--sync-branches-only] [--dry-run | --verify | --verify-effective]
 #
-# Rollout phases:
-#   --phase phase1  Enforce deletion, non_fast_forward, and pull_request on main
-#                   (omitting required_status_checks and merge_queue while CI stabilizes),
-#                   plus shared-branches, sync-branches, delete_branch_on_merge=true,
-#                   and the production-release main-only deployment branch policy.
-#   --phase phase2  Full declarative rulesets from .github/rulesets/ (default),
-#                   plus delete_branch_on_merge=true and production-release policy.
+# Rollout phases and scopes:
+#   --phase phase1       Enforce deletion, non_fast_forward, and pull_request on main
+#                        (omitting required_status_checks and merge_queue while CI stabilizes),
+#                        plus shared-branches, sync-branches, delete_branch_on_merge=true,
+#                        and the production-release main-only deployment branch policy.
+#   --phase phase2       Full declarative rulesets from .github/rulesets/ (default),
+#                        plus delete_branch_on_merge=true and production-release policy.
+#   --sync-branches-only Limit dry-run, apply, --verify, and --verify-effective to
+#                        .github/rulesets/sync-branches-protection.json only (skipping
+#                        main-protection.json, shared-branches-protection.json,
+#                        delete_branch_on_merge, and production-release environment calls).
 #
 # Requires an authenticated GitHub CLI (`gh auth login`) with repository
 # administration and environments permissions for apply and `--verify`.
@@ -40,6 +44,7 @@ REPO="Kaleaon/Linkpoint-Android"
 PRODUCTION_RELEASE_ENV="production-release"
 MODE="apply"
 PHASE="phase2"
+SYNC_BRANCHES_ONLY=false
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -59,6 +64,10 @@ while [ "$#" -gt 0 ]; do
             PHASE="$2"
             shift 2
             ;;
+        --sync-branches-only)
+            SYNC_BRANCHES_ONLY=true
+            shift
+            ;;
         --dry-run)
             MODE="dry-run"
             shift
@@ -72,7 +81,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -111,7 +120,11 @@ cleanup_temp_files() {
 }
 trap cleanup_temp_files EXIT
 
-if [ "$PHASE" = "phase1" ]; then
+if [ "$SYNC_BRANCHES_ONLY" = true ]; then
+    RULESET_FILES=(
+        "$SYNC_RULESET_FILE"
+    )
+elif [ "$PHASE" = "phase1" ]; then
     PHASE1_TEMP_FILE="$(mktemp)"
     ruby -rjson -e '
         data = JSON.parse(File.read(ARGV[0]))
@@ -135,19 +148,23 @@ if [ "$MODE" = "dry-run" ]; then
     "$SCRIPT_DIR/check_repo_guardrails.sh" --ruleset-only
     for ruleset_file in "${RULESET_FILES[@]}"; do
         ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
-        if [ "$PHASE" = "phase1" ]; then
+        if [ "$SYNC_BRANCHES_ONLY" = true ]; then
+            echo "[apply_main_ruleset] Dry-run OK (scope=sync-branches-only) for ${REPO} (ruleset '${ruleset_name}'):"
+        elif [ "$PHASE" = "phase1" ]; then
             echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (ruleset '${ruleset_name}'):"
         else
             echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${ruleset_name}'):"
         fi
         cat "$ruleset_file"
     done
-    if [ "$PHASE" = "phase1" ]; then
-        echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (repository setting: delete_branch_on_merge=true)"
-        echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
-    else
-        echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
-        echo "[apply_main_ruleset] Dry-run OK for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+    if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+        if [ "$PHASE" = "phase1" ]; then
+            echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (repository setting: delete_branch_on_merge=true)"
+            echo "[apply_main_ruleset] Dry-run OK (phase=phase1) for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+        else
+            echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
+            echo "[apply_main_ruleset] Dry-run OK for ${REPO} (environment '${PRODUCTION_RELEASE_ENV}': custom_branch_policies=true, protected_branches=false, allowed branch: main)"
+        fi
     fi
     exit 0
 fi
@@ -707,8 +724,10 @@ verify_effective_branch_rules() {
 verify_effective_rules() {
     local verify_failed=0
 
-    if ! verify_effective_branch_rules "$EFFECTIVE_MAIN_RULESET_FILE" "main" ".github/rulesets/main-protection.json"; then
-        verify_failed=1
+    if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+        if ! verify_effective_branch_rules "$EFFECTIVE_MAIN_RULESET_FILE" "main" ".github/rulesets/main-protection.json"; then
+            verify_failed=1
+        fi
     fi
 
     local sync_branches_raw
@@ -734,8 +753,10 @@ verify_effective_rules() {
         fi
     done
 
-    if ! verify_production_release_environment; then
-        verify_failed=1
+    if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+        if ! verify_production_release_environment; then
+            verify_failed=1
+        fi
     fi
 
     return "$verify_failed"
@@ -743,19 +764,23 @@ verify_effective_rules() {
 
 if [ "$MODE" = "verify" ]; then
     verify_failed=0
-    if ! check_active_branch_rulesets_present; then
-        verify_failed=1
+    if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+        if ! check_active_branch_rulesets_present; then
+            verify_failed=1
+        fi
     fi
     for ruleset_file in "${RULESET_FILES[@]}"; do
         if ! verify_live_ruleset "$ruleset_file"; then
             verify_failed=1
         fi
     done
-    if ! verify_repo_settings; then
-        verify_failed=1
-    fi
-    if ! verify_production_release_environment; then
-        verify_failed=1
+    if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+        if ! verify_repo_settings; then
+            verify_failed=1
+        fi
+        if ! verify_production_release_environment; then
+            verify_failed=1
+        fi
     fi
     exit "$verify_failed"
 fi
@@ -771,10 +796,12 @@ for ruleset_file in "${RULESET_FILES[@]}"; do
     apply_ruleset "$ruleset_file"
 done
 
-echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
-gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
+if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+    echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
+    gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
 
-apply_production_release_environment
+    apply_production_release_environment
+fi
 
 verify_failed=0
 for ruleset_file in "${RULESET_FILES[@]}"; do
@@ -782,10 +809,12 @@ for ruleset_file in "${RULESET_FILES[@]}"; do
         verify_failed=1
     fi
 done
-if ! verify_repo_settings; then
-    verify_failed=1
-fi
-if ! verify_production_release_environment; then
-    verify_failed=1
+if [ "$SYNC_BRANCHES_ONLY" != true ]; then
+    if ! verify_repo_settings; then
+        verify_failed=1
+    fi
+    if ! verify_production_release_environment; then
+        verify_failed=1
+    fi
 fi
 exit "$verify_failed"

@@ -130,9 +130,75 @@ if [[ ! -x "${MATC_BIN}" ]]; then
     exit 1
 fi
 
+resolve_host_cc_cmd() {
+    local cc_bin="${CC:-$(command -v cc || command -v gcc || command -v clang || true)}"
+    if [[ -n "${cc_bin}" ]]; then
+        HOST_CC_CMD=("${cc_bin}")
+        return 0
+    fi
+
+    local ndk_clang=""
+    local sdk_root
+    for sdk_root in "${ANDROID_NDK_HOME:-}" "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "/opt/android/sdk"; do
+        [[ -n "${sdk_root}" ]] || continue
+        local candidate
+        for candidate in \
+            "${sdk_root}/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
+            "${sdk_root}"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/clang
+        do
+            if [[ -x "${candidate}" ]]; then
+                ndk_clang="${candidate}"
+            fi
+        done
+        [[ -n "${ndk_clang}" ]] && break
+    done
+
+    if [[ -n "${ndk_clang}" ]]; then
+        local arch
+        arch="$(uname -m)"
+        HOST_CC_CMD=("${ndk_clang}" "--target=${arch}-unknown-linux-gnu" "-fuse-ld=lld" "-Wl,--undefined-version")
+        return 0
+    fi
+
+    echo "ERROR: C compiler (cc/gcc/clang or Android NDK clang) not found; cannot build GLIBC compatibility shim for matc." >&2
+    return 1
+}
+
+ensure_matc_real() {
+    if [[ ! -f "${MATC_BIN}.real" ]]; then
+        mv "${MATC_BIN}" "${MATC_BIN}.real"
+    fi
+}
+
+write_matc_wrapper() {
+    local use_preload="$1"
+    if [[ "${use_preload}" == "1" ]]; then
+        cat > "${MATC_BIN}" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+WRAPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export LD_LIBRARY_PATH="${WRAPPER_DIR}/../../compat${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export LD_PRELOAD="${WRAPPER_DIR}/../../compat/libglibc238_compat.so${LD_PRELOAD:+:${LD_PRELOAD}}"
+exec "${WRAPPER_DIR}/matc.real" "$@"
+EOF
+    else
+        cat > "${MATC_BIN}" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+WRAPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export LD_LIBRARY_PATH="${WRAPPER_DIR}/../../compat${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+exec "${WRAPPER_DIR}/matc.real" "$@"
+EOF
+    fi
+    chmod +x "${MATC_BIN}"
+}
+
 install_glibc243_libm_compat() {
+    local target_bin="${MATC_BIN}.real"
+    [[ -f "${target_bin}" ]] || target_bin="${MATC_BIN}"
+
     local real_libm
-    real_libm="$(ldd "${MATC_BIN}" 2>/dev/null | awk '/libm\.so\.6/ { print $3; exit }' || true)"
+    real_libm="$(ldd "${target_bin}" 2>/dev/null | awk '/libm\.so\.6/ { print $3; exit }' || true)"
     if [[ -z "${real_libm}" || ! -r "${real_libm}" ]]; then
         for candidate in /lib/x86_64-linux-gnu/libm.so.6 /lib/aarch64-linux-gnu/libm.so.6 /lib64/libm.so.6; do
             if [[ -r "${candidate}" ]]; then
@@ -146,11 +212,7 @@ install_glibc243_libm_compat() {
         return 1
     fi
 
-    local cc_bin="${CC:-$(command -v cc || command -v gcc || true)}"
-    if [[ -z "${cc_bin}" ]]; then
-        echo "ERROR: C compiler (cc/gcc) not found; cannot build GLIBC_2.43 libm compatibility shim for matc." >&2
-        return 1
-    fi
+    resolve_host_cc_cmd
 
     local compat_dir="${FILAMENT_DIR}/compat"
     local build_tmp
@@ -158,7 +220,14 @@ install_glibc243_libm_compat() {
     mkdir -p "${compat_dir}"
 
     cat > "${build_tmp}/libm_compat.c" <<'EOF'
-#include <math.h>
+extern double asin(double);
+extern double acos(double);
+extern double atan2(double, double);
+extern double sinh(double);
+extern double cosh(double);
+extern double acosh(double);
+extern double atanh(double);
+extern double sqrt(double);
 
 float asinf_243(float x) { return (float)asin((double)x); }
 float acosf_243(float x) { return (float)acos((double)x); }
@@ -190,7 +259,7 @@ GLIBC_2.43 {
 EOF
 
     echo "Building GLIBC_2.43 libm.so.6 auxiliary filter shim for matc (host glibc ${GLIBC_VERSION})..."
-    "${cc_bin}" -shared -fPIC -O2 -nostdlib \
+    "${HOST_CC_CMD[@]}" -shared -fPIC -O2 -nostdlib \
         "${build_tmp}/libm_compat.c" \
         -Wl,-soname,libm.so.6 \
         -Wl,-f,"${real_libm}" \
@@ -198,26 +267,184 @@ EOF
         -o "${compat_dir}/libm.so.6"
     rm -rf "${build_tmp}"
 
-    mv "${MATC_BIN}" "${MATC_BIN}.real"
-    cat > "${MATC_BIN}" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-WRAPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export LD_LIBRARY_PATH="${WRAPPER_DIR}/../../compat${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-exec "${WRAPPER_DIR}/matc.real" "$@"
+    ensure_matc_real
+    write_matc_wrapper 0
+}
+
+install_glibc238_libc_compat() {
+    resolve_host_cc_cmd
+
+    local py_bin="${PYTHON3:-$(command -v python3 || true)}"
+    if [[ -z "${py_bin}" ]]; then
+        echo "ERROR: python3 not found; cannot apply GLIBC_2.38 compatibility shim for matc." >&2
+        return 1
+    fi
+
+    local compat_dir="${FILAMENT_DIR}/compat"
+    local build_tmp
+    build_tmp="$(mktemp -d)"
+    mkdir -p "${compat_dir}"
+
+    cat > "${build_tmp}/libc238_compat.c" <<'EOF'
+typedef __builtin_va_list va_list;
+extern long strtol(const char *, char **, int);
+extern long long strtoll(const char *, char **, int);
+extern long long strtoll_l(const char *, char **, int, void *);
+extern unsigned long strtoul(const char *, char **, int);
+extern unsigned long long strtoull(const char *, char **, int);
+extern unsigned long long strtoull_l(const char *, char **, int, void *);
+extern int vsscanf(const char *, const char *, va_list);
+
+long __isoc23_strtol(const char *s, char **e, int b) { return strtol(s, e, b); }
+long long __isoc23_strtoll(const char *s, char **e, int b) { return strtoll(s, e, b); }
+long long __isoc23_strtoll_l(const char *s, char **e, int b, void *l) { return strtoll_l(s, e, b, l); }
+unsigned long __isoc23_strtoul(const char *s, char **e, int b) { return strtoul(s, e, b); }
+unsigned long long __isoc23_strtoull(const char *s, char **e, int b) { return strtoull(s, e, b); }
+unsigned long long __isoc23_strtoull_l(const char *s, char **e, int b, void *l) { return strtoull_l(s, e, b, l); }
+int __isoc23_vsscanf(const char *s, const char *f, va_list ap) { return vsscanf(s, f, ap); }
+int __isoc23_sscanf(const char *s, const char *f, ...) {
+    va_list ap;
+    __builtin_va_start(ap, f);
+    int r = vsscanf(s, f, ap);
+    __builtin_va_end(ap);
+    return r;
+}
 EOF
-    chmod +x "${MATC_BIN}"
+
+    cat > "${build_tmp}/libc238_compat.map" <<'EOF'
+GLIBC_2.2.5 {
+  global:
+    __isoc23_strtol;
+    __isoc23_strtoll;
+    __isoc23_strtoll_l;
+    __isoc23_strtoul;
+    __isoc23_strtoull;
+    __isoc23_strtoull_l;
+    __isoc23_vsscanf;
+    __isoc23_sscanf;
+};
+EOF
+
+    echo "Building GLIBC_2.38 __isoc23_* LD_PRELOAD compatibility shim for matc (host glibc ${GLIBC_VERSION})..."
+    "${HOST_CC_CMD[@]}" -shared -fPIC -O2 -nostdlib \
+        "${build_tmp}/libc238_compat.c" \
+        -Wl,--version-script="${build_tmp}/libc238_compat.map" \
+        -o "${compat_dir}/libglibc238_compat.so"
+    rm -rf "${build_tmp}"
+
+    ensure_matc_real
+    "${py_bin}" - "${MATC_BIN}.real" <<'PY'
+import struct
+import sys
+from pathlib import Path
+
+
+def elf_hash(name: bytes) -> int:
+    h = 0
+    for b in name:
+        h = (h << 4) + b
+        g = h & 0xF0000000
+        if g:
+            h ^= g >> 24
+        h &= ~g
+    return h & 0xFFFFFFFF
+
+
+path = Path(sys.argv[1])
+data = bytearray(path.read_bytes())
+if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+    raise SystemExit("ERROR: Expected little-endian ELF64 binary for matc")
+
+(e_shoff,) = struct.unpack_from("<Q", data, 40)
+e_shentsize, e_shnum = struct.unpack_from("<HH", data, 58)
+
+SHT_GNU_VERNEED = 0x6FFFFFFE
+SHT_GNU_VERSYM = 0x6FFFFFFF
+verneed_sec = None
+versym_sec = None
+sections = []
+for idx in range(e_shnum):
+    off = e_shoff + idx * e_shentsize
+    _, sh_type, _, _, sh_offset, sh_size, sh_link, sh_info = struct.unpack_from(
+        "<IIQQQQII", data, off
+    )
+    sections.append((sh_type, sh_offset, sh_size, sh_link, sh_info))
+    if sh_type == SHT_GNU_VERNEED:
+        verneed_sec = (sh_offset, sh_size, sh_link, sh_info)
+    elif sh_type == SHT_GNU_VERSYM:
+        versym_sec = (sh_offset, sh_size, sh_link, sh_info)
+
+if verneed_sec is None or versym_sec is None:
+    raise SystemExit("ERROR: Missing ELF symbol version sections in matc")
+
+vn_off, _, str_idx, vn_num = verneed_sec
+str_off = sections[str_idx][1]
+
+
+def read_cstr(offset: int) -> bytes:
+    end = data.index(0, str_off + offset)
+    return bytes(data[str_off + offset : end])
+
+
+cur = vn_off
+old_entry = None
+target_ver_idx = None
+target_name_off = None
+for _ in range(vn_num):
+    _, vn_cnt, vn_file, vn_aux, vn_next = struct.unpack_from("<HHIII", data, cur)
+    if read_cstr(vn_file) == b"libc.so.6":
+        aux = cur + vn_aux
+        for _ in range(vn_cnt):
+            _, _, vna_other, vna_name, vna_next = struct.unpack_from("<IHHII", data, aux)
+            vname = read_cstr(vna_name)
+            if vname == b"GLIBC_2.2.5":
+                target_ver_idx = vna_other
+                target_name_off = vna_name
+            elif vname == b"GLIBC_2.38":
+                old_entry = (aux, vna_other)
+            if vna_next == 0:
+                break
+            aux += vna_next
+    if vn_next == 0:
+        break
+    cur += vn_next
+
+if old_entry is not None and target_ver_idx is not None and target_name_off is not None:
+    aux_off, old_other = old_entry
+    struct.pack_into("<I", data, aux_off, elf_hash(b"GLIBC_2.2.5"))
+    struct.pack_into("<I", data, aux_off + 8, target_name_off)
+    vs_off, vs_size, _, _ = versym_sec
+    for pos in range(vs_off, vs_off + vs_size, 2):
+        (val,) = struct.unpack_from("<H", data, pos)
+        if (val & 0x7FFF) == old_other:
+            struct.pack_into("<H", data, pos, (val & 0x8000) | target_ver_idx)
+    path.write_bytes(data)
+PY
+
+    write_matc_wrapper 1
 }
 
 MATC_PROBE_ERR="$(mktemp)"
 if ! "${MATC_BIN}" --version >/dev/null 2>"${MATC_PROBE_ERR}"; then
+    NEEDED_COMPAT=0
     if grep -q "libm\.so\.6: version \`GLIBC_2\.43' not found" "${MATC_PROBE_ERR}"; then
-        rm -f "${MATC_PROBE_ERR}"
+        NEEDED_COMPAT=1
         install_glibc243_libm_compat
-        if ! "${MATC_BIN}" --version >/dev/null; then
-            echo "ERROR: matc still failed to execute after installing GLIBC_2.43 libm compatibility shim." >&2
+    fi
+    if ! "${MATC_BIN}" --version >/dev/null 2>"${MATC_PROBE_ERR}"; then
+        if grep -q "libc\.so\.6: version \`GLIBC_2\.38' not found" "${MATC_PROBE_ERR}"; then
+            NEEDED_COMPAT=1
+            install_glibc238_libc_compat
+        fi
+    fi
+    if [[ "${NEEDED_COMPAT}" == "1" ]]; then
+        if ! "${MATC_BIN}" --version >/dev/null 2>"${MATC_PROBE_ERR}"; then
+            echo "ERROR: matc still failed to execute after installing GLIBC compatibility shims:" >&2
+            cat "${MATC_PROBE_ERR}" >&2
+            rm -f "${MATC_PROBE_ERR}"
             exit 1
         fi
+        rm -f "${MATC_PROBE_ERR}"
     else
         echo "ERROR: Installed matc failed to execute:" >&2
         cat "${MATC_PROBE_ERR}" >&2

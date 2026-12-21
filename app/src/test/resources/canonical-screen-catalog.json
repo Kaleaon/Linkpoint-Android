@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "source": "linkpoint-design/docs/screen-catalog.json",
+  "canonicalScreenCount": 23,
+  "screens": [
+    { "id": "chat", "name": "Chat", "tier": "core" },
+    { "id": "friends", "name": "Friends", "tier": "core" },
+    { "id": "radar", "name": "Radar", "tier": "core" },
+    { "id": "map", "name": "Map", "tier": "core" },
+    { "id": "world", "name": "3D View", "tier": "core" },
+    { "id": "inventory", "name": "Inventory", "tier": "core" },
+    { "id": "profile", "name": "Profile", "tier": "secondary" },
+    { "id": "groups", "name": "Groups", "tier": "secondary" },
+    { "id": "notices", "name": "Notices", "tier": "secondary" },
+    { "id": "teleport", "name": "Teleport", "tier": "secondary" },
+    { "id": "outfits", "name": "Outfits", "tier": "secondary" },
+    { "id": "objects", "name": "Objects", "tier": "secondary" },
+    { "id": "parcel", "name": "Parcel", "tier": "secondary" },
+    { "id": "transactions", "name": "Transactions", "tier": "secondary" },
+    { "id": "mute_list", "name": "Mute List", "tier": "secondary" },
+    { "id": "settings", "name": "Settings", "tier": "tooling" },
+    { "id": "cache", "name": "Cache", "tier": "tooling" },
+    { "id": "diagnostics", "name": "Diagnostics", "tier": "tooling" },
+    { "id": "offline_grid", "name": "Offline Grid", "tier": "tooling" },
+    { "id": "grid_console", "name": "Grid Console", "tier": "tooling" },
+    { "id": "login", "name": "Login", "tier": "core" },
+    { "id": "search", "name": "Search", "tier": "core" },
+    { "id": "more", "name": "More", "tier": "core" }
+  ]
+}
