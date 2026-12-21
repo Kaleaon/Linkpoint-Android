@@ -8509,6 +8509,7 @@ class ViewerHost(
     fun evictLocalTextureIds(ids: Collection<UUID>) {
         if (ids.isEmpty()) return
         for (id in ids) {
+            textures.evictLocalPrepared(id)
             val _ = sharedRenderPool.removeTexture(id)
         }
         val _ = activeRenderEngineRegistry.dispatchEvictTextures(ids)
@@ -8517,6 +8518,7 @@ class ViewerHost(
     /** Clear all session-scoped Local Textures and evict their GPU allocations cleanly. */
     fun clearAllLocalTextures() {
         val cleared = session.clearLocalTextures()
+        textures.evictAllLocalPrepared()
         for (id in cleared) {
             val _ = sharedRenderPool.removeTexture(id)
         }
