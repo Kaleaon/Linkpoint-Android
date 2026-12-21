@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">مزاد</string>
     <string name="commerce_grid_search_badge_for_sale">للبيع</string>
     <string name="commerce_grid_search_badge_member">عضو</string>
+    <string name="commerce_grid_search_badge_offered">تم الإرسال</string>
     <string name="commerce_grid_search_cancel">إلغاء</string>
     <string name="commerce_grid_search_category_any">أي فئة</string>
     <string name="commerce_grid_search_category_chip">الفئة: %1$s</string>

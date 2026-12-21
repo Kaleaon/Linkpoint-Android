@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">Asta</string>
     <string name="commerce_grid_search_badge_for_sale">In vendita</string>
     <string name="commerce_grid_search_badge_member">Membro</string>
+    <string name="commerce_grid_search_badge_offered">Inviato</string>
     <string name="commerce_grid_search_cancel">Annulla</string>
     <string name="commerce_grid_search_category_any">Qualsiasi</string>
     <string name="commerce_grid_search_category_chip">Categoria: %1$s</string>

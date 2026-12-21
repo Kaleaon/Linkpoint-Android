@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">オークション</string>
     <string name="commerce_grid_search_badge_for_sale">販売中</string>
     <string name="commerce_grid_search_badge_member">メンバー</string>
+    <string name="commerce_grid_search_badge_offered">申請済み</string>
     <string name="commerce_grid_search_cancel">キャンセル</string>
     <string name="commerce_grid_search_category_any">すべて</string>
     <string name="commerce_grid_search_category_chip">カテゴリ: %1$s</string>

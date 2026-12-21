@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">Subasta</string>
     <string name="commerce_grid_search_badge_for_sale">En venta</string>
     <string name="commerce_grid_search_badge_member">Miembro</string>
+    <string name="commerce_grid_search_badge_offered">Ofrecido</string>
     <string name="commerce_grid_search_cancel">Cancelar</string>
     <string name="commerce_grid_search_category_any">Cualquiera</string>
     <string name="commerce_grid_search_category_chip">Categoría: %1$s</string>

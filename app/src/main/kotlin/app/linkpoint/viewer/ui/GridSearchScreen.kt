@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,10 +14,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +31,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GridSearchCategories
 import app.linkpoint.core.model.GridSearchDirectory
@@ -62,13 +71,17 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -76,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -243,6 +257,26 @@ private class GridSearchScreenState(
         return normalized
     }
 
+    fun sendFriendRequestFromPeopleRow(person: DirPeopleResult) {
+        if (person.agentId == host.session.selfId) return
+        statusMessage = null
+        statusIsError = true
+        val dispatched = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = disconnectedMsg,
+            onDisconnected = { statusMessage = it },
+        ) {
+            host.session.sendFriendRequest(person.agentId)
+        }
+        if (dispatched) {
+            statusIsError = false
+            statusMessage = ctx.getString(
+                R.string.group_member_friend_request_sent,
+                LocaleFormatters.isolateBidi(person.fullName),
+            )
+        }
+    }
+
     fun clearSearch() {
         query = ""
         statusMessage = null
@@ -261,6 +295,9 @@ fun GridSearchScreen(host: ViewerHost) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val searchState by host.session.gridSearch.collectAsState()
     val myGroups by host.session.groups.collectAsState()
+    val myFriends by host.session.friends.collectAsState()
+    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsState()
+    val friendIds = remember(myFriends) { myFriends.mapTo(HashSet()) { it.id } }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
     val tab = when (activeSubView) {
@@ -307,6 +344,10 @@ fun GridSearchScreen(host: ViewerHost) {
     val onlineStatusLabel = stringResource(R.string.presence_status_online)
     val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
     val memberBadgeLabel = stringResource(R.string.commerce_grid_search_badge_member)
+    val friendBadgeLabel = stringResource(R.string.social_people_badge_friend)
+    val offeredBadgeLabel = stringResource(R.string.commerce_grid_search_badge_offered)
+    val addFriendLabel = stringResource(R.string.social_people_add_friend)
+    val imLabel = stringResource(R.string.social_profile_action_im)
 
     val state = remember(host, ctx, scope) {
         GridSearchScreenState(
@@ -440,6 +481,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     isConnected = isConnected,
                     searchState = searchState,
                     myGroups = myGroups,
+                    friendIds = friendIds,
+                    outgoingFriendRequests = outgoingFriendRequests,
                     showPaginationBar = showPaginationBar,
                     timedOutMsg = timedOutMsg,
                     searchingTabLabel = searchingTabLabel,
@@ -455,6 +498,10 @@ fun GridSearchScreen(host: ViewerHost) {
                     onlineStatusLabel = onlineStatusLabel,
                     offlineHiddenStatusLabel = offlineHiddenStatusLabel,
                     memberBadgeLabel = memberBadgeLabel,
+                    friendBadgeLabel = friendBadgeLabel,
+                    offeredBadgeLabel = offeredBadgeLabel,
+                    addFriendLabel = addFriendLabel,
+                    imLabel = imLabel,
                 )
             }
         }
@@ -1043,6 +1090,8 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
     isConnected: Boolean,
     searchState: GridSearchState,
     myGroups: List<GroupInfo>,
+    friendIds: Set<UUID>,
+    outgoingFriendRequests: Set<UUID>,
     showPaginationBar: Boolean,
     timedOutMsg: String,
     searchingTabLabel: String,
@@ -1058,6 +1107,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
     onlineStatusLabel: String,
     offlineHiddenStatusLabel: String,
     memberBadgeLabel: String,
+    friendBadgeLabel: String,
+    offeredBadgeLabel: String,
+    addFriendLabel: String,
+    imLabel: String,
 ) {
     with(columnScope) {
         val emptyClearAction: @Composable () -> Unit = {
@@ -1265,11 +1318,29 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(results, key = { it.agentId }) { person ->
-                            SearchResultCard(
-                                title = person.fullName,
-                                subtitle = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
-                                actionLabel = profileLabel,
-                                onAction = { profileTarget = person.agentId to person.fullName },
+                            val relationship = resolvePeopleSearchRelationship(
+                                agentId = person.agentId,
+                                selfId = host.session.selfId,
+                                friendIds = friendIds,
+                                outgoingFriendRequests = outgoingFriendRequests,
+                            )
+                            PeopleSearchResultRow(
+                                person = person,
+                                relationship = relationship,
+                                isConnected = isConnected,
+                                statusLabel = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
+                                friendBadgeLabel = friendBadgeLabel,
+                                offeredBadgeLabel = offeredBadgeLabel,
+                                addFriendLabel = addFriendLabel,
+                                imLabel = imLabel,
+                                profileLabel = profileLabel,
+                                onAddFriend = { sendFriendRequestFromPeopleRow(person) },
+                                onOpenIm = {
+                                    host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
+                                },
+                                onOpenProfile = {
+                                    profileTarget = person.agentId to person.fullName
+                                },
                             )
                         }
                     }
@@ -2553,6 +2624,175 @@ internal fun SearchResultCard(
                         enabled = secondaryEnabled,
                     )
                 }
+            }
+        }
+    }
+}
+
+internal enum class PeopleSearchRelationship {
+    SELF,
+    FRIEND,
+    OFFERED,
+    NONE,
+}
+
+internal fun resolvePeopleSearchRelationship(
+    agentId: UUID,
+    selfId: UUID?,
+    friendIds: Set<UUID>,
+    outgoingFriendRequests: Set<UUID>,
+): PeopleSearchRelationship = when {
+    selfId != null && agentId == selfId -> PeopleSearchRelationship.SELF
+    agentId in friendIds -> PeopleSearchRelationship.FRIEND
+    agentId in outgoingFriendRequests -> PeopleSearchRelationship.OFFERED
+    else -> PeopleSearchRelationship.NONE
+}
+
+internal fun residentAvatarMonogram(fullName: String): String {
+    val parts = fullName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return ""
+    val first = parts.first().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+    val second = parts.getOrNull(1)?.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+    return (first + second).take(2)
+}
+
+@Composable
+internal fun PeopleSearchResultRow(
+    person: DirPeopleResult,
+    relationship: PeopleSearchRelationship,
+    isConnected: Boolean,
+    statusLabel: String,
+    friendBadgeLabel: String,
+    offeredBadgeLabel: String,
+    addFriendLabel: String,
+    imLabel: String,
+    profileLabel: String,
+    onAddFriend: () -> Unit,
+    onOpenIm: () -> Unit,
+    onOpenProfile: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val monogram = remember(person.fullName) { residentAvatarMonogram(person.fullName) }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .audioClickable(
+                role = Role.Button,
+                onClick = onOpenProfile,
+            )
+            .testTag("grid_search_people_row_${person.agentId}"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(look.badgeShape)
+                        .background(cs.primaryContainer)
+                        .testTag("grid_search_people_avatar_${person.agentId}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (monogram.isNotEmpty()) {
+                        Text(
+                            text = monogram,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onPrimaryContainer,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = person.fullName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (person.online) lp.ok else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                when (relationship) {
+                    PeopleSearchRelationship.FRIEND -> {
+                        ThemedStatusBadge(
+                            label = friendBadgeLabel,
+                            icon = Icons.Filled.Check,
+                            tone = StatusBadgeTone.POSITIVE,
+                            stateDescriptionText = friendBadgeLabel,
+                            modifier = Modifier.testTag("grid_search_people_relationship_${person.agentId}"),
+                        )
+                    }
+
+                    PeopleSearchRelationship.OFFERED -> {
+                        ThemedStatusBadge(
+                            label = offeredBadgeLabel,
+                            icon = Icons.Filled.Schedule,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = offeredBadgeLabel,
+                            modifier = Modifier.testTag("grid_search_people_relationship_${person.agentId}"),
+                        )
+                    }
+
+                    PeopleSearchRelationship.SELF,
+                    PeopleSearchRelationship.NONE,
+                    -> Unit
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                if (relationship == PeopleSearchRelationship.NONE) {
+                    ThemedEntityActionButton(
+                        actionLabel = addFriendLabel,
+                        entityName = person.fullName,
+                        onClick = onAddFriend,
+                        style = EntityActionButtonStyle.FILLED,
+                        icon = Icons.Filled.PersonAdd,
+                        enabled = isConnected,
+                        modifier = Modifier.testTag("grid_search_people_add_friend_${person.agentId}"),
+                    )
+                }
+                if (relationship != PeopleSearchRelationship.SELF) {
+                    ThemedEntityActionButton(
+                        actionLabel = imLabel,
+                        entityName = person.fullName,
+                        onClick = onOpenIm,
+                        style = EntityActionButtonStyle.TONAL,
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        modifier = Modifier.testTag("grid_search_people_im_${person.agentId}"),
+                    )
+                }
+                ThemedEntityActionButton(
+                    actionLabel = profileLabel,
+                    entityName = person.fullName,
+                    onClick = onOpenProfile,
+                    style = EntityActionButtonStyle.OUTLINED,
+                    icon = Icons.Filled.Person,
+                    modifier = Modifier.testTag("grid_search_people_profile_${person.agentId}"),
+                )
             }
         }
     }
