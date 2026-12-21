@@ -291,18 +291,22 @@ object DynamicCubemap {
      * returned [Cubemap] must be fully consumed (e.g. packed into direct buffers via
      * [Cubemap.packLevelInto]) before the next [generate] call reuses the same [Scratch].
      */
-    class Scratch(val size: Int = BASE_SIZE) {
+    class Scratch(val size: Int = BASE_SIZE, val level0Only: Boolean = false) {
         val levels: Int = levelsFor(size)
-        internal val outputData: Array<Array<FloatArray>> = Array(levels) { level ->
+        internal val outputData: Array<Array<FloatArray>> = Array(if (level0Only) 1 else levels) { level ->
             val s = size shr level
             Array(FACE_COUNT) { FloatArray(s * s * 3) }
         }
-        internal val boxPyramid: Array<Array<FloatArray>> = Array(levels) { level ->
-            if (level == 0) {
-                outputData[0]
-            } else {
-                val s = size shr level
-                Array(FACE_COUNT) { FloatArray(s * s * 3) }
+        internal val boxPyramid: Array<Array<FloatArray>> = if (level0Only) {
+            arrayOf(outputData[0])
+        } else {
+            Array(levels) { level ->
+                if (level == 0) {
+                    outputData[0]
+                } else {
+                    val s = size shr level
+                    Array(FACE_COUNT) { FloatArray(s * s * 3) }
+                }
             }
         }
         internal val dir: DoubleArray = DoubleArray(3)
@@ -310,8 +314,25 @@ object DynamicCubemap {
         internal val moonDir: DoubleArray = DoubleArray(3)
         internal val disp: DoubleArray = DoubleArray(3)
         internal val sampleRgb: FloatArray = FloatArray(3)
-        internal val cubemap: Cubemap = Cubemap(size, levels, outputData)
+        internal val cubemap: Cubemap = Cubemap(size, if (level0Only) 1 else levels, outputData)
         internal val level0Cubemap: Cubemap = Cubemap(size, 1, arrayOf(outputData[0]))
+
+        /** Total bytes occupied by the allocated RGB float arrays in this scratch buffer. */
+        val allocatedFloatBytes: Int
+            get() {
+                var totalFloats = 0
+                for (level in outputData.indices) {
+                    for (face in outputData[level].indices) {
+                        totalFloats += outputData[level][face].size
+                    }
+                }
+                for (level in 1 until boxPyramid.size) {
+                    for (face in boxPyramid[level].indices) {
+                        totalFloats += boxPyramid[level][face].size
+                    }
+                }
+                return totalFloats * Float.SIZE_BYTES
+            }
     }
 
     /** Immutable precomputed GGX importance-sampling table for one mip level. */
@@ -542,7 +563,7 @@ object DynamicCubemap {
      * Renders only mip level 0 of the resolved sky into a fresh 1-level cubemap. Intended for
      * callers that offload mip 1..6 GGX prefiltering to the GPU.
      */
-    fun generateLevel0(sky: Sky, state: SkyState, size: Int = BASE_SIZE): Cubemap = generateLevel0(sky, state, Scratch(size))
+    fun generateLevel0(sky: Sky, state: SkyState, size: Int = BASE_SIZE): Cubemap = generateLevel0(sky, state, Scratch(size, level0Only = true))
 
     /**
      * Renders only mip level 0 of the resolved sky into [scratch]'s reusable level-0 buffers,
@@ -559,6 +580,9 @@ object DynamicCubemap {
      * arrays. Returns [scratch]'s [Cubemap] view backed by [scratch]'s buffers.
      */
     fun generate(sky: Sky, state: SkyState, scratch: Scratch): Cubemap {
+        require(!scratch.level0Only || scratch.levels == 1) {
+            "DynamicCubemap.generate requires a full-mip Scratch (level0Only = false)"
+        }
         val size = scratch.size
         val levels = scratch.levels
         val data = scratch.outputData

@@ -392,6 +392,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -1109,7 +1111,6 @@ private class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
-    var simTelemetry by mutableStateOf(host.session.simTelemetry.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
@@ -2162,7 +2163,6 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
-    val simTelemetry by host.session.simTelemetry.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -2356,7 +2356,6 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
-    this.simTelemetry = simTelemetry
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
@@ -4267,13 +4266,29 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                             }
                         }
                     }
-                    .onFocusChanged { focusState ->
-                        composeHudFocused = focusState.hasFocus
-                        if (!focusState.hasFocus) {
-                            val wf = hostWindowView.findFocus()
-                            surfaceHasViewFocus = wf == null || wf === surfaceViewRef
-                        }
-                    },
+                    .worldHudFocusAndEscape(
+                        onFocusChanged = { hasFocus ->
+                            composeHudFocused = hasFocus
+                            if (!hasFocus) {
+                                val wf = hostWindowView.findFocus()
+                                surfaceHasViewFocus = wf == null || wf === surfaceViewRef
+                            }
+                        },
+                        canClearFocusOnEscape = {
+                            shouldClearStandardHudFocusOnEscape(
+                                isActive = isActive,
+                                isInPip = isInPip,
+                                theaterCockpitActive = theaterCockpitActive,
+                                composeHudFocused = composeHudFocused,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = textInputFocused,
+                                imeVisible = imeVisible,
+                            )
+                        },
+                        onClearFocusOnEscape = {
+                            requestViewportFocus(clearComposeFocus = true)
+                        },
+                    ),
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
                 val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
@@ -5164,7 +5179,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                                     maxOverlayWidth = topStartAvailableWidth,
                                     showLagMeter = showLagMeter,
-                                    simTelemetry = simTelemetry,
+                                    simTelemetryFlow = host.session.simTelemetry,
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
                                     circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
@@ -6960,14 +6975,12 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     onToggleFly = {
                         if (host.session.state.value == ConnectionState.CONNECTED) {
                             val nextFly = !host.session.isFlying.value
-                            if (!nextFly || (rlvaCanFly && parcelAllowsFly)) {
-                                host.session.setFlying(nextFly)
-                                if (host.session.isFlying.value == nextFly) {
-                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                    if (!nextFly) {
-                                        upStepJob?.cancel()
-                                        stepUp = 0
-                                    }
+                            host.session.setFlying(nextFly)
+                            if (host.session.isFlying.value == nextFly) {
+                                LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                if (!nextFly) {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
                                 }
                             }
                         }
@@ -7046,7 +7059,7 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                             }
                         }
                     }
-                    .theaterCockpitFocusAndEscape(
+                    .worldHudFocusAndEscape(
                         onFocusChanged = { hasFocus ->
                             composeHudFocused = hasFocus
                             if (!hasFocus) {
@@ -8742,6 +8755,8 @@ private fun DirectionalPadButton(
     }
 }
 
+private val DefaultSimTelemetryFlow: StateFlow<SimTelemetry> = MutableStateFlow(SimTelemetry())
+
 @Composable
 internal fun WorldStatsAndPerformanceOverlay(
     perfMonitorEnabled: Boolean,
@@ -8754,7 +8769,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
     showLagMeter: Boolean = false,
-    simTelemetry: SimTelemetry = SimTelemetry(),
+    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
     circuitPingRttMsProvider: () -> Long? = { null },
@@ -8766,7 +8781,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     if (showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
-            simTelemetry = simTelemetry,
+            simTelemetryFlow = simTelemetryFlow,
             regionName = regionName,
             vramBudgetMb = vramBudgetMb,
             onDisableOverlay = onDisableLagMeter,
@@ -8790,7 +8805,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             assetTelemetryProvider = assetTelemetryProvider,
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
-            simTelemetry = simTelemetry,
+            simTelemetryFlow = simTelemetryFlow,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -8876,9 +8891,10 @@ private fun WorldScopedPerformanceMonitorOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
-    simTelemetry: SimTelemetry = SimTelemetry(),
+    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
+    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
     val assetTelemetry = remember(stats) { assetTelemetryProvider() }
     val streamerStats = remember(stats) { streamerStatsProvider() }
     val networkTelemetry = remember(stats) { networkTelemetryProvider() }
@@ -8900,7 +8916,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
 @Composable
 private fun WorldScopedLagMeterOverlay(
     latestWorldStatsFlow: StateFlow<WorldStats>,
-    simTelemetry: SimTelemetry,
+    simTelemetryFlow: StateFlow<SimTelemetry>,
     regionName: String?,
     vramBudgetMb: Int,
     onDisableOverlay: () -> Unit,
@@ -8910,6 +8926,7 @@ private fun WorldScopedLagMeterOverlay(
     circuitPacketLossRatioProvider: () -> Float? = { null },
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
+    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
         worldStats = stats,
         simTelemetry = simTelemetry,
@@ -10285,6 +10302,22 @@ internal fun resolveWorldInputOverlaySuppressed(
     theaterCockpitTab: TouchCockpitTab,
 ): Boolean = anyOverlayOpen || (theaterCockpitActive && theaterCockpitTab != TouchCockpitTab.TRACKPAD)
 
+internal fun shouldClearStandardHudFocusOnEscape(
+    isActive: Boolean,
+    isInPip: Boolean,
+    theaterCockpitActive: Boolean,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = isActive &&
+    !isInPip &&
+    !theaterCockpitActive &&
+    composeHudFocused &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
 internal fun shouldClearTheaterCockpitFocusOnEscape(
     theaterCockpitActive: Boolean,
     theaterCockpitTab: TouchCockpitTab,
@@ -10311,7 +10344,7 @@ internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
         textInputFocused = textInputFocused,
     )
 
-internal fun Modifier.theaterCockpitFocusAndEscape(
+internal fun Modifier.worldHudFocusAndEscape(
     onFocusChanged: (Boolean) -> Unit,
     canClearFocusOnEscape: () -> Boolean,
     onClearFocusOnEscape: () -> Unit,
@@ -11986,64 +12019,187 @@ private suspend fun captureViewportSnapshotBitmap(
     return bmp
 }
 
+internal interface PassthroughCameraProvider {
+    fun hasCamera(cameraSelector: CameraSelector): Boolean
+    fun bindToLifecycle(
+        lifecycleOwner: LifecycleOwner,
+        cameraSelector: CameraSelector,
+        preview: Preview,
+    )
+    fun unbind(preview: Preview)
+}
+
+internal fun interface PassthroughCameraProviderLoader {
+    fun load(
+        context: Context,
+        executor: Executor,
+        onReady: (() -> PassthroughCameraProvider) -> Unit,
+    )
+}
+
+internal typealias PassthroughCameraSessionBinder = (
+    previewView: PreviewView,
+    lens: CameraPassthroughLens,
+    lifecycleOwner: LifecycleOwner,
+    onCameraError: (String?) -> Unit,
+) -> () -> Unit
+
+private class ProcessPassthroughCameraProvider(
+    private val delegate: ProcessCameraProvider,
+) : PassthroughCameraProvider {
+    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
+
+    override fun bindToLifecycle(
+        lifecycleOwner: LifecycleOwner,
+        cameraSelector: CameraSelector,
+        preview: Preview,
+    ) {
+        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
+    }
+
+    override fun unbind(preview: Preview) {
+        delegate.unbind(preview)
+    }
+}
+
+private val defaultPassthroughCameraProviderLoader = PassthroughCameraProviderLoader { ctx, executor, onReady ->
+    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+    providerFuture.addListener(
+        {
+            onReady { ProcessPassthroughCameraProvider(providerFuture.get()) }
+        },
+        executor,
+    )
+}
+
+internal fun defaultPassthroughCameraSessionBinder(
+    previewView: PreviewView,
+    lens: CameraPassthroughLens,
+    lifecycleOwner: LifecycleOwner,
+    onCameraError: (String?) -> Unit,
+    providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
+    mainExecutorProvider: (Context) -> Executor = ContextCompat::getMainExecutor,
+): () -> Unit {
+    val ctx = previewView.context
+    val disposed = AtomicBoolean(false)
+    var resolvedProvider: PassthroughCameraProvider? = null
+    var boundPreview: Preview? = null
+
+    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
+        if (disposed.get()) return@load
+        runCatching {
+            val provider = getProvider()
+            if (disposed.get()) return@runCatching
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
+            }
+            val preferred = if (lens == CameraPassthroughLens.FRONT) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
+            val fallback = if (lens == CameraPassthroughLens.FRONT) {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            } else {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            }
+            val selector = if (provider.hasCamera(preferred)) preferred else fallback
+            provider.bindToLifecycle(lifecycleOwner, selector, preview)
+            if (disposed.get()) {
+                val _ = runCatching { provider.unbind(preview) }
+                return@runCatching
+            }
+            resolvedProvider = provider
+            boundPreview = preview
+            onCameraError(null)
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            if (!disposed.get()) {
+                onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
+            }
+        }
+    }
+
+    return {
+        if (disposed.compareAndSet(false, true)) {
+            val providerToUnbind = resolvedProvider
+            val previewToUnbind = boundPreview
+            resolvedProvider = null
+            boundPreview = null
+            if (providerToUnbind != null && previewToUnbind != null) {
+                val _ = runCatching { providerToUnbind.unbind(previewToUnbind) }
+            }
+        }
+    }
+}
+
+private val DefaultPassthroughCameraSessionBinder: PassthroughCameraSessionBinder = {
+        previewView,
+        activeLens,
+        owner,
+        onError,
+    ->
+    defaultPassthroughCameraSessionBinder(
+        previewView = previewView,
+        lens = activeLens,
+        lifecycleOwner = owner,
+        onCameraError = onError,
+    )
+}
+
 @Composable
-private fun CameraPassthroughPreviewLayer(
+internal fun CameraPassthroughPreviewLayer(
     lens: CameraPassthroughLens,
     lifecycleOwner: LifecycleOwner,
     onPreviewViewChanged: (PreviewView?) -> Unit,
     onCameraError: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    cameraSessionBinder: PassthroughCameraSessionBinder = DefaultPassthroughCameraSessionBinder,
 ) {
-    val ctx = LocalContext.current
-    DisposableEffect(Unit) {
+    val currentOnPreviewViewChanged by rememberUpdatedState(onPreviewViewChanged)
+    val currentOnCameraError by rememberUpdatedState(onCameraError)
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    val activePreviewView = previewView
+
+    DisposableEffect(activePreviewView) {
+        if (activePreviewView != null) {
+            currentOnPreviewViewChanged(activePreviewView)
+        }
         onDispose {
-            onPreviewViewChanged(null)
-            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+            if (activePreviewView != null) {
+                currentOnPreviewViewChanged(null)
+            }
         }
     }
+
+    DisposableEffect(activePreviewView, lens, lifecycleOwner, cameraSessionBinder) {
+        if (activePreviewView == null) {
+            onDispose {}
+        } else {
+            val disposeBinding = cameraSessionBinder(
+                activePreviewView,
+                lens,
+                lifecycleOwner,
+                { err -> currentOnCameraError(err) },
+            )
+            onDispose {
+                disposeBinding()
+            }
+        }
+    }
+
     AndroidView(
         factory = { viewCtx ->
             PreviewView(viewCtx).apply {
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }.also { pv ->
-                onPreviewViewChanged(pv)
+                previewView = pv
             }
         },
-        update = { previewView ->
-            onPreviewViewChanged(previewView)
-            val providerFuture = ProcessCameraProvider.getInstance(previewView.context)
-            providerFuture.addListener(
-                {
-                    runCatching {
-                        val provider = providerFuture.get()
-                        val preview = Preview.Builder().build().apply {
-                            surfaceProvider = previewView.surfaceProvider
-                        }
-                        provider.unbindAll()
-                        val preferred = if (lens == CameraPassthroughLens.FRONT) {
-                            CameraSelector.DEFAULT_FRONT_CAMERA
-                        } else {
-                            CameraSelector.DEFAULT_BACK_CAMERA
-                        }
-                        val fallback = if (lens == CameraPassthroughLens.FRONT) {
-                            CameraSelector.DEFAULT_BACK_CAMERA
-                        } else {
-                            CameraSelector.DEFAULT_FRONT_CAMERA
-                        }
-                        val selector = if (provider.hasCamera(preferred)) preferred else fallback
-                        val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview)
-                        onCameraError(null)
-                    }.onFailure { err ->
-                        onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
-                    }
-                },
-                ContextCompat.getMainExecutor(previewView.context),
-            )
-        },
         onRelease = {
-            onPreviewViewChanged(null)
-            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+            previewView = null
+            currentOnPreviewViewChanged(null)
         },
         modifier = modifier,
     )

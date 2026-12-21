@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -30,8 +31,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
@@ -640,12 +644,17 @@ class WorldPresentationAndCockpitTest {
             }
         }
 
-        // Parcel disallows fly, RLVa disallows always run and ground sit -> all three disabled.
-        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        // Parcel disallows fly -> Fly stays enabled with parcel-restricted accessibility cue so
+        // ViewerSession.setFlying and the simulator remain authoritative; RLVa-blocked actions stay disabled.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle")
+            .assertIsEnabled()
+            .assertContentDescriptionEquals(app.getString(R.string.world_fly_parcel_restricted_cd))
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
 
-        // If parcel allows fly but RLVa blocks fly, Fly remains disabled.
+        // If parcel allows fly but RLVa blocks fly while grounded, Fly is disabled.
         driveState = driveState.copy(parcelAllowsFly = true, rlvaCanFly = false)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
@@ -655,8 +664,13 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsEnabled()
 
+        // When disconnected, Fly is disabled regardless of flight or RLVa state.
+        driveState = driveState.copy(isConnected = false, isFlying = true, parcelAllowsFly = true, rlvaCanFly = true)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
+
         // When seated and RLVa blocks unsit, Stand is displayed but disabled; allowing unsit enables it.
-        driveState = driveState.copy(isSeated = true, isFlying = false, rlvaCanUnsit = false)
+        driveState = driveState.copy(isConnected = true, isSeated = true, isFlying = false, rlvaCanUnsit = false)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsNotEnabled()
@@ -1043,7 +1057,7 @@ class WorldPresentationAndCockpitTest {
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
                     worldKeyboardFocusActive = viewportHoldsFocus,
-                    modifier = Modifier.theaterCockpitFocusAndEscape(
+                    modifier = Modifier.worldHudFocusAndEscape(
                         onFocusChanged = { composeHudFocused = it },
                         canClearFocusOnEscape = {
                             shouldClearTheaterCockpitFocusOnEscape(
