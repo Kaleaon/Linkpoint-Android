@@ -719,6 +719,10 @@
     <string name="inventory_action_share_disabled_no_transfer">譲渡不可 — 共有不可</string>
     <string name="inventory_action_share_disabled_trash">共有する前にゴミ箱を移動</string>
     <string name="inventory_action_share_subtitle">友人や近隣の住民に送る</string>
+    <string name="inventory_asset_type_folder_link">フォルダーリンク</string>
+    <string name="inventory_asset_type_item_with_code">アイテム (%1$d)</string>
+    <string name="inventory_asset_type_link">リンク</string>
+    <string name="inventory_asset_type_link_suffix">%1$sリンク</string>
     <string name="inventory_attach_failed">%1$s を装着できませんでした。もう一度お試しください。</string>
     <string name="inventory_bulk_delete">削除</string>
     <plurals name="inventory_bulk_delete_body">
