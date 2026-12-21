@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:2f324b7f188d1907dbf7a5819ca058ed9a4498203e05931ec573f3661bf2b53e",
+  "contentHash": "sha256:d4b1dc2fd009e2f1eb209f323c86235ce0d3a8d0e8f5aafba301762555eab91d",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -777,7 +777,7 @@
       "name": "Winamp Classic",
       "canonicalName": "Winamp Classic",
       "subtitle": "3D beveled audio chassis with compact monospaced readout and transport dock",
-      "navChrome": "WINAMP",
+      "navChrome": "WINAMP_CLASSIC",
       "cornerSmallDp": 0,
       "cornerMediumDp": 1,
       "cornerLargeDp": 2,
@@ -806,7 +806,7 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "BEVEL"
     },
     {
       "canonicalId": "psp_xmb",
@@ -2000,7 +2000,7 @@
         "surf2": "#2B2114",
         "ink": "#FBF0D9",
         "ink2": "#D6C6A8",
-        "muted": "#8B7951",
+        "muted": "#A8956A",
         "pri": "#E8BD38",
         "onpri": "#171204",
         "priC": "#8F7121",
@@ -2024,13 +2024,13 @@
         "gnd2": "#0b0a0a"
       },
       "surfaceTokens": {
-        "surfaceDim": "#0B0A0A",
-        "surfaceContainerLowest": "#0F0E0F",
-        "surfaceContainerLow": "#141314",
-        "surfaceContainer": "#1B191C",
-        "surfaceContainerHigh": "#232124",
-        "surfaceContainerHighest": "#2C2A2D",
-        "surfaceBright": "#353336"
+        "surfaceDim": "#0B0805",
+        "surfaceContainerLowest": "#0D0A06",
+        "surfaceContainerLow": "#140F09",
+        "surfaceContainer": "#1A140C",
+        "surfaceContainerHigh": "#231B11",
+        "surfaceContainerHighest": "#2B2114",
+        "surfaceBright": "#362A1A"
       },
       "effects": {
         "metallic": {
@@ -4602,7 +4602,7 @@
         "bdg": "#6EC6FF",
         "onbdg": "#07121C",
         "info": "#6EC6FF",
-        "outv": "#53637D",
+        "outv": "#6B7E9C",
         "ok": "#42FF68",
         "onok": "#000000",
         "err": "#FF6B72",

@@ -291,6 +291,7 @@ import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -928,6 +929,7 @@ class ViewerHost(
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
     networkMonitorOverride: NetworkMonitor? = null,
+    notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -1165,6 +1167,7 @@ class ViewerHost(
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
+    private var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
     private var snapshotJournalStoreRef: SnapshotJournalStore? = null
@@ -1351,6 +1354,12 @@ class ViewerHost(
                     offlineOutboxStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
+                purgePriority = 12,
+                perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
@@ -1881,6 +1890,11 @@ class ViewerHost(
     private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
     private val parcelAudioAutoReconnectActive = MutableStateFlow(false)
 
+    /** Per-account partitioned store for heard parcel/radio track history. */
+    val trackJournalStore = TrackJournalStore(
+        TrackJournalStore.defaultRootDir(app),
+    ).also { trackJournalStoreRef = it }
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1893,6 +1907,7 @@ class ViewerHost(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
     ).also { parcelAudioRef = it }
 
@@ -3218,10 +3233,12 @@ class ViewerHost(
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
         isGroupMuted = { isGroupMuted(it) },
+        ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
+        beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -4763,17 +4780,6 @@ class ViewerHost(
             },
         ).start()
         try {
-            if (prefs.pendingNotificationChannelRestoreReconcile) {
-                val _ = NotificationChannelSoundReconciler.reconcileAll(
-                    context = app,
-                    prefs = prefs,
-                    onBackgroundChannelRevisionUpdated = ::syncNotificationChannelRevision,
-                    onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
-                    onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
-                    onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
-                )
-                prefs.pendingNotificationChannelRestoreReconcile = false
-            }
             backgroundNotifications.start()
             mcpApprovalNotifications.start()
         } catch (t: Throwable) {
@@ -5082,6 +5088,7 @@ class ViewerHost(
                         dismissedImThreads.bindAccount(accountKey)
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
+                        parcelAudio.bindAccountScope(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
@@ -5791,6 +5798,7 @@ class ViewerHost(
                             voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
                             parcelAudio.clearReconnectMediaContinuity()
+                            parcelAudio.clearAccountScope()
                             clearUntilRelogGroupSnoozes()
                         }
                         if (!userInitiatedLogout) {
@@ -6930,6 +6938,7 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
         parcelAudio.clearReconnectMediaContinuity()
+        parcelAudio.clearAccountScope()
         clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
@@ -7224,6 +7233,7 @@ class ViewerHost(
         }
         assetBlacklistStore.clearAll()
         lindenLedger.reset()
+        parcelAudio.clearAccountScope()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -7547,6 +7557,8 @@ class ViewerHost(
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
+                val _ = trackJournalStore.clearGrid(activeKey)
+                parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
                 val _ = appSearchIndexManager.clearGrid(activeKey)
@@ -7581,6 +7593,8 @@ class ViewerHost(
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
+                        val _ = trackJournalStore.clearAllGrids()
+                        parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
@@ -7638,6 +7652,8 @@ class ViewerHost(
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
+            val _ = trackJournalStore.clearGrid(targetKey)
+            parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
@@ -12115,6 +12131,8 @@ class ViewerHost(
                                     val _ = appSearchIndexManager.clearAccount(accountScope)
                                     val _ = outfitLookbookStore.clearAccount(accountScope)
                                     val _ = snapshotJournalStore.clearAccount(accountScope)
+                                    val _ = trackJournalStore.clearAccount(accountScope)
+                                    parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
@@ -12147,6 +12165,14 @@ class ViewerHost(
                                 }
                                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                                 val _ = snapshotJournalStore.clearGrid(removedCacheKey)
+                                val _ = trackJournalStore.clearGrid(removedCacheKey)
+                                parcelAudio.clearInMemoryTrackJournalIfGridMatches(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!TrackJournalStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        val _ = trackJournalStore.clearAccount(accountScope)
+                                        parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
+                                    }
+                                }
                                 val _ = offlineOutboxStore.clearGrid(removedCacheKey)
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
@@ -14478,6 +14504,8 @@ class ViewerHost(
         }
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = snapshotJournalStore.clearAccount(removedScope)
+        val _ = trackJournalStore.clearAccount(removedScope)
+        parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
