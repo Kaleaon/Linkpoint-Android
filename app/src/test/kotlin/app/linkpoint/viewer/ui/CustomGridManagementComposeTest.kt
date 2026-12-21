@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w480dp-h1400dp")
 class CustomGridManagementComposeTest {
 
     @get:Rule

@@ -37,7 +37,10 @@ import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.shortLabelRes
+import app.linkpoint.viewer.world.GraphicsPreset
 
 /**
  * Exhaustive `:app` string-resource mappers for pure-JVM `:core` enums.
@@ -547,3 +550,79 @@ fun WeatherPreset.labelRes(): Int = when (this) {
     WeatherPreset.MISTY_FOG -> R.string.enum_weather_preset_misty_fog
     WeatherPreset.NORTHERN_LIGHTS -> R.string.enum_weather_preset_northern_lights
 }
+
+/**
+ * Centralized `@StringRes` display-label mappers for canonical sky preset keys and routine
+ * step parameter keys. Canonical internal keys (e.g. `"Golden Hour"`, `"light_rain"`) remain
+ * unchanged in persisted state, host APIs, MCP payloads, and Compose test tags.
+ */
+@StringRes
+fun skyPresetLabelResOrNull(presetKey: String): Int? = when (presetKey.trim().lowercase()) {
+    "region" -> R.string.world_quick_prefs_sky_preset_region
+    "sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
+    "midday" -> R.string.world_quick_prefs_sky_preset_midday
+    "golden hour", "golden_hour" -> R.string.world_quick_prefs_sky_preset_golden_hour
+    "portrait" -> R.string.world_quick_prefs_sky_preset_portrait
+    "sunset" -> R.string.world_quick_prefs_sky_preset_sunset
+    "midnight" -> R.string.world_quick_prefs_sky_preset_midnight
+    "custom" -> R.string.world_quick_prefs_sky_preset_custom
+    else -> null
+}
+
+@StringRes
+fun skyPresetLabelRes(presetKey: String): Int = skyPresetLabelResOrNull(presetKey) ?: R.string.world_quick_prefs_sky_preset_region
+
+fun routinePresenceStatusOrNull(presetKey: String): PresenceStatus? = when (presetKey.trim().lowercase()) {
+    "online" -> PresenceStatus.ONLINE
+    "away" -> PresenceStatus.AWAY
+    "busy" -> PresenceStatus.BUSY
+    else -> null
+}
+
+@StringRes
+fun routinePresenceLabelRes(presetKey: String): Int = (routinePresenceStatusOrNull(presetKey) ?: PresenceStatus.ONLINE).shortLabelRes()
+
+@StringRes
+fun routineCameraPresetLabelResOrNull(presetKey: String): Int? = when (presetKey.trim().lowercase()) {
+    "behind" -> CameraSnapPreset.BEHIND.labelRes()
+    "shoulder" -> CameraSnapPreset.SHOULDER.labelRes()
+    "front" -> CameraSnapPreset.FRONT.labelRes()
+    "left" -> CameraSnapPreset.LEFT.labelRes()
+    "right" -> CameraSnapPreset.RIGHT.labelRes()
+    "overhead" -> CameraSnapPreset.OVERHEAD.labelRes()
+    "reset" -> R.string.automation_camera_preset_reset
+    else -> null
+}
+
+@StringRes
+fun routineCameraPresetLabelRes(presetKey: String): Int = routineCameraPresetLabelResOrNull(presetKey) ?: CameraSnapPreset.BEHIND.labelRes()
+
+@StringRes
+fun routineWeatherPresetLabelResOrNull(presetKey: String): Int? = when (presetKey.trim().lowercase()) {
+    "clear" -> WeatherPreset.CLEAR.labelRes()
+    "light_rain" -> WeatherPreset.LIGHT_RAIN.labelRes()
+    "thunderstorm" -> WeatherPreset.THUNDERSTORM.labelRes()
+    "gentle_snow" -> WeatherPreset.GENTLE_SNOW.labelRes()
+    "blizzard" -> WeatherPreset.BLIZZARD.labelRes()
+    "misty_fog" -> WeatherPreset.MISTY_FOG.labelRes()
+    "northern_lights" -> WeatherPreset.NORTHERN_LIGHTS.labelRes()
+    else -> null
+}
+
+@StringRes
+fun routineWeatherPresetLabelRes(presetKey: String): Int = routineWeatherPresetLabelResOrNull(presetKey) ?: WeatherPreset.CLEAR.labelRes()
+
+@StringRes
+fun routineGraphicsPresetLabelResOrNull(presetKey: String): Int? = when (presetKey.trim().lowercase()) {
+    "low" -> GraphicsPreset.LOW.labelRes
+    "low_mid" -> GraphicsPreset.LOW_MID.labelRes
+    "mid", "medium" -> GraphicsPreset.MID.labelRes
+    "mid_high" -> GraphicsPreset.MID_HIGH.labelRes
+    "high" -> GraphicsPreset.HIGH.labelRes
+    "high_ultra" -> GraphicsPreset.HIGH_ULTRA.labelRes
+    "ultra" -> GraphicsPreset.ULTRA.labelRes
+    else -> null
+}
+
+@StringRes
+fun routineGraphicsPresetLabelRes(presetKey: String): Int = routineGraphicsPresetLabelResOrNull(presetKey) ?: GraphicsPreset.MID.labelRes

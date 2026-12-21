@@ -48,12 +48,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
 
     @get:Rule
@@ -256,6 +254,28 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
         val reloadedShadow = shadowOf(reloadedWebView)
         assertEquals(targetUrl, reloadedShadow.lastLoadedUrl)
         assertEquals("fr", reloadedShadow.lastAdditionalHttpHeaders?.get("Accept-Language"))
+    }
+
+    @Test
+    fun createWebViewSetsBoundRendererPriorityWaivedWhenNotVisible() {
+        var recordedPriority: Int? = null
+        var recordedWaived: Boolean? = null
+        val webView = WebViewLocaleGuard.createWebViewWithFactory(composeRule.activity) { ctx ->
+            object : WebView(ctx) {
+                override fun setRendererPriorityPolicy(
+                    rendererRequestedPriority: Int,
+                    waivedWhenNotVisible: Boolean,
+                ) {
+                    recordedPriority = rendererRequestedPriority
+                    recordedWaived = waivedWhenNotVisible
+                    super.setRendererPriorityPolicy(rendererRequestedPriority, waivedWhenNotVisible)
+                }
+            }
+        }
+
+        assertNotNull(webView)
+        assertEquals(WebView.RENDERER_PRIORITY_BOUND, recordedPriority)
+        assertEquals(true, recordedWaived)
     }
 
     @Test
