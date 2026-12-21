@@ -52,7 +52,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
@@ -60,7 +59,6 @@ import java.security.KeyStoreException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineOutboxUiAndHostTest {
 

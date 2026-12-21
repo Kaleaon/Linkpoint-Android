@@ -285,6 +285,10 @@ internal class GlesPostBloomPass(
     private val isEs3: Boolean,
     private val glBindFramebuffer: (target: Int, framebuffer: Int) -> Unit = GLES20::glBindFramebuffer,
     private val glViewport: (x: Int, y: Int, width: Int, height: Int) -> Unit = GLES20::glViewport,
+    private val glActiveTexture: (texture: Int) -> Unit = GLES20::glActiveTexture,
+    private val glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
+    private val glUniform1i: (location: Int, x: Int) -> Unit = GLES20::glUniform1i,
+    private val glDrawArrays: (mode: Int, first: Int, count: Int) -> Unit = GLES20::glDrawArrays,
 ) {
     private var quadVbo = 0
     private var sceneFbo = 0
@@ -588,7 +592,7 @@ internal class GlesPostBloomPass(
         GLES20.glUniform1f(uThresh, uniforms.bloomThreshold)
         GLES20.glUniform1f(uStrength, if (runBloom) uniforms.bloomStrength else 0f)
         GLES20.glUniform1f(uExp, uniforms.baseExposure)
-        GLES20.glUniform1i(program.uniform("uToneMapper"), uniforms.toneMapperId)
+        glUniform1i(program.uniform("uToneMapper"), uniforms.toneMapperId)
         GLES20.glUniform1f(program.uniform("uGradeExposureEv"), uniforms.gradeExposureEv)
         GLES20.glUniform1f(program.uniform("uContrast"), uniforms.contrast)
         GLES20.glUniform1f(program.uniform("uSaturation"), uniforms.saturation)
@@ -612,35 +616,39 @@ internal class GlesPostBloomPass(
         )
         val transientColor = GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3)
 
+        // Redirect uDofTex to GL_TEXTURE0 before intermediate bloom/DoF passes so Pass 4
+        // (drawing into dofFboB / dofTexB) never creates a feedback loop with a stale GL_TEXTURE3 binding.
+        glUniform1i(uDof, 0)
+
         if (runBloom) {
             // Pass 0: Bright-pass extract + downsample (sceneColorTex -> bloomFboA)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
-            GLES20.glViewport(0, 0, halfW, halfH)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
-            GLES20.glUniform1i(uScene, 0)
-            GLES20.glUniform1i(uBloom, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
+            glUniform1i(uScene, 0)
+            glUniform1i(uBloom, 0)
             GLES20.glUniform2f(uTexel, 1f / fboWidth.coerceAtLeast(1), 1f / fboHeight.coerceAtLeast(1))
-            GLES20.glUniform1i(uMode, 0)
+            glUniform1i(uMode, 0)
             drawQuad(program)
 
             // Pass 1a: Horizontal separable bloom blur (bloomTexA -> bloomFboB)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboB)
-            GLES20.glViewport(0, 0, halfW, halfH)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexA)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboB)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexA)
             GLES20.glUniform2f(uTexel, 1.5f / halfW, 0f)
-            GLES20.glUniform1i(uMode, 1)
+            glUniform1i(uMode, 1)
             drawQuad(program)
 
             // Pass 1b: Vertical separable bloom blur (bloomTexB -> bloomFboA)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
             invalidateFramebuffer(GLES20.GL_FRAMEBUFFER, transientColor)
-            GLES20.glViewport(0, 0, halfW, halfH)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexB)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexB)
             GLES20.glUniform2f(uTexel, 0f, 1.5f / halfH)
-            GLES20.glUniform1i(uMode, 1)
+            glUniform1i(uMode, 1)
             drawQuad(program)
 
             if (isEs3) {
@@ -650,28 +658,28 @@ internal class GlesPostBloomPass(
         }
 
         if (uniforms.dofActive) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneDepthTex)
-            GLES20.glUniform1i(uDepth, 2)
+            glActiveTexture(GLES20.GL_TEXTURE2)
+            glBindTexture(GLES20.GL_TEXTURE_2D, sceneDepthTex)
+            glUniform1i(uDepth, 2)
 
             // Pass 3: Horizontal separable DoF bokeh blur (sceneColorTex -> dofFboA)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
-            GLES20.glViewport(0, 0, halfW, halfH)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
-            GLES20.glUniform1i(uScene, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
+            glUniform1i(uScene, 0)
             GLES20.glUniform2f(uTexel, 1.4f / halfW, 0f)
-            GLES20.glUniform1i(uMode, 3)
+            glUniform1i(uMode, 3)
             drawQuad(program)
 
             // Pass 4: Vertical separable DoF bokeh blur (dofTexA -> dofFboB)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboB)
-            GLES20.glViewport(0, 0, halfW, halfH)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dofTexA)
-            GLES20.glUniform1i(uScene, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboB)
+            glViewport(0, 0, halfW, halfH)
+            glActiveTexture(GLES20.GL_TEXTURE0)
+            glBindTexture(GLES20.GL_TEXTURE_2D, dofTexA)
+            glUniform1i(uScene, 0)
             GLES20.glUniform2f(uTexel, 0f, 1.4f / halfH)
-            GLES20.glUniform1i(uMode, 4)
+            glUniform1i(uMode, 4)
             drawQuad(program)
 
             if (isEs3) {
@@ -683,20 +691,20 @@ internal class GlesPostBloomPass(
         // Pass 2: Final composite + cinematic grading + tone mapping onto default framebuffer (0)
         glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         glViewport(0, 0, dstW, dstH)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
-        GLES20.glUniform1i(uScene, 0)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (runBloom) bloomTexA else sceneColorTex)
-        GLES20.glUniform1i(uBloom, 1)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) sceneDepthTex else sceneColorTex)
-        GLES20.glUniform1i(uDepth, 2)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) dofTexB else sceneColorTex)
-        GLES20.glUniform1i(uDof, 3)
+        glActiveTexture(GLES20.GL_TEXTURE0)
+        glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
+        glUniform1i(uScene, 0)
+        glActiveTexture(GLES20.GL_TEXTURE1)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (runBloom) bloomTexA else sceneColorTex)
+        glUniform1i(uBloom, 1)
+        glActiveTexture(GLES20.GL_TEXTURE2)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) sceneDepthTex else sceneColorTex)
+        glUniform1i(uDepth, 2)
+        glActiveTexture(GLES20.GL_TEXTURE3)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) dofTexB else sceneColorTex)
+        glUniform1i(uDof, 3)
         GLES20.glUniform2f(uTexel, 1f / dstW, 1f / dstH)
-        GLES20.glUniform1i(uMode, 2)
+        glUniform1i(uMode, 2)
         drawQuad(program)
 
         if (isEs3) {
@@ -721,7 +729,14 @@ internal class GlesPostBloomPass(
             GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
         }
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        // Unbind post-process texture units before returning so FBO attachments do not leak across frames.
+        glActiveTexture(GLES20.GL_TEXTURE3)
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glActiveTexture(GLES20.GL_TEXTURE2)
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glActiveTexture(GLES20.GL_TEXTURE1)
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
@@ -746,7 +761,7 @@ internal class GlesPostBloomPass(
             GLES20.glEnableVertexAttribArray(locUv)
             GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, 16, 8)
         }
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)

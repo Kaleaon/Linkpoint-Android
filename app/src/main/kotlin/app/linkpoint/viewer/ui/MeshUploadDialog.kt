@@ -1291,7 +1291,7 @@ fun AssetUploadScreen(
                     val quote = when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error("Mesh packaging incomplete")
+                                ?: error(ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete))
                             val resources = MeshUploadEncoder.buildAssetResources(
                                 model = mesh.parsedModel,
                                 llMeshBytes = mesh.llMeshBytes,

@@ -51,6 +51,7 @@ class WaterFogMaterialTest {
     private val blend2Pass get() = mat("prim_blend_2pass.mat")
     private val masked get() = mat("prim_lit_mask.mat")
     private val litBlend get() = mat("prim_lit_blend.mat")
+    private val litBlend2Pass get() = mat("prim_lit_blend_2pass.mat")
     private val terrain get() = mat("terrain.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
@@ -61,6 +62,7 @@ class WaterFogMaterialTest {
         "prim_lit.mat" to opaqueLit,
         "prim_lit_mask.mat" to masked,
         "prim_lit_blend.mat" to litBlend,
+        "prim_lit_blend_2pass.mat" to litBlend2Pass,
         "terrain.mat" to terrain,
     )
 
@@ -225,6 +227,7 @@ class WaterFogMaterialTest {
         assertFalse("prim_lit.mat must not define uninvoked postLighting()", opaqueLit.contains("void postLighting("))
         assertFalse("prim_lit_mask.mat must not define uninvoked postLighting()", masked.contains("void postLighting("))
         assertFalse("prim_lit_blend.mat must not define uninvoked postLighting()", litBlend.contains("void postLighting("))
+        assertFalse("prim_lit_blend_2pass.mat must not define uninvoked postLighting()", litBlend2Pass.contains("void postLighting("))
         assertFalse("terrain.mat must not define uninvoked postLighting()", terrain.contains("void postLighting("))
 
         // Opaque lit, masked lit, and terrain: postLightingBlending : transparent
@@ -239,21 +242,41 @@ class WaterFogMaterialTest {
             )
         }
 
-        // Blended lit: postLightingBlending : add preserves translucent alpha;
-        // scale pre-lighting baseColor/emissive/reflectance by D and add fog in-scatter.
-        assertTrue("prim_lit_blend.mat: postLightingBlending : add", litBlend.contains("postLightingBlending : add,"))
-        assertTrue("prim_lit_blend.mat: scales baseColor.rgb by D", litBlend.contains("material.baseColor.rgb *= D;"))
-        assertTrue("prim_lit_blend.mat: scales emissive.rgb by D", litBlend.contains("material.emissive.rgb *= D;"))
-        assertTrue("prim_lit_blend.mat: scales reflectance by sqrt(D)", litBlend.contains("material.reflectance *= sqrt(D);"))
-        assertTrue(
-            "prim_lit_blend.mat: premultiplied underwater fog in-scatter",
-            litBlend.contains("waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;"),
+        // Blended lit (single-pass and two-pass): postLightingBlending : add preserves
+        // translucent alpha; compute postAdd (projector + amblit + box-probe) BEFORE the
+        // underwater fog branch, then attenuate baseColor/emissive/reflectance/postAdd by
+        // D once inside the underwater branch and add premultiplied fog in-scatter.
+        val blendRequiredStatements = listOf(
+            "postLightingBlending : add," to "postLightingBlending : add",
+            "material.baseColor.rgb *= D;" to "scales baseColor.rgb by D",
+            "material.emissive.rgb *= D;" to "scales emissive.rgb by D",
+            "material.reflectance *= sqrt(D);" to "scales reflectance by sqrt(D)",
+            "postAdd *= D;" to "scales postAdd by D once underwater",
+            "waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;" to "premultiplied underwater fog in-scatter",
+            "material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);" to "adds exposed postAdd + waterFogAdd with alpha 0.0",
         )
-        assertTrue(
-            "prim_lit_blend.mat: adds exposed postAdd + waterFogAdd with alpha 0.0",
-            litBlend.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"),
+        val blendOrderedMilestones = listOf(
+            "material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));",
+            "if (fragPos.z > materialParams.uWaterHeight)",
+            "material.baseColor.rgb *= D;",
+            "material.reflectance *= sqrt(D);",
+            "postAdd *= D;",
+            "material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);",
         )
-        assertFalse("prim_lit_blend.mat: must not double-attenuate postAdd by D", litBlend.contains("postAdd * D"))
+        for ((name, src) in listOf("prim_lit_blend.mat" to litBlend, "prim_lit_blend_2pass.mat" to litBlend2Pass)) {
+            for ((snippet, desc) in blendRequiredStatements) {
+                assertTrue("$name: $desc", snippet in src)
+            }
+            assertEquals("$name: postAdd *= D must appear exactly once", 1, src.split("postAdd *= D;").size - 1)
+            assertFalse("$name: must not double-attenuate postAdd by D", "postAdd * D" in src)
+
+            var prevIdx = -1
+            for (milestone in blendOrderedMilestones) {
+                val idx = src.indexOf(milestone)
+                assertTrue("$name: expected '$milestone' after index $prevIdx (found $idx)", idx > prevIdx)
+                prevIdx = idx
+            }
+        }
     }
 
     @Test fun opaqueMaterialsCarryNoFogTerm() {

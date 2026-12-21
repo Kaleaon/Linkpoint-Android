@@ -332,6 +332,7 @@
     <string name="commerce_upload_error_empty_payload">Os dados codificados estão vazios; selecione novamente o arquivo do recurso.</string>
     <string name="commerce_upload_error_invalid_material_json">JSON de material PBR glTF inválido.</string>
     <string name="commerce_upload_error_load_selected_asset">Falha ao carregar o recurso selecionado.</string>
+    <string name="commerce_upload_error_mesh_packaging_incomplete">Empacotamento de malha incompleto</string>
     <string name="commerce_upload_error_open_image_file">Não foi possível abrir o arquivo de imagem \"%1$s\".</string>
     <string name="commerce_upload_error_open_output_stream">Não foi possível abrir o fluxo de saída.</string>
     <string name="commerce_upload_error_parse_gltf">Falha ao analisar o modelo 3D glTF.</string>
