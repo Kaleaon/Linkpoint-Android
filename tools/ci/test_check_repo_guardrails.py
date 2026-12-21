@@ -2341,6 +2341,72 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_agents_md_full_ci_suite_omits_wear_or_macrobenchmark_task(self) -> None:
+        tasks = (
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleRelease",
+            ":macrobenchmark:assembleBenchmark",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_agents_md_omits_full_ci_suite_command_block(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        suite_idx = content.index("- Full CI check suite")
+        next_bullet_idx = content.index("\n- Pure-JVM check suite", suite_idx)
+        updated_content = content[:suite_idx] + content[next_bullet_idx + 1 :]
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: missing Full CI check suite ./gradlew command",
+            result.stderr,
+        )
+
+    def test_accepts_multiline_backslash_continuation_in_agents_md_full_ci_suite(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = " :wear:testDebugUnitTest "
+        self.assertIn(target, content)
+        updated_content = content.replace(target, " \\\n    :wear:testDebugUnitTest ", 1)
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 with backslash continuation.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
     def test_fails_when_auto_publish_omits_required_status_check(self) -> None:
         fixture = self._create_repo_fixture()
         doc_path = fixture / "docs/AUTO-PUBLISH.md"
