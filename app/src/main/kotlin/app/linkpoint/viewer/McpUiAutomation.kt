@@ -14,7 +14,9 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -91,11 +93,133 @@ data class McpUiNodeSnapshot(
     val visible: Boolean = false,
     val password: Boolean = false,
     val editable: Boolean = false,
+    val windowIndex: Int = 0,
+    val windowOffsetX: Int = 0,
+    val windowOffsetY: Int = 0,
+    val occluded: Boolean = false,
 ) {
     /** Compose testTag, exposed as the accessibility view-id resource name. */
     val testTag: String? get() = viewIdResourceName
 
     fun isAncestorOf(other: McpUiNodeSnapshot): Boolean = other.id.startsWith("$id/")
+}
+
+data class McpUiWindowDescriptor<T>(
+    val root: T,
+    val attachedToWindow: Boolean,
+    val visible: Boolean,
+    val widthPx: Int,
+    val heightPx: Int,
+    val screenX: Int = 0,
+    val screenY: Int = 0,
+    val isModal: Boolean = false,
+) {
+    val isEligible: Boolean
+        get() = attachedToWindow && visible && widthPx > 0 && heightPx > 0
+}
+
+/**
+ * Filters visible, attached, non-zero-size app root windows while preserving bottom-to-top
+ * z-order, falling back to [fallback] when no global window views are eligible.
+ */
+fun <T> resolveMcpActiveWindowRoots(
+    globalWindows: List<McpUiWindowDescriptor<T>>,
+    fallback: T,
+): List<T> {
+    val eligible = globalWindows.filter { it.isEligible }.map { it.root }
+    return eligible.ifEmpty { listOf(fallback) }
+}
+
+data class McpUiWindowFrame<T>(
+    val root: T,
+    val bounds: McpUiBounds,
+    val isModal: Boolean = false,
+)
+
+/**
+ * Picks the topmost window (from bottom-to-top [windows]) that should receive a synthetic
+ * touch at shared activity-window coordinates `(x, y)`. Walks top-down: the first window
+ * whose bounds contain `(x, y)` wins, and a modal window intercepts outside touches instead
+ * of leaking them to occluded background windows. Falls back to the topmost window if none
+ * match.
+ */
+fun <T> resolveMcpTouchTargetWindow(
+    windows: List<McpUiWindowFrame<T>>,
+    x: Float,
+    y: Float,
+): McpUiWindowFrame<T>? {
+    if (windows.isEmpty()) return null
+    for (window in windows.asReversed()) {
+        val b = window.bounds
+        val contains = x >= b.left && x <= b.right && y >= b.top && y <= b.bottom
+        if (contains || window.isModal) {
+            return window
+        }
+    }
+    return windows.last()
+}
+
+/**
+ * Translates shared activity-window coordinates `(x, y)` into the owning window's local
+ * coordinate space by subtracting its screen offset relative to the activity decor view.
+ */
+fun translateToWindowLocal(
+    x: Float,
+    y: Float,
+    windowOffsetX: Int,
+    windowOffsetY: Int,
+): Pair<Float, Float> = (x - windowOffsetX) to (y - windowOffsetY)
+
+private val PROTECTED_MCP_GOVERNANCE_TAGS = setOf(
+    "mcp_approval_card",
+    "mcp_approve_once_button",
+    "mcp_approve_session_button",
+    "mcp_deny_button",
+    "mcp_extend_button",
+    "mcp_approval_kill_button",
+    "world_mcp_kill_switch_chip",
+    "world_mcp_agent_chip",
+    "mcp_control_center_list",
+)
+
+fun isProtectedMcpGovernanceNode(node: McpUiNodeSnapshot): Boolean {
+    val tag = node.testTag?.trim()?.lowercase() ?: return false
+    return tag in PROTECTED_MCP_GOVERNANCE_TAGS ||
+        tag.startsWith("mcp_") ||
+        tag.startsWith("world_mcp_")
+}
+
+/**
+ * Returns true if [target] is a protected MCP governance control (such as
+ * `McpApprovalOverlayCard` or its buttons) or a descendant of one in [nodes].
+ */
+fun isProtectedMcpGovernanceTarget(
+    target: McpUiNodeSnapshot,
+    nodes: List<McpUiNodeSnapshot>,
+): Boolean {
+    if (isProtectedMcpGovernanceNode(target)) return true
+    return nodes.any { ancestor ->
+        isProtectedMcpGovernanceNode(ancestor) && ancestor.isAncestorOf(target)
+    }
+}
+
+/**
+ * Returns the topmost visible protected MCP governance node whose bounds contain `(x, y)`
+ * in shared activity-window coordinates, if any.
+ */
+fun findProtectedMcpGovernanceAtPoint(
+    nodes: List<McpUiNodeSnapshot>,
+    x: Float,
+    y: Float,
+): McpUiNodeSnapshot? = nodes.firstOrNull { node ->
+    node.visible &&
+        !node.occluded &&
+        node.bounds.areaPx > 0L &&
+        isProtectedMcpGovernanceNode(node) &&
+        x >= node.bounds.left &&
+        x <= node.bounds.right &&
+        y >= node.bounds.top &&
+        y <= node.bounds.bottom
 }
 
 data class McpUiOverlap(
@@ -134,7 +258,7 @@ fun computeMcpUiDiagnostics(
     density: Float,
 ): McpUiDiagnostics {
     val safeDensity = if (density > 0f) density else 1f
-    val visible = nodes.filter { it.visible }
+    val visible = nodes.filter { it.visible && !it.occluded }
     val clipped = visible.filter { node ->
         node.depth > 0 &&
             node.bounds.width > 0 &&
@@ -152,6 +276,7 @@ fun computeMcpUiDiagnostics(
         for (j in i + 1 until clickables.size) {
             val a = clickables[i]
             val b = clickables[j]
+            if (a.windowIndex != b.windowIndex) continue
             if (a.isAncestorOf(b) || b.isAncestorOf(a)) continue
             val intersection = a.bounds.intersectionAreaPx(b.bounds)
             if (intersection <= 0L) continue
@@ -209,7 +334,9 @@ fun findMcpUiNode(
         selector.testTag?.takeIf { it.isNotBlank() }?.let { out += node.testTag to it }
         return out
     }
-    val rank = compareByDescending<McpUiNodeSnapshot> { it.visible }
+    val rank = compareBy<McpUiNodeSnapshot> { it.occluded }
+        .thenByDescending { it.windowIndex }
+        .thenByDescending { it.visible }
         .thenByDescending { it.enabled }
         .thenByDescending { it.clickable }
         .thenBy { if (it.bounds.areaPx == 0L) Long.MAX_VALUE else it.bounds.areaPx }
@@ -370,6 +497,19 @@ fun McpUiNodeSnapshot.toJsonObject(density: Float): JsonObject {
         put("visible", visible)
         put("password", password)
         put("editable", editable)
+        if (windowIndex != 0 || windowOffsetX != 0 || windowOffsetY != 0) {
+            put("windowIndex", windowIndex)
+            put(
+                "windowOffsetPx",
+                buildJsonObject {
+                    put("x", windowOffsetX)
+                    put("y", windowOffsetY)
+                },
+            )
+        }
+        if (occluded) {
+            put("occluded", true)
+        }
     }
 }
 
@@ -490,6 +630,9 @@ object McpUiAutomation {
 
     private class LiveNode(
         val snapshot: McpUiNodeSnapshot,
+        val rootView: View,
+        val windowOffsetX: Int,
+        val windowOffsetY: Int,
         /** In-process action dispatch (semantics action or View accessibility action). */
         val perform: (action: Int, arguments: Bundle?) -> Boolean,
     ) {
@@ -504,6 +647,61 @@ object McpUiAutomation {
         val windowHeightPx: Int,
         val density: Float,
     )
+
+    /**
+     * Discovers visible in-process root views attached to the current app process
+     * (including Compose `Dialog`/`Popup` windows) ordered bottom-to-top, falling back
+     * to `activity.window.decorView` when no global window views are eligible.
+     */
+    internal fun resolveActiveRootViews(activity: Activity): List<View> {
+        val decor = activity.window.decorView
+        val globalViews = runCatching { WindowInspector.getGlobalWindowViews() }
+            .getOrElse { emptyList() }
+        val descriptors = globalViews.map { view ->
+            McpUiWindowDescriptor(
+                root = view,
+                attachedToWindow = view.isAttachedToWindow,
+                visible = view.isVisible,
+                widthPx = view.width,
+                heightPx = view.height,
+            )
+        }
+        return resolveMcpActiveWindowRoots(descriptors, fallback = decor)
+    }
+
+    private fun isModalWindowRoot(view: View, activityDecor: View): Boolean {
+        if (view === activityDecor) return false
+        val lp = view.layoutParams as? WindowManager.LayoutParams
+        if (lp != null) {
+            val notTouchModal = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL) != 0
+            val dimsBehind = (lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0
+            return !notTouchModal || dimsBehind
+        }
+        return view.javaClass.name.contains("Dialog", ignoreCase = true)
+    }
+
+    private fun activeWindowFrames(activity: Activity): List<McpUiWindowFrame<View>> {
+        val decor = activity.window.decorView
+        val decorScreen = IntArray(2)
+        decor.getLocationOnScreen(decorScreen)
+        val rootViews = resolveActiveRootViews(activity)
+        return rootViews.map { rootView ->
+            val rootScreen = IntArray(2)
+            rootView.getLocationOnScreen(rootScreen)
+            val offsetX = rootScreen[0] - decorScreen[0]
+            val offsetY = rootScreen[1] - decorScreen[1]
+            McpUiWindowFrame(
+                root = rootView,
+                bounds = McpUiBounds(
+                    left = offsetX,
+                    top = offsetY,
+                    right = offsetX + rootView.width,
+                    bottom = offsetY + rootView.height,
+                ),
+                isModal = isModalWindowRoot(rootView, decor),
+            )
+        }
+    }
 
     /** Accessibility-tree snapshot of the foreground window. Runs on the main thread. */
     suspend fun uiTree(
@@ -544,106 +742,26 @@ object McpUiAutomation {
     private fun collectLiveNodes(activity: Activity, maxNodes: Int, maxDepth: Int): CollectedTree {
         val decor = activity.window.decorView
         val density = activity.resources.displayMetrics.density
-        val decorLocation = IntArray(2)
-        decor.getLocationInWindow(decorLocation)
+        val decorScreen = IntArray(2)
+        decor.getLocationOnScreen(decorScreen)
+        val rootViews = resolveActiveRootViews(activity)
+        val multiWindow = rootViews.size > 1
         val out = ArrayList<LiveNode>()
         var truncated = false
 
-        fun addNode(snapshot: McpUiNodeSnapshot, perform: (Int, Bundle?) -> Boolean): Boolean {
+        fun addNode(
+            snapshot: McpUiNodeSnapshot,
+            rootView: View,
+            windowOffsetX: Int,
+            windowOffsetY: Int,
+            perform: (Int, Bundle?) -> Boolean,
+        ): Boolean {
             if (out.size >= maxNodes) {
                 truncated = true
                 return false
             }
-            out += LiveNode(snapshot, perform)
+            out += LiveNode(snapshot, rootView, windowOffsetX, windowOffsetY, perform)
             return true
-        }
-
-        fun walkSemantics(node: SemanticsNode, id: String, depth: Int) {
-            val config = node.config
-            val boundsInWindow = node.boundsInWindow
-            val bounds = McpUiBounds(
-                left = boundsInWindow.left.roundToInt() - decorLocation[0],
-                top = boundsInWindow.top.roundToInt() - decorLocation[1],
-                right = boundsInWindow.right.roundToInt() - decorLocation[0],
-                bottom = boundsInWindow.bottom.roundToInt() - decorLocation[1],
-            )
-            val isPassword = SemanticsProperties.Password in config
-            val text = config.getOrNull(SemanticsProperties.EditableText)?.text
-                ?: config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
-            val role = config.getOrNull(SemanticsProperties.Role)
-            val toggleState = config.getOrNull(SemanticsProperties.ToggleableState)
-            val snapshot = McpUiNodeSnapshot(
-                id = id,
-                depth = depth,
-                text = if (isPassword && text != null) "••••••" else text,
-                contentDescription = config.getOrNull(SemanticsProperties.ContentDescription)
-                    ?.joinToString(" "),
-                className = role?.toString(),
-                viewIdResourceName = config.getOrNull(SemanticsProperties.TestTag),
-                hintText = null,
-                bounds = bounds,
-                clickable = SemanticsActions.OnClick in config ||
-                    SemanticsActions.OnLongClick in config,
-                enabled = SemanticsProperties.Disabled !in config,
-                focused = config.getOrNull(SemanticsProperties.Focused) == true,
-                selected = config.getOrNull(SemanticsProperties.Selected) == true,
-                scrollable = SemanticsActions.ScrollBy in config,
-                checkable = toggleState != null,
-                checked = toggleState == ToggleableState.On,
-                visible = bounds.width > 0 && bounds.height > 0,
-                password = isPassword,
-                editable = SemanticsProperties.EditableText in config,
-            )
-            val perform: (Int, Bundle?) -> Boolean = { action, arguments ->
-                when (action) {
-                    AccessibilityNodeInfo.ACTION_CLICK ->
-                        config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
-
-                    AccessibilityNodeInfo.ACTION_LONG_CLICK ->
-                        config.getOrNull(SemanticsActions.OnLongClick)?.action?.invoke() == true
-
-                    AccessibilityNodeInfo.ACTION_FOCUS,
-                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
-                    -> config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() == true
-
-                    AccessibilityNodeInfo.ACTION_SET_TEXT -> {
-                        val value = arguments?.getCharSequence(
-                            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                        )?.toString()
-                        val setText = config.getOrNull(SemanticsActions.SetText)?.action
-                        value != null && setText != null &&
-                            setText(AnnotatedString(value))
-                    }
-
-                    AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
-                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id,
-                    -> config.getOrNull(SemanticsActions.ScrollBy)?.action
-                        ?.invoke(0f, bounds.height.coerceAtLeast(1).toFloat()) == true
-
-                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
-                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id,
-                    -> config.getOrNull(SemanticsActions.ScrollBy)?.action
-                        ?.invoke(0f, -bounds.height.coerceAtLeast(1).toFloat()) == true
-
-                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id ->
-                        config.getOrNull(SemanticsActions.ScrollBy)?.action
-                            ?.invoke(-bounds.width.coerceAtLeast(1).toFloat(), 0f) == true
-
-                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id ->
-                        config.getOrNull(SemanticsActions.ScrollBy)?.action
-                            ?.invoke(bounds.width.coerceAtLeast(1).toFloat(), 0f) == true
-
-                    else -> false
-                }
-            }
-            if (!addNode(snapshot, perform)) return
-            if (depth >= maxDepth) {
-                if (node.children.isNotEmpty()) truncated = true
-                return
-            }
-            node.children.forEachIndexed { index, child ->
-                walkSemantics(child, "$id/$index", depth + 1)
-            }
         }
 
         fun semanticsOwnerOf(view: View): SemanticsOwner? {
@@ -659,76 +777,199 @@ object McpUiAutomation {
             }.getOrNull()
         }
 
-        fun walkView(view: View, id: String, depth: Int) {
-            val owner = semanticsOwnerOf(view)
-            if (owner != null) {
-                walkSemantics(owner.rootSemanticsNode, id, depth)
-                return
-            }
-            val info = runCatching { view.createAccessibilityNodeInfo() }.getOrNull()
-            val rect = Rect()
-            info?.getBoundsInScreen(rect)
-            val screenLocation = IntArray(2)
-            decor.getLocationOnScreen(screenLocation)
-            val bounds = if (info != null && !rect.isEmpty) {
-                McpUiBounds(
-                    left = rect.left - screenLocation[0],
-                    top = rect.top - screenLocation[1],
-                    right = rect.right - screenLocation[0],
-                    bottom = rect.bottom - screenLocation[1],
+        // Walk visible windows top-down so the topmost Dialog/Popup is always collected first
+        // and lower windows covered by a modal dialog are marked occluded.
+        var occludedByHigherModal = false
+        for (winIdx in rootViews.lastIndex downTo 0) {
+            val rootView = rootViews[winIdx]
+            val rootScreen = IntArray(2)
+            rootView.getLocationOnScreen(rootScreen)
+            val rootWindowLoc = IntArray(2)
+            rootView.getLocationInWindow(rootWindowLoc)
+            val windowOffsetX = rootScreen[0] - decorScreen[0]
+            val windowOffsetY = rootScreen[1] - decorScreen[1]
+            val isOccluded = occludedByHigherModal
+
+            fun walkSemantics(node: SemanticsNode, id: String, depth: Int) {
+                val config = node.config
+                val boundsInWindow = node.boundsInWindow
+                val bounds = McpUiBounds(
+                    left = boundsInWindow.left.roundToInt() - rootWindowLoc[0] + windowOffsetX,
+                    top = boundsInWindow.top.roundToInt() - rootWindowLoc[1] + windowOffsetY,
+                    right = boundsInWindow.right.roundToInt() - rootWindowLoc[0] + windowOffsetX,
+                    bottom = boundsInWindow.bottom.roundToInt() - rootWindowLoc[1] + windowOffsetY,
                 )
-            } else {
-                val loc = IntArray(2)
-                view.getLocationInWindow(loc)
-                McpUiBounds(
-                    left = loc[0] - decorLocation[0],
-                    top = loc[1] - decorLocation[1],
-                    right = loc[0] - decorLocation[0] + view.width,
-                    bottom = loc[1] - decorLocation[1] + view.height,
+                val isPassword = SemanticsProperties.Password in config
+                val text = config.getOrNull(SemanticsProperties.EditableText)?.text
+                    ?: config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
+                val role = config.getOrNull(SemanticsProperties.Role)
+                val toggleState = config.getOrNull(SemanticsProperties.ToggleableState)
+                val snapshot = McpUiNodeSnapshot(
+                    id = id,
+                    depth = depth,
+                    text = if (isPassword && text != null) "••••••" else text,
+                    contentDescription = config.getOrNull(SemanticsProperties.ContentDescription)
+                        ?.joinToString(" "),
+                    className = role?.toString(),
+                    viewIdResourceName = config.getOrNull(SemanticsProperties.TestTag),
+                    hintText = null,
+                    bounds = bounds,
+                    clickable = SemanticsActions.OnClick in config ||
+                        SemanticsActions.OnLongClick in config,
+                    enabled = SemanticsProperties.Disabled !in config,
+                    focused = config.getOrNull(SemanticsProperties.Focused) == true,
+                    selected = config.getOrNull(SemanticsProperties.Selected) == true,
+                    scrollable = SemanticsActions.ScrollBy in config,
+                    checkable = toggleState != null,
+                    checked = toggleState == ToggleableState.On,
+                    visible = bounds.width > 0 && bounds.height > 0,
+                    password = isPassword,
+                    editable = SemanticsProperties.EditableText in config,
+                    windowIndex = winIdx,
+                    windowOffsetX = windowOffsetX,
+                    windowOffsetY = windowOffsetY,
+                    occluded = isOccluded,
                 )
-            }
-            val rawText = info?.text?.toString()
-            val snapshot = McpUiNodeSnapshot(
-                id = id,
-                depth = depth,
-                text = if (info?.isPassword == true && rawText != null) "••••••" else rawText,
-                contentDescription = info?.contentDescription?.toString()
-                    ?: view.contentDescription?.toString(),
-                className = info?.className?.toString() ?: view.javaClass.name,
-                viewIdResourceName = info?.viewIdResourceName,
-                hintText = info?.hintText?.toString(),
-                bounds = bounds,
-                clickable = info?.isClickable ?: view.isClickable,
-                enabled = info?.isEnabled ?: view.isEnabled,
-                focused = info?.isFocused ?: view.isFocused,
-                selected = info?.isSelected ?: view.isSelected,
-                scrollable = info?.isScrollable ?: false,
-                checkable = info?.isCheckable ?: false,
-                checked = info?.isChecked ?: false,
-                visible = view.isVisible && view.width > 0 && view.height > 0,
-                password = info?.isPassword ?: false,
-                editable = info?.isEditable ?: false,
-            )
-            if (!addNode(snapshot) { action, arguments ->
-                    view.performAccessibilityAction(action, arguments)
+                val perform: (Int, Bundle?) -> Boolean = { action, arguments ->
+                    when (action) {
+                        AccessibilityNodeInfo.ACTION_CLICK ->
+                            config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
+
+                        AccessibilityNodeInfo.ACTION_LONG_CLICK ->
+                            config.getOrNull(SemanticsActions.OnLongClick)?.action?.invoke() == true
+
+                        AccessibilityNodeInfo.ACTION_FOCUS,
+                        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                        -> config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() == true
+
+                        AccessibilityNodeInfo.ACTION_SET_TEXT -> {
+                            val value = arguments?.getCharSequence(
+                                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                            )?.toString()
+                            val setText = config.getOrNull(SemanticsActions.SetText)?.action
+                            value != null && setText != null &&
+                                setText(AnnotatedString(value))
+                        }
+
+                        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id,
+                        -> config.getOrNull(SemanticsActions.ScrollBy)?.action
+                            ?.invoke(0f, bounds.height.coerceAtLeast(1).toFloat()) == true
+
+                        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id,
+                        -> config.getOrNull(SemanticsActions.ScrollBy)?.action
+                            ?.invoke(0f, -bounds.height.coerceAtLeast(1).toFloat()) == true
+
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id ->
+                            config.getOrNull(SemanticsActions.ScrollBy)?.action
+                                ?.invoke(-bounds.width.coerceAtLeast(1).toFloat(), 0f) == true
+
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id ->
+                            config.getOrNull(SemanticsActions.ScrollBy)?.action
+                                ?.invoke(bounds.width.coerceAtLeast(1).toFloat(), 0f) == true
+
+                        else -> false
+                    }
                 }
-            ) {
-                return
-            }
-            if (depth >= maxDepth) {
-                if (view is ViewGroup && view.isNotEmpty()) truncated = true
-                return
-            }
-            if (view is ViewGroup) {
-                for (index in 0 until view.childCount) {
-                    walkView(view.getChildAt(index), "$id/$index", depth + 1)
+                if (!addNode(snapshot, rootView, windowOffsetX, windowOffsetY, perform)) return
+                if (depth >= maxDepth) {
+                    if (node.children.isNotEmpty()) truncated = true
+                    return
                 }
+                node.children.forEachIndexed { index, child ->
+                    walkSemantics(child, "$id/$index", depth + 1)
+                }
+            }
+
+            fun walkView(view: View, id: String, depth: Int) {
+                val owner = semanticsOwnerOf(view)
+                if (owner != null) {
+                    walkSemantics(owner.rootSemanticsNode, id, depth)
+                    return
+                }
+                val info = runCatching { view.createAccessibilityNodeInfo() }.getOrNull()
+                val rect = Rect()
+                info?.getBoundsInScreen(rect)
+                val bounds = if (info != null && !rect.isEmpty) {
+                    McpUiBounds(
+                        left = rect.left - decorScreen[0],
+                        top = rect.top - decorScreen[1],
+                        right = rect.right - decorScreen[0],
+                        bottom = rect.bottom - decorScreen[1],
+                    )
+                } else {
+                    val loc = IntArray(2)
+                    view.getLocationInWindow(loc)
+                    val left = loc[0] - rootWindowLoc[0] + windowOffsetX
+                    val top = loc[1] - rootWindowLoc[1] + windowOffsetY
+                    McpUiBounds(
+                        left = left,
+                        top = top,
+                        right = left + view.width,
+                        bottom = top + view.height,
+                    )
+                }
+                val rawText = info?.text?.toString()
+                val snapshot = McpUiNodeSnapshot(
+                    id = id,
+                    depth = depth,
+                    text = if (info?.isPassword == true && rawText != null) "••••••" else rawText,
+                    contentDescription = info?.contentDescription?.toString()
+                        ?: view.contentDescription?.toString(),
+                    className = info?.className?.toString() ?: view.javaClass.name,
+                    viewIdResourceName = info?.viewIdResourceName,
+                    hintText = info?.hintText?.toString(),
+                    bounds = bounds,
+                    clickable = info?.isClickable ?: view.isClickable,
+                    enabled = info?.isEnabled ?: view.isEnabled,
+                    focused = info?.isFocused ?: view.isFocused,
+                    selected = info?.isSelected ?: view.isSelected,
+                    scrollable = info?.isScrollable ?: false,
+                    checkable = info?.isCheckable ?: false,
+                    checked = info?.isChecked ?: false,
+                    visible = view.isVisible && view.width > 0 && view.height > 0,
+                    password = info?.isPassword ?: false,
+                    editable = info?.isEditable ?: false,
+                    windowIndex = winIdx,
+                    windowOffsetX = windowOffsetX,
+                    windowOffsetY = windowOffsetY,
+                    occluded = isOccluded,
+                )
+                if (!addNode(snapshot, rootView, windowOffsetX, windowOffsetY) { action, arguments ->
+                        view.performAccessibilityAction(action, arguments)
+                    }
+                ) {
+                    return
+                }
+                if (depth >= maxDepth) {
+                    if (view is ViewGroup && view.isNotEmpty()) truncated = true
+                    return
+                }
+                if (view is ViewGroup) {
+                    for (index in 0 until view.childCount) {
+                        walkView(view.getChildAt(index), "$id/$index", depth + 1)
+                    }
+                }
+            }
+
+            val rootId = if (multiWindow) "w$winIdx" else "0"
+            walkView(rootView, rootId, 0)
+            if (winIdx > 0 && isModalWindowRoot(rootView, decor)) {
+                occludedByHigherModal = true
             }
         }
 
-        walkView(decor, "0", 0)
         val masked = maskSensitiveSiblingText(out.map { it.snapshot })
-        val liveNodes = out.mapIndexed { index, live -> LiveNode(masked[index], live.perform) }
+        val liveNodes = out.mapIndexed { index, live ->
+            LiveNode(
+                snapshot = masked[index],
+                rootView = live.rootView,
+                windowOffsetX = live.windowOffsetX,
+                windowOffsetY = live.windowOffsetY,
+                perform = live.perform,
+            )
+        }
         return CollectedTree(
             liveNodes = liveNodes,
             truncated = truncated,
@@ -738,9 +979,19 @@ object McpUiAutomation {
         )
     }
 
+    private class CapturedFrame(
+        val bitmap: Bitmap,
+        val nodes: List<McpUiNodeSnapshot>,
+        val method: String,
+        val secondaryWindowCount: Int,
+        val failedSecondaryWindowCount: Int,
+    )
+
     /**
      * Full-window JPEG capture. PixelCopy (API 26+, minSdk is 29) first, decorView
-     * draw-to-bitmap as fallback; sensitive/chat bounds are blacked out before downscaling.
+     * draw-to-bitmap as fallback; secondary Dialog/Popup windows are composited on top in
+     * z-order, and sensitive/chat bounds across all visible windows are blacked out before
+     * downscaling.
      */
     suspend fun captureUi(
         redactSensitive: Boolean = true,
@@ -759,9 +1010,47 @@ object McpUiAutomation {
             val collected = collectLiveNodes(activity, maxNodes = 2000, maxDepth = 64)
             val pixelCopy = pixelCopyWindow(activity, width, height)
             val bitmap = pixelCopy ?: drawDecorToBitmap(decor, width, height)
-            Triple(bitmap, collected.liveNodes.map { it.snapshot }, if (pixelCopy != null) "pixel_copy" else "decor_draw")
+            val baseMethod = if (pixelCopy != null) "pixel_copy" else "decor_draw"
+            val rootViews = resolveActiveRootViews(activity)
+            val secondaryViews = rootViews.filter { it !== decor }
+            var failedSecondaryCount = 0
+            if (secondaryViews.isNotEmpty()) {
+                val decorScreen = IntArray(2)
+                decor.getLocationOnScreen(decorScreen)
+                val canvas = Canvas(bitmap)
+                for (secondary in secondaryViews) {
+                    val secScreen = IntArray(2)
+                    secondary.getLocationOnScreen(secScreen)
+                    val offsetX = secScreen[0] - decorScreen[0]
+                    val offsetY = secScreen[1] - decorScreen[1]
+                    val lp = secondary.layoutParams as? WindowManager.LayoutParams
+                    if (lp != null && (lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
+                        val dimAlpha = (lp.dimAmount.coerceIn(0f, 1f) * 255f).roundToInt()
+                        if (dimAlpha > 0) {
+                            canvas.drawColor(Color.argb(dimAlpha, 0, 0, 0))
+                        }
+                    }
+                    val saveCount = canvas.save()
+                    canvas.translate(offsetX.toFloat(), offsetY.toFloat())
+                    val drawn = runCatching { secondary.draw(canvas) }.isSuccess
+                    canvas.restoreToCount(saveCount)
+                    if (!drawn) {
+                        failedSecondaryCount++
+                    }
+                }
+            }
+            val method = if (secondaryViews.isNotEmpty()) "${baseMethod}_composite" else baseMethod
+            CapturedFrame(
+                bitmap = bitmap,
+                nodes = collected.liveNodes.map { it.snapshot },
+                method = method,
+                secondaryWindowCount = secondaryViews.size,
+                failedSecondaryWindowCount = failedSecondaryCount,
+            )
         }
-        val (bitmap, nodes, method) = captured
+        val bitmap = captured.bitmap
+        val nodes = captured.nodes
+        val method = captured.method
         return withContext(Dispatchers.Default) {
             val redactions = mcpUiRedactionBounds(nodes, redactSensitive, redactChat)
             if (redactions.isNotEmpty()) {
@@ -795,14 +1084,20 @@ object McpUiAutomation {
                 }
                 val chatApplied = redactions.any { it.reason == "chat" }
                 val limitations = ArrayList<String>()
-                limitations += "Activity window only: Compose Dialog/Popup windows " +
-                    "(separate windows) are not included in the capture or tree."
+                if (captured.failedSecondaryWindowCount > 0) {
+                    limitations += "${captured.failedSecondaryWindowCount} of ${captured.secondaryWindowCount} " +
+                        "secondary dialog/popup window(s) could not be composited into the capture."
+                } else if (captured.secondaryWindowCount > 0) {
+                    limitations += "Composited ${captured.secondaryWindowCount} secondary dialog/popup " +
+                        "window(s) onto the activity capture; SurfaceView/3D content inside secondary " +
+                        "windows may not appear."
+                }
                 if (redactChat && !chatApplied) {
                     limitations += "redactChat was requested but no chat-like nodes " +
                         "(testTag/contentDescription mentioning chat/message/conversation) were " +
                         "identifiable, so chat text may remain visible."
                 }
-                if (method == "decor_draw") {
+                if (method.startsWith("decor_draw")) {
                     limitations += "PixelCopy failed; decorView draw fallback used, so " +
                         "SurfaceView/3D content may be missing or black."
                 }
@@ -950,8 +1245,32 @@ object McpUiAutomation {
         }
     }
 
+    private fun protectedGovernanceRefusal(
+        action: String,
+        node: McpUiNodeSnapshot,
+    ): McpUiInteractResult = McpUiInteractResult(
+        success = false,
+        action = action,
+        message = "Refusing '$action' on protected MCP governance control ${node.id} " +
+            "(${node.testTag ?: labelOf(node) ?: "governance"}): approval and safety " +
+            "overlays are user-only and cannot be driven by automated input.",
+        matchedNodeId = node.id,
+        matchedLabel = labelOf(node),
+    )
+
+    private class TapTouchFallback(
+        val targetX: Float,
+        val targetY: Float,
+        val rootView: View,
+        val windowOffsetX: Int,
+        val windowOffsetY: Int,
+        val matchedNodeId: String,
+        val matchedLabel: String?,
+    )
+
     private suspend fun tap(request: McpUiInteractRequest, longPress: Boolean): McpUiInteractResult {
         val action = if (longPress) "long_press" else "tap"
+        var touchFallback: TapTouchFallback? = null
         // First pass on the main thread: accessibility action when a node matches.
         val accessibilityAttempt = withContext(Dispatchers.Main) {
             val activity = requireActivity()
@@ -959,9 +1278,12 @@ object McpUiAutomation {
                 null
             } else {
                 val collected = collectLiveNodes(activity, maxNodes = 2000, maxDepth = 64)
-                val match = findMcpUiNode(collected.liveNodes.map { it.snapshot }, request.selector)
+                val snapshots = collected.liveNodes.map { it.snapshot }
+                val match = findMcpUiNode(snapshots, request.selector)
                 if (match == null) {
                     notFound(action, request.selector)
+                } else if (isProtectedMcpGovernanceTarget(match, snapshots)) {
+                    protectedGovernanceRefusal(action, match)
                 } else {
                     val live = collected.liveNodes.first { it.snapshot.id == match.id }
                     val performed = live.performAction(
@@ -981,28 +1303,26 @@ object McpUiAutomation {
                             method = "accessibility_action",
                         )
                     } else {
-                        // Fall through to a synthetic touch at the node center.
-                        McpUiInteractResult(
-                            success = false,
-                            action = action,
-                            message = "accessibility_action_declined",
+                        touchFallback = TapTouchFallback(
+                            targetX = match.bounds.centerX,
+                            targetY = match.bounds.centerY,
+                            rootView = live.rootView,
+                            windowOffsetX = live.windowOffsetX,
+                            windowOffsetY = live.windowOffsetY,
                             matchedNodeId = match.id,
                             matchedLabel = labelOf(match),
-                            method = "touch_at:${match.bounds.centerX},${match.bounds.centerY}",
                         )
+                        null
                     }
                 }
             }
         }
-        if (accessibilityAttempt != null && accessibilityAttempt.message != "accessibility_action_declined") {
+        if (accessibilityAttempt != null) {
             return accessibilityAttempt
         }
-        val center = accessibilityAttempt?.method
-            ?.removePrefix("touch_at:")
-            ?.split(",")
-            ?.mapNotNull { it.toFloatOrNull() }
-        val targetX = center?.getOrNull(0) ?: request.x
-        val targetY = center?.getOrNull(1) ?: request.y
+        val fallback = touchFallback
+        val targetX = fallback?.targetX ?: request.x
+        val targetY = fallback?.targetY ?: request.y
         if (targetX == null || targetY == null) {
             return McpUiInteractResult(
                 success = false,
@@ -1010,17 +1330,22 @@ object McpUiAutomation {
                 message = "$action requires a matching selector or x/y coordinates.",
             )
         }
-        dispatchTouchGesture(
+        val blocked = dispatchTouchGesture(
+            action = action,
             points = listOf(targetX to targetY),
             holdMs = if (longPress) 650L else 60L,
+            explicitRootView = fallback?.rootView,
+            explicitOffsetX = fallback?.windowOffsetX,
+            explicitOffsetY = fallback?.windowOffsetY,
         )
+        if (blocked != null) return blocked
         return McpUiInteractResult(
             success = true,
             action = action,
             message = "${if (longPress) "Long-pressed" else "Tapped"} at " +
                 "(${targetX.roundToInt()}, ${targetY.roundToInt()})px via synthetic touch.",
-            matchedNodeId = accessibilityAttempt?.matchedNodeId,
-            matchedLabel = accessibilityAttempt?.matchedLabel,
+            matchedNodeId = fallback?.matchedNodeId,
+            matchedLabel = fallback?.matchedLabel,
             method = "synthetic_touch",
         )
     }
@@ -1035,8 +1360,12 @@ object McpUiAutomation {
         }
         return withContext(Dispatchers.Main) {
             val collected = collectLiveNodes(requireActivity(), maxNodes = 2000, maxDepth = 64)
-            val match = findMcpUiNode(collected.liveNodes.map { it.snapshot }, request.selector)
+            val snapshots = collected.liveNodes.map { it.snapshot }
+            val match = findMcpUiNode(snapshots, request.selector)
                 ?: return@withContext notFound("focus", request.selector)
+            if (isProtectedMcpGovernanceTarget(match, snapshots)) {
+                return@withContext protectedGovernanceRefusal("focus", match)
+            }
             val live = collected.liveNodes.first { it.snapshot.id == match.id }
             val performed = live.performAction(AccessibilityNodeInfo.ACTION_FOCUS) ||
                 live.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
@@ -1069,12 +1398,15 @@ object McpUiAutomation {
                 findMcpUiNode(snapshots, request.selector)
                     ?: return@withContext notFound("text", request.selector)
             } else {
-                snapshots.firstOrNull { it.editable && it.focused }
+                snapshots.firstOrNull { it.editable && it.focused && !it.occluded }
                     ?: return@withContext McpUiInteractResult(
                         success = false,
                         action = "text",
                         message = "No focused editable node; pass a selector for the target field.",
                     )
+            }
+            if (isProtectedMcpGovernanceTarget(match, snapshots)) {
+                return@withContext protectedGovernanceRefusal("text", match)
             }
             if (match.password) {
                 return@withContext McpUiInteractResult(
@@ -1133,10 +1465,17 @@ object McpUiAutomation {
             val target = if (!request.selector.isEmpty) {
                 findMcpUiNode(snapshots, request.selector)
             } else {
-                snapshots.filter { it.scrollable && it.visible }
+                val activeScrollables = snapshots.filter { it.scrollable && it.visible && !it.occluded }
+                val topWindowIndex = activeScrollables.maxOfOrNull { it.windowIndex }
+                activeScrollables
+                    .filter { it.windowIndex == topWindowIndex }
                     .maxByOrNull { it.bounds.areaPx }
             }
-            if (target == null || !target.scrollable) {
+            if (target == null) {
+                null
+            } else if (isProtectedMcpGovernanceTarget(target, snapshots)) {
+                protectedGovernanceRefusal("scroll", target)
+            } else if (!target.scrollable) {
                 null
             } else {
                 val live = collected.liveNodes.first { it.snapshot.id == target.id }
@@ -1171,32 +1510,41 @@ object McpUiAutomation {
         }
         if (accessibilityAttempt != null) return accessibilityAttempt
         // Gesture fallback: finger moves opposite the desired content direction.
-        val size = withContext(Dispatchers.Main) {
-            val decor = requireActivity().window.decorView
-            decor.width to decor.height
+        val targetFrame = withContext(Dispatchers.Main) {
+            val frames = activeWindowFrames(requireActivity())
+            if (request.x != null && request.y != null) {
+                resolveMcpTouchTargetWindow(frames, request.x, request.y)
+            } else {
+                frames.lastOrNull()
+            }
         }
-        val (width, height) = size
-        if (width <= 0 || height <= 0) {
+        val frameBounds = targetFrame?.bounds
+        if (frameBounds == null || frameBounds.width <= 0 || frameBounds.height <= 0) {
             return McpUiInteractResult(
                 success = false,
                 action = "scroll",
                 message = "No scrollable node accepted the action and the window has no size for a gesture.",
             )
         }
-        val centerX = request.x ?: width / 2f
-        val centerY = request.y ?: height / 2f
-        val dx = width * 0.35f
-        val dy = height * 0.35f
+        val centerX = request.x ?: frameBounds.centerX
+        val centerY = request.y ?: frameBounds.centerY
+        val dx = frameBounds.width * 0.35f
+        val dy = frameBounds.height * 0.35f
         val (startX, startY, endX, endY) = when (direction) {
             "up", "backward" -> listOf(centerX, centerY - dy, centerX, centerY + dy)
             "left" -> listOf(centerX - dx, centerY, centerX + dx, centerY)
             "right" -> listOf(centerX + dx, centerY, centerX - dx, centerY)
             else -> listOf(centerX, centerY + dy, centerX, centerY - dy)
         }
-        dispatchTouchGesture(
+        val blocked = dispatchTouchGesture(
+            action = "scroll",
             points = interpolatedPoints(startX, startY, endX, endY, steps = 10),
             holdMs = 0L,
+            explicitRootView = targetFrame.root,
+            explicitOffsetX = frameBounds.left,
+            explicitOffsetY = frameBounds.top,
         )
+        if (blocked != null) return blocked
         return McpUiInteractResult(
             success = true,
             action = "scroll",
@@ -1215,11 +1563,15 @@ object McpUiAutomation {
                 message = "swipe requires x/y/x2/y2 coordinates or a direction.",
             )
         }
-        val size = withContext(Dispatchers.Main) {
-            val decor = requireActivity().window.decorView
-            decor.width to decor.height
+        val topFrame = withContext(Dispatchers.Main) {
+            val frames = activeWindowFrames(requireActivity())
+            if (hasCoords) {
+                resolveMcpTouchTargetWindow(frames, request.x, request.y)
+            } else {
+                frames.lastOrNull()
+            }
         }
-        val (width, height) = size
+        val frameBounds = topFrame?.bounds
         val startX: Float
         val startY: Float
         val endX: Float
@@ -1230,10 +1582,17 @@ object McpUiAutomation {
             endX = request.x2
             endY = request.y2
         } else {
-            val centerX = width / 2f
-            val centerY = height / 2f
-            val dx = width * 0.35f
-            val dy = height * 0.35f
+            if (frameBounds == null || frameBounds.width <= 0 || frameBounds.height <= 0) {
+                return McpUiInteractResult(
+                    success = false,
+                    action = "swipe",
+                    message = "Foreground window has no size for a swipe gesture.",
+                )
+            }
+            val centerX = frameBounds.centerX
+            val centerY = frameBounds.centerY
+            val dx = frameBounds.width * 0.35f
+            val dy = frameBounds.height * 0.35f
             val points = when (direction) {
                 "up" -> listOf(centerX, centerY + dy, centerX, centerY - dy)
 
@@ -1254,10 +1613,15 @@ object McpUiAutomation {
             endX = points[2]
             endY = points[3]
         }
-        dispatchTouchGesture(
+        val blocked = dispatchTouchGesture(
+            action = "swipe",
             points = interpolatedPoints(startX, startY, endX, endY, steps = 12),
             holdMs = 0L,
+            explicitRootView = topFrame?.root,
+            explicitOffsetX = frameBounds?.left,
+            explicitOffsetY = frameBounds?.top,
         )
+        if (blocked != null) return blocked
         return McpUiInteractResult(
             success = true,
             action = "swipe",
@@ -1278,23 +1642,69 @@ object McpUiAutomation {
         (startX + (endX - startX) * fraction) to (startY + (endY - startY) * fraction)
     }
 
-    private suspend fun dispatchTouchGesture(points: List<Pair<Float, Float>>, holdMs: Long) {
-        if (points.isEmpty()) return
-        val decor = withContext(Dispatchers.Main) { requireActivity().window.decorView }
+    private class ResolvedTouchTarget(
+        val rootView: View,
+        val offsetX: Int,
+        val offsetY: Int,
+        val blockedResult: McpUiInteractResult? = null,
+    )
+
+    private suspend fun dispatchTouchGesture(
+        action: String,
+        points: List<Pair<Float, Float>>,
+        holdMs: Long,
+        explicitRootView: View? = null,
+        explicitOffsetX: Int? = null,
+        explicitOffsetY: Int? = null,
+    ): McpUiInteractResult? {
+        if (points.isEmpty()) return null
+        val target = withContext(Dispatchers.Main) {
+            val activity = requireActivity()
+            val collected = collectLiveNodes(activity, maxNodes = 2000, maxDepth = 64)
+            val snapshots = collected.liveNodes.map { it.snapshot }
+            for ((px, py) in points) {
+                val protectedNode = findProtectedMcpGovernanceAtPoint(snapshots, px, py)
+                if (protectedNode != null) {
+                    return@withContext ResolvedTouchTarget(
+                        rootView = activity.window.decorView,
+                        offsetX = 0,
+                        offsetY = 0,
+                        blockedResult = protectedGovernanceRefusal(action, protectedNode),
+                    )
+                }
+            }
+            if (explicitRootView != null && explicitOffsetX != null && explicitOffsetY != null) {
+                ResolvedTouchTarget(explicitRootView, explicitOffsetX, explicitOffsetY)
+            } else {
+                val frames = activeWindowFrames(activity)
+                val first = points.first()
+                val frame = resolveMcpTouchTargetWindow(frames, first.first, first.second)
+                if (frame != null) {
+                    ResolvedTouchTarget(frame.root, frame.bounds.left, frame.bounds.top)
+                } else {
+                    ResolvedTouchTarget(activity.window.decorView, 0, 0)
+                }
+            }
+        }
+        if (target.blockedResult != null) return target.blockedResult
+        val localPoints = points.map { (px, py) ->
+            translateToWindowLocal(px, py, target.offsetX, target.offsetY)
+        }
         val downTime = SystemClock.uptimeMillis()
-        dispatchTouch(decor, MotionEvent.ACTION_DOWN, points.first(), downTime)
-        if (points.size == 1 && holdMs > 0L) {
+        dispatchTouch(target.rootView, MotionEvent.ACTION_DOWN, localPoints.first(), downTime)
+        if (localPoints.size == 1 && holdMs > 0L) {
             delay(holdMs)
         }
-        for (point in points.drop(1)) {
+        for (point in localPoints.drop(1)) {
             delay(16L)
-            dispatchTouch(decor, MotionEvent.ACTION_MOVE, point, downTime)
+            dispatchTouch(target.rootView, MotionEvent.ACTION_MOVE, point, downTime)
         }
-        dispatchTouch(decor, MotionEvent.ACTION_UP, points.last(), downTime)
+        dispatchTouch(target.rootView, MotionEvent.ACTION_UP, localPoints.last(), downTime)
+        return null
     }
 
     private suspend fun dispatchTouch(
-        decor: View,
+        targetRoot: View,
         action: Int,
         point: Pair<Float, Float>,
         downTime: Long,
@@ -1309,7 +1719,7 @@ object McpUiAutomation {
                 0,
             )
             try {
-                val _ = decor.dispatchTouchEvent(event)
+                val _ = targetRoot.dispatchTouchEvent(event)
             } finally {
                 event.recycle()
             }
