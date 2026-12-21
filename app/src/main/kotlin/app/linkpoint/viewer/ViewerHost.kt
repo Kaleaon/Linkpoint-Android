@@ -429,9 +429,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import okhttp3.ConnectionPool
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
@@ -936,6 +938,23 @@ class ViewerHost(
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
 
+        internal const val ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD: Int = 32
+        internal const val ASSET_HTTP_MAX_REQUESTS_STANDARD: Int = 64
+        internal const val ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED: Int = 16
+        internal const val ASSET_HTTP_MAX_REQUESTS_CONSTRAINED: Int = 32
+
+        internal const val CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_STANDARD: Int = 16
+        internal const val CAPABILITY_HTTP_MAX_REQUESTS_STANDARD: Int = 48
+        internal const val CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED: Int = 8
+        internal const val CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED: Int = 24
+
+        internal const val EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST: Int = 4
+        internal const val EVENT_QUEUE_HTTP_MAX_REQUESTS: Int = 8
+
+        internal const val SHARED_HTTP_POOL_MAX_IDLE_STANDARD: Int = 16
+        internal const val SHARED_HTTP_POOL_MAX_IDLE_CONSTRAINED: Int = 8
+        internal const val SHARED_HTTP_POOL_KEEP_ALIVE_MINUTES: Long = 5L
+
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
@@ -1037,7 +1056,79 @@ class ViewerHost(
     val updates: UpdateController by updatesDelegate
     private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(initialEndpointPolicy)
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
-    private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
+
+    /**
+     * Bounded shared [ConnectionPool] reused across the three traffic-class [OkHttpViewerHttp]
+     * dispatchers so single-host grids share keep-alive/HTTP2 sockets without multiplying idle
+     * sockets or background cleanup threads.
+     */
+    internal val sharedHttpConnectionPool: ConnectionPool? = if (httpOverride != null) {
+        null
+    } else {
+        ConnectionPool(
+            maxIdleConnections = if (deviceTier == DeviceTier.CONSTRAINED) {
+                SHARED_HTTP_POOL_MAX_IDLE_CONSTRAINED
+            } else {
+                SHARED_HTTP_POOL_MAX_IDLE_STANDARD
+            },
+            keepAliveDuration = SHARED_HTTP_POOL_KEEP_ALIVE_MINUTES,
+            timeUnit = TimeUnit.MINUTES,
+        )
+    }
+
+    /** Dedicated HTTP client for simulator capability RPCs, login, and legacy materials. */
+    internal val capabilityHttp: Http = httpOverride ?: OkHttpViewerHttp(
+        endpointPolicy = endpointPolicy,
+        maxRequestsPerHost = if (deviceTier == DeviceTier.CONSTRAINED) {
+            CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
+        } else {
+            CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_STANDARD
+        },
+        maxRequests = if (deviceTier == DeviceTier.CONSTRAINED) {
+            CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED
+        } else {
+            CAPABILITY_HTTP_MAX_REQUESTS_STANDARD
+        },
+        connectionPool = sharedHttpConnectionPool,
+    )
+
+    /** Dedicated HTTP client for `EventQueueGet` 45s long-polls so they never occupy capability slots. */
+    internal val eventQueueHttp: Http = httpOverride ?: OkHttpViewerHttp(
+        endpointPolicy = endpointPolicy,
+        maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
+        maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
+        connectionPool = sharedHttpConnectionPool,
+    )
+
+    /** Dedicated HTTP client for CDN asset streaming (textures, meshes, sculpts, materials, anims, sounds, tiles). */
+    internal val assetHttp: Http = httpOverride ?: OkHttpViewerHttp(
+        endpointPolicy = endpointPolicy,
+        maxRequestsPerHost = if (deviceTier == DeviceTier.CONSTRAINED) {
+            ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
+        } else {
+            ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD
+        },
+        maxRequests = if (deviceTier == DeviceTier.CONSTRAINED) {
+            ASSET_HTTP_MAX_REQUESTS_CONSTRAINED
+        } else {
+            ASSET_HTTP_MAX_REQUESTS_STANDARD
+        },
+        connectionPool = sharedHttpConnectionPool,
+    )
+
+    private val activeHttpClients: List<Http> = buildList {
+        for (client in listOf(capabilityHttp, eventQueueHttp, assetHttp)) {
+            if (none { it === client }) {
+                val _ = add(client)
+            }
+        }
+    }
+
+    internal fun evictAllHttpIdleConnections() {
+        for (client in activeHttpClients) {
+            client.evictIdleConnections()
+        }
+    }
 
     internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
         if (grid.key == Grid.LOCAL.key) return EndpointPolicy.ALLOW_LOCAL
@@ -1324,11 +1415,11 @@ class ViewerHost(
     ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
-    val cachingHttp: Http = CachingHttp(http, caches.downloads)
+    val cachingHttp: Http = CachingHttp(assetHttp, caches.downloads)
 
-    /** Grid-aware map tile loader backed by [http] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
     val mapTileLoader: MapTileLoader = MapTileLoader(
-        http = http,
+        http = assetHttp,
         diskCacheProvider = streamingCache::mapTileDiskCache,
         maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
     )
@@ -1464,7 +1555,7 @@ class ViewerHost(
     }
 
     val session = ViewerSession(
-        http, scope,
+        capabilityHttp, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
@@ -1486,6 +1577,7 @@ class ViewerHost(
         maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
         maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
         presenceNoticeFormatter = AndroidPresenceNoticeFormatter(app),
+        eventQueueHttp = eventQueueHttp,
         initialChatOutboundOptions = ChatOutboundOptions(
             allowMuPose = prefs.chatAllowMuPose,
             autoCloseOoc = prefs.chatAutoCloseOoc,
@@ -1608,7 +1700,7 @@ class ViewerHost(
         get() = AssetStreamingTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
-        http = http,
+        http = assetHttp,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         maxDimension = prefs.maxTextureDimension,
@@ -1627,7 +1719,7 @@ class ViewerHost(
     )
     val sculpts = SculptFetcher.forStreamingTier(
         tier = assetStreamingTier,
-        http = http,
+        http = assetHttp,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.meshesAssets,
@@ -1635,7 +1727,7 @@ class ViewerHost(
     )
     val meshes = MeshFetcher.forStreamingTier(
         tier = assetStreamingTier,
-        http = http,
+        http = assetHttp,
         scope = scope,
         capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
         diskCache = caches.meshesAssets,
@@ -1647,7 +1739,7 @@ class ViewerHost(
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
     val materials = MaterialFetcher.forStreamingTier(
         tier = assetStreamingTier,
-        http = http,
+        http = assetHttp,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.gltfAssets,
@@ -1657,7 +1749,7 @@ class ViewerHost(
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
     val legacyMaterials = LegacyMaterialFetcher.forStreamingTier(
         tier = assetStreamingTier,
-        http = http,
+        http = capabilityHttp,
         scope = scope,
         capability = { session.capabilities.value["RenderMaterials"] },
         maxEntries = memoryBudgetProfile.legacyMaterialCacheEntries,
@@ -1666,7 +1758,7 @@ class ViewerHost(
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
     val animations = AnimFetcher.forStreamingTier(
         tier = assetStreamingTier,
-        http = http,
+        http = assetHttp,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
         diskCache = caches.meshesAssets,
@@ -1676,7 +1768,7 @@ class ViewerHost(
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
     val sounds = SoundFetcher.forStreamingTier(
         tier = assetStreamingTier,
-        http = http,
+        http = assetHttp,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
         maxCacheBytes = memoryBudgetProfile.soundRawCacheBytes,
@@ -4654,7 +4746,7 @@ class ViewerHost(
                 )
             },
             isOnlineProvider = { networkMonitor.isOnline.value },
-            onEvictHttpConnections = { http.evictIdleConnections() },
+            onEvictHttpConnections = { evictAllHttpIdleConnections() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
             onParcelAudioReconnect = {
                 withContext(Dispatchers.Main) {
@@ -4685,7 +4777,7 @@ class ViewerHost(
                     block()
                 }
             },
-            onEvictHttpConnections = { http.evictIdleConnections() },
+            onEvictHttpConnections = { evictAllHttpIdleConnections() },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
             rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
@@ -4868,6 +4960,17 @@ class ViewerHost(
             session.appearanceDraftResetRevision.drop(1).collect {
                 val sid = session.selfId
                 appearanceDraft.reset(selfId = sid, appearance = session.scene.avatarAppearance(sid))
+            }
+        }
+        scope.launch {
+            session.appearanceDraftSlotInvalidations.collect { invalidation ->
+                val sid = session.selfId
+                appearanceDraft.invalidateSlots(
+                    slots = invalidation.slots,
+                    selfId = sid,
+                    appearance = session.scene.avatarAppearance(sid),
+                    itemIds = invalidation.itemIds,
+                )
             }
         }
         scope.launch {
@@ -6652,7 +6755,7 @@ class ViewerHost(
                         gridKey = grid.key,
                     ),
                 )
-                val result = LoginClient.login(http, req)
+                val result = LoginClient.login(capabilityHttp, req)
                 if (remember) {
                     result.mfaHash?.let { prefs.saveMfaHash(grid.key, name, it) }
                 } else {
@@ -11608,6 +11711,30 @@ class ViewerHost(
             lastSyncedAppSearchFriends = null
         }
         session.applyDeviceTier(newTier)
+        (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
+            maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
+                ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
+            } else {
+                ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD
+            },
+            maxRequests = if (newTier == DeviceTier.CONSTRAINED) {
+                ASSET_HTTP_MAX_REQUESTS_CONSTRAINED
+            } else {
+                ASSET_HTTP_MAX_REQUESTS_STANDARD
+            },
+        )
+        (capabilityHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
+            maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
+                CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
+            } else {
+                CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_STANDARD
+            },
+            maxRequests = if (newTier == DeviceTier.CONSTRAINED) {
+                CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED
+            } else {
+                CAPABILITY_HTTP_MAX_REQUESTS_STANDARD
+            },
+        )
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
         if (!prefs.hasPersistedKey("shadow_detail")) {
