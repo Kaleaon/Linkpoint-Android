@@ -501,12 +501,17 @@ object LookResolver {
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens = densityTokensFor(layout.densityProfile)
 
     /**
-     * Resolves the navigation indicator shape directly from [LayoutPack.navIndicatorRadius]
-     * (linkpoint-design schema v4 `navIndicatorRadiusDp`).
-     * LCARS uses asymmetric outer-end-cap pill rounding (`0 999dp 999dp 0`), Material 3 uses a
-     * symmetric `999.dp` pill, and sharp 0dp packs collapse to [RectangleShape].
+     * Resolves the navigation indicator shape from [LayoutPack.look] and
+     * [LayoutPack.navIndicatorRadius] (linkpoint-design schema v4 `navIndicatorRadiusDp`).
+     * [CardStyle.CHAMFER] packs (Cyberpunk, Stargate) resolve to [CutCornerShape] matching
+     * [buttonShapeFor] and [badgeShapeFor], LCARS uses asymmetric outer-end-cap pill rounding
+     * (`0 999dp 999dp 0`), Material 3 uses a symmetric `999.dp` pill, and sharp 0dp non-chamfer
+     * packs collapse to [RectangleShape].
      */
     fun navIndicatorShapeFor(layout: LayoutPack): Shape {
+        if (layout.look.card == CardStyle.CHAMFER) {
+            return CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+        }
         val radius = layout.navIndicatorRadius
         return if (radius.isZero) {
             RectangleShape
