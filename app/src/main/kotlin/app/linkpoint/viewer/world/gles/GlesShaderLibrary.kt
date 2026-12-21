@@ -2846,6 +2846,8 @@ object GlesShaderCatalog {
                 uniform sampler2D uBloomTex;
                 uniform ${d.highp} sampler2D uDepthTex;
                 uniform sampler2D uDofTex;
+                uniform sampler2D uSsaoTex;
+                uniform sampler2D uSsrTex;
                 uniform vec2 uTexelSize;
                 uniform int uPassMode;
                 uniform float uBloomThreshold;
@@ -2853,6 +2855,7 @@ object GlesShaderCatalog {
                 uniform float uExposure;
                 uniform int uToneMapper;
                 uniform float uGradeExposureEv;
+                uniform float uAdaptiveExposureEv;
                 uniform float uContrast;
                 uniform float uSaturation;
                 uniform vec2 uWhiteBalance;
@@ -2864,6 +2867,11 @@ object GlesShaderCatalog {
                 uniform ${d.highp} float uDofFocusDistance;
                 uniform float uDofCocScale;
                 uniform ${d.highp} vec2 uCameraNearFar;
+                uniform ${d.highp} vec2 uProjScale;
+                uniform float uSsaoEnabled;
+                uniform vec4 uSsaoParams;
+                uniform float uSsrEnabled;
+                uniform float uSsrStrength;
                 ${d.outDecl}
 
                 ${acesFilmSnippet("                ")}
@@ -2957,6 +2965,27 @@ object GlesShaderCatalog {
                     return (2.0 * n * f) / max(f + n - zNdc * (f - n), 0.001);
                 }
 
+                ${d.highp} vec3 reconstructViewPos(vec2 uv, ${d.highp} float linearD) {
+                    ${d.highp} vec2 ndc = uv * 2.0 - 1.0;
+                    return vec3(ndc * uProjScale * linearD, -linearD);
+                }
+
+                ${d.highp} vec3 reconstructViewNormal(vec2 uv, ${d.highp} vec3 centerPos, vec2 texel) {
+                    vec2 uvR = clamp(uv + vec2(texel.x, 0.0), vec2(0.001), vec2(0.999));
+                    vec2 uvL = clamp(uv - vec2(texel.x, 0.0), vec2(0.001), vec2(0.999));
+                    vec2 uvU = clamp(uv + vec2(0.0, texel.y), vec2(0.001), vec2(0.999));
+                    vec2 uvD = clamp(uv - vec2(0.0, texel.y), vec2(0.001), vec2(0.999));
+                    ${d.highp} vec3 posR = reconstructViewPos(uvR, linearizeDepth(${d.texFn}(uDepthTex, uvR).r));
+                    ${d.highp} vec3 posL = reconstructViewPos(uvL, linearizeDepth(${d.texFn}(uDepthTex, uvL).r));
+                    ${d.highp} vec3 posU = reconstructViewPos(uvU, linearizeDepth(${d.texFn}(uDepthTex, uvU).r));
+                    ${d.highp} vec3 posD = reconstructViewPos(uvD, linearizeDepth(${d.texFn}(uDepthTex, uvD).r));
+                    ${d.highp} vec3 dPdx = abs(posR.z - centerPos.z) < abs(centerPos.z - posL.z) ? (posR - centerPos) : (centerPos - posL);
+                    ${d.highp} vec3 dPdy = abs(posU.z - centerPos.z) < abs(centerPos.z - posD.z) ? (posU - centerPos) : (centerPos - posD);
+                    ${d.highp} vec3 n = cross(dPdx, dPdy);
+                    ${d.highp} float lenSq = dot(n, n);
+                    return lenSq > 1e-8 ? (n * inversesqrt(lenSq)) : vec3(0.0, 0.0, 1.0);
+                }
+
                 float computeCoc(vec2 uv) {
                     ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
                     ${d.highp} float linearD = linearizeDepth(rawDepth);
@@ -2965,7 +2994,7 @@ object GlesShaderCatalog {
                 }
 
                 vec3 applyCinematicGrade(vec3 hdr) {
-                    vec3 col = max(hdr * uExposure * exp2(uGradeExposureEv), vec3(0.0));
+                    vec3 col = max(hdr * uExposure * exp2(uGradeExposureEv + uAdaptiveExposureEv), vec3(0.0));
                     float temp = uWhiteBalance.x * 0.22;
                     float tint = uWhiteBalance.y * 0.18;
                     col *= vec3(1.0 + temp + tint * 0.5, 1.0 - tint, 1.0 - temp + tint * 0.5);
@@ -3008,8 +3037,121 @@ object GlesShaderCatalog {
                         sum += ${d.texFn}(uSceneTex, clamp(vUv + stepVec * 3.2308, vec2(0.001), vec2(0.999))).rgb * 0.070270;
                         sum += ${d.texFn}(uSceneTex, clamp(vUv - stepVec * 3.2308, vec2(0.001), vec2(0.999))).rgb * 0.070270;
                         ${d.outAssign} = vec4(sum, 1.0);
+                    } else if (uPassMode == 5) {
+                        ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, vUv).r;
+                        if (rawDepth >= 0.9998 || uSsaoParams.x < 0.5) {
+                            ${d.outAssign} = vec4(1.0);
+                        } else {
+                            ${d.highp} float linearD = linearizeDepth(rawDepth);
+                            ${d.highp} vec3 centerPos = reconstructViewPos(vUv, linearD);
+                            ${d.highp} vec3 viewNormal = reconstructViewNormal(vUv, centerPos, uTexelSize * 2.0);
+                            ${d.highp} float radius = uSsaoParams.y;
+                            ${d.highp} float bias = uSsaoParams.w;
+                            ${d.highp} float sampleLimit = uSsaoParams.x;
+                            ${d.highp} vec2 screenRadius = vec2(
+                                radius / max(linearD * uProjScale.x * 2.0, 0.05),
+                                radius / max(linearD * uProjScale.y * 2.0, 0.05)
+                            );
+                            screenRadius = clamp(screenRadius, uTexelSize * 2.0, vec2(0.08));
+                            float noiseAngle = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+                            float occ = 0.0;
+                            for (int i = 0; i < 12; i++) {
+                                float fi = float(i);
+                                if (fi >= sampleLimit) break;
+                                float frac = (fi + 0.5) / max(sampleLimit, 1.0);
+                                float angle = noiseAngle + fi * 2.3999632;
+                                vec2 offsetUv = vUv + vec2(cos(angle), sin(angle)) * screenRadius * frac;
+                                if (offsetUv.x <= 0.001 || offsetUv.x >= 0.999 || offsetUv.y <= 0.001 || offsetUv.y >= 0.999) {
+                                    continue;
+                                }
+                                ${d.highp} float sRaw = ${d.texFn}(uDepthTex, offsetUv).r;
+                                if (sRaw >= 0.9998) continue;
+                                ${d.highp} vec3 sPos = reconstructViewPos(offsetUv, linearizeDepth(sRaw));
+                                ${d.highp} vec3 delta = sPos - centerPos;
+                                ${d.highp} float dist = length(delta);
+                                if (dist > 0.001) {
+                                    ${d.highp} float ndotd = dot(viewNormal, delta / dist);
+                                    ${d.highp} float rangeWeight = smoothstep(0.0, 1.0, radius / max(dist, 0.001));
+                                    occ += max(ndotd - bias, 0.0) * rangeWeight;
+                                }
+                            }
+                            float distFade = 1.0 - smoothstep(uCameraNearFar.y * 0.45, uCameraNearFar.y * 0.85, linearD);
+                            float ao = clamp(1.0 - (occ / max(sampleLimit, 1.0)) * uSsaoParams.z * 2.2 * distFade, 0.15, 1.0);
+                            ${d.outAssign} = vec4(ao, ao, ao, 1.0);
+                        }
+                    } else if (uPassMode == 6) {
+                        ${d.highp} float centerRaw = ${d.texFn}(uDepthTex, vUv).r;
+                        ${d.highp} float centerLinear = linearizeDepth(centerRaw);
+                        float centerAo = ${d.texFn}(uSceneTex, vUv).r;
+                        float totalAo = centerAo * 0.294118;
+                        float totalWeight = 0.294118;
+                        for (int i = -2; i <= 2; i++) {
+                            if (i == 0) continue;
+                            float fi = float(i);
+                            vec2 sampleUv = clamp(vUv + uTexelSize * fi * 1.5, vec2(0.001), vec2(0.999));
+                            float sAo = ${d.texFn}(uSceneTex, sampleUv).r;
+                            ${d.highp} float sLinear = linearizeDepth(${d.texFn}(uDepthTex, sampleUv).r);
+                            float spatialW = (i == -1 || i == 1) ? 0.235294 : 0.117647;
+                            ${d.highp} float depthDelta = abs(sLinear - centerLinear) / max(centerLinear * 0.08, 0.15);
+                            float depthW = exp(-depthDelta * depthDelta);
+                            float w = spatialW * depthW;
+                            totalAo += sAo * w;
+                            totalWeight += w;
+                        }
+                        float blurred = totalAo / max(totalWeight, 0.0001);
+                        ${d.outAssign} = vec4(blurred, blurred, blurred, 1.0);
+                    } else if (uPassMode == 7) {
+                        ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, vUv).r;
+                        if (rawDepth >= 0.9995 || uSsrStrength <= 0.001) {
+                            ${d.outAssign} = vec4(0.0);
+                        } else {
+                            ${d.highp} float linearD = linearizeDepth(rawDepth);
+                            ${d.highp} vec3 viewPos = reconstructViewPos(vUv, linearD);
+                            ${d.highp} vec3 viewNormal = reconstructViewNormal(vUv, viewPos, uTexelSize * 2.0);
+                            ${d.highp} vec3 viewDir = normalize(viewPos);
+                            ${d.highp} vec3 reflDir = reflect(viewDir, viewNormal);
+                            float ndotv = clamp(dot(viewNormal, -viewDir), 0.0, 1.0);
+                            float fresnel = pow(1.0 - ndotv, 3.0);
+                            float facingFade = 1.0 - smoothstep(-0.05, 0.35, reflDir.z);
+                            vec3 hitColor = vec3(0.0);
+                            float hitWeight = 0.0;
+                            if (fresnel * facingFade > 0.01) {
+                                ${d.highp} vec3 rayPos = viewPos + viewNormal * (0.04 + linearD * 0.004);
+                                for (int i = 0; i < 16; i++) {
+                                    ${d.highp} float stepLen = 0.25 + float(i) * 0.14;
+                                    rayPos += reflDir * stepLen;
+                                    if (rayPos.z >= -uCameraNearFar.x || rayPos.z <= -uCameraNearFar.y) break;
+                                    ${d.highp} vec2 rayUv = (rayPos.xy / (max(-rayPos.z, 0.001) * uProjScale)) * 0.5 + 0.5;
+                                    if (rayUv.x < 0.002 || rayUv.x > 0.998 || rayUv.y < 0.002 || rayUv.y > 0.998) break;
+                                    ${d.highp} float sampleRaw = ${d.texFn}(uDepthTex, rayUv).r;
+                                    if (sampleRaw >= 0.9995) continue;
+                                    ${d.highp} float sampleD = linearizeDepth(sampleRaw);
+                                    ${d.highp} float rayD = -rayPos.z;
+                                    ${d.highp} float diff = rayD - sampleD;
+                                    ${d.highp} float thickness = max(0.35, stepLen * 1.6);
+                                    if (diff > 0.02 && diff < thickness) {
+                                        float edgeMin = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
+                                        float edgeFade = smoothstep(0.0, 0.12, edgeMin);
+                                        float stepFade = 1.0 - (float(i) / 16.0);
+                                        float skyFade = 1.0 - smoothstep(uCameraNearFar.y * 0.55, uCameraNearFar.y * 0.90, linearD);
+                                        hitColor = ${d.texFn}(uSceneTex, rayUv).rgb;
+                                        hitWeight = clamp(fresnel * facingFade * edgeFade * stepFade * skyFade * uSsrStrength, 0.0, 0.45);
+                                        break;
+                                    }
+                                }
+                            }
+                            ${d.outAssign} = vec4(hitColor, hitWeight);
+                        }
                     } else {
                         vec3 sceneCol = ${d.texFn}(uSceneTex, vUv).rgb;
+                        if (uSsaoEnabled > 0.5) {
+                            float ao = ${d.texFn}(uSsaoTex, vUv).r;
+                            sceneCol *= ao;
+                        }
+                        if (uSsrEnabled > 0.5) {
+                            vec4 ssr = ${d.texFn}(uSsrTex, vUv);
+                            sceneCol = mix(sceneCol, ssr.rgb, clamp(ssr.a, 0.0, 0.45));
+                        }
                         if (uDofEnabled > 0.5) {
                             float coc = computeCoc(vUv);
                             vec3 dofCol = ${d.texFn}(uDofTex, vUv).rgb;

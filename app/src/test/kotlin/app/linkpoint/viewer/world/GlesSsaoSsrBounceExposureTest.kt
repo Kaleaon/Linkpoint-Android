@@ -1,0 +1,713 @@
+package app.linkpoint.viewer.world
+
+import android.opengl.GLES20
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.core.env.AuroraAtmosphere
+import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.scene.AdaptiveExposure
+import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
+import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
+import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
+import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
+import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
+import app.linkpoint.viewer.world.gles.GlesPostBloomPass
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderLibrary
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.resolveGlesOffscreenPostProgram
+import app.linkpoint.viewer.world.gles.syncGlesInteriorLighting
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Behavioral JVM unit tests for OpenGL ES parity of `bounceLightLevel`,
+ * `adaptiveExposureEnabled`, `ssaoQuality`, and `ssrEnabled`:
+ * - [syncGlesInteriorLighting] applying [BounceLight] to [Lighting.ambient] and [AdaptiveExposure] EV
+ * - [resolveGlesOffscreenPostProgram] gating for SSAO, SSR, adaptive exposure, and fallbacks
+ * - [GlesPostBloomPass.resolveAllocationPlan] requesting `sceneDepthTex`, SSAO FBOs, and SSR FBO
+ * - [GlesPostBloomPass.resolveUniforms] across [SsaoQuality] tiers, SSR, and adaptive exposure
+ * - [GlesFramebufferInvalidationPolicy] preserving `GL_DEPTH_ATTACHMENT` for DoF, SSAO, and SSR
+ * - [GlesShaderCatalog.shaderPair] `POST_BLOOM` shader contracts on ES 3.0 and ES 2.0
+ * - [GlesPostBloomPass.finishAndComposite] pass execution without FBO texture feedback loops
+ */
+class GlesSsaoSsrBounceExposureTest {
+    private fun sampleAuroraFrame(bloomEnabled: Boolean = false) = AuroraAtmosphere.evaluate(
+        sample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0),
+        cameraPose = CameraPose(Vec3(128f, 120f, 24f), Vec3(128f, 128f, 22f)),
+        aspectRatio = 16f / 9f,
+        waterHeight = 20f,
+        timeSeconds = 1.0f,
+        glowEnabled = bloomEnabled,
+    )
+
+    private fun createTrackingLibrary(
+        preferEs3: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Pair<GlesShaderLibrary, MutableList<GlesShaderProgramId>> {
+        val compiled = mutableListOf<GlesShaderProgramId>()
+        var nextHandle = 100
+        val versionLabel = if (preferEs3) "glsl_300_es" else "glsl_100"
+        val maxBones = if (preferEs3) GlesShaderCatalog.MAX_GPU_BONES_ES3 else GlesShaderCatalog.MAX_GPU_BONES_ES2
+        val lib = GlesShaderLibrary(
+            preferEs3 = preferEs3,
+            deviceTier = deviceTier,
+            shadowDetail = 0,
+            compilerDelegate = { id ->
+                compiled += id
+                GlesProgram(id, nextHandle++, versionLabel, maxBones) to
+                    MaterialCompileRecord(id.programName, versionLabel, 256, 1L, error = null)
+            },
+        )
+        lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+        return lib to compiled
+    }
+
+    @Test
+    fun syncGlesInteriorLightingAppliesBounceTintAndAdaptiveExposureMatchingCoreControllers() {
+        val lighting = Lighting().apply {
+            ambient = floatArrayOf(0.08f, 0.08f, 0.10f)
+            lightColor = floatArrayOf(0.95f, 0.90f, 0.80f)
+            sky = floatArrayOf(0.35f, 0.55f, 0.95f)
+        }
+        val bounce = BounceLight()
+        val exposure = AdaptiveExposure()
+
+        // Disabled bounce & adaptive exposure leave ambient unchanged and return 0 EV.
+        val rawAmbient = lighting.ambient.copyOf()
+        val offEv = syncGlesInteriorLighting(
+            lighting = lighting,
+            bounceLight = bounce,
+            adaptiveExposure = exposure,
+            bounceLightLevel = BOUNCE_LIGHT_OFF,
+            adaptiveExposureEnabled = false,
+            dtSeconds = 1f,
+        )
+        assertArrayEquals(rawAmbient, lighting.ambient, 1e-6f)
+        assertEquals(0f, offEv, 1e-6f)
+
+        // BOUNCE_LIGHT_TINT lifts ambient toward sky/light dominant color; BOUNCE_LIGHT_STRONG lifts further.
+        lighting.ambient = rawAmbient.copyOf()
+        val tintEv = syncGlesInteriorLighting(
+            lighting = lighting,
+            bounceLight = bounce,
+            adaptiveExposure = exposure,
+            bounceLightLevel = BOUNCE_LIGHT_TINT,
+            adaptiveExposureEnabled = true,
+            dtSeconds = 1f,
+        )
+        val tintedAmbient = lighting.ambient.copyOf()
+        assertTrue("Tint should lift blue sky bounce channel", tintedAmbient[2] > rawAmbient[2] + 0.01f)
+        assertTrue("Tint should lift red channel", tintedAmbient[0] > rawAmbient[0])
+
+        val expectedAdaptive = AdaptiveExposure()
+        val expectedEv = expectedAdaptive.update(
+            exposureLuminanceProxy(tintedAmbient, lighting.lightColor),
+            1f,
+        )
+        assertEquals(expectedEv, tintEv, 1e-5f)
+
+        // Bright noon sky drives adaptive exposure negative; dark night sky drives it positive.
+        val brightLighting = Lighting().apply {
+            ambient = floatArrayOf(0.85f, 0.85f, 0.85f)
+            lightColor = floatArrayOf(1.2f, 1.15f, 1.1f)
+            sky = floatArrayOf(0.6f, 0.75f, 1.0f)
+        }
+        val brightExp = AdaptiveExposure()
+        val brightEv = syncGlesInteriorLighting(
+            lighting = brightLighting,
+            bounceLight = BounceLight(),
+            adaptiveExposure = brightExp,
+            bounceLightLevel = BOUNCE_LIGHT_STRONG,
+            adaptiveExposureEnabled = true,
+            dtSeconds = 2f,
+        )
+        assertTrue("Bright scene should pull adaptive exposure negative, got $brightEv", brightEv < 0f)
+
+        val darkLighting = Lighting().apply {
+            ambient = floatArrayOf(0.03f, 0.03f, 0.05f)
+            lightColor = floatArrayOf(0.06f, 0.06f, 0.09f)
+            sky = floatArrayOf(0.04f, 0.05f, 0.12f)
+        }
+        val darkExp = AdaptiveExposure()
+        val darkEv = syncGlesInteriorLighting(
+            lighting = darkLighting,
+            bounceLight = BounceLight(),
+            adaptiveExposure = darkExp,
+            bounceLightLevel = BOUNCE_LIGHT_STRONG,
+            adaptiveExposureEnabled = true,
+            dtSeconds = 3f,
+        )
+        assertTrue("Dark scene should lift adaptive exposure positive, got $darkEv", darkEv > 0f)
+
+        // Disabling adaptive exposure resets controller and returns 0 EV immediately.
+        val resetEv = syncGlesInteriorLighting(
+            lighting = darkLighting,
+            bounceLight = BounceLight(),
+            adaptiveExposure = darkExp,
+            bounceLightLevel = BOUNCE_LIGHT_OFF,
+            adaptiveExposureEnabled = false,
+            dtSeconds = 1f,
+        )
+        assertEquals(0f, resetEv, 1e-6f)
+        assertEquals(0f, darkExp.ev, 1e-6f)
+    }
+
+    @Test
+    fun resolveGlesOffscreenPostProgramEnablesForSsaoSsrAndAdaptiveExposureWhileHonoringGuards() {
+        // SSAO alone enables POST_BLOOM on ES 3.0.
+        run {
+            val (lib, compiled) = createTrackingLibrary(preferEs3 = true)
+            val prog = resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = true,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = true,
+                ssaoActive = true,
+            )
+            assertNotNull(prog)
+            assertEquals(listOf(GlesShaderProgramId.POST_BLOOM), compiled)
+        }
+
+        // SSR alone enables POST_BLOOM on ES 3.0.
+        run {
+            val (lib, compiled) = createTrackingLibrary(preferEs3 = true)
+            val prog = resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = true,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = true,
+                ssrEnabled = true,
+            )
+            assertNotNull(prog)
+            assertEquals(listOf(GlesShaderProgramId.POST_BLOOM), compiled)
+        }
+
+        // Adaptive exposure alone enables POST_BLOOM on ES 3.0 even when depth textures are unsupported.
+        run {
+            val (lib, compiled) = createTrackingLibrary(preferEs3 = true)
+            val prog = resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = true,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = true,
+                adaptiveExposureActive = true,
+                depthTexUnsupported = true,
+            )
+            assertNotNull(prog)
+            assertEquals(listOf(GlesShaderProgramId.POST_BLOOM), compiled)
+        }
+
+        // When depthTexUnsupported is true and only SSAO/SSR are active, skip POST_BLOOM compilation.
+        run {
+            val (lib, compiled) = createTrackingLibrary(preferEs3 = true)
+            val prog = resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = true,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = true,
+                ssaoActive = true,
+                ssrEnabled = true,
+                depthTexUnsupported = true,
+            )
+            assertNull(prog)
+            assertTrue(compiled.isEmpty())
+        }
+
+        // ES 2.0, CONSTRAINED, Battery Saver, and fboBroken all block POST_BLOOM cleanly.
+        run {
+            val (es2Lib, es2Compiled) = createTrackingLibrary(preferEs3 = false)
+            assertNull(
+                resolveGlesOffscreenPostProgram(
+                    lib = es2Lib,
+                    isEs3 = false,
+                    bloomEnabled = false,
+                    gradeActive = false,
+                    allowOptionalPost = true,
+                    ssaoActive = true,
+                    ssrEnabled = true,
+                    adaptiveExposureActive = true,
+                ),
+            )
+            assertTrue(es2Compiled.isEmpty())
+
+            val constrainedAllowed = isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertFalse(constrainedAllowed)
+            val batterySaverAllowed = isGlesOptionalPostAllowed(
+                batterySaverEnabled = true,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse(batterySaverAllowed)
+
+            val (es3Lib, es3Compiled) = createTrackingLibrary(preferEs3 = true)
+            assertNull(
+                resolveGlesOffscreenPostProgram(
+                    lib = es3Lib,
+                    isEs3 = true,
+                    fboBroken = true,
+                    bloomEnabled = false,
+                    gradeActive = false,
+                    allowOptionalPost = true,
+                    ssaoActive = true,
+                    ssrEnabled = true,
+                    adaptiveExposureActive = true,
+                ),
+            )
+            assertNull(
+                resolveGlesOffscreenPostProgram(
+                    lib = es3Lib,
+                    isEs3 = true,
+                    fboBroken = false,
+                    bloomEnabled = false,
+                    gradeActive = false,
+                    allowOptionalPost = constrainedAllowed,
+                    ssaoActive = true,
+                    ssrEnabled = true,
+                    adaptiveExposureActive = true,
+                ),
+            )
+            assertTrue(es3Compiled.isEmpty())
+        }
+    }
+
+    @Test
+    fun allocationPlanRequestsDepthTextureAndTargetsForSsaoAndSsrOnlyWhenSupported() {
+        val ssaoOnly = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            wantSsao = true,
+            wantSsr = false,
+        )
+        assertTrue(ssaoOnly.allocateSceneFbo)
+        assertTrue(ssaoOnly.allocateDepthTexture)
+        assertTrue(ssaoOnly.allocateSsaoFbos)
+        assertFalse(ssaoOnly.allocateSsrFbo)
+        assertFalse(ssaoOnly.allocateDofFbos)
+        assertFalse(ssaoOnly.allocateBloomFbos)
+        assertTrue(ssaoOnly.preferHdrColorTarget)
+
+        val ssrOnly = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            wantSsao = false,
+            wantSsr = true,
+        )
+        assertTrue(ssrOnly.allocateSceneFbo)
+        assertTrue(ssrOnly.allocateDepthTexture)
+        assertFalse(ssrOnly.allocateSsaoFbos)
+        assertTrue(ssrOnly.allocateSsrFbo)
+        assertTrue(ssrOnly.preferHdrColorTarget)
+
+        // Driver rejects depth texture: falls back to bloom/grading without SSAO/SSR FBOs.
+        val depthRejected = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = true,
+            depthTexUnsupported = true,
+            wantSsao = true,
+            wantSsr = true,
+        )
+        assertTrue(depthRejected.allocateSceneFbo)
+        assertTrue(depthRejected.allocateBloomFbos)
+        assertFalse(depthRejected.allocateDepthTexture)
+        assertFalse(depthRejected.allocateDofFbos)
+        assertFalse(depthRejected.allocateSsaoFbos)
+        assertFalse(depthRejected.allocateSsrFbo)
+
+        // ES 2.0 allocates nothing.
+        val es2Plan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = false,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = true,
+            wantSsao = true,
+            wantSsr = true,
+        )
+        assertFalse(es2Plan.allocateSceneFbo)
+        assertFalse(es2Plan.allocateDepthTexture)
+        assertFalse(es2Plan.allocateSsaoFbos)
+        assertFalse(es2Plan.allocateSsrFbo)
+    }
+
+    @Test
+    fun resolveUniformsScalesAcrossSsaoQualityTiersAndHandlesSsrAndAdaptiveExposure() {
+        val frame = sampleAuroraFrame(bloomEnabled = false)
+        val defaultGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT)
+
+        val offU = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            ssaoQuality = SsaoQuality.OFF,
+        )
+        val lowU = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            ssaoQuality = SsaoQuality.LOW,
+        )
+        val medU = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            ssaoQuality = SsaoQuality.MEDIUM,
+        )
+        val highU = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            ssaoQuality = SsaoQuality.HIGH,
+        )
+
+        assertFalse(offU.offscreenEnabled)
+        assertFalse(offU.ssaoActive)
+        assertEquals(0, offU.ssaoSampleCount)
+
+        assertTrue(lowU.offscreenEnabled)
+        assertTrue(lowU.ssaoActive)
+        assertTrue(medU.ssaoActive)
+        assertTrue(highU.ssaoActive)
+
+        assertTrue(lowU.ssaoSampleCount in 1 until medU.ssaoSampleCount)
+        assertTrue(medU.ssaoSampleCount < highU.ssaoSampleCount)
+        assertTrue(lowU.ssaoRadius < medU.ssaoRadius)
+        assertTrue(medU.ssaoRadius < highU.ssaoRadius)
+        assertTrue(lowU.ssaoIntensity < medU.ssaoIntensity)
+        assertTrue(medU.ssaoIntensity < highU.ssaoIntensity)
+
+        // SSR and adaptive exposure activate offscreen post and populate uniforms.
+        val ssrAndExp = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            ssrEnabled = true,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = -0.45f,
+        )
+        assertTrue(ssrAndExp.offscreenEnabled)
+        assertTrue(ssrAndExp.ssrActive)
+        assertEquals(GlesPostBloomPass.DEFAULT_SSR_STRENGTH, ssrAndExp.ssrStrength, 1e-5f)
+        assertEquals(-0.45f, ssrAndExp.adaptiveExposureEv, 1e-5f)
+
+        // Missing depth texture disables SSAO/SSR while preserving adaptive exposure.
+        val noDepth = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = false,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0.35f,
+        )
+        assertTrue(noDepth.offscreenEnabled)
+        assertFalse(noDepth.ssaoActive)
+        assertFalse(noDepth.ssrActive)
+        assertEquals(0f, noDepth.ssrStrength, 1e-6f)
+        assertEquals(0.35f, noDepth.adaptiveExposureEv, 1e-5f)
+
+        // Battery Saver and ES 2.0 disable SSAO, SSR, and adaptive exposure cleanly.
+        val batterySaver = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            batterySaverEnabled = true,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0.50f,
+        )
+        assertFalse(batterySaver.offscreenEnabled)
+        assertFalse(batterySaver.ssaoActive)
+        assertFalse(batterySaver.ssrActive)
+        assertEquals(0f, batterySaver.adaptiveExposureEv, 1e-6f)
+
+        val es2 = GlesPostBloomPass.resolveUniforms(
+            frame = frame,
+            grade = defaultGrade,
+            isEs3 = false,
+            depthTexAvailable = false,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0.50f,
+        )
+        assertFalse(es2.offscreenEnabled)
+        assertFalse(es2.ssaoActive)
+        assertFalse(es2.ssrActive)
+        assertEquals(0f, es2.adaptiveExposureEv, 1e-6f)
+    }
+
+    @Test
+    fun framebufferInvalidationPolicyPreservesDepthForSsaoAndSsr() {
+        val color0 = GlesFramebufferInvalidationPolicy.GL_COLOR_ATTACHMENT0
+        val depth = GlesFramebufferInvalidationPolicy.GL_DEPTH_ATTACHMENT
+
+        // SSAO active preserves depth pre-composite and discards color+depth post-composite.
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(
+                isEs3 = true,
+                dofActive = false,
+                ssaoActive = true,
+                ssrActive = false,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(color0, depth),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(
+                isEs3 = true,
+                dofActive = false,
+                ssaoActive = true,
+                ssrActive = false,
+            ),
+        )
+
+        // SSR active preserves depth pre-composite and discards color+depth post-composite.
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(
+                isEs3 = true,
+                dofActive = false,
+                ssaoActive = false,
+                ssrActive = true,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(color0, depth),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(
+                isEs3 = true,
+                dofActive = false,
+                ssaoActive = false,
+                ssrActive = true,
+            ),
+        )
+
+        // ES 2.0 always returns empty arrays.
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(
+                isEs3 = false,
+                dofActive = false,
+                ssaoActive = true,
+                ssrActive = true,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(
+                isEs3 = false,
+                dofActive = false,
+                ssaoActive = true,
+                ssrActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun postBloomShaderDeclaresPortableEs3SsaoSsrAndAdaptiveExposurePasses() {
+        val es3Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = true).fragmentSource
+        assertTrue(es3Fs.contains("#version 300 es"))
+        assertFalse("Must not require vendor GL extensions", es3Fs.contains("#extension"))
+        assertTrue(es3Fs.contains("uniform sampler2D uSsaoTex;"))
+        assertTrue(es3Fs.contains("uniform sampler2D uSsrTex;"))
+        assertTrue(es3Fs.contains("uniform float uAdaptiveExposureEv;"))
+        assertTrue(es3Fs.contains("uniform highp vec2 uProjScale;"))
+        assertTrue(es3Fs.contains("uniform vec4 uSsaoParams;"))
+        assertTrue(es3Fs.contains("uniform float uSsrStrength;"))
+        assertTrue(es3Fs.contains("exp2(uGradeExposureEv + uAdaptiveExposureEv)"))
+        assertTrue(es3Fs.contains("uPassMode == 5"))
+        assertTrue(es3Fs.contains("uPassMode == 6"))
+        assertTrue(es3Fs.contains("uPassMode == 7"))
+        assertTrue(es3Fs.contains("reconstructViewNormal"))
+    }
+
+    @Test
+    fun finishAndCompositeExecutesSsaoAndSsrPassesWithoutTextureFeedbackLoops() {
+        val sceneColorTexId = 101
+        val sceneDepthTexId = 102
+        val ssaoFboAId = 401
+        val ssaoTexAId = 402
+        val ssaoFboBId = 403
+        val ssaoTexBId = 404
+        val ssrFboId = 501
+        val ssrTexId = 502
+
+        val fboColorAttachments = mapOf(
+            ssaoFboAId to ssaoTexAId,
+            ssaoFboBId to ssaoTexBId,
+            ssrFboId to ssrTexId,
+        )
+
+        val locScene = 10
+        val locBloom = 11
+        val locDepth = 12
+        val locDof = 13
+        val locSsao = 14
+        val locSsr = 15
+        val locMode = 16
+        val locToneMapper = 17
+
+        val postProgram = GlesProgram(
+            id = GlesShaderProgramId.POST_BLOOM,
+            handle = 42,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(postProgram)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        for ((name, loc) in mapOf(
+            "uSceneTex" to locScene,
+            "uBloomTex" to locBloom,
+            "uDepthTex" to locDepth,
+            "uDofTex" to locDof,
+            "uSsaoTex" to locSsao,
+            "uSsrTex" to locSsr,
+            "uPassMode" to locMode,
+            "uToneMapper" to locToneMapper,
+        )) {
+            check(putMethod.invoke(uniformCache, name, loc) == null)
+        }
+
+        var boundFbo = 0
+        var activeTexture = GLES20.GL_TEXTURE0
+        val boundTextures = IntArray(6)
+        val uniformInts = HashMap<Int, Int>()
+        val executedModes = mutableListOf<Int>()
+
+        val pass = GlesPostBloomPass(
+            isEs3 = true,
+            glBindFramebuffer = { target, framebuffer ->
+                if (target == GLES20.GL_FRAMEBUFFER) {
+                    boundFbo = framebuffer
+                }
+            },
+            glViewport = { _, _, _, _ -> },
+            glActiveTexture = { texture -> activeTexture = texture },
+            glBindTexture = { target, texture ->
+                if (target == GLES20.GL_TEXTURE_2D) {
+                    val unit = activeTexture - GLES20.GL_TEXTURE0
+                    if (unit in boundTextures.indices) {
+                        boundTextures[unit] = texture
+                    }
+                }
+            },
+            glUniform1i = { location, value -> uniformInts[location] = value },
+            glDrawArrays = { _, _, _ ->
+                executedModes += (uniformInts[locMode] ?: -1)
+                val attachedTex = fboColorAttachments[boundFbo]
+                if (attachedTex != null) {
+                    for ((samplerName, loc) in listOf(
+                        "uSceneTex" to locScene,
+                        "uBloomTex" to locBloom,
+                        "uDepthTex" to locDepth,
+                        "uDofTex" to locDof,
+                        "uSsaoTex" to locSsao,
+                        "uSsrTex" to locSsr,
+                    )) {
+                        val unit = uniformInts[loc] ?: 0
+                        val sampledTex = boundTextures.getOrElse(unit) { 0 }
+                        assertFalse(
+                            "Feedback loop on FBO $boundFbo (attachment $attachedTex): " +
+                                "$samplerName points to GL_TEXTURE$unit which binds $sampledTex",
+                            sampledTex == attachedTex,
+                        )
+                    }
+                }
+            },
+        )
+
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+
+        setField("quadVbo", 7)
+        setField("fboWidth", 640)
+        setField("fboHeight", 360)
+        setField("sceneFbo", 100)
+        setField("sceneColorTex", sceneColorTexId)
+        setField("sceneDepthTex", sceneDepthTexId)
+        setField("depthTexAllocated", true)
+        setField("ssaoFboA", ssaoFboAId)
+        setField("ssaoTexA", ssaoTexAId)
+        setField("ssaoFboB", ssaoFboBId)
+        setField("ssaoTexB", ssaoTexBId)
+        setField("ssrFbo", ssrFboId)
+        setField("ssrTex", ssrTexId)
+        setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+
+        // Pre-seed stale unit 4 & 5 bindings to verify feedback-loop prevention across frames.
+        boundTextures[4] = ssaoTexAId
+        boundTextures[5] = ssrTexId
+        uniformInts[locSsao] = 4
+        uniformInts[locSsr] = 5
+        setField("activeOffscreen", true)
+
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = sampleAuroraFrame(bloomEnabled = false),
+            grade = CinematicLook.resolve(CinematicLookSettings.DEFAULT),
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = -0.25f,
+        )
+
+        // Expected pass order: SSAO (5), bilateral H (6), bilateral V (6), SSR (7), composite (2).
+        assertEquals(listOf(5, 6, 6, 7, 2), executedModes)
+        // Units 1..5 must be unbound after composite to avoid leaking FBO attachments.
+        for (unit in 1..5) {
+            assertEquals("GL_TEXTURE$unit must be unbound after composite", 0, boundTextures[unit])
+        }
+    }
+}

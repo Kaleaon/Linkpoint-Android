@@ -32,6 +32,7 @@ import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
@@ -49,6 +50,7 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
@@ -100,6 +102,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
+import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
@@ -417,8 +420,6 @@ class GlesWorldRenderer(
 
     @Volatile override var glowOn: Boolean = true
 
-    // Bounce tint / adaptive exposure are Filament-path features for now;
-    // the GLES post chain keeps its fixed ACES curve (see glowOn above).
     @Volatile override var bounceLightLevel: Int = 0
 
     @Volatile override var adaptiveExposureEnabled: Boolean = false
@@ -840,6 +841,12 @@ class GlesWorldRenderer(
     private var lastSyncedMouselook: Boolean = false
     private var lastSyncNanos = 0L
     private var lastEnvSyncNanos = 0L
+    private var lastInteriorSyncNanos = 0L
+    private val bounceLight = BounceLight()
+    private val adaptiveExposure = AdaptiveExposure()
+    private var adaptiveExposureEv: Float = 0f
+    private var lastSyncedBounceLightLevel: Int = -1
+    private var lastSyncedAdaptiveExposureEnabled: Boolean = false
     private var lastWeatherShelterCheckNs = 0L
     private var cachedWeatherSheltered = false
     private val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
@@ -1681,6 +1688,7 @@ class GlesWorldRenderer(
         shaders = null
         glInitialized = false
         lastEnvSyncNanos = 0L
+        lastInteriorSyncNanos = 0L
         lastStructuralVersion = -1L
         renderScaleController.reset()
         syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
@@ -2184,11 +2192,32 @@ class GlesWorldRenderer(
 
         val region = session.region.value
         val waterHeight = region?.waterHeight ?: 20f
-        if (nowNanos - lastEnvSyncNanos > 500_000_000L) {
+        val currentBounceLevel = bounceLightLevel
+        val currentAdaptiveExposure = adaptiveExposureEnabled
+        if (nowNanos - lastEnvSyncNanos > 500_000_000L ||
+            currentBounceLevel != lastSyncedBounceLightLevel ||
+            currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled
+        ) {
+            val interiorDt = if (lastInteriorSyncNanos == 0L) {
+                1f
+            } else {
+                ((nowNanos - lastInteriorSyncNanos) / 1e9).toFloat()
+            }
             lastEnvSyncNanos = nowNanos
+            lastInteriorSyncNanos = nowNanos
+            lastSyncedBounceLightLevel = currentBounceLevel
+            lastSyncedAdaptiveExposureEnabled = currentAdaptiveExposure
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
             lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
+            adaptiveExposureEv = syncGlesInteriorLighting(
+                lighting = lighting,
+                bounceLight = bounceLight,
+                adaptiveExposure = adaptiveExposure,
+                bounceLightLevel = currentBounceLevel,
+                adaptiveExposureEnabled = currentAdaptiveExposure,
+                dtSeconds = interiorDt,
+            )
         }
         if (!frozen) {
             evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
@@ -4516,6 +4545,11 @@ class GlesWorldRenderer(
                     fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
                     allowOptionalPost = allowOptionalPost,
                 )
+            val activeSsaoQuality = ssaoQuality
+            val activeSsrEnabled = ssrEnabled
+            val activeAdaptiveExposure = adaptiveExposureEnabled
+            val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
+            val depthTexUnsupported = post?.isDepthTexUnsupported == true
             val postBloomProgram = resolveGlesOffscreenPostProgram(
                 lib = lib,
                 isEs3 = isEs3,
@@ -4523,10 +4557,16 @@ class GlesWorldRenderer(
                 bloomEnabled = aurora.bloomEnabled,
                 gradeActive = grade.active,
                 allowOptionalPost = allowOptionalPost,
+                ssaoActive = ssaoRequested,
+                ssrEnabled = activeSsrEnabled,
+                adaptiveExposureActive = activeAdaptiveExposure,
+                depthTexUnsupported = depthTexUnsupported,
             )
             val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
             val wantDofDepth = wantOffscreenPost && grade.dofEnabled
+            val wantSsao = wantOffscreenPost && ssaoRequested
+            val wantSsr = wantOffscreenPost && activeSsrEnabled
             val wantWaterRefraction =
                 isEs3 &&
                     !fboBroken &&
@@ -4551,6 +4591,8 @@ class GlesWorldRenderer(
                     wantDofDepth = wantDofDepth,
                     wantHdrColorTarget = wantOffscreenPost,
                     wantWaterRefraction = wantWaterRefraction,
+                    wantSsao = wantSsao,
+                    wantSsr = wantSsr,
                 ) == true
             val fixedSurfaceScaled = !usingOffscreen && surfaceScaleState.fixedSizeApplied
             val effectiveScale =
@@ -4644,6 +4686,12 @@ class GlesWorldRenderer(
                     cameraNear = CAMERA_NEAR,
                     cameraFar = CAMERA_FAR,
                     cameraTargetDistanceMeters = liveDofTargetDistance,
+                    ssaoQuality = activeSsaoQuality,
+                    ssrEnabled = activeSsrEnabled,
+                    adaptiveExposureEnabled = activeAdaptiveExposure,
+                    adaptiveExposureEv = if (activeAdaptiveExposure) adaptiveExposureEv else 0f,
+                    fovDegrees = fovDegrees,
+                    aspect = aspect,
                 )
             } else if (usingOffscreen) {
                 post.finishAndBlitToDefault(
@@ -7817,8 +7865,42 @@ internal fun resolveGlesSunShadowPrograms(
 }
 
 /**
+ * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
+ * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
+ * Mirrors Filament's `WorldRenderer.syncEnvironment()` so both backends respond identically to
+ * `bounceLightLevel` and `adaptiveExposureEnabled`.
+ */
+internal fun syncGlesInteriorLighting(
+    lighting: Lighting,
+    bounceLight: BounceLight,
+    adaptiveExposure: AdaptiveExposure,
+    bounceLightLevel: Int,
+    adaptiveExposureEnabled: Boolean,
+    dtSeconds: Float,
+): Float {
+    val tintedAmbient = bounceLight.update(
+        level = bounceLightLevel,
+        ambient = lighting.ambient,
+        lightColor = lighting.lightColor,
+        skyColor = lighting.sky,
+        dtSeconds = dtSeconds,
+    )
+    lighting.ambient = tintedAmbient
+    return if (adaptiveExposureEnabled) {
+        adaptiveExposure.update(
+            exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+            dtSeconds,
+        )
+    } else {
+        adaptiveExposure.reset()
+        0f
+    }
+}
+
+/**
  * Pure-Kotlin helper gating `POST_BLOOM` shader lookup behind ES 3.0 availability, FBO health,
- * and active optional post-processing so ES 2.0 and constrained devices never compile it.
+ * and active optional post-processing (bloom, cinematic grade, SSAO, SSR, or adaptive exposure)
+ * so ES 2.0 and constrained devices never compile it.
  */
 internal fun resolveGlesOffscreenPostProgram(
     lib: GlesShaderLibrary,
@@ -7827,8 +7909,14 @@ internal fun resolveGlesOffscreenPostProgram(
     bloomEnabled: Boolean,
     gradeActive: Boolean,
     allowOptionalPost: Boolean,
+    ssaoActive: Boolean = false,
+    ssrEnabled: Boolean = false,
+    adaptiveExposureActive: Boolean = false,
+    depthTexUnsupported: Boolean = false,
 ): GlesProgram? {
-    if (!isEs3 || fboBroken || !(bloomEnabled || gradeActive) || !allowOptionalPost) {
+    val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
+    val anyPostActive = bloomEnabled || gradeActive || adaptiveExposureActive || depthPostActive
+    if (!isEs3 || fboBroken || !anyPostActive || !allowOptionalPost) {
         return null
     }
     return lib[GlesShaderProgramId.POST_BLOOM]
