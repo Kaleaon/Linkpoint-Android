@@ -152,6 +152,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -3903,6 +3904,28 @@ private fun LcarsSplitFrameShell(
             Spacer(Modifier.height(panelGap))
 
             // Split-frame body on wide screens; full-width viewport on compact phones
+            val railHostedSubViewKey: String? = if (state.isWide) {
+                val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+                val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
+                val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
+                val resolvedKey = resolveSubViewKey(
+                    destination = state.selectedDestination,
+                    activeMoreSubscreen = activeMoreSubscreen,
+                    activeWorldToolName = activeWorldToolName,
+                    activePeopleHubTab = activePeopleHubTab,
+                )
+                if (
+                    resolvedKey != null &&
+                    ScreenSubViewRegistry.hasLiveShellConsumer(resolvedKey) &&
+                    host.subViews.entriesFor(resolvedKey).isNotEmpty()
+                ) {
+                    resolvedKey
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
             Row(
                 modifier =
                 Modifier
@@ -3922,9 +3945,6 @@ private fun LcarsSplitFrameShell(
                         verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) {
                         val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-                        val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
-                        val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
-                        val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
                         NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                             val isPrimaryActive = state.selectedDestination == dest
                             val active = state.isDestinationActive(dest)
@@ -3980,13 +4000,8 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                             if (isPrimaryActive) {
-                                val subViewKey = resolveSubViewKey(
-                                    destination = dest,
-                                    activeMoreSubscreen = activeMoreSubscreen,
-                                    activeWorldToolName = activeWorldToolName,
-                                    activePeopleHubTab = activePeopleHubTab,
-                                )
-                                val subEntries = if (subViewKey != null && ScreenSubViewRegistry.hasLiveShellConsumer(subViewKey)) {
+                                val subViewKey = railHostedSubViewKey
+                                val subEntries = if (subViewKey != null) {
                                     host.subViews.entriesFor(subViewKey)
                                 } else {
                                     emptyList()
@@ -4100,7 +4115,9 @@ private fun LcarsSplitFrameShell(
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                 ) {
-                    content()
+                    CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides railHostedSubViewKey) {
+                        content()
+                    }
                 }
             }
         }
@@ -5061,6 +5078,8 @@ internal fun SubViewBarHost(
     hideOnLcars: Boolean = true,
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
+    val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
+    if (hideOnLcars && isHostedByLcarsRail) return
     val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
     if (subEntries.isEmpty()) return
 
@@ -5099,7 +5118,7 @@ internal fun SubViewBarHost(
             }
         },
         modifier = modifier,
-        hideOnLcars = hideOnLcars,
+        hideOnLcars = hideOnLcars && isHostedByLcarsRail,
         labelProvider = { entry ->
             when (screenKey) {
                 ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
