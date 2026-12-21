@@ -762,7 +762,9 @@ class EndpointPolicyAndTransportSecurityTest {
         for (url in allowedUrls) {
             assertTrue("Expected parcel media URL to be allowed: $url", EndpointPolicy.isParcelMediaUrlAllowed(url))
         }
+    }
 
+    @Test
     fun strictHttpsOrLoopbackEnforcedAcrossSetupMetadataAndLogin() = runBlocking {
         // Loopback hosts remain allowed over HTTP; remote and RFC 1918 LAN hosts require HTTPS.
         for (allowed in listOf(
