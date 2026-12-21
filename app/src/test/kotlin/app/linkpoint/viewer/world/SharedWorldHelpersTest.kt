@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.HudTapOutcome
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
@@ -1477,5 +1478,215 @@ class SharedWorldHelpersTest {
             "SharedWorldPickingSupport must not call uncached PrimVolume.build during picking",
             pickingSupport.contains("PrimVolume.build("),
         )
+    }
+
+    // ---- SharedAvatarPoseCoordinator deterministic rigged skin sorting ----
+
+    private fun skinWithJointOverrides(
+        overrides: Map<String, Vec3>,
+        pelvisOffset: Float? = null,
+    ): LlMesh.MeshSkin {
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        val jointNames = overrides.keys.toList()
+        val altInverseBind = jointNames.map { joint ->
+            val v = overrides.getValue(joint)
+            floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                v.x, v.y, v.z, 1f,
+            )
+        }
+        return LlMesh.MeshSkin(
+            jointNames = jointNames,
+            bindShape = identity,
+            inverseBind = List(jointNames.size) { identity },
+            altInverseBind = altInverseBind,
+            pelvisOffset = pelvisOffset,
+        )
+    }
+
+    @Test
+    fun `sortRiggedSkins produces deterministic joint overrides across input orders and fallbacks`() {
+        val scene = SceneStore()
+        val avatarId = 100L
+        val avatarFullId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        scene.putForTest(
+            SimObject(
+                localId = avatarId,
+                fullId = avatarFullId,
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+            ),
+        )
+
+        // Attachment point 1 (Chest) with larger localId must precede attachment point 2 (Skull).
+        val chestAttach = SimObject(
+            localId = 500L,
+            fullId = UUID.fromString("00000000-0000-0000-0000-0000000000ff"),
+            parentId = avatarId,
+            attachmentPoint = 1,
+        )
+        // Two attachments on point 2 (Skull): lower fullId must precede higher fullId.
+        val skullRootLow = SimObject(
+            localId = 300L,
+            fullId = UUID.fromString("00000000-0000-0000-0000-000000000010"),
+            parentId = avatarId,
+            attachmentPoint = 2,
+        )
+        // Child prim of skullRootLow has attachmentPoint = 0 on itself, so it inherits point 2 via attachmentRoot().
+        val skullChildHigh = SimObject(
+            localId = 200L,
+            fullId = UUID.fromString("00000000-0000-0000-0000-000000000020"),
+            parentId = skullRootLow.localId,
+            attachmentPoint = 0,
+        )
+        // Attachment with null fullId falls back to localId after entries with fullId at the same attachmentPoint.
+        val skullNoFullId = SimObject(
+            localId = 150L,
+            fullId = null,
+            parentId = avatarId,
+            attachmentPoint = 2,
+        )
+        scene.putForTest(chestAttach)
+        scene.putForTest(skullRootLow)
+        scene.putForTest(skullChildHigh)
+        scene.putForTest(skullNoFullId)
+
+        // Transient localId absent from SceneStore falls back to Int.MAX_VALUE attachmentPoint and localId.
+        val transientLowLocalId = 900L
+        val transientHighLocalId = 901L
+
+        val chestSkin = skinWithJointOverrides(
+            overrides = mapOf("mFaceJaw" to Vec3(0.01f, 0.0f, -0.01f)),
+            pelvisOffset = 0.04f,
+        )
+        val skullLowSkin = skinWithJointOverrides(
+            overrides = mapOf(
+                "mFaceJaw" to Vec3(0.09f, 0.0f, -0.09f), // conflicts with chestSkin -> chestSkin wins
+                "mFaceNoseBridge" to Vec3(0.02f, 0.0f, 0.03f), // wins over skullChildHigh
+            ),
+            pelvisOffset = 0.08f,
+        )
+        val skullChildSkin = skinWithJointOverrides(
+            overrides = mapOf(
+                "mFaceNoseBridge" to Vec3(0.08f, 0.0f, 0.08f),
+                "mFaceChin" to Vec3(0.03f, 0.0f, -0.02f), // wins over skullNoFullId
+            ),
+        )
+        val skullNoFullIdSkin = skinWithJointOverrides(
+            overrides = mapOf(
+                "mFaceChin" to Vec3(0.07f, 0.0f, -0.07f),
+                "mFaceLipUpperCenter" to Vec3(0.04f, 0.0f, 0.01f), // wins over transient skins
+            ),
+        )
+        val transientLowSkin = skinWithJointOverrides(
+            overrides = mapOf(
+                "mFaceLipUpperCenter" to Vec3(0.06f, 0.0f, 0.06f),
+                "mFaceLipLowerCenter" to Vec3(0.05f, 0.0f, -0.03f), // wins over transientHighSkin via localId
+            ),
+        )
+        val transientHighSkin = skinWithJointOverrides(
+            overrides = mapOf(
+                "mFaceLipLowerCenter" to Vec3(0.11f, 0.0f, -0.11f),
+                "mFaceTongueBase" to Vec3(0.02f, 0.01f, -0.01f),
+            ),
+        )
+
+        val entries = listOf(
+            chestAttach.localId to chestSkin,
+            skullRootLow.localId to skullLowSkin,
+            skullChildHigh.localId to skullChildSkin,
+            skullNoFullId.localId to skullNoFullIdSkin,
+            transientLowLocalId to transientLowSkin,
+            transientHighLocalId to transientHighSkin,
+        )
+
+        val permutations = listOf(
+            entries,
+            entries.reversed(),
+            listOf(entries[5], entries[2], entries[0], entries[4], entries[1], entries[3]),
+            listOf(entries[3], entries[5], entries[1], entries[4], entries[2], entries[0]),
+        )
+
+        val expectedOverrides = mapOf(
+            "mFaceJaw" to Vec3(0.01f, 0.0f, -0.01f),
+            "mFaceNoseBridge" to Vec3(0.02f, 0.0f, 0.03f),
+            "mFaceChin" to Vec3(0.03f, 0.0f, -0.02f),
+            "mFaceLipUpperCenter" to Vec3(0.04f, 0.0f, 0.01f),
+            "mFaceLipLowerCenter" to Vec3(0.05f, 0.0f, -0.03f),
+            "mFaceTongueBase" to Vec3(0.02f, 0.01f, -0.01f),
+        )
+
+        for (perm in permutations) {
+            val candidates = perm.map { (id, skin) ->
+                SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, id, skin)
+            }
+            val sorted = SharedAvatarPoseCoordinator.sortRiggedSkins(mapOf(avatarId to candidates))
+            val extracted = AvatarRig.extractJointPositionOverrides(sorted.getValue(avatarId))
+            assertEquals("Joint overrides must be identical across input orderings", expectedOverrides, extracted)
+            assertEquals(
+                "Pelvis offset averaging must remain unchanged",
+                0.06f,
+                AvatarRig.extractPelvisOffset(sorted.getValue(avatarId)),
+                1e-6f,
+            )
+
+            val coordinator = SharedAvatarPoseCoordinator()
+            coordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L, ownAvatarId = avatarFullId)
+            coordinator.updateJointOverrides(avatarSkins = sorted, animeshSkins = emptyMap())
+            assertEquals(expectedOverrides, coordinator.stateFor(avatarId)!!.jointPosOverrides)
+            assertEquals(0.06f, coordinator.stateFor(avatarId)!!.pelvisOffsetZ, 1e-6f)
+        }
+    }
+
+    @Test
+    fun `sortRiggedSkins resolves Animesh skins deterministically by fullId then localId`() {
+        val scene = SceneStore()
+        val animeshRootId = 700L
+        val animeshRoot = SimObject(
+            localId = animeshRootId,
+            fullId = UUID.fromString("00000000-0000-0000-0000-000000000050"),
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+        )
+        val animeshChild = SimObject(
+            localId = 701L,
+            fullId = UUID.fromString("00000000-0000-0000-0000-000000000010"),
+            parentId = animeshRootId,
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+        )
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChild)
+
+        val rootSkin = skinWithJointOverrides(mapOf("mFaceJaw" to Vec3(0.08f, 0f, -0.02f)))
+        val childSkin = skinWithJointOverrides(mapOf("mFaceJaw" to Vec3(0.03f, 0f, -0.01f)))
+
+        val forward = SharedAvatarPoseCoordinator.sortRiggedSkins(
+            mapOf(
+                animeshRootId to listOf(
+                    SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, animeshRoot.localId, rootSkin),
+                    SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, animeshChild.localId, childSkin),
+                ),
+            ),
+        )
+        val reversed = SharedAvatarPoseCoordinator.sortRiggedSkins(
+            mapOf(
+                animeshRootId to listOf(
+                    SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, animeshChild.localId, childSkin),
+                    SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, animeshRoot.localId, rootSkin),
+                ),
+            ),
+        )
+
+        val expected = mapOf("mFaceJaw" to Vec3(0.03f, 0f, -0.01f))
+        assertEquals(expected, AvatarRig.extractJointPositionOverrides(forward.getValue(animeshRootId)))
+        assertEquals(expected, AvatarRig.extractJointPositionOverrides(reversed.getValue(animeshRootId)))
     }
 }

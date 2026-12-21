@@ -1,0 +1,191 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Deterministic Roborazzi visual snapshot tests for the Stargate Command layout pack across
+ * compact phone dock (`w360dp-h800dp`) and tablet wide rail (`w1024dp-h768dp-land`) form factors,
+ * covering both the `stargate_atlantis` and `stargate_sg1` palettes.
+ *
+ * Baseline environment:
+ * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35 and native graphics
+ *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
+ * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) matching
+ *   [ResponsiveLayoutsVisualSnapshotTest].
+ *
+ * Local commands:
+ * - Record / update Stargate golden PNGs under `app/src/test/snapshots/`:
+ *   `./gradlew :app:recordRoborazziDebug --tests "*StargateVisualSnapshotTest" --dependency-verification=strict`
+ * - Verify against committed golden PNGs:
+ *   `./gradlew :app:verifyRoborazziDebug --tests "*StargateVisualSnapshotTest" --dependency-verification=strict`
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StargateVisualSnapshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val stargatePack by lazy { LayoutPacks.byKey("stargate") }
+    private val atlantisPalette by lazy { Palettes.byKey("stargate_atlantis") }
+    private val sg1Palette by lazy { Palettes.byKey("stargate_sg1") }
+
+    private fun advanceDeterministicFrames(
+        frameCount: Int = 4,
+        settleTimeMs: Long = 0L,
+    ) {
+        if (settleTimeMs > 0L) {
+            composeRule.mainClock.advanceTimeBy(settleTimeMs)
+        }
+        repeat(frameCount) {
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
+        advanceDeterministicFrames(settleTimeMs = settleTimeMs)
+        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+    }
+
+    @Composable
+    private fun StargateShellFixture(
+        paletteKey: String,
+        isWide: Boolean,
+        selected: NavDestination = NavDestination.CHAT,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = when (paletteKey) {
+            "stargate_atlantis" -> atlantisPalette
+            else -> sg1Palette
+        }
+        LinkpointTheme(palette = palette, layout = stargatePack) {
+            val state = ShellChromeState(
+                title = "Local Chat",
+                subtitle = "Pegasus Gate · 128,128",
+                balance = "L$1,250",
+                isWide = isWide,
+                snack = SnackbarHostState(),
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = {},
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+            )
+            LinkpointNavChromeShell(
+                navChrome = NavChrome.STARGATE_COMMAND,
+                state = state,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "SGC TELEMETRY // ACTIVE CHANNEL",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Chevron lock telemetry synchronized across local region.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateAtlantisDock() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = false,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateSg1Dock() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_sg1",
+                isWide = false,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpStargateAtlantisRail() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = true,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpStargateSg1Rail() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_sg1",
+                isWide = true,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    private companion object {
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
+            ),
+        )
+    }
+}
