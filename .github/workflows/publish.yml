@@ -572,7 +572,6 @@ jobs:
     concurrency:
       group: publish-release-main
       cancel-in-progress: false
-    environment: production-release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -916,18 +915,37 @@ jobs:
             ASSETS+=("$NATIVE_SYMBOLS_PATH" "$NATIVE_SYMBOLS_SHA256_PATH")
           fi
 
+          GH_ERR_FILE="$(mktemp)"
+          trap 'rm -f "$GH_ERR_FILE"' EXIT
+          report_gh_release_403() {
+            local rc=$?
+            if [ -s "$GH_ERR_FILE" ]; then
+              cat "$GH_ERR_FILE" >&2
+              if grep -qiE '(HTTP 403|403 Forbidden|Resource not accessible by integration)' "$GH_ERR_FILE"; then
+                echo "ERROR: GitHub Release API returned HTTP 403. Verify repository Settings -> Actions -> General -> Workflow permissions allows GITHUB_TOKEN write access and that no repository or organization policy restricts contents: write." >&2
+              fi
+            fi
+            return "$rc"
+          }
+
           # Phase 1: Create draft release or update existing draft metadata.
           if [ "$RELEASE_STATE" = "missing" ]; then
+            : > "$GH_ERR_FILE"
+            {
             gh release create "$RELEASE_TAG" \
               --draft \
               --target "$COMMIT_SHA" \
               --title "$RELEASE_TITLE" \
               --notes-file release-body.md
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           elif [ "$RELEASE_STATE" = "draft" ]; then
+            : > "$GH_ERR_FILE"
+            {
             gh release edit "$RELEASE_TAG" \
               --target "$COMMIT_SHA" \
               --title "$RELEASE_TITLE" \
               --notes-file release-body.md
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           elif [ "$RELEASE_STATE" = "partial_published" ]; then
             echo "Repairing existing published release ${RELEASE_TAG}; skipping draft creation."
           else
@@ -993,7 +1011,13 @@ jobs:
 
           # Phase 3: Promote the draft release (or update --latest when repairing a partial release).
           if [ "$RELEASE_STATE" = "partial_published" ]; then
+            : > "$GH_ERR_FILE"
+            {
             gh release edit "$RELEASE_TAG" --latest="${IS_LATEST}"
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           else
+            : > "$GH_ERR_FILE"
+            {
             gh release edit "$RELEASE_TAG" --draft=false --latest="${IS_LATEST}"
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           fi

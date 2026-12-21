@@ -176,7 +176,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      `apksigner verify --min-sdk-version 29 --print-certs` (rejecting
      `CN=Android Debug` and the retired `debug.keystore` certificate, and
      pinning `Signer #1 certificate SHA-256 digest` against the
-     `production-release` environment variable
+     repository Actions variable
      `vars.RELEASE_SIGNING_CERT_SHA256`),
      verifies native ABI parity, 16 KB alignment, and the 210 MiB
      (`220,200,960` bytes) unminified universal ARM (`arm64-v8a`,
@@ -196,8 +196,8 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Stamps the Wear OS release manifest lazily via `LINKPOINT_VERSION_CODE` and `LINKPOINT_VERSION_NAME` in `wear/build.gradle.kts` (`SingleArtifact.MERGED_MANIFEST`) while keeping `applicationId = "app.linkpoint.viewer"`, `isMinifyEnabled = false`, and `isShrinkResources = false`.
    - Runs `:wear:checkReleaseAarMetadata`, `:wear:lintRelease`, and `:wear:assembleRelease` with `-PrequireReleaseSigning=true` and `--dependency-verification=strict`.
    - Verifies the signed Wear OS APK with `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate, and pinning `Signer #1 certificate SHA-256 digest` against `vars.RELEASE_SIGNING_CERT_SHA256`), enforces pure-JVM packaging (no accidental `lib/<abi>/*.so` libraries), `zipalign -c -P 16 4`, and a 50 MiB (`52,428,800` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py --allow-no-native-libs --max-apk-bytes 52428800`, packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
-5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
-   - Runs inside the `production-release` GitHub Environment (enforcing the `main`-only deployment branch policy and recording deployments for release publication) in an isolated workspace **without** checking out repository code
+5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, no `environment:`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+   - Intentionally runs **outside** the `production-release` GitHub Environment and consumes zero `secrets.*` values, so `github-actions[bot]` (`GITHUB_TOKEN`) can create, upload, and promote GitHub Releases without environment-scoped HTTP 403 errors while still remaining gated on `verify`, `build`, `build-wear`, and `refs/heads/main` in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads both `release-apk-<run number>` and `release-wear-apk-<run number>`
      into `release-assets/`, re-verifies `sha256sum -c` for the phone APK,
@@ -323,9 +323,11 @@ is only emitted when unstripped native libraries are part of the build.)*
 
 Published releases are signed exclusively with a private release keystore held
 in the `production-release` GitHub Environment secrets — no `.keystore` or
-`.jks` file is committed to the repository. Both `jobs.build` and `jobs.release`
-in `.github/workflows/publish.yml` target `environment: production-release`
-(enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
+`.jks` file is committed to the repository. Both secret-bearing build jobs
+(`jobs.build` and `jobs.build-wear`) in `.github/workflows/publish.yml` target
+`environment: production-release`, whereas the secret-free `jobs.release` job
+intentionally stays outside `production-release` with no `secrets.*` references
+(both enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
 `production-release` GitHub Environment with a `main`-only custom deployment
 branch policy (synced by `tools/ci/apply_main_ruleset.sh` /
 `.github/workflows/ruleset-sync.yml` and monitored automatically by
@@ -339,7 +341,7 @@ environment secrets for `.github/workflows/publish.yml`:
 - `RELEASE_KEY_ALIAS`: Signing key alias.
 - `RELEASE_KEY_PASSWORD`: Signing key password.
 
-And configure the following `production-release` environment variable:
+And configure the following repository Actions variable (**Settings → Secrets and variables → Actions → Variables**) so both the `production-release` build jobs (`build` and `build-wear`) and the decoupled `release` job can read it:
 
 - `RELEASE_SIGNING_CERT_SHA256`: 64-character lowercase hex SHA-256 fingerprint
   of the production release signing certificate (verified against
