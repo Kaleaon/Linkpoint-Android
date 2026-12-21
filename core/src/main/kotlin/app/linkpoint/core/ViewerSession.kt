@@ -5840,7 +5840,12 @@ class ViewerSession(
         trigger: TransportRecoveryTrigger,
         targetCircuit: Circuit?,
     ): Job = synchronized(transportRecoveryJobLock) {
-        transportRecoveryCoordinator.enqueue(trigger, targetCircuit)
+        val isOnline = errorRecoveryManager?.isOnline?.value ?: networkMonitor?.isOnline?.value ?: true
+        transportRecoveryCoordinator.enqueue(
+            trigger = trigger,
+            targetCircuit = targetCircuit,
+            allowInterrupt = isOnline,
+        )
         val existing = transportRecoveryJob
         if (existing != null && existing.isActive) {
             return@synchronized existing
@@ -6041,8 +6046,13 @@ class ViewerSession(
             return TransportRecoveryCycleResult.DISCONNECTED
         }
 
-        // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
-        // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
+        // HANDOVER or MANUAL trigger: if offline, wait up to silenceTimeoutMs for connectivity
+        // validation before probing; once online, rebind once, probe on the current socket, and if
+        // silent enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
+        val onlineFlow = errorRecoveryManager?.isOnline ?: networkMonitor?.isOnline
+        if (onlineFlow != null && !onlineFlow.value) {
+            awaitOnlineForTransportRecovery(trigger, onlineFlow)?.let { return it }
+        }
         val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
         val deadline = lastRebindStartedAt + reconnectProbeMs
         while (
@@ -6084,8 +6094,12 @@ class ViewerSession(
         }
 
         // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
-        // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
+        // follow-up probe (waiting for connectivity first if offline), and otherwise tear down
+        // cleanly for a full login reconnect.
         _state.value = ConnectionState.RECONNECTING
+        if (onlineFlow != null && !onlineFlow.value) {
+            awaitOnlineForTransportRecovery(trigger, onlineFlow)?.let { return it }
+        }
         val retryProbed = rebindActiveTransportCircuit()
         if (retryProbed != null) {
             val retryDeadline = lastRebindStartedAt + reconnectProbeMs
@@ -6140,6 +6154,40 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
         }
         return TransportRecoveryCycleResult.DISCONNECTED
+    }
+
+    private suspend fun awaitOnlineForTransportRecovery(
+        trigger: TransportRecoveryTrigger,
+        onlineFlow: StateFlow<Boolean>,
+    ): TransportRecoveryCycleResult? {
+        val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
+            combine(
+                onlineFlow,
+                _state,
+                transportRecoveryCoordinator.interruptActiveProbeFlow,
+            ) { online, state, interrupted ->
+                online ||
+                    (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) ||
+                    interrupted
+            }.first { it }
+        }
+        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
+            return TransportRecoveryCycleResult.INTERRUPTED
+        }
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        if (!onlineFlow.value) {
+            val _ = errorRecoveryManager?.logTelemetry(
+                "session",
+                if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
+                "Device remained offline past silence timeout; escalating to full reconnect",
+            )
+            teardown(preserveVoiceIntent = true)
+            val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        return null
     }
 
     @Volatile internal var capsJob: Job? = null
