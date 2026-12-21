@@ -7,8 +7,10 @@ import app.linkpoint.core.llsd.LlsdDate
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -288,6 +290,72 @@ class InventoryThumbnailParsingTest {
                 newItems = mapOf(rootId to emptyList()),
             )
             assertEquals(thumbId, session.inventory.value.folders[outfitId]?.thumbnailId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun itemBatchMergePreservesOmittedMetadataOnlyWhenFlaggedForUdp() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = createTestViewerSession(noopHttp, scope)
+            val folderId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+            val itemId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+            val thumbId = UUID.fromString("30000000-0000-4000-8000-000000000003")
+            val lastOwnerId = UUID.fromString("30000000-0000-4000-8000-000000000004")
+
+            val seeded = InventoryItem(
+                id = itemId,
+                parentId = folderId,
+                name = "Cyber Jacket",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.fromString("30000000-0000-4000-8000-000000000005"),
+                lastOwnerId = lastOwnerId,
+                thumbnailId = thumbId,
+            )
+
+            session.applyFetchedInventoryBatchForTest(
+                folderUpdates = emptyList(),
+                newItems = mapOf(folderId to listOf(seeded)),
+            )
+
+            // UDP-style batch preserves omitted thumbnailId and lastOwnerId.
+            session.applyFetchedInventoryBatchForTest(
+                folderUpdates = emptyList(),
+                newItems = mapOf(
+                    folderId to listOf(
+                        seeded.copy(
+                            name = "Cyber Jacket UDP",
+                            lastOwnerId = Messages.NULL_UUID,
+                            thumbnailId = null,
+                        ),
+                    ),
+                ),
+                preserveOmittedItemMetadata = true,
+            )
+            val afterUdp = session.inventory.value.items[folderId].orEmpty().single { it.id == itemId }
+            assertEquals(thumbId, afterUdp.thumbnailId)
+            assertEquals(lastOwnerId, afterUdp.lastOwnerId)
+
+            // HTTP-style batch (default preserveOmittedItemMetadata = false) honors explicit clears.
+            session.applyFetchedInventoryBatchForTest(
+                folderUpdates = emptyList(),
+                newItems = mapOf(
+                    folderId to listOf(
+                        seeded.copy(
+                            name = "Cyber Jacket HTTP Cleared",
+                            thumbnailId = null,
+                        ),
+                    ),
+                ),
+                preserveOmittedItemMetadata = false,
+            )
+            val afterHttp = session.inventory.value.items[folderId].orEmpty().single { it.id == itemId }
+            assertNull(afterHttp.thumbnailId)
+            assertEquals(lastOwnerId, afterHttp.lastOwnerId)
         } finally {
             scope.cancel()
         }
