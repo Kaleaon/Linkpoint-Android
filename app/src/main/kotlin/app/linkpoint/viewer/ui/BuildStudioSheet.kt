@@ -56,7 +56,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -1046,20 +1046,20 @@ fun BuildStudioSheet(
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
-    val propsMap by session.objectProperties.collectAsState()
-    val groups by session.groups.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val taskInventories by session.taskInventories.collectAsState()
-    val taskInventoryStates by session.taskInventoryStates.collectAsState()
-    val scriptStatusMap by session.scriptRunningStates.collectAsState()
-    val inventoryState by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
-    val capabilities by session.capabilities.collectAsState()
-    val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val taskInventories by session.taskInventories.collectAsStateWithLifecycle()
+    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
+    val scriptStatusMap by session.scriptRunningStates.collectAsStateWithLifecycle()
+    val inventoryState by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val sceneStructuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
 
     var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     var hasLoadedAssetNames by remember { mutableStateOf(false) }
@@ -1099,7 +1099,7 @@ fun BuildStudioSheet(
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
     val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
-    val activeGroupId by session.activeGroupId.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val canModifyObject =
         remember(inspectInfo, session.selfId, activeGroupId) {
             ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
@@ -1134,7 +1134,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.ALIGN,
             )
         }
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val hasSelectedObject = selectedObject != null
     var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
     var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
@@ -1170,7 +1170,7 @@ fun BuildStudioSheet(
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
-    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
     }
@@ -1270,7 +1270,7 @@ fun BuildStudioSheet(
     val initialEuler = remember(selectedObjectId, baselineRotation) {
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
-    val gridSettings by host.buildGridSettings.collectAsState()
+    val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
     val posSizeDecimals = gridSettings.decimalPrecision
     val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
         1
@@ -2590,7 +2590,7 @@ private fun BuildStudioObjectTab(
         onStatus = onStatus,
     )
 
-    val transformClipboard by host.buildTransformClipboard.collectAsState()
+    val transformClipboard by host.buildTransformClipboard.collectAsStateWithLifecycle()
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
     val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
     val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
@@ -4473,7 +4473,7 @@ internal fun BuildStudioContentsTab(
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
-    val activeGroupId by session.activeGroupId.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val canModify =
         remember(inspectInfo, session.selfId, activeGroupId) {
             ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
@@ -5348,7 +5348,7 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsState()
+    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {

@@ -39,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +65,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.KeywordAlertMatcher
@@ -147,9 +147,9 @@ internal fun KeywordAlertsSettingsPanel(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val config by host.keywordAlertConfig.collectAsState()
-    val toneUris by host.notificationToneUris.collectAsState()
-    val revisions by host.notificationChannelRevisions.collectAsState()
+    val config by host.keywordAlertConfig.collectAsStateWithLifecycle()
+    val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
 
     val channel = BackgroundNotificationChannel.KEYWORD_ALERTS
     val storedTone = toneUris[channel]
@@ -516,28 +516,28 @@ internal fun NotificationsSettingsPanel(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
-    val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsState()
-    val notifyAppUpdates by host.notifyAppUpdates.collectAsState()
-    val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsState()
-    val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsState()
-    val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
-    val notifyGroupChat by host.notifyGroupChat.collectAsState()
-    val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
-    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
-    val notifyLocalChat by host.notifyLocalChat.collectAsState()
-    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
-    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
-    val notifyEventReminders by host.notifyEventReminders.collectAsState()
-    val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
-    val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
-    val radarAlertRegion by host.radarAlertRegion.collectAsState()
-    val radarAlertLocalChat by host.radarAlertLocalChat.collectAsState()
-    val radarAlertToast by host.radarAlertToast.collectAsState()
-    val radarAlertSound by host.radarAlertSound.collectAsState()
-    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
-    val notifyChatBubbles by host.notifyChatBubbles.collectAsState()
-    val permissionVersion by host.notificationPermissionVersion.collectAsState()
+    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
+    val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
+    val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
+    val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
+    val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
+    val notifyPrivateIm by host.notifyPrivateIm.collectAsStateWithLifecycle()
+    val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
+    val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
+    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
+    val notifyLocalChat by host.notifyLocalChat.collectAsStateWithLifecycle()
+    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
+    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsStateWithLifecycle()
+    val notifyEventReminders by host.notifyEventReminders.collectAsStateWithLifecycle()
+    val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
+    val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
+    val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+    val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
+    val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
+    val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
+    val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
+    val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
     var osNotificationsEnabled by remember(ctx, permissionVersion) {
         mutableStateOf(isOsNotificationsEnabled(ctx))
@@ -878,16 +878,16 @@ internal fun ConnectionSettingsPanel(
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
 
-    val autoReconnect by host.autoReconnect.collectAsState()
-    val keepWifiOn by host.keepWifiOn.collectAsState()
-    val androidHandoffEnabled by host.androidHandoffEnabled.collectAsState()
-    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
-    val dataSaverMode by host.cellularDataSaverMode.collectAsState()
-    val dataSaverPreset by host.cellularDataSaverPreset.collectAsState()
-    val dataBudgetMb by host.cellularDataBudgetMb.collectAsState()
-    val dataSaverActive by host.cellularDataSaverActive.collectAsState()
-    val meteredSessionBytes by host.meteredSessionBytes.collectAsState()
-    val budgetWarningActive by host.cellularBudgetWarningActive.collectAsState()
+    val autoReconnect by host.autoReconnect.collectAsStateWithLifecycle()
+    val keepWifiOn by host.keepWifiOn.collectAsStateWithLifecycle()
+    val androidHandoffEnabled by host.androidHandoffEnabled.collectAsStateWithLifecycle()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsStateWithLifecycle()
+    val dataSaverMode by host.cellularDataSaverMode.collectAsStateWithLifecycle()
+    val dataSaverPreset by host.cellularDataSaverPreset.collectAsStateWithLifecycle()
+    val dataBudgetMb by host.cellularDataBudgetMb.collectAsStateWithLifecycle()
+    val dataSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
+    val meteredSessionBytes by host.meteredSessionBytes.collectAsStateWithLifecycle()
+    val budgetWarningActive by host.cellularBudgetWarningActive.collectAsStateWithLifecycle()
     var batteryComplianceState by remember(ctx) {
         mutableStateOf(readBatteryComplianceState(ctx))
     }

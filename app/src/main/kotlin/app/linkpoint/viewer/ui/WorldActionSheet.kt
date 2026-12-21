@@ -59,7 +59,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +78,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -417,18 +417,18 @@ fun WorldActionSheet(
     val ctx = LocalContext.current
     val session = host.session
     val scope = rememberCoroutineScope()
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val capabilities by session.capabilities.collectAsState()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val isSeated by session.isSeated.collectAsState()
-    val propsMap by session.objectProperties.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val mutedIds by session.mutedIds.collectAsState()
-    val overrides by host.avatarOverrides.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val isSeated by session.isSeated.collectAsStateWithLifecycle()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val overrides by host.avatarOverrides.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
@@ -547,7 +547,7 @@ fun WorldActionSheet(
     var showProfile by remember(hit) { mutableStateOf(false) }
     var pendingTeleportPrompt by remember(hit) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
-    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     var trackingUnpack by remember(hit) { mutableStateOf(unpackProgress is UnpackProgressState.Working) }
     LaunchedEffect(unpackProgress, trackingUnpack) {
@@ -1917,15 +1917,15 @@ fun ObjectDetailsDialog(
 ) {
     val session = host.session
     val scope = rememberCoroutineScope()
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val capabilities by session.capabilities.collectAsState()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
-    val isSeated by session.isSeated.collectAsState()
-    val propsMap by session.objectProperties.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val isSeated by session.isSeated.collectAsStateWithLifecycle()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId

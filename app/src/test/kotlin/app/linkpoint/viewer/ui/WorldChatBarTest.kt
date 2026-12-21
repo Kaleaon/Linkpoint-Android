@@ -591,7 +591,7 @@ class WorldChatBarTest {
         val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         val stringsWorld = read("src/main/res/values/strings_world.xml")
 
-        assertTrue("WorldChatBar must collect chatUnreadState", chatBar.contains("host.session.chatUnreadState.collectAsState()"))
+        assertTrue("WorldChatBar must collect chatUnreadState", chatBar.contains("host.session.chatUnreadState.collectAsStateWithLifecycle()"))
         assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
         assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
         assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))

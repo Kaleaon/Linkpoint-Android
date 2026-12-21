@@ -55,7 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
@@ -439,13 +439,13 @@ fun TransactionsScreen(
     val ctx = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val balance by session.balance.collectAsState()
-    val notices by host.lindenLedger.ledgerEntries.collectAsState()
-    val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsState()
-    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
     var searchQuery by remember { mutableStateOf("") }
@@ -1415,15 +1415,15 @@ fun OfflineGridScreen(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val subViewSelections = host?.subViews?.activeSubViews?.collectAsState()?.value.orEmpty()
+    val subViewSelections = host?.subViews?.activeSubViews?.collectAsStateWithLifecycle()?.value.orEmpty()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OFFLINE_GRID] ?: "status"
-    val localStatus by LocalGridRuntime.status.collectAsState()
-    val activeGridCacheKey = host?.activeGridCacheKey?.collectAsState()?.value ?: "—"
-    val activeGridLabel = host?.activeGridDisplayLabel?.collectAsState()?.value ?: activeGridCacheKey
-    val cacheOverview = host?.cacheOverview?.collectAsState()?.value
-    val cacheOperationState = host?.cacheOperationState?.collectAsState()?.value ?: CacheOperationState.Idle
+    val localStatus by LocalGridRuntime.status.collectAsStateWithLifecycle()
+    val activeGridCacheKey = host?.activeGridCacheKey?.collectAsStateWithLifecycle()?.value ?: "—"
+    val activeGridLabel = host?.activeGridDisplayLabel?.collectAsStateWithLifecycle()?.value ?: activeGridCacheKey
+    val cacheOverview = host?.cacheOverview?.collectAsStateWithLifecycle()?.value
+    val cacheOperationState = host?.cacheOperationState?.collectAsStateWithLifecycle()?.value ?: CacheOperationState.Idle
     val isCacheBusy = cacheOperationState is CacheOperationState.Running
-    val customGrids = host?.customGrids?.collectAsState()?.value.orEmpty()
+    val customGrids = host?.customGrids?.collectAsStateWithLifecycle()?.value.orEmpty()
     val statusLabel = when (val st = localStatus) {
         is LocalGridStatus.Hosting -> stringResource(R.string.shell_dest_local_grid_running, st.loginUrl)
         is LocalGridStatus.Starting -> stringResource(R.string.shell_dest_local_grid_starting)
@@ -2311,8 +2311,8 @@ fun GridConsoleScreen(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GRID_CONSOLE] ?: "all"
     var activeLevels by remember { mutableStateOf(GridConsoleLogic.severitiesForSubView(activeSubView)) }
     var filterQuery by remember { mutableStateOf("") }
