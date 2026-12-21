@@ -96,7 +96,7 @@ fun GesturesScreen(host: ViewerHost) {
     val defaultLocale = Locale.getDefault()
     var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedGestures by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(inv.items, inv.folders, inv.libraryRootId, inv.libraryOwnerId, activeLocaleTags, defaultLocale) {
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
             queryChanged = false,
             isCrawling = crawlProgress.isCrawling,
@@ -106,8 +106,10 @@ fun GesturesScreen(host: ViewerHost) {
             delay(debounceMs)
         }
         inventoryGestures = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
-            items = inv.items,
+            state = inv,
             assetType = InventoryActionLogic.ASSET_GESTURE,
+            excludeTrash = true,
+            excludeLibrary = true,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
         )

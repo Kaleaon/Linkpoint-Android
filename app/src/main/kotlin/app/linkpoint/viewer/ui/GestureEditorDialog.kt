@@ -535,7 +535,11 @@ internal object GestureEditorLogic {
 }
 
 internal fun GestureAuthoringFailure.formatLocalized(context: Context): String = when (error) {
+    GestureAuthoringError.LINK_TARGET_NOT_LOADED -> context.getString(R.string.world_gesture_editor_error_link_not_loaded)
+
     GestureAuthoringError.LIBRARY_GESTURE_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_readonly)
+
+    GestureAuthoringError.GESTURE_IN_TRASH -> context.getString(R.string.world_gesture_editor_error_in_trash)
 
     GestureAuthoringError.NO_MODIFY_PERMISSION -> context.getString(
         R.string.world_gesture_editor_error_no_modify,
@@ -543,6 +547,8 @@ internal fun GestureAuthoringFailure.formatLocalized(context: Context): String =
     )
 
     GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
+
+    GestureAuthoringError.TRASH_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_trash_folder)
 
     GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
 
@@ -571,6 +577,8 @@ internal fun GestureAuthoringFailure.formatLocalized(context: Context): String =
         R.string.world_gesture_editor_error_save_state,
         detail.orEmpty(),
     )
+
+    GestureAuthoringError.INVALID_ASSET_ID -> context.getString(R.string.world_gesture_editor_error_invalid_asset_id)
 
     GestureAuthoringError.CREATE_TIMEOUT -> context.getString(
         R.string.world_gesture_editor_error_create_timeout,

@@ -1201,4 +1201,20 @@ class GestureEditorComposeRobolectricTest {
         assertEquals(app.linkpoint.core.tools.GestureEngine.KEY_F4, mode.initialAsset.key)
         assertEquals(app.linkpoint.core.tools.GestureEngine.MASK_ALT, mode.initialAsset.mask)
     }
+
+    @Test
+    fun formatLocalizedMapsEveryGestureAuthoringErrorToNonBlankMessage() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (error in GestureAuthoringError.entries) {
+            val failure = GestureAuthoringIoException(
+                error = error,
+                message = "fallback",
+                itemName = "Wave",
+                httpStatus = 500,
+                detail = "rejected",
+            )
+            val localized = failure.formatLocalized(context)
+            assertTrue("Expected non-blank localized message for $error", localized.isNotBlank())
+        }
+    }
 }
