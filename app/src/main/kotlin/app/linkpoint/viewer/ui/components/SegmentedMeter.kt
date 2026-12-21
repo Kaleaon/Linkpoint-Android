@@ -1,0 +1,191 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import kotlin.math.roundToInt
+
+/**
+ * Semantic health tone resolved for active ticks in [SegmentedMeter].
+ */
+enum class SegmentedMeterTone {
+    NOMINAL,
+    WARNING,
+    CRITICAL,
+    MUTED,
+}
+
+/**
+ * Pure, JVM-testable visual state resolved for [SegmentedMeter].
+ */
+@Immutable
+data class SegmentedMeterState(
+    val filledSegments: Int,
+    val normalizedProgress: Float,
+    val clampedValue: Float?,
+    val tone: SegmentedMeterTone,
+)
+
+/**
+ * Resolves discrete segment fill count, normalized progress, and semantic tone for [SegmentedMeter].
+ *
+ * Enforces C.17 freshness semantics: when [isLive] is `false` or [value] is `null` / non-finite,
+ * the returned [SegmentedMeterState.tone] is always [SegmentedMeterTone.MUTED] so stale or absent
+ * metrics never display nominal, warning, or critical alert colors.
+ */
+fun resolveSegmentedMeterState(
+    value: Float?,
+    min: Float = 0f,
+    max: Float = 100f,
+    segments: Int = 15,
+    isLive: Boolean = true,
+    higherIsBetter: Boolean = true,
+    warnThreshold: Float? = null,
+    criticalThreshold: Float? = null,
+): SegmentedMeterState {
+    val safeSegments = segments.coerceAtLeast(1)
+    val safeMax = if (max > min) max else min + 1f
+    val clamped = value?.takeIf { it.isFinite() }?.coerceIn(min, safeMax)
+    val progress = if (clamped != null) {
+        ((clamped - min) / (safeMax - min)).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val filled = if (clamped != null) {
+        (progress * safeSegments).roundToInt().coerceIn(0, safeSegments)
+    } else {
+        0
+    }
+    val tone = when {
+        !isLive || clamped == null -> SegmentedMeterTone.MUTED
+
+        higherIsBetter -> when {
+            criticalThreshold != null && clamped < criticalThreshold -> SegmentedMeterTone.CRITICAL
+            warnThreshold != null && clamped < warnThreshold -> SegmentedMeterTone.WARNING
+            else -> SegmentedMeterTone.NOMINAL
+        }
+
+        else -> when {
+            criticalThreshold != null && clamped > criticalThreshold -> SegmentedMeterTone.CRITICAL
+            warnThreshold != null && clamped > warnThreshold -> SegmentedMeterTone.WARNING
+            else -> SegmentedMeterTone.NOMINAL
+        }
+    }
+    return SegmentedMeterState(
+        filledSegments = filled,
+        normalizedProgress = progress,
+        clampedValue = clamped,
+        tone = tone,
+    )
+}
+
+/**
+ * Resolves the discrete block corner radius from the active layout pack's [CornerProfile].
+ */
+fun resolveSegmentedMeterCornerRadiusDp(
+    cornerProfile: CornerProfile,
+    height: Dp,
+): Dp = when (cornerProfile) {
+    CornerProfile.SHARP -> 0.dp
+    CornerProfile.ROUNDED -> 2.dp
+    CornerProfile.PILLED -> height / 2f
+}
+
+/**
+ * Reusable discrete segmented health meter that renders [segments] equal-width blocks,
+ * adapts block corner radius to [LocalLinkpointLook.current], shifts active ticks across
+ * nominal/warning/error colors when live (or muted neutral when stale/offline), and exposes
+ * Compose accessibility [progressBarRangeInfo] and [contentDescription] semantics.
+ */
+@Composable
+fun SegmentedMeter(
+    value: Float?,
+    modifier: Modifier = Modifier,
+    min: Float = 0f,
+    max: Float = 100f,
+    segments: Int = 15,
+    isLive: Boolean = true,
+    higherIsBetter: Boolean = true,
+    warnThreshold: Float? = null,
+    criticalThreshold: Float? = null,
+    nominalColor: Color = LocalLinkpoint.current.ok,
+    warnColor: Color = LocalLinkpoint.current.warn,
+    errorColor: Color = MaterialTheme.colorScheme.error,
+    mutedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    inactiveColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    height: Dp = 8.dp,
+    segmentGap: Dp = 2.dp,
+    contentDescription: String? = null,
+) {
+    val look = LocalLinkpointLook.current
+    val safeSegments = segments.coerceAtLeast(1)
+    val safeMax = if (max > min) max else min + 1f
+    val state = resolveSegmentedMeterState(
+        value = value,
+        min = min,
+        max = safeMax,
+        segments = safeSegments,
+        isLive = isLive,
+        higherIsBetter = higherIsBetter,
+        warnThreshold = warnThreshold,
+        criticalThreshold = criticalThreshold,
+    )
+    val activeColor = when (state.tone) {
+        SegmentedMeterTone.NOMINAL -> nominalColor
+        SegmentedMeterTone.WARNING -> warnColor
+        SegmentedMeterTone.CRITICAL -> errorColor
+        SegmentedMeterTone.MUTED -> mutedColor
+    }
+    val cornerRadiusDp = resolveSegmentedMeterCornerRadiusDp(look.cornerProfile, height)
+    val rangeInfo = ProgressBarRangeInfo(
+        current = state.clampedValue ?: min,
+        range = min..safeMax,
+        steps = safeSegments,
+    )
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = rangeInfo
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            },
+    ) {
+        val gapPx = segmentGap.toPx()
+        val totalGapPx = gapPx * (safeSegments - 1)
+        val blockWidth = ((size.width - totalGapPx) / safeSegments).coerceAtLeast(1f)
+        val blockHeight = size.height
+        val radiusPx = cornerRadiusDp.toPx().coerceAtMost(minOf(blockWidth, blockHeight) / 2f)
+        val cornerRadius = CornerRadius(radiusPx, radiusPx)
+        for (i in 0 until safeSegments) {
+            val left = i * (blockWidth + gapPx)
+            val fill = if (i < state.filledSegments) activeColor else inactiveColor
+            drawRoundRect(
+                color = fill,
+                topLeft = Offset(left, 0f),
+                size = Size(blockWidth, blockHeight),
+                cornerRadius = cornerRadius,
+            )
+        }
+    }
+}

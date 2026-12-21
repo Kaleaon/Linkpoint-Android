@@ -32,7 +32,6 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
@@ -52,7 +51,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldPresentationAndCockpitTest {
 
     @get:Rule
@@ -1045,7 +1043,7 @@ class WorldPresentationAndCockpitTest {
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
                     worldKeyboardFocusActive = viewportHoldsFocus,
-                    modifier = Modifier.theaterCockpitFocusAndEscape(
+                    modifier = Modifier.worldHudFocusAndEscape(
                         onFocusChanged = { composeHudFocused = it },
                         canClearFocusOnEscape = {
                             shouldClearTheaterCockpitFocusOnEscape(

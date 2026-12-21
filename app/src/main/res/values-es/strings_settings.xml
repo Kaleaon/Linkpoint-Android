@@ -401,8 +401,16 @@
         <item quantity="other">RLVa activo (%1$d restricciones)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa desactivado</string>
+    <string name="settings_appearance_badge_crt_off">CRT DESACTIVADO</string>
+    <string name="settings_appearance_badge_crt_on">CRT ACTIVADO</string>
+    <string name="settings_appearance_badge_crt_paused">CRT PAUSADO</string>
+    <string name="settings_appearance_badge_glass_off">VIDRIO DESACTIVADO</string>
+    <string name="settings_appearance_badge_glass_on">VIDRIO ACTIVADO</string>
+    <string name="settings_appearance_badge_glass_paused">VIDRIO PAUSADO</string>
     <string name="settings_appearance_colour_presets_title">Preajustes de color (%1$d)</string>
     <string name="settings_appearance_corners_value">Esquinas: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT desactivado</string>
+    <string name="settings_appearance_crt_on">CRT activado</string>
     <string name="settings_appearance_crt_summary">Sutil textura CRT retro sobre el estilo Pip-Boy</string>
     <string name="settings_appearance_crt_title">Líneas CRT y viñeta de fósforo</string>
     <string name="settings_appearance_density_value">Densidad: %1$s</string>
@@ -415,6 +423,8 @@
     <string name="settings_appearance_layout_pack_title">Paquete de diseño (%1$d)</string>
     <string name="settings_appearance_minimize_all">Minimizar todo</string>
     <string name="settings_appearance_minimize_group_action">Minimizar %1$s</string>
+    <string name="settings_appearance_mode_dark">Oscuro</string>
+    <string name="settings_appearance_mode_light">Claro</string>
     <string name="settings_appearance_motion_value">Movimiento: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Paleta oscura</string>
     <string name="settings_appearance_palette_light_cd">Paleta clara</string>
@@ -422,6 +432,9 @@
     <string name="settings_appearance_picker_active">Activo: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Geometría estructural, encuadre, tipografía y cromo de navegación - se combina independientemente con cualquiera de los presets de color %1$s.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Pulsa cualquier grupo preestablecido a continuación para ampliar</string>
+    <string name="settings_appearance_preview_chip_friends">Amigos</string>
+    <string name="settings_appearance_preview_chip_groups">Grupos</string>
+    <string name="settings_appearance_preview_chip_nearby">Cerca</string>
     <string name="settings_auto_replace_add_entry">Añadir entrada</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Añadir entrada de autorreemplazo</string>
     <string name="settings_auto_replace_back_cd">Atrás</string>
@@ -683,9 +696,18 @@
     <string name="settings_chat_ai_title">IA de chat en el dispositivo</string>
     <string name="settings_chat_ai_wifi_only_summary">Esperar Wi-Fi sin medición antes de descargar modelos opcionales</string>
     <string name="settings_chat_ai_wifi_only_title">Solo Wi-Fi para modelos de IA</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Enviar el texto que empieza por : tal cual sin convertirlo en gestos /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Convertir poses iniciales : y :\' en gestos /me en el canal 0, MI y chat de grupo</string>
+    <string name="settings_chat_allow_mu_pose_title">Permitir poses MU*</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Enviar comentarios fuera de personaje (( y [[ sin añadir delimitadores de cierre</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Añadir automáticamente )) o ]] a comentarios fuera de personaje sin cerrar</string>
+    <string name="settings_chat_auto_close_ooc_title">Cerrar delimitadores OOC automáticamente</string>
     <string name="settings_chat_auto_replace_summary_off">Desactivado — las abreviaturas y correcciones del chat se envían tal como se escriben</string>
     <string name="settings_chat_auto_replace_summary_on">Activado — expande palabras clave configuradas en el chat local, MI y grupos</string>
     <string name="settings_chat_auto_replace_title">Autorreemplazar palabras clave del chat</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Enviar mensajes en un solo paquete sin dividir a los 1.023 bytes</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Dividir mensajes de más de 1.023 bytes en límites de palabras en paquetes ordenados</string>
+    <string name="settings_chat_auto_split_long_messages_title">Dividir mensajes largos automáticamente</string>
     <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
     <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
     <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
@@ -1704,6 +1726,21 @@
     <string name="settings_outfits_status_deleted_outfit">Atuendo \"%1$s\" eliminado</string>
     <string name="settings_outfits_status_removed_outfit">Se quitó %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Atuendo renombrado a \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Duración del desvanecimiento</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d segundo</item>
+        <item quantity="many">%1$d segundos</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Desactivado — solo los avatares cercanos muestran burbujas de chat</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Activo — los objetos que hablan en el mundo también muestran burbujas</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Mostrar burbujas de chat de objetos con scripts</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Opacidad de las burbujas</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Ajusta la translucidez de las burbujas de diálogo en el mundo del 40% al 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Burbujas de chat sobre cabezas en el mundo</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Desactivado — el chat local cercano aparece solo en la hoja de chat</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Activo — aparecen burbujas de diálogo flotantes sobre los avatares que hablan en la escena 3D (separadas de las burbujas de notificación de Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Mostrar burbujas de chat sobre cabezas</string>
     <string name="settings_panel_category_appearance">Apariencia</string>
     <string name="settings_panel_category_connectivity">Conectividad</string>
     <string name="settings_panel_category_controls">Controles</string>
