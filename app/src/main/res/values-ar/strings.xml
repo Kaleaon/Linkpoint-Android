@@ -1398,8 +1398,8 @@
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
     <string name="offline_grid_active_resident_label">المقيم النشط: %1$s</string>
     <string name="offline_grid_asset_add_btn">إضافة</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم L$%3$d عبر NewFileAgentInventory.</string>
-    <string name="offline_grid_asset_fee_confirm_body_free">رفع %1$s (%2$s) إلى Second Life مجاني على هذه الشبكة (L$0).</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_free">رفع %1$s (%2$s) إلى Second Life مجاني على هذه الشبكة (&#x2066;L$0&#x2069;).</string>
     <string name="offline_grid_asset_fee_confirm_title">تأكيد الرفع إلى Second Life</string>
     <string name="offline_grid_asset_quoting">جارٍ طلب عرض رسوم الرفع في Second Life…</string>
     <string name="offline_grid_asset_size_label">الحجم: %1$s</string>
