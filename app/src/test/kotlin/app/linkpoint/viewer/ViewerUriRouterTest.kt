@@ -32,7 +32,7 @@ class ViewerUriRouterTest {
         var confirmChatCommand: Pair<Int, String>? = null
         var webCaution: Triple<String, String, String?>? = null
         var localRegionPairing: PairingPayload.LocalRegion? = null
-        var routineTrigger: Pair<PairingPayload.RoutineTrigger, String?>? = null
+        var routineTrigger: Pair<PairingPayload.RoutineTrigger, TriggerSource>? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -91,9 +91,9 @@ class ViewerUriRouterTest {
 
         override fun onRunRoutineTrigger(
             payload: PairingPayload.RoutineTrigger,
-            sourceLabel: String?,
+            triggerSource: TriggerSource,
         ) {
-            routineTrigger = payload to sourceLabel
+            routineTrigger = payload to triggerSource
         }
 
         override fun onRecordBreadcrumb(
@@ -229,8 +229,20 @@ class ViewerUriRouterTest {
         val router = ViewerUriRouter(target)
 
         val validUri = PairingPayloadCodec.encodeRoutineTrigger("club_night_01")!!
-        assertTrue(router.route(validUri, sourceLabel = "QR"))
-        assertEquals(PairingPayload.RoutineTrigger("club_night_01") to "QR", target.routineTrigger)
+        assertTrue(router.route(validUri))
+        assertEquals(PairingPayload.RoutineTrigger("club_night_01") to TriggerSource.Uri, target.routineTrigger)
+
+        assertTrue(router.route(validUri, triggerSource = TriggerSource.Qr(title = "Club Poster")))
+        assertEquals(
+            PairingPayload.RoutineTrigger("club_night_01") to TriggerSource.Qr(title = "Club Poster"),
+            target.routineTrigger,
+        )
+
+        assertTrue(router.route(validUri, sourceLabel = "Partner Notice"))
+        assertEquals(
+            PairingPayload.RoutineTrigger("club_night_01") to TriggerSource.Custom("Partner Notice"),
+            target.routineTrigger,
+        )
 
         target.routineTrigger = null
         assertFalse(router.route("linkpoint://routine/club_night_01?extra=1"))

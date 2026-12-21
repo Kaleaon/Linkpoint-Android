@@ -385,4 +385,61 @@ class LindenLedgerStoreTest {
         cells.add(current.toString())
         return cells
     }
+
+    @Test
+    fun byteAccountingUpdateLimitsAndOldestFirstReclaimBytes() {
+        val root = tempFolder.newFolder("linden_ledger_limits_reclaim")
+        val agniAccount = canonicalAccount("agni", 'a')
+        val osgridAccount = canonicalAccount("osgrid", 'b')
+        val store = LindenLedgerStore(rootDir = root, maxRecords = 100, maxTotalBytes = 1024L * 1024L)
+
+        fun record(key: String, ts: Long, desc: String): LindenLedgerRecord = LindenLedgerRecord(
+            recordKey = key,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.fromString("11111111-1111-1111-1111-111111111111"),
+            targetName = "Vendor",
+            isResident = false,
+            amount = 10,
+            description = desc,
+            timestampMs = ts,
+        )
+
+        val _ = store.upsertAll(
+            agniAccount,
+            (1..6).map { i -> record("agni_$i", 1_000L + i * 100L, "payload_${"x".repeat(80)}_$i") },
+        )
+        val _ = store.upsertAll(
+            osgridAccount,
+            (1..4).map { i -> record("osgrid_$i", 2_000L + i * 100L, "payload_${"y".repeat(80)}_$i") },
+        )
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) > 0L)
+        assertTrue((perGrid["osgrid"] ?: 0L) > 0L)
+        assertEquals(perGrid.values.sum(), store.totalBytesOnDisk())
+
+        // updateLimits immediately trims per-account record count (oldest dropped first).
+        store.updateLimits(maxRecords = 3, maxTotalBytes = 1024L * 1024L)
+        assertEquals(3, store.maxRecords)
+        assertEquals(listOf("agni_6", "agni_5", "agni_4"), store.loadAll(agniAccount).map { it.recordKey })
+        assertEquals(listOf("osgrid_4", "osgrid_3", "osgrid_2"), store.loadAll(osgridAccount).map { it.recordKey })
+
+        // reclaimBytes drops oldest records across accounts first (agni rows are older than osgrid rows).
+        val bytesBeforeReclaim = store.totalBytesOnDisk()
+        val agniBytes = store.perGridBytesOnDisk()["agni"] ?: 0L
+        val purge = store.reclaimBytes(agniBytes)
+        assertTrue(purge.filesRemoved > 0)
+        assertTrue(purge.bytesFreed >= agniBytes)
+        assertTrue(store.totalBytesOnDisk() < bytesBeforeReclaim)
+        assertTrue("Older agni records should be reclaimed first", store.loadAll(agniAccount).isEmpty())
+        assertEquals(3, store.loadAll(osgridAccount).size)
+
+        // Tight global byte cap via updateLimits trims remaining records to fit under cap.
+        val singleRowApproxBytes = store.totalBytesOnDisk() / 2L
+        store.updateLimits(maxRecords = 10, maxTotalBytes = singleRowApproxBytes)
+        assertTrue(store.totalBytesOnDisk() <= singleRowApproxBytes)
+        assertTrue(store.loadAll(osgridAccount).size < 3)
+        assertEquals("osgrid_4", store.loadAll(osgridAccount).first().recordKey)
+    }
 }

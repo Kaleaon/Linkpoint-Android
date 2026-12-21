@@ -46,7 +46,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w480dp-h1400dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecentPeopleScreenRobolectricTest {
 
@@ -305,7 +304,7 @@ class RecentPeopleScreenRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h1200dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun recentPersonRowExposesSelectedSemanticsOnSplitPaneLayout() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val now = System.currentTimeMillis()

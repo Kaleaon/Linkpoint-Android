@@ -378,12 +378,59 @@ class InteractiveMapSearchTeleportTest {
     }
 
     @Test
-    fun portraitLayoutKeepsMapCanvasFixedAboveScrollableInspectorAndUsesSafeAltitude() {
-        // Portrait map height stays bounded on tall, standard, and short screens
-        assertEquals(360f, MapScreenAccessibility.computePortraitMapHeightDp(844f), 0.001f)
-        assertEquals(270f, MapScreenAccessibility.computePortraitMapHeightDp(600f), 0.001f)
-        assertEquals(180f, MapScreenAccessibility.computePortraitMapHeightDp(400f), 0.001f)
-        assertEquals(150f, MapScreenAccessibility.computePortraitMapHeightDp(300f), 0.001f)
+    fun portraitLayoutUsesFullBleedMapAdaptiveZoomStackAndSafeAltitude() {
+        // Adaptive zoom stack switches cleanly from vertical to 2x2 to horizontal on short screens
+        assertEquals(
+            MapScreenAccessibility.MapZoomStackLayout.VERTICAL,
+            MapScreenAccessibility.resolveZoomStackLayout(availableCanvasHeightDp = 780f, reservedBottomDp = 68f),
+        )
+        assertEquals(
+            MapScreenAccessibility.MapZoomStackLayout.VERTICAL,
+            MapScreenAccessibility.resolveZoomStackLayout(availableCanvasHeightDp = 300f, reservedBottomDp = 68f),
+        )
+        assertEquals(
+            MapScreenAccessibility.MapZoomStackLayout.GRID_2X2,
+            MapScreenAccessibility.resolveZoomStackLayout(availableCanvasHeightDp = 240f, reservedBottomDp = 68f),
+        )
+        assertEquals(
+            MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL,
+            MapScreenAccessibility.resolveZoomStackLayout(availableCanvasHeightDp = 160f, reservedBottomDp = 68f),
+        )
+
+        // Directional pan bar is hidden by default and enabled for TalkBack, keyboard, or explicit toggle
+        assertFalse(
+            MapScreenAccessibility.shouldShowDirectionalPanBar(
+                accessibilityEnabled = false,
+                keyboardNavigationActive = false,
+                panPadToggleEnabled = false,
+            ),
+        )
+        assertTrue(
+            MapScreenAccessibility.shouldShowDirectionalPanBar(
+                accessibilityEnabled = true,
+                keyboardNavigationActive = false,
+                panPadToggleEnabled = false,
+            ),
+        )
+        assertTrue(
+            MapScreenAccessibility.shouldShowDirectionalPanBar(
+                accessibilityEnabled = false,
+                keyboardNavigationActive = true,
+                panPadToggleEnabled = false,
+            ),
+        )
+        assertTrue(
+            MapScreenAccessibility.shouldShowDirectionalPanBar(
+                accessibilityEnabled = false,
+                keyboardNavigationActive = false,
+                panPadToggleEnabled = true,
+            ),
+        )
+
+        // Expanded inspector max height stays bounded so the map marker remains visible above the sheet
+        assertEquals(420f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(844f), 0.001f)
+        assertEquals(180f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(360f), 0.001f)
+        assertEquals(150f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(300f), 0.001f)
 
         val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
         val portraitBranch = mapSrc.substringAfter("} else if (availW >= 600.dp) {").substringAfter("} else {").substringBefore("if (showBookmarkDialog)")
@@ -392,8 +439,8 @@ class InteractiveMapSearchTeleportTest {
             portraitBranch.contains(".verticalScroll("),
         )
         assertTrue(
-            "Portrait inspector sheet must take remaining height with weight(1f)",
-            portraitBranch.contains("activeInspectorSheet(Modifier.fillMaxWidth().weight(1f))"),
+            "Portrait world map must render pinned portrait action footer",
+            portraitBranch.contains("MapPortraitActionFooter("),
         )
         assertTrue(
             "Inspector sheet must scroll internally",
