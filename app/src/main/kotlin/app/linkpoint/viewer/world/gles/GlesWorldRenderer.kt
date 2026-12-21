@@ -2372,7 +2372,7 @@ class GlesWorldRenderer(
             } else {
                 session.scene.interpolatedWorldTransform(o, nowNanos)
             } ?: continue
-            updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot)
+            updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot, nowNanos = nowNanos)
             anyDrawnMoved = true
             if (d.hasTransparentFace) {
                 resortTransparentDrawCache = true
@@ -2732,7 +2732,7 @@ class GlesWorldRenderer(
 
             keep += o.localId
             if (d.isGpuSkinned) gpuSkinnedCount++
-            updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot)
+            updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot, nowNanos = nowNanos)
         }
 
         val toRemove = drawn.keys.filter { it !in keep }
@@ -3589,6 +3589,7 @@ class GlesWorldRenderer(
         rot: Quat,
         ownerAv: SimObject?,
         attachRoot: SimObject?,
+        nowNanos: Long? = null,
     ) {
         updateGlesObjectTransform(
             d = d,
@@ -3601,6 +3602,7 @@ class GlesWorldRenderer(
             scene = session.scene,
             attachmentScratch = attachmentTransformScratch,
             txScratch = scratchTx,
+            nowNanos = nowNanos,
         )
     }
 
@@ -3620,7 +3622,9 @@ class GlesWorldRenderer(
                 dt = dt,
                 nowNanos = nowNanos,
                 elapsedSeconds = elapsedSeconds,
-                updateObjectTransform = ::updateObjectTransform,
+                updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                    updateObjectTransform(d, o, pos, rot, ownerAv, attachRoot, nowNanos = nowNanos)
+                },
                 updateRiggedPose = ::updateRiggedPose,
                 updateStaticVertices = { buf, face ->
                     val _ = GlesGeometryBuilder.updateStaticVertices(
@@ -7812,6 +7816,7 @@ internal fun updateGlesObjectTransform(
     scene: SceneStore,
     attachmentScratch: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch? = null,
     txScratch: FloatArray? = null,
+    nowNanos: Long? = null,
 ) {
     val px: Float
     val py: Float
@@ -7866,7 +7871,13 @@ internal fun updateGlesObjectTransform(
 
         d.isAnimesh -> {
             val rootWt = if (d.animeshRootLocalId != null && d.animeshRootLocalId != o.localId) {
-                scene.get(d.animeshRootLocalId)?.let { scene.worldTransform(it) }
+                scene.get(d.animeshRootLocalId)?.let { root ->
+                    if (nowNanos != null) {
+                        scene.interpolatedWorldTransform(root, nowNanos)
+                    } else {
+                        scene.worldTransform(root)
+                    }
+                }
             } else {
                 null
             }
