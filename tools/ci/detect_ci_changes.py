@@ -166,25 +166,27 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
     r"|compose_stability\.conf$"
+    r"|materials/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
     r"|tools/ci/report_benchmarks\.py$"
-    r"|core/src/main/kotlin/app/linkpoint/core/DeviceTier\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/audio/AudioUploadTranscoder\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|env|image|inventory|net|scene|sim|terrain)/"
     r"|core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
     r"|core/build\.gradle"
-    r"|\.github/actions/setup-android-(sdk|gmd)/"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|MemorySoakTelemetry)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(notifications|tiles|widgets|voice)/"
+    r"|\.github/actions/setup-(android-(sdk|gmd)|filament-matc)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|MemorySoakTelemetry|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(media|net|notifications|search|tiles|voice|widgets|xr)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/(AutoBugReporter|TeleportPssSoakReport)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(Root|LoginScreen|LoginScreenLogic|WorldScreen|WorldHudCoordinator|WorldTouchCockpit|WorldPerformanceOverlay|WorldMinimapOverlay|ProjectedWorldLabelOverlay|ViewportHoverTooltipOverlay|AssetUploadLogic)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
@@ -200,6 +202,8 @@ OPENSIM_RE = re.compile(
     r"|core/build\.gradle(\.kts)?$"
     r"|mockgrid/"
     r"|tools/opensim/"
+    r"|tools/ci/opensim_workload_baseline\.json$"
+    r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
     r"|gradle/"
@@ -616,7 +620,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "app-instrumentation":
         if not flags["app_instrumentation"]:
             lines.append(
-                "No manifest, native JNI, component entry-point, androidTest, or build changes detected; "
+                "No manifest, native JNI, shader/material, core runtime, component entry-point, androidTest, or build changes detected; "
                 "skipping Android Managed Device instrumentation tests."
             )
         else:
@@ -624,7 +628,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "app-macrobenchmark":
         if not flags["app_instrumentation"]:
             lines.append(
-                "No manifest, native JNI, component entry-point, androidTest, macrobenchmark, or build changes detected; "
+                "No manifest, native JNI, shader/material, core runtime, component entry-point, androidTest, macrobenchmark, or build changes detected; "
                 "skipping Android Managed Device macrobenchmark tests."
             )
         else:

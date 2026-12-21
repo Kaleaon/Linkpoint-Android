@@ -23,6 +23,7 @@ import sys
 from typing import Any
 
 _HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -386,8 +387,41 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
             else 1
         )
 
+        timing_mode: str | None = None
         metrics_map = entry.get("metrics")
+        timing_source: str | None = None
         if isinstance(metrics_map, dict):
+            gpu_backed_raw = metrics_map.get("frameTimingGpuBacked")
+            if isinstance(gpu_backed_raw, dict):
+                gpu_runs = _flatten_numeric_runs(gpu_backed_raw.get("runs"))
+                gpu_val = (
+                    _finite_float(gpu_backed_raw["median"], f"{suite}::{test_name}.frameTimingGpuBacked.median")
+                    if "median" in gpu_backed_raw
+                    else (_percentile(gpu_runs, 50.0) if gpu_runs else None)
+                )
+                if gpu_val is not None:
+                    timing_mode = (
+                        "SurfaceFlinger FrameTimeline (GPU-backed)"
+                        if gpu_val >= 0.5
+                        else "CPU-only emulator fallback (Choreographer+RenderThread)"
+                    )
+            raw_fallback = metrics_map.get("frameTimingCpuFallback")
+            if isinstance(raw_fallback, dict):
+                fallback_runs = _flatten_numeric_runs(raw_fallback.get("runs"))
+                fallback_val = (
+                    float(raw_fallback["maximum"])
+                    if isinstance(raw_fallback.get("maximum"), (int, float))
+                    and not isinstance(raw_fallback.get("maximum"), bool)
+                    else (
+                        float(raw_fallback["median"])
+                        if isinstance(raw_fallback.get("median"), (int, float))
+                        and not isinstance(raw_fallback.get("median"), bool)
+                        else (max(fallback_runs) if fallback_runs else 0.0)
+                    )
+                )
+                timing_source = (
+                    "cpu_only_fallback" if fallback_val > 0.0 else "surfaceflinger_frametimeline"
+                )
             for metric_name in MACROBENCHMARK_TIMING_METRICS:
                 raw_metric = metrics_map.get(metric_name)
                 if raw_metric is None:
@@ -458,7 +492,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
-                    records.append({
+                    record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
                         "metric": full_metric,
@@ -470,7 +504,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
-                    })
+                    }
+                    if timing_mode is not None:
+                        record["timingMode"] = timing_mode
+                    if timing_source is not None:
+                        record["timingSource"] = timing_source
+                    records.append(record)
 
     if not records:
         raise ValueError("Macrobenchmark JSON contained no supported startup or frame-timing metrics")
@@ -497,6 +536,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
         try:
             extracted: list[dict[str, Any]] = []
+            is_opensim = False
             if isinstance(payload, list):
                 for item in payload:
                     extracted.append(_normalize_case(item))
@@ -510,6 +550,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
             elif isinstance(payload, dict) and "metric" in payload:
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
+                is_opensim = True
                 for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
                     key = f"{profile}::{metric_name}"
                     bucket = opensim_grouped.get(key)
@@ -532,8 +573,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                     "AndroidX Macrobenchmark 'benchmarks' list, list, single record, or OpenSim workload report)"
                 )
 
-            for rec in extracted:
-                records[rec["key"]] = rec
+            if not is_opensim:
+                for rec in extracted:
+                    records[rec["key"]] = rec
         except ValueError as exc:
             parse_errors.append({
                 "file": path,
@@ -577,7 +619,7 @@ def validate_baseline_document(
         if not isinstance(commit_info, dict):
             raise ValueError(f"Baseline file {source!r} must contain a 'commit' JSON object")
         sha_val = commit_info.get("sha")
-        if not is_valid_commit_sha(sha_val):
+        if require_commit and not is_valid_commit_sha(sha_val):
             raise ValueError(
                 f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
                 f"(got {sha_val!r})"
@@ -889,11 +931,11 @@ def compare_against_baseline(
             elif not is_valid_commit_sha(sha_raw):
                 warnings.append({
                     "key": "benchmark_baseline",
-                    "kind": "uncalibrated_baseline",
+                    "kind": "invalid_baseline_commit",
                     "message": (
-                        f"Committed benchmark baseline has non-hex/placeholder commit SHA "
+                        f"Committed benchmark baseline has non-SHA commit metadata "
                         f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
-                        f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                        f"expected a 40-character hexadecimal git commit SHA from a calibrated run."
                     ),
                 })
 
@@ -964,6 +1006,7 @@ def compare_against_baseline(
                 "hardThresholdPct": default_hard,
                 "p95SoftThresholdPct": default_p95_soft,
                 "p95HardThresholdPct": default_p95_hard,
+                **({"timingMode": rec["timingMode"]} if "timingMode" in rec else {}),
             })
             continue
 
@@ -1077,7 +1120,7 @@ def compare_against_baseline(
                 ),
             })
 
-        rows.append({
+        row: dict[str, Any] = {
             "key": key,
             "suite": rec["suite"],
             "metric": rec["metric"],
@@ -1098,7 +1141,12 @@ def compare_against_baseline(
             "hardThresholdPct": hard_pct,
             "p95SoftThresholdPct": p95_soft_pct,
             "p95HardThresholdPct": p95_hard_pct,
-        })
+        }
+        if "timingMode" in rec:
+            row["timingMode"] = rec["timingMode"]
+        if "timingSource" in rec:
+            row["timingSource"] = rec["timingSource"]
+        rows.append(row)
 
     return {
         "rows": rows,
@@ -1173,12 +1221,14 @@ def build_baseline_document(
 
     commit_meta = {"sha": "local", "ref": "local", "timestampUtc": ""}
     for key in sorted(records.keys()):
-        commit_meta = records[key].get("commit", commit_meta)
+        commit_meta = dict(records[key].get("commit", commit_meta))
         break
     if not is_valid_commit_sha(commit_meta.get("sha")):
         env_commit = _default_env_commit()
         if is_valid_commit_sha(env_commit.get("sha")):
             commit_meta = env_commit
+    if not str(commit_meta.get("timestampUtc") or "").strip() and is_valid_commit_sha(commit_meta.get("sha")):
+        commit_meta["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     benchmarks: dict[str, dict[str, Any]] = {}
     for key in sorted(records.keys()):
@@ -1207,12 +1257,17 @@ def build_baseline_document(
                     entry[override_key] = prev[override_key]
         benchmarks[key] = entry
 
-    return {
+    out_doc: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
-        "defaults": defaults,
-        "commit": commit_meta,
-        "benchmarks": benchmarks,
     }
+    if isinstance(existing_baseline, dict):
+        for meta_key in ("environment", "notes"):
+            if isinstance(existing_baseline.get(meta_key), str) and existing_baseline[meta_key].strip():
+                out_doc[meta_key] = existing_baseline[meta_key]
+    out_doc["defaults"] = defaults
+    out_doc["commit"] = commit_meta
+    out_doc["benchmarks"] = benchmarks
+    return out_doc
 
 
 def emit_annotations(
@@ -1280,8 +1335,32 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
+    timing_modes = sorted({str(row["timingMode"]) for row in rows if row.get("timingMode")})
+    if timing_modes:
+        lines.append(f"**Frame Timing Mode:** {', '.join(f'`{m}`' for m in timing_modes)}")
     if write_baseline_path:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
+    cpu_fallback_cases = sorted({
+        row["metric"].split(".", 1)[0]
+        for row in rows
+        if row.get("timingSource") == "cpu_only_fallback"
+    })
+    sf_cases = sorted({
+        row["metric"].split(".", 1)[0]
+        for row in rows
+        if row.get("timingSource") == "surfaceflinger_frametimeline"
+    })
+    if cpu_fallback_cases:
+        lines.append(
+            f"**Frame Timing Source:** `cpu_only_fallback` (SurfaceFlinger FrameTimeline unavailable; "
+            f"GPU/presentation latency excluded) for {len(cpu_fallback_cases)} case(s): "
+            f"{', '.join(f'`{c}`' for c in cpu_fallback_cases)}"
+        )
+    elif sf_cases:
+        lines.append(
+            f"**Frame Timing Source:** `surfaceflinger_frametimeline` "
+            f"(GPU and presentation latency included) for {len(sf_cases)} case(s)."
+        )
     lines.append("")
 
     if file_count == 0:

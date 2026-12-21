@@ -143,6 +143,7 @@ object WorldLabelProjector {
         viewportWidth: Int = width,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -165,6 +166,7 @@ object WorldLabelProjector {
         viewportWidth = viewportWidth,
         avatarPoseProvider = avatarPoseProvider,
         hideSelfAttachments = hideSelfAttachments,
+        hideSelfHeadOnly = hideSelfHeadOnly,
     )
 
     /**
@@ -193,6 +195,7 @@ object WorldLabelProjector {
         viewportWidth: Int = width,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
     ): List<ProjectedWorldLabel> {
         val includeNameplates = showAvatarNameplates && allowAvatarNames
         if (!showHoverText && !includeNameplates) return emptyList()
@@ -275,7 +278,15 @@ object WorldLabelProjector {
                     if (ownerAv != null) {
                         val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
                             (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
-                        if (hideSelfAttachments && isSelfOwner) continue
+                        if (shouldHideSelfAttachmentLabel(
+                                isSelfOwner = isSelfOwner,
+                                attachmentPoint = attachRoot.attachmentPoint,
+                                hideSelfAttachments = hideSelfAttachments,
+                                hideSelfHeadOnly = hideSelfHeadOnly,
+                            )
+                        ) {
+                            continue
+                        }
                         val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: continue
                         val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
                         val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
@@ -392,6 +403,7 @@ object WorldLabelProjector {
         viewportWidth: Int = width,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
     ): List<ProjectedScriptErrorBadge> {
         if (groups.isEmpty()) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -420,7 +432,15 @@ object WorldLabelProjector {
                 if (ownerAv != null) {
                     val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
                         (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
-                    if (hideSelfAttachments && isSelfOwner) continue
+                    if (shouldHideSelfAttachmentLabel(
+                            isSelfOwner = isSelfOwner,
+                            attachmentPoint = attachRoot.attachmentPoint,
+                            hideSelfAttachments = hideSelfAttachments,
+                            hideSelfHeadOnly = hideSelfHeadOnly,
+                        )
+                    ) {
+                        continue
+                    }
                     val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: continue
                     val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
                     val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
@@ -480,6 +500,20 @@ object WorldLabelProjector {
             ArrayList(candidates.subList(0, maxBadges))
         } else {
             candidates
+        }
+    }
+
+    private fun shouldHideSelfAttachmentLabel(
+        isSelfOwner: Boolean,
+        attachmentPoint: Int,
+        hideSelfAttachments: Boolean,
+        hideSelfHeadOnly: Boolean,
+    ): Boolean {
+        if (!isSelfOwner) return false
+        return if (hideSelfHeadOnly) {
+            AttachmentPoint.isHeadRegion(attachmentPoint)
+        } else {
+            hideSelfAttachments
         }
     }
 

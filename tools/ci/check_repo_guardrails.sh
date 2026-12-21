@@ -504,7 +504,26 @@ PY
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_composable_size.py --repo-root "$REPO_ROOT"
-./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
+IMPORT_BUILD_BASE_REF=""
+if [ "${GITHUB_EVENT_NAME:-}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA:-}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+  IMPORT_BUILD_BASE_REF="${MERGE_GROUP_BASE_SHA}"
+elif [ -n "${PR_BASE_SHA:-}" ] && [ "${PR_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+  IMPORT_BUILD_BASE_REF="${PR_BASE_SHA}"
+elif [ -n "${MERGE_GROUP_BASE_SHA:-}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+  IMPORT_BUILD_BASE_REF="${MERGE_GROUP_BASE_SHA}"
+fi
+
+if [ -n "${IMPORT_BUILD_BASE_REF}" ]; then
+  if ! git -C "$REPO_ROOT" cat-file -e "${IMPORT_BUILD_BASE_REF}^{commit}" 2>/dev/null; then
+    git -C "$REPO_ROOT" fetch --no-tags --depth=1 origin "${IMPORT_BUILD_BASE_REF}"
+  fi
+  ./tools/ci/check_import_build_budget.py \
+    --repo-root "$REPO_ROOT" \
+    --base-ref "${IMPORT_BUILD_BASE_REF}" \
+    --block-growth-below-headroom 25
+else
+  ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
+fi
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json

@@ -271,10 +271,18 @@ class MockGrid(
     )
 
     @Volatile var currentBalance: Int = 1234
-    data class RecordedTransfer(val sourceId: UUID, val destId: UUID, val amount: Int, val transactionType: Int, val description: String)
+    data class RecordedTransfer(
+        val sourceId: UUID,
+        val destId: UUID,
+        val amount: Int,
+        val transactionType: Int,
+        val description: String,
+        val flags: Int = 0,
+    )
     val moneyTransfers = java.util.concurrent.CopyOnWriteArrayList<RecordedTransfer>()
     val payPriceConfigs = java.util.concurrent.ConcurrentHashMap<UUID, Pair<Int, List<Int>>>()
     val objectMetadata = java.util.concurrent.ConcurrentHashMap<UUID, Triple<UUID, String, String>>()
+    val objectGroupIds = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
 
     companion object {
         val TEX_CHECKER = UUID.fromString("c0c0c0c0-0000-4000-8000-000000000001")
@@ -1150,7 +1158,8 @@ class MockGrid(
 
                             else -> Triple(FRIEND, "Mock Vendor", "Scripted vendor")
                         }
-                        val groupId = if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
+                        val groupId = objectGroupIds[objectId]
+                            ?: if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
                         val w = WireWriter()
                             .u32(reqFlags)
                             .uuid(objectId)
@@ -1167,13 +1176,13 @@ class MockGrid(
                         r.uuid() // AgentID, SessionID
                         val sourceId = r.uuid()
                         val destId = r.uuid()
-                        r.u8() // Flags
+                        val flags = r.u8() // Flags
                         val amount = r.s32()
                         r.u8()
                         r.u8() // AggregatePermNextOwner, AggregatePermInventory
                         val txType = r.s32()
                         val desc = r.str1()
-                        moneyTransfers += RecordedTransfer(sourceId, destId, amount, txType, desc)
+                        moneyTransfers += RecordedTransfer(sourceId, destId, amount, txType, desc, flags)
                         val txId = UUID.randomUUID()
                         if (amount in 1..currentBalance) {
                             currentBalance -= amount

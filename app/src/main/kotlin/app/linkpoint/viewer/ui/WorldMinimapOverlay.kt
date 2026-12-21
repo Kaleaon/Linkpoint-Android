@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -118,6 +117,7 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -139,7 +140,6 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
@@ -636,6 +636,7 @@ fun WorldMinimapOverlay(
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
+    mapTileLoader: MapTileLoader? = null,
     terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
@@ -693,6 +694,7 @@ fun WorldMinimapOverlay(
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
         mapServerUrl = mapServerUrl,
+        mapTileLoader = mapTileLoader,
         terrainTileBitmapFlow = terrainTileBitmapFlow,
         parcelOverlaySnapshot = parcelOverlaySnapshot,
         showPropertyLines = showPropertyLines,
@@ -756,6 +758,7 @@ fun WorldMinimapOverlay(
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
+    mapTileLoader: MapTileLoader? = null,
     terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
@@ -1251,13 +1254,8 @@ fun WorldMinimapOverlay(
                             modifier = backdropModifier,
                         )
                     }
-                    if (backdropUrl != null) {
-                        AsyncImage(
-                            model = backdropUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = backdropModifier,
-                        )
+                    if (backdropUrl != null && mapTileLoader != null) {
+                        MapTileImage(backdropUrl, mapTileLoader, ContentScale.FillBounds, backdropModifier)
                     }
                     if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
                         val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
@@ -1873,7 +1871,7 @@ private fun MinimapOverflowMenuButton(
                 onClick = { onToggleShoutRing(!state.showShoutRing) },
                 modifier = Modifier.testTag("minimap_menu_shout_ring"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_auto_center)) },
                 leadingIcon = {
@@ -1921,7 +1919,7 @@ private fun MinimapOverflowMenuButton(
                 },
                 modifier = Modifier.testTag("minimap_menu_clear_all_marks"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_show_objects)) },
                 leadingIcon = {
@@ -1955,7 +1953,7 @@ private fun MinimapOverflowMenuButton(
                 onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
                 modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_about_land)) },
                 leadingIcon = {
@@ -1978,7 +1976,7 @@ private fun MinimapOverflowMenuButton(
                 },
                 modifier = Modifier.testTag("minimap_menu_world_map"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_map_pan_north_cd)) },
                 leadingIcon = {
