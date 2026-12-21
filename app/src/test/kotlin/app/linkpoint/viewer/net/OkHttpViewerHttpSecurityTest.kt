@@ -4,6 +4,7 @@ import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.TrustedGridDomains
 import app.linkpoint.viewer.ui.selectHttpsSplashUrl
 import app.linkpoint.viewer.ui.shouldBlockSplashNavigation
 import app.linkpoint.viewer.ui.shouldBlockSplashSubresource
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionSpec
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,9 +27,11 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.SocketFactory
 import javax.xml.parsers.DocumentBuilderFactory
 
 class OkHttpViewerHttpSecurityTest {
@@ -35,6 +39,7 @@ class OkHttpViewerHttpSecurityTest {
     private data class ParsedNetworkSecurityConfig(
         val baseCleartextPermitted: Boolean?,
         val domainsByCleartext: Map<Boolean, Set<String>>,
+        val deniedDomainIncludeSubdomains: Map<String, Boolean>,
     )
 
     private fun resolveRepoFile(relativePath: String): File {
@@ -54,6 +59,7 @@ class OkHttpViewerHttpSecurityTest {
             null
         }
         val domainsByCleartext = mutableMapOf<Boolean, MutableSet<String>>()
+        val deniedDomainIncludeSubdomains = linkedMapOf<String, Boolean>()
         val domainConfigs = doc.getElementsByTagName("domain-config")
         for (i in 0 until domainConfigs.length) {
             val cfg = domainConfigs.item(i) as Element
@@ -61,10 +67,16 @@ class OkHttpViewerHttpSecurityTest {
             val bucket = domainsByCleartext.getOrPut(permitted) { linkedSetOf() }
             val domains = cfg.getElementsByTagName("domain")
             for (j in 0 until domains.length) {
-                bucket += domains.item(j).textContent.trim()
+                val domainEl = domains.item(j) as Element
+                val domainName = domainEl.textContent.trim()
+                bucket += domainName
+                if (!permitted) {
+                    deniedDomainIncludeSubdomains[domainName] =
+                        domainEl.getAttribute("includeSubdomains").toBooleanStrictOrNull() ?: false
+                }
             }
         }
-        return ParsedNetworkSecurityConfig(baseCleartext, domainsByCleartext)
+        return ParsedNetworkSecurityConfig(baseCleartext, domainsByCleartext, deniedDomainIncludeSubdomains)
     }
 
     @Test
@@ -445,6 +457,99 @@ class OkHttpViewerHttpSecurityTest {
                 assertEquals("Loopback listener must never be contacted", 0, loopbackHits.get())
             } finally {
                 acceptJob.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun networkSecurityConfigsDenyCleartextForAllTrustedGridDomains() {
+        val configPaths = listOf(
+            "app/src/main/res/xml/network_security_config.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+        )
+        for (path in configPaths) {
+            val parsed = parseNetworkSecurityConfig(path)
+            val deniedDomains = parsed.domainsByCleartext[false].orEmpty()
+            for (domain in TrustedGridDomains.DOMAINS) {
+                assertTrue(
+                    "$path must deny cleartext traffic for trusted domain $domain",
+                    domain in deniedDomains,
+                )
+                assertEquals(
+                    "$path must set includeSubdomains=\"true\" for trusted domain $domain",
+                    true,
+                    parsed.deniedDomainIncludeSubdomains[domain],
+                )
+            }
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpAllowsSecondLifeIoHttpsOverPrivateProxyAndBlocksCleartextAndSpoofed() = runBlocking {
+        val sentinel = "simulated-connect-after-policy-pass"
+        val socketAttempts = AtomicInteger(0)
+        val failingSocketFactory = object : SocketFactory() {
+            private fun abort(): Nothing {
+                socketAttempts.incrementAndGet()
+                throw IOException(sentinel)
+            }
+
+            override fun createSocket(): Socket = abort()
+            override fun createSocket(host: String, port: Int): Socket = abort()
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = abort()
+            override fun createSocket(host: InetAddress, port: Int): Socket = abort()
+            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = abort()
+        }
+        val baseClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .socketFactory(failingSocketFactory)
+            .build()
+
+        val proxyAddresses = listOf(
+            InetAddress.getByAddress(byteArrayOf(10, 20, 13, 21)), // RFC 1918
+            InetAddress.getByAddress(byteArrayOf(100, 64, 1, 10)), // CGNAT
+            InetAddress.getByName("fd00::1"), // ULA IPv6
+        )
+
+        for (proxy in proxyAddresses) {
+            val policy = EndpointPolicy.withResolver(allowsLocal = false) { listOf(proxy) }
+            val http = OkHttpViewerHttp(baseClient = baseClient, endpointPolicy = policy)
+
+            for (allowedUrl in listOf(
+                "https://simhost-01.agni.secondlife.io:12043/cap/eq",
+                "https://simhost-02.aditi.secondlife.io:12043/cap/tex",
+                "https://status.secondlifegrid.net/api/v2/summary.json",
+            )) {
+                val before = socketAttempts.get()
+                val thrown = assertThrows(IOException::class.java) {
+                    runBlocking { http.get(allowedUrl) }
+                }
+                assertFalse(
+                    "Expected HTTPS $allowedUrl over $proxy to pass EndpointPolicy, got $thrown",
+                    thrown is EndpointBlockedException,
+                )
+                assertEquals(sentinel, thrown.message)
+                assertEquals(before + 1, socketAttempts.get())
+            }
+
+            for (blockedUrl in listOf(
+                "http://simhost-01.agni.secondlife.io:12043/cap/eq",
+                "https://evilsecondlife.io/cap/eq",
+                "https://simhost.agni.secondlife.io.evil.example/cap/eq",
+            )) {
+                val before = socketAttempts.get()
+                assertThrows(
+                    "Expected EndpointBlockedException for $blockedUrl over $proxy",
+                    EndpointBlockedException::class.java,
+                ) {
+                    runBlocking { http.get(blockedUrl) }
+                }
+                assertEquals(
+                    "Blocked URL $blockedUrl must never reach socket creation",
+                    before,
+                    socketAttempts.get(),
+                )
             }
         }
     }
