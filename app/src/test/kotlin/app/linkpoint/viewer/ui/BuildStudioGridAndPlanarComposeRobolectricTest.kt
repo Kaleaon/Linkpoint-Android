@@ -56,7 +56,7 @@ import kotlin.math.sin
  * + Stretch Textures atomic Undo/Redo, and Planar face texture alignment.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class BuildStudioGridAndPlanarComposeRobolectricTest {
 
     @get:Rule

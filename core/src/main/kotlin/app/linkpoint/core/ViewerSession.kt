@@ -1834,6 +1834,27 @@ class ViewerSession(
     /** Bounded session-scoped LSL runtime errors and `DEBUG_CHANNEL` (`chatType == 6`) messages. */
     val scriptDebugState: StateFlow<ScriptDebugState> = _scriptDebugState
 
+    private val overheadChatBuffer = OverheadChatBuffer()
+
+    /**
+     * Active (non-expired) local chat utterances buffered per speaking avatar (and optionally per
+     * speaking in-world object when [includeObjects] is true) for 3D overhead chat bubbles.
+     */
+    fun activeOverheadChatUtterances(
+        nowMs: Long = clock(),
+        maxAgeMs: Long = OverheadChatBuffer.DEFAULT_FADE_DURATION_MS,
+        includeObjects: Boolean = false,
+    ): Map<UUID, List<OverheadChatUtterance>> = overheadChatBuffer.snapshotActive(
+        nowMs = nowMs,
+        maxAgeMs = maxAgeMs,
+        includeObjects = includeObjects,
+    )
+
+    /** Clears all buffered overhead chat bubble utterances for the current session. */
+    fun clearOverheadChatBuffer() {
+        overheadChatBuffer.clear()
+    }
+
     /** Marks all script debug entries (or entries for [objectId]) as read. */
     fun markScriptDebugRead(objectId: UUID? = null) {
         _scriptDebugState.value = scriptDebugStore.markRead(objectId)
@@ -3239,6 +3260,7 @@ class ViewerSession(
         _offers.value = emptyList()
         _dialogs.value = emptyList()
         _scriptDebugState.value = scriptDebugStore.clearAll()
+        overheadChatBuffer.clear()
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
@@ -7565,9 +7587,28 @@ class ViewerSession(
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
+                val chatEntryId = nextId()
+                val chatTimestampMs = clock()
+                if (m.sourceType != 0 &&
+                    m.chatType != ChatType.START_TYPING &&
+                    m.chatType != ChatType.STOP_TYPING
+                ) {
+                    overheadChatBuffer.record(
+                        OverheadChatUtterance(
+                            id = chatEntryId,
+                            speakerId = m.sourceId,
+                            speakerName = m.fromName,
+                            ownerId = m.ownerId.takeIf { m.sourceType == 2 && it != MuteListCodec.NULL_UUID },
+                            isObject = m.sourceType == 2,
+                            text = m.message,
+                            chatType = m.chatType,
+                            timestampMs = chatTimestampMs,
+                        ),
+                    )
+                }
                 addChat(
                     ChatEntry(
-                        nextId(),
+                        chatEntryId,
                         when (m.sourceType) {
                             0 -> ChatKind.SYSTEM
                             2 -> ChatKind.OBJECT_IM
@@ -7579,7 +7620,7 @@ class ViewerSession(
                         m.chatType,
                         null,
                         false,
-                        clock(),
+                        chatTimestampMs,
                     ),
                 )
             }
@@ -24290,9 +24331,14 @@ class ViewerSession(
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        val expectedCircuit = circuit!!
+        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
         scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
+        // Refill the invalidated contents list once the simulator has had a
+        // chance to process MoveTaskInventory; an immediate request could race
+        // it and cache the pre-move contents.
+        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -26829,6 +26875,10 @@ class ViewerSession(
         }
         _scriptDebugState.value = scriptDebugStore.purgeMuted { objectId, objectName, ownerId ->
             isMuted(objectId, objectName, MuteFlags.TEXT_CHAT) ||
+                (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
+        }
+        overheadChatBuffer.purgeMuted { speakerId, speakerName, ownerId ->
+            isMuted(speakerId, speakerName, MuteFlags.TEXT_CHAT) ||
                 (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
         }
     }
@@ -34464,6 +34514,7 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         _scriptDebugState.value = scriptDebugStore.clearAll()
+        overheadChatBuffer.clear()
         _experiencePermissions.value = emptyList()
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
@@ -34711,6 +34762,7 @@ class ViewerSession(
      * simulator confirms the transition.
      */
     fun setFlying(enabled: Boolean) {
+        if (_state.value != ConnectionState.CONNECTED) return
         if (enabled && _isSeated.value) {
             _notices.tryEmit(
                 ViewerNotice.Error(

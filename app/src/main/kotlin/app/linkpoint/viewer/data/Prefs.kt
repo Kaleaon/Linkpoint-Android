@@ -533,6 +533,33 @@ class Prefs(
         get() = sp.getBoolean("show_avatar_nameplates", true)
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
 
+    /** Show fading in-world overhead chat bubbles above speaking avatars (separate from Android OS IM notification bubbles). */
+    var showChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_SHOW_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_SHOW_CHAT_BUBBLES, v) }
+
+    /** Opacity (`0.40f..1.00f`) of translucent in-world overhead chat bubbles. */
+    var chatBubbleOpacity: Float
+        get() = sp.getFloat(KEY_CHAT_BUBBLE_OPACITY, DEFAULT_CHAT_BUBBLE_OPACITY)
+            .coerceIn(MIN_CHAT_BUBBLE_OPACITY, MAX_CHAT_BUBBLE_OPACITY)
+        set(v) = sp.edit {
+            putFloat(KEY_CHAT_BUBBLE_OPACITY, v.coerceIn(MIN_CHAT_BUBBLE_OPACITY, MAX_CHAT_BUBBLE_OPACITY))
+        }
+
+    /** Display duration in seconds (`5`, `12`, or `20`) before an in-world overhead chat bubble fades out. */
+    var chatBubbleFadeSeconds: Int
+        get() = sanitizeChatBubbleFadeSeconds(
+            sp.getInt(KEY_CHAT_BUBBLE_FADE_SECONDS, DEFAULT_CHAT_BUBBLE_FADE_SECONDS),
+        )
+        set(v) = sp.edit {
+            putInt(KEY_CHAT_BUBBLE_FADE_SECONDS, sanitizeChatBubbleFadeSeconds(v))
+        }
+
+    /** Also show in-world overhead chat bubbles above speaking scripted objects when overhead chat bubbles are enabled. */
+    var showObjectChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, false)
+        set(v) = sp.edit { putBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, v) }
+
     /** Render 3D and minimap parcel property boundary lines (`ParcelOverlay` west/south flags). */
     var showPropertyLines: Boolean
         get() = sp.getBoolean("show_property_lines", false)
@@ -790,6 +817,17 @@ class Prefs(
         const val APP_UPDATES_TONE_CHANNEL_ID = "app_updates"
         const val DEFAULT_APP_UPDATES_CHANNEL_REVISION = 1
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_SHOW_CHAT_BUBBLES = "show_chat_bubbles"
+        internal const val KEY_CHAT_BUBBLE_OPACITY = "chat_bubble_opacity"
+        internal const val KEY_CHAT_BUBBLE_FADE_SECONDS = "chat_bubble_fade_seconds"
+        internal const val KEY_SHOW_OBJECT_CHAT_BUBBLES = "show_object_chat_bubbles"
+        const val MIN_CHAT_BUBBLE_OPACITY: Float = 0.40f
+        const val MAX_CHAT_BUBBLE_OPACITY: Float = 1.00f
+        const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
+        const val DEFAULT_CHAT_BUBBLE_FADE_SECONDS: Int = 12
+        val CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS: List<Int> = listOf(5, 12, 20)
+
+        fun sanitizeChatBubbleFadeSeconds(seconds: Int): Int = if (seconds in CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) seconds else DEFAULT_CHAT_BUBBLE_FADE_SECONDS
         internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
         internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
         internal const val KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME = "keyword_alerts_include_avatar_name"

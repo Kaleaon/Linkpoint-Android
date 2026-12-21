@@ -2122,6 +2122,47 @@
     <string name="world_grief_guard_action_restore">استعادة</string>
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="zero">%1$s مرفق</item>
+        <item quantity="one">مرفق واحد (%1$s)</item>
+        <item quantity="two">مرفقان (%1$s)</item>
+        <item quantity="few">%1$s مرفقات</item>
+        <item quantity="many">%1$s مرفقًا</item>
+        <item quantity="other">%1$s مرفق</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="zero">ARC %1$s (%2$s مرفق)</item>
+        <item quantity="one">ARC %1$s (مرفق واحد: %2$s)</item>
+        <item quantity="two">ARC %1$s (مرفقان: %2$s)</item>
+        <item quantity="few">ARC %1$s (%2$s مرفقات)</item>
+        <item quantity="many">ARC %1$s (%2$s مرفقًا)</item>
+        <item quantity="other">ARC %1$s (%2$s مرفق)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="zero">%1$s جسيم</item>
+        <item quantity="one">جسيم واحد (%1$s)</item>
+        <item quantity="two">جسيمان (%1$s)</item>
+        <item quantity="few">%1$s جسيمات</item>
+        <item quantity="many">%1$s جسيمًا</item>
+        <item quantity="other">%1$s جسيم</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="zero">%1$s جسيم (%2$s%% من الميزانية)</item>
+        <item quantity="one">جسيم واحد (%1$s، %2$s%% من الميزانية)</item>
+        <item quantity="two">جسيمان (%1$s، %2$s%% من الميزانية)</item>
+        <item quantity="few">%1$s جسيمات (%2$s%% من الميزانية)</item>
+        <item quantity="many">%1$s جسيمًا (%2$s%% من الميزانية)</item>
+        <item quantity="other">%1$s جسيم (%2$s%% من الميزانية)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="zero">%1$s تشغيل/%2$s</item>
+        <item quantity="one">تشغيل واحد (%1$s)/%2$s</item>
+        <item quantity="two">تشغيلان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s تشغيلات/%2$s</item>
+        <item quantity="many">%1$s تشغيلًا/%2$s</item>
+        <item quantity="other">%1$s تشغيل/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
     <string name="world_grief_guard_incidents_header">الحوادث المسجلة (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">تم إيقاف الجسيمات وكتم الصوت ثلاثي الأبعاد وتقييد الصور الرمزية القريبة</string>

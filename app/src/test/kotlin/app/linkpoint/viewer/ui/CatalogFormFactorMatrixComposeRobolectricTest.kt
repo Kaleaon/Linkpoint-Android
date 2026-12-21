@@ -34,10 +34,10 @@ import org.robolectric.annotation.Config
 /**
  * Parameterized catalog form-factor matrix Robolectric suite covering all 23 canonical screens in
  * `linkpoint-design/docs/screen-catalog.json` across:
- * 1. `360dp` compact phone (`w360dp-h800dp-port`)
+ * 1. `360dp` compact phone (`w360dp-h800dp`)
  * 2. `600dp` foldable `BOOK` posture (`w600dp-h900dp-port`) with realistic hinge bounds via
  *    [LocalWindowPosture] and [NonWorldSplitHost]
- * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-land`) with realistic horizontal hinge
+ * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-port`) with realistic horizontal hinge
  *    bounds via [LocalWindowPosture]
  * 4. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification
  * 5. `1.5x` and `2.0x` font scales via [LocalDensity]
@@ -47,7 +47,6 @@ import org.robolectric.annotation.Config
  * per-screen diagnostic failure reporting.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @get:Rule
@@ -110,7 +109,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
@@ -170,7 +169,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun fontScale150PercentAll23CanonicalScreensRenderWithoutCrashOrOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
@@ -185,7 +184,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun fontScale200PercentAll23CanonicalScreensRenderWithoutCrashOrOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
@@ -200,7 +199,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun consolidatedObjectsAreaSearchPanelRendersAcrossLargeFontScales() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
