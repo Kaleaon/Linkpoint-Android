@@ -830,7 +830,8 @@ jobs:
         run: |
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "On-Device Thermal Stability & Telemetry Report" \
-            --results-dir app/build/outputs/managed_device_android_test_additional_output
+            --results-dir app/build/outputs/managed_device_android_test_additional_output \
+            --baseline tools/ci/thermal_stability_baseline.json
 
       - name: Save shared Gradle build cache (app-instrumentation)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'

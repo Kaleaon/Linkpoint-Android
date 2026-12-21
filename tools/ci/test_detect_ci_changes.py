@@ -605,6 +605,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/macrobenchmark_baseline.json",
             "tools/ci/pss_soak_baseline.json",
             "tools/ci/report_pss_soak.py",
+            "tools/ci/thermal_stability_baseline.json",
             "tools/ci/verify_thermal_stability_report.py",
             "tools/ci/report_benchmarks.py",
         ):
@@ -3166,6 +3167,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ("tools/ci/macrobenchmark_baseline.json", r"|tools/ci/macrobenchmark_baseline\.json$"),
             ("tools/ci/pss_soak_baseline.json", r"|tools/ci/pss_soak_baseline\.json$"),
             ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
+            ("tools/ci/thermal_stability_baseline.json", r"|tools/ci/thermal_stability_baseline\.json$"),
             ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
             ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),
         )
