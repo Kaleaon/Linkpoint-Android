@@ -1996,6 +1996,37 @@
     <string name="world_grief_guard_action_restore">Восстановить</string>
     <string name="world_grief_guard_action_turn_off">Выключить</string>
     <string name="world_grief_guard_action_undo">Отменить</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s вложение</item>
+        <item quantity="few">%1$s вложения</item>
+        <item quantity="many">%1$s вложений</item>
+        <item quantity="other">%1$s вложения</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s вложение)</item>
+        <item quantity="few">ARC %1$s (%2$s вложения)</item>
+        <item quantity="many">ARC %1$s (%2$s вложений)</item>
+        <item quantity="other">ARC %1$s (%2$s вложения)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s спрайт</item>
+        <item quantity="few">%1$s спрайта</item>
+        <item quantity="many">%1$s спрайтов</item>
+        <item quantity="other">%1$s спрайта</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s спрайт (%2$s%% лимита)</item>
+        <item quantity="few">%1$s спрайта (%2$s%% лимита)</item>
+        <item quantity="many">%1$s спрайтов (%2$s%% лимита)</item>
+        <item quantity="other">%1$s спрайта (%2$s%% лимита)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s срабатывание/%2$s</item>
+        <item quantity="few">%1$s срабатывания/%2$s</item>
+        <item quantity="many">%1$s срабатываний/%2$s</item>
+        <item quantity="other">%1$s срабатывания/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s с</string>
     <string name="world_grief_guard_incidents_empty">В этой сессии нет источников в автокарантине.</string>
     <string name="world_grief_guard_incidents_header">Зафиксированные инциденты (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Частицы отключены, 3D-звук заглушен, соседние аватары упрощены</string>

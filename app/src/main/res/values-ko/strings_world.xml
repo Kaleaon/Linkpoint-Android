@@ -1807,6 +1807,22 @@
     <string name="world_grief_guard_action_restore">복원</string>
     <string name="world_grief_guard_action_turn_off">끄기</string>
     <string name="world_grief_guard_action_undo">실행 취소</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">부착물 %1$s개</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s (부착물 %2$s개)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">스프라이트 %1$s개</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">스프라이트 %1$s개 (한도의 %2$s%%)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">%1$s회 재생/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s초</string>
     <string name="world_grief_guard_incidents_empty">이 세션에서 자동 격리된 항목이 없습니다.</string>
     <string name="world_grief_guard_incidents_header">감지된 사건 (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">파티클 끔, 3D 오디오 음소거, 주변 아바타 단순화</string>

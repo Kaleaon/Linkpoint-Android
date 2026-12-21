@@ -590,4 +590,96 @@ class OfflineOutboxStoreTest {
         assertTrue(store.loadItems("agni_bob").isEmpty())
         assertEquals(1, store.loadItems("aditi_bob").size)
     }
+
+    @Test
+    fun reclaimBytesPrioritizesPeersAndStaleEntriesOverFreshPendingMessages() {
+        val rootDir = File(tempFolder.root, "offline_outbox_reclaim_priority")
+        val key = newAesKey()
+        var nowMs = 1_700_000_000_000L
+        val scope = "agni_${"a".repeat(64)}"
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            clockMs = { nowMs },
+            keyProvider = { key },
+            peerFlushScheduler = { _, _ -> },
+        )
+
+        // 1. Seed cached peers and flush peers.enc to disk.
+        repeat(10) { idx ->
+            assertTrue(store.recordImPeer(scope, "im_$idx", UUID.randomUUID(), "Resident $idx"))
+        }
+        assertTrue(store.flushPendingPeers())
+        val peersFile = File(File(rootDir, scope), "peers.enc")
+        assertTrue(peersFile.isFile)
+        val peersBytes = peersFile.length()
+
+        // 2. Seed an old (stale) outbox message at t0, then advance clock past STALE_ITEM_AGE_MS and enqueue a fresh message.
+        val staleRes = store.enqueueImReply(scope, UUID.randomUUID(), "Old Peer", "Stale message " + "s".repeat(200))
+        assertTrue(staleRes is OfflineOutboxResult.Ok)
+        val staleId = (staleRes as OfflineOutboxResult.Ok).value.id
+
+        nowMs += OfflineOutboxStore.STALE_ITEM_AGE_MS + 60_000L
+        val freshRes = store.enqueueImReply(scope, UUID.randomUUID(), "Fresh Peer", "Fresh unsent reply")
+        assertTrue(freshRes is OfflineOutboxResult.Ok)
+        val freshId = (freshRes as OfflineOutboxResult.Ok).value.id
+
+        // Verify byte accounting includes both peers.enc and outbox.enc grouped by canonical grid key.
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) >= peersBytes)
+        assertEquals(perGrid.values.sum(), store.totalBytesOnDisk())
+
+        // Phase 1: Reclaiming <= peersBytes deletes peers.enc only, preserving both stale and fresh outbox items.
+        val phase1 = store.reclaimBytes(peersBytes)
+        assertEquals(1, phase1.filesRemoved)
+        assertEquals(peersBytes, phase1.bytesFreed)
+        assertFalse(peersFile.exists())
+        assertEquals(listOf(staleId, freshId), store.loadItems(scope).map { it.id })
+
+        // Phase 2: Reclaiming 1 byte next removes the stale outbox item while preserving the fresh unsent message.
+        val phase2 = store.reclaimBytes(1L)
+        assertTrue(phase2.filesRemoved > 0)
+        assertTrue(phase2.bytesFreed > 0L)
+        assertEquals(listOf(freshId), store.loadItems(scope).map { it.id })
+    }
+
+    @Test
+    fun updateLimitsTrimsCachedPeersAndEnforcesGlobalByteCapImmediately() {
+        val rootDir = File(tempFolder.root, "offline_outbox_update_limits")
+        val key = newAesKey()
+        val nowMs = 1_700_000_000_000L
+        val scope = "agni_${"b".repeat(64)}"
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            clockMs = { nowMs },
+            keyProvider = { key },
+            peerFlushScheduler = { _, _ -> },
+            maxCachedPeersPerAccount = 20,
+            maxTotalBytes = 1024L * 1024L,
+        )
+
+        repeat(10) { idx ->
+            assertTrue(store.recordImPeer(scope, "im_$idx", UUID.randomUUID(), "Peer $idx"))
+        }
+        assertTrue(store.flushPendingPeers())
+        assertEquals(10, store.loadImPeers(scope).size)
+
+        // Tighten cached peer cap to 4 without hitting byte cap.
+        store.updateLimits(maxCachedPeersPerAccount = 4, maxTotalBytes = 1024L * 1024L)
+        assertEquals(4, store.maxCachedPeersPerAccount)
+        assertEquals(4, store.loadImPeers(scope).size)
+
+        // Reloading from disk confirms trimmed peers.enc persisted.
+        val reloaded = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        assertEquals(4, reloaded.loadImPeers(scope).size)
+
+        // Enqueue a fresh message and then tighten global byte cap below totalBytesOnDisk so peers.enc is reclaimed first.
+        val msgRes = store.enqueueImReply(scope, UUID.randomUUID(), "Bob", "Keep me")
+        assertTrue(msgRes is OfflineOutboxResult.Ok)
+        val outboxOnlyBytes = File(File(rootDir, scope), "outbox.enc").length()
+        store.updateLimits(maxCachedPeersPerAccount = 4, maxTotalBytes = outboxOnlyBytes + 16L)
+
+        assertTrue(store.totalBytesOnDisk() <= outboxOnlyBytes + 16L)
+        assertFalse(File(File(rootDir, scope), "peers.enc").exists())
+        assertEquals(1, store.loadItems(scope).size)
+    }
 }
