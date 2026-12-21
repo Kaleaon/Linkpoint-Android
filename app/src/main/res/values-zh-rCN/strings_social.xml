@@ -929,6 +929,7 @@
     <string name="social_people_see_online">见在线</string>
     <string name="social_people_status_unknown">状态未知</string>
     <string name="social_people_stop">停下来</string>
+    <string name="social_people_stopped_following">已停止跟随</string>
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>
     <string name="social_people_this_resident_fallback">该居民</string>
