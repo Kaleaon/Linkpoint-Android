@@ -133,43 +133,6 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 
-/**
- * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
- * and [NavChrome.WIN95_CLASSIC] (both using [SurfaceTreatment.BEVEL]).
- */
-internal enum class RetroBevelPolarity {
-    RAISED,
-    SUNKEN,
-    PRESSED,
-}
-
-internal fun ResolvedLook.usesRetroBevelChrome(): Boolean = surfaceTreatment == SurfaceTreatment.BEVEL &&
-    (navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC)
-
-internal fun resolveRetroBevelPolarity(
-    selectedOrChecked: Boolean = false,
-    pressed: Boolean = false,
-): RetroBevelPolarity = when {
-    pressed -> RetroBevelPolarity.PRESSED
-    selectedOrChecked -> RetroBevelPolarity.SUNKEN
-    else -> RetroBevelPolarity.RAISED
-}
-
-internal fun Modifier.retroBevelChrome(
-    look: ResolvedLook,
-    polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
-    doubleBevel: Boolean = true,
-    strokeWidth: Dp = 1.25.dp,
-): Modifier {
-    if (!look.usesRetroBevelChrome()) return this
-    val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
-    return bevel3DFrame(
-        sunken = sunken,
-        doubleBevel = doubleBevel,
-        strokeWidth = strokeWidth,
-    )
-}
-
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
     PRIMARY,
@@ -882,15 +845,7 @@ fun ThemedChip(
     val resolvedShape = shape ?: look.chipShape
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
-    val isPressed = if (isRetroBevel) {
-        interactionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
-    val chipBevelPolarity = resolveRetroBevelPolarity(
-        selectedOrChecked = selected == true,
-        pressed = isPressed,
-    )
+    val chipBevelPolarity = rememberRetroBevelPolarity(look, interactionSource, selectedOrChecked = selected == true)
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(interactionSource)
@@ -1301,43 +1256,6 @@ fun ThemedVerticalDivider(
     }
 }
 
-@Immutable
-internal data class ThemedTabRowStyle(
-    val containerColor: Color,
-    val contentColor: Color,
-    val unselectedContentColor: Color,
-    val dividerColor: Color,
-    val dividerThickness: Dp,
-    val indicatorShape: Shape,
-)
-
-internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
-    val containerColor = look.sectionSurface
-    val contentColor = ColorContrast.ensureMinContrast(
-        look.textButtonContent,
-        containerColor,
-        ColorContrast.WCAG_AA_TEXT,
-    )
-    val unselectedContentColor = ColorContrast.ensureMinContrast(
-        look.segInactiveContent,
-        containerColor,
-        ColorContrast.WCAG_AA_TEXT,
-    )
-    val dividerStyle = resolveThemedDividerStyle(
-        look = look,
-        style = ThemedDividerStyle.SINGLE,
-        surfaceColor = containerColor,
-    )
-    return ThemedTabRowStyle(
-        containerColor = containerColor,
-        contentColor = contentColor,
-        unselectedContentColor = unselectedContentColor,
-        dividerColor = dividerStyle.color,
-        dividerThickness = dividerStyle.thickness,
-        indicatorShape = look.navIndicatorShape,
-    )
-}
-
 /**
  * Themed primary tab row driven by [LocalLinkpointLook] for default container color,
  * WCAG-verified content color, divider color, and indicator shape (`navIndicatorShape`).
@@ -1433,16 +1351,7 @@ fun ThemedTab(
     val performUiAudio = LocalUiAudioFeedback.current
     val baseLabelStyle = MaterialTheme.typography.labelLarge
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isRetroBevel = look.usesRetroBevelChrome()
-    val isPressed = if (isRetroBevel) {
-        resolvedInteractionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
-    val tabBevelPolarity = resolveRetroBevelPolarity(
-        selectedOrChecked = selected,
-        pressed = isPressed,
-    )
+    val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
@@ -2239,56 +2148,6 @@ fun ResponsiveLazyColumn(
  * container fill and 1.dp outline border so active state does not rely on icon tint color alone
  * (WCAG 2.2 SC 1.4.1).
  */
-internal data class ThemedIconButtonContainerStyle(
-    val shape: Shape,
-    val containerColor: Color,
-    val contentColor: Color,
-    val borderColor: Color?,
-)
-
-internal fun resolveThemedIconButtonContainerStyle(
-    look: ResolvedLook,
-    enabled: Boolean,
-    activeContainer: Boolean,
-    baseColors: IconButtonColors,
-    defaultColors: IconButtonColors,
-    hasCustomColors: Boolean,
-    secondaryContainer: Color,
-    onSecondaryContainer: Color,
-    primary: Color,
-): ThemedIconButtonContainerStyle {
-    val usesActiveFallbackContainer = activeContainer && baseColors.containerColor == Color.Transparent
-    val activeContainerColor = if (usesActiveFallbackContainer) {
-        secondaryContainer
-    } else {
-        baseColors.containerColor
-    }
-    val usesCustomContentColor = hasCustomColors && baseColors.contentColor != defaultColors.contentColor
-    val activeContentColor = if (usesActiveFallbackContainer && !usesCustomContentColor) {
-        onSecondaryContainer
-    } else {
-        baseColors.contentColor
-    }
-    val effectiveContainerColor = if (enabled) {
-        activeContainerColor
-    } else if (usesActiveFallbackContainer) {
-        activeContainerColor.copy(alpha = 0.38f)
-    } else {
-        baseColors.disabledContainerColor
-    }
-    val borderColor = if (activeContainer) {
-        if (enabled) primary else primary.copy(alpha = 0.38f)
-    } else {
-        null
-    }
-    return ThemedIconButtonContainerStyle(
-        shape = look.buttonShape,
-        containerColor = effectiveContainerColor,
-        contentColor = activeContentColor,
-        borderColor = borderColor,
-    )
-}
-
 @Composable
 fun ThemedIconButton(
     onClick: () -> Unit,
@@ -2321,14 +2180,10 @@ fun ThemedIconButton(
     )
     val buttonShape = containerStyle.shape
     val isRetroBevel = look.usesRetroBevelChrome()
-    val isPressed = if (isRetroBevel) {
-        resolvedInteractionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
-    val bevelPolarity = resolveRetroBevelPolarity(
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = resolvedInteractionSource,
         selectedOrChecked = checked == true || activeContainer,
-        pressed = isPressed,
     )
     val sizedModifier = modifier
         .then(
@@ -2435,19 +2290,14 @@ fun ThemedFilledTonalIconButton(
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isRetroBevel = look.usesRetroBevelChrome()
-    val isPressed = if (isRetroBevel) {
-        resolvedInteractionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
+    val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
         .retroBevelChrome(
             look = look,
-            polarity = resolveRetroBevelPolarity(pressed = isPressed),
+            polarity = bevelPolarity,
             doubleBevel = true,
         )
 
