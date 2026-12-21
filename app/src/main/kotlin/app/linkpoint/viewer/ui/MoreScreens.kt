@@ -80,6 +80,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -454,6 +455,15 @@ private fun syncMoreSubscreenState(
 }
 
 @Composable
+private fun rememberCollapsedMoreSectionNames(): MutableState<List<String>> = rememberSaveable(
+    stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+) {
+    mutableStateOf(
+        MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+    )
+}
+
+@Composable
 fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
@@ -464,6 +474,7 @@ fun MoreScreen(
     ) { mutableStateOf(emptyList()) }
     val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
     val screen = routeStack.lastOrNull()
+    var collapsedSectionNames by rememberCollapsedMoreSectionNames()
 
     fun openRoute(
         target: MoreScreen,
@@ -1016,7 +1027,7 @@ fun MoreScreen(
                     Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("more_back_button"),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
                 Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
                 if (returnDestination != null && routeStack.size == 1) {
                     Spacer(Modifier.weight(1f))

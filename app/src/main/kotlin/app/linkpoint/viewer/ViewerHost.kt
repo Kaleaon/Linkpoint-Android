@@ -4836,8 +4836,10 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
-                            session.clearVoiceContinuity()
-                            parcelAudio.clearReconnectMediaContinuity()
+                            if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
+                                session.clearVoiceContinuity()
+                                parcelAudio.clearReconnectMediaContinuity()
+                            }
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
@@ -4855,9 +4857,11 @@ class ViewerHost(
                             }
                         }
                         uiSoundPolicy.resetCooldowns()
-                        silencedIncomingCallId.value = null
-                        incomingCallRingtone.stop()
-                        VoiceCallNotifications.dismissIncomingCall(app)
+                        if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
+                            silencedIncomingCallId.value = null
+                            incomingCallRingtone.stop()
+                            VoiceCallNotifications.dismissIncomingCall(app)
+                        }
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()

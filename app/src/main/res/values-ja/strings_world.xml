@@ -588,6 +588,8 @@
     <string name="visual_lens_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">文字認識に失敗しました — QR の結果のみ表示しています。</string>
     <string name="visual_lens_partial_qr_failed">QR コードの読み取りに失敗しました — テキストの結果のみ表示しています。</string>
+    <string name="visual_lens_qr_source">QRコード</string>
+    <string name="visual_lens_qr_source_with_title">QRコード（%1$s）</string>
     <string name="visual_lens_scanning">端末上でスキャン中…</string>
     <string name="visual_lens_section_links">検出されたリンクとQR</string>
     <string name="visual_lens_section_text">抽出されたテキスト</string>
@@ -1476,7 +1478,7 @@
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
-    <string name="world_chat_channel_label">Ch %1$d</string>
+    <string name="world_chat_channel_label">チャンネル %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">3Dカメラの位置を取得できません</string>
     <string name="world_chat_error_command_failed">コマンドの実行に失敗しました</string>
     <string name="world_chat_error_invalid_expression">無効な式: %1$s</string>
@@ -1762,6 +1764,7 @@
     <string name="world_gestures_loading_asset">アセットを読み込み中…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
     <string name="world_gestures_no_search_matches">「%1$s」に一致するジェスチャーはありません。</string>
+    <string name="world_gestures_open_manager">ジェスチャーマネージャーを開く</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
     <string name="world_gestures_play_cd">%1$s を再生</string>
     <string name="world_gestures_search_placeholder">ジェスチャーやトリガーを検索</string>
@@ -1998,6 +2001,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl をコピーしました: %1$s</string>
+    <string name="world_map_destination_invalid">有効なリージョン名、Region/x/y/z、またはSLurlを入力してください</string>
     <string name="world_map_destination_label">目的地: %1$s</string>
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
@@ -2536,7 +2540,9 @@
     <string name="world_poser_section_body_group_joint">部位グループと関節</string>
     <string name="world_poser_section_publish_capture">公開・書き出し・取得</string>
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
+    <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">常に走る</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>
     <string name="world_quick_prefs_audio_im_groups">IMとグループ</string>
@@ -2867,7 +2873,6 @@
     <string name="world_tools_more_area_search">エリア検索</string>
     <string name="world_tools_more_asset_blacklist">資産ブラックリスト</string>
     <string name="world_tools_more_diagnostics">診断</string>
-    <string name="world_tools_more_gestures">ゲスチャーズ</string>
     <string name="world_tools_more_mcp_agent">MCP 代理店</string>
     <string name="world_tools_panic_stop">パニックストップ</string>
     <string name="world_tools_photo">プロフィール</string>

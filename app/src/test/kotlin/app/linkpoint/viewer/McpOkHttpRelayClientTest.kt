@@ -440,8 +440,14 @@ class McpOkHttpRelayClientTest {
                     """{"bearerToken":"$mcpBearerToken","clientName":"RemoteAgent","correlationId":"req-2","payload":{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
                 )
                 assertTrue("Expected mcp_response reply on WebSocket", okLatch.await(3, TimeUnit.SECONDS))
-                // Give any erroneous -32600 reply a chance to land before counting.
-                Thread.sleep(300L)
+                // Give any erroneous -32600 reply a chance to land before counting:
+                // a second send would count down this latch.
+                val extraReplyLatch = CountDownLatch(1)
+                socket.lastMessageLatch = extraReplyLatch
+                assertFalse(
+                    "Peer notice must not produce an extra reply",
+                    extraReplyLatch.await(300, TimeUnit.MILLISECONDS),
+                )
                 assertEquals(1, socket.sentMessages.size)
                 val replyJson = Json.parseToJsonElement(socket.sentMessages.single()).jsonObject
                 assertEquals("mcp_response", replyJson["type"]?.jsonPrimitive?.content)

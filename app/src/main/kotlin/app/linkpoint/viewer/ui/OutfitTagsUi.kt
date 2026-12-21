@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -312,8 +313,9 @@ internal fun OutfitTagEditorDialog(
                 }
             }
             Text(
-                text = stringResource(
-                    R.string.outfits_tag_editor_count_hint,
+                text = pluralStringResource(
+                    R.plurals.outfits_tag_editor_count_hint,
+                    workingTags.size,
                     workingTags.size,
                     OutfitTag.MAX_TAGS_PER_OUTFIT,
                 ),

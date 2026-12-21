@@ -1077,6 +1077,8 @@
     <string name="inventory_share_empty_search">اكتب حرفين على الأقل للبحث في الدليل أو أدخل UUID للمقيم أدناه.</string>
     <string name="inventory_share_empty_search_no_matches">لا يوجد مقيمون يطابقون بحثك.</string>
     <string name="inventory_share_failed">لا يمكن أن نتشارك البند.</string>
+    <string name="inventory_share_friend_status_offline">غير متصل</string>
+    <string name="inventory_share_friend_status_online">متصل</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
@@ -1462,7 +1464,14 @@
     <string name="outfits_search_clear_cd">مسح بحث الأزياء</string>
     <string name="outfits_search_placeholder">البحث في الأزياء والعناصر المرتداة…</string>
     <string name="outfits_tag_editor_add_cd">إضافة وسم</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d وسم</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="zero">%1$d / %2$d وسم</item>
+        <item quantity="one">%1$d / %2$d وسم</item>
+        <item quantity="two">%1$d / %2$d وسمان</item>
+        <item quantity="few">%1$d / %2$d وسوم</item>
+        <item quantity="many">%1$d / %2$d وسمًا</item>
+        <item quantity="other">%1$d / %2$d وسم</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">لا توجد وسوم بعد. اختر فئة وأضف وسماً أعلاه.</string>
     <string name="outfits_tag_editor_placeholder">مثال: Maitreya، EvoX، Addams، كاجوال</string>
     <string name="outfits_tag_editor_remove_cd">إزالة الوسم %1$s</string>
@@ -1743,6 +1752,7 @@
     <string name="settings_local_region_clipboard_login_url_label">رابط تسجيل دخول المنطقة المحلية</string>
     <string name="settings_local_region_entity_invite_code">رمز الدعوة</string>
     <string name="settings_local_region_entity_login_url">رابط تسجيل الدخول</string>
+    <string name="shell_more_back_cd">رجوع</string>
     <string name="shortcut_run_routine_long">تشغيل الروتين: %1$s</string>
     <string name="shortcut_switch_account_long">التبديل إلى %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">الانتقال إلى المنزل</string>

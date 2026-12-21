@@ -588,6 +588,8 @@
     <string name="visual_lens_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">텍스트 인식에 실패했습니다 — QR 결과만 표시합니다.</string>
     <string name="visual_lens_partial_qr_failed">QR 코드 스캔에 실패했습니다 — 텍스트 결과만 표시합니다.</string>
+    <string name="visual_lens_qr_source">QR 코드</string>
+    <string name="visual_lens_qr_source_with_title">QR 코드 (%1$s)</string>
     <string name="visual_lens_scanning">기기에서 스캔 중…</string>
     <string name="visual_lens_section_links">감지된 링크 및 QR</string>
     <string name="visual_lens_section_text">추출된 텍스트</string>
@@ -1762,6 +1764,7 @@
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
     <string name="world_gestures_no_search_matches">\"%1$s\"와 일치하는 제스처가 없습니다.</string>
+    <string name="world_gestures_open_manager">제스처 관리자 열기</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gestures_play_cd">%1$s 재생</string>
     <string name="world_gestures_search_placeholder">제스처 또는 트리거 검색</string>
@@ -1998,6 +2001,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl 복사됨: %1$s</string>
+    <string name="world_map_destination_invalid">유효한 지역 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_destination_label">목적지: %1$s</string>
     <string name="world_map_enter_valid_destination">유효한 리전 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_find">찾기</string>
@@ -2536,7 +2540,9 @@
     <string name="world_poser_section_body_group_joint">신체 그룹 및 관절</string>
     <string name="world_poser_section_publish_capture">게시, 내보내기 및 캡처</string>
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
+    <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">항상 달리기</string>
     <string name="world_quick_prefs_audio_camera">카메라</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>
     <string name="world_quick_prefs_audio_im_groups">IM 및 그룹</string>
@@ -2867,7 +2873,6 @@
     <string name="world_tools_more_area_search">지역검색</string>
     <string name="world_tools_more_asset_blacklist">자산 블랙리스트</string>
     <string name="world_tools_more_diagnostics">진단</string>
-    <string name="world_tools_more_gestures">인기 있는</string>
     <string name="world_tools_more_mcp_agent">MCP 에이전트</string>
     <string name="world_tools_panic_stop">공황 정지</string>
     <string name="world_tools_photo">의 특징</string>

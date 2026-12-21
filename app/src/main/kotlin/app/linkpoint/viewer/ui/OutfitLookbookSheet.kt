@@ -35,7 +35,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -137,7 +137,7 @@ internal fun OutfitLookbookThumbnailBox(
     fetchRemoteTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
 ) {
     val cs = MaterialTheme.colorScheme
-    val inv by host.session.inventory.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
     val accountScope = host.activeAccountKey()
     val remoteTextureId = remember(folder.id, folder.thumbnailId, inv.items) {
         resolveOutfitRemoteTextureId(folder, inv)
@@ -265,15 +265,15 @@ fun OutfitLookbookSheet(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val inv by host.session.inventory.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
-    val connState by host.session.state.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val pinnedIds by host.pinnedOutfitIds.collectAsState()
-    val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
-    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
+    val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val isOutfitSwapBusy = isOutfitMutationBusy
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
@@ -293,7 +293,7 @@ fun OutfitLookbookSheet(
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
     var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
-    val outfitTagsByFolder by host.outfitTagsByFolder.collectAsState()
+    val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }

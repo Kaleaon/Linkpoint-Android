@@ -648,6 +648,8 @@
     <string name="visual_lens_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">فشل التعرّف على النص — يتم عرض نتائج رمز QR فقط.</string>
     <string name="visual_lens_partial_qr_failed">فشل مسح رمز QR — يتم عرض نتائج النص فقط.</string>
+    <string name="visual_lens_qr_source">رمز QR</string>
+    <string name="visual_lens_qr_source_with_title">رمز QR (%1$s)</string>
     <string name="visual_lens_scanning">جارٍ المسح على الجهاز…</string>
     <string name="visual_lens_section_links">الروابط ورموز QR المكتشفة</string>
     <string name="visual_lens_section_text">النص المستخرج</string>
@@ -2057,6 +2059,7 @@
     <string name="world_gestures_loading_asset">جارٍ تحميل الأصل…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">لا لفتات نشطة حتى الآن، حفزت لفتة من قائمة جردك أدناه</string>
     <string name="world_gestures_no_search_matches">لا توجد إيماءات تطابق \"%1$s\".</string>
+    <string name="world_gestures_open_manager">فتح مدير الإيماءات</string>
     <string name="world_gestures_open_your_gestures_folder_in">افتح ملفك في المخزن إذا لم تُحمّل إشاراتك بعد</string>
     <string name="world_gestures_play_cd">تشغيل %1$s</string>
     <string name="world_gestures_search_placeholder">ابحث في الإيماءات أو المشغلات</string>
@@ -2313,6 +2316,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">تم نسخ SLurl: %1$s</string>
+    <string name="world_map_destination_invalid">أدخل اسم منطقة صالحًا أو Region/x/y/z أو SLurl</string>
     <string name="world_map_destination_label">الوجهة: %1$s</string>
     <string name="world_map_enter_valid_destination">أدخل اسم منطقة صالحاً أو Region/x/y/z أو SLurl</string>
     <string name="world_map_find">اعثروا على</string>
@@ -2931,7 +2935,9 @@
     <string name="world_poser_section_body_group_joint">مجموعة الجسم والمفصل</string>
     <string name="world_poser_section_publish_capture">النشر والتصدير والالتقاط</string>
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
+    <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>
     <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>
@@ -3287,7 +3293,6 @@
     <string name="world_tools_more_area_search">البحث في المنطقة</string>
     <string name="world_tools_more_asset_blacklist">الأصول البلاستيكية</string>
     <string name="world_tools_more_diagnostics">التشخيص</string>
-    <string name="world_tools_more_gestures">الإيداعات</string>
     <string name="world_tools_more_mcp_agent">وكيل MCP</string>
     <string name="world_tools_panic_stop">توقف عن العمل</string>
     <string name="world_tools_photo">الصورة</string>

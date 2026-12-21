@@ -9,6 +9,7 @@ import android.view.Choreographer
 import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
@@ -656,7 +657,7 @@ internal class OfflineDressingRoomRenderer(
             return
         }
         val bitmap = runCatching {
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            createBitmap(width, height)
         }.getOrNull()
         if (bitmap == null) {
             onResult(null)

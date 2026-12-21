@@ -612,6 +612,8 @@
     <string name="visual_lens_model_download_title">Se necesita paquete de idioma sin conexión (%1$s → %2$s, ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">Error al reconocer texto — mostrando solo resultados QR.</string>
     <string name="visual_lens_partial_qr_failed">Error al escanear código QR — mostrando solo resultados de texto.</string>
+    <string name="visual_lens_qr_source">Código QR</string>
+    <string name="visual_lens_qr_source_with_title">Código QR (%1$s)</string>
     <string name="visual_lens_scanning">Escaneando en el dispositivo…</string>
     <string name="visual_lens_section_links">Enlaces y QR detectados</string>
     <string name="visual_lens_section_text">Texto extraído</string>
@@ -1880,6 +1882,7 @@
     <string name="world_gestures_loading_asset">cargando recurso…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Aún no hay gestos activos. Activar un gesto de tu inventario a continuación.</string>
     <string name="world_gestures_no_search_matches">Ningún gesto coincide con \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Abrir el gestor de gestos</string>
     <string name="world_gestures_open_your_gestures_folder_in">Abra su carpeta Gestures en Inventory si sus gestos no han cargado todavía.</string>
     <string name="world_gestures_play_cd">Reproducir %1$s</string>
     <string name="world_gestures_search_placeholder">Buscar gestos o disparadores</string>
@@ -2124,6 +2127,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl copiada: %1$s</string>
+    <string name="world_map_destination_invalid">Introduce un nombre de región válido, Región/x/y/z o una SLurl</string>
     <string name="world_map_destination_label">Destino: %1$s</string>
     <string name="world_map_enter_valid_destination">Introduce un nombre de región válido, Región/x/y/z o SLurl</string>
     <string name="world_map_find">Encontrar</string>
@@ -2694,7 +2698,9 @@
     <string name="world_poser_section_body_group_joint">Grupo corporal y articulación</string>
     <string name="world_poser_section_publish_capture">Publicar, exportar y capturar</string>
     <string name="world_poser_section_quick_presets">Preajustes rápidos de pose</string>
+    <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">Correr siempre</string>
     <string name="world_quick_prefs_audio_camera">Cámara</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI y grupos</string>
@@ -3035,7 +3041,6 @@
     <string name="world_tools_more_area_search">Búsqueda de área</string>
     <string name="world_tools_more_asset_blacklist">Lista negra de activos</string>
     <string name="world_tools_more_diagnostics">Diagnósticos</string>
-    <string name="world_tools_more_gestures">Gestos</string>
     <string name="world_tools_more_mcp_agent">Agente MCP</string>
     <string name="world_tools_panic_stop">Parada de emergencia</string>
     <string name="world_tools_photo">Foto</string>
