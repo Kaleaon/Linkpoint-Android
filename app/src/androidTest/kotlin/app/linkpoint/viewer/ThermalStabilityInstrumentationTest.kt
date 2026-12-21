@@ -64,7 +64,7 @@ import java.util.concurrent.atomic.AtomicReference
  * `PowerManager.getThermalHeadroom(10)`, `DisplayManager`, `BatteryManager`, `GameManager`),
  * [ThermalHeadroomPoller], [GameModeBridge], [SharedFramePacingCoordinator],
  * [AdaptiveFrameGovernor], and live [WorldRenderer] (Filament) / [GlesWorldRenderer] (GLES)
- * render loops against [AndroidLoopbackMockGrid].
+ * render loops against [AndroidLoopbackMultiRegionGrid].
  *
  * Supports live hardware thermal sensor reads on physical devices and deterministic thermal step
  * injection on GMD emulators (`pixel6Api34Atd` with `swiftshader_indirect`), writes both the
@@ -224,7 +224,7 @@ class ThermalStabilityInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = DeviceTier.STANDARD,
         )
-        val localGrid = AndroidLoopbackMockGrid(regionCount = 2, textureSizePx = 64).start()
+        val localGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2, textureSizePx = 64).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
         val filamentTeardownAbandoned = AtomicBoolean(false)

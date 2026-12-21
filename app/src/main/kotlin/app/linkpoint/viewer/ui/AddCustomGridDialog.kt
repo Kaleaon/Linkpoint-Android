@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
@@ -160,6 +162,14 @@ internal fun AddCustomGridDialog(
             ThemedButton(
                 enabled = !probing && uriText.isNotBlank(),
                 onClick = {
+                    val validationError = runCatching {
+                        val normalized = LoginClient.normalizeLoginUri(uriText)
+                        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
+                    }.exceptionOrNull()
+                    if (validationError != null) {
+                        errorMessage = validationError.message ?: context.getString(R.string.shell_login_invalid_uri_error)
+                        return@ThemedButton
+                    }
                     probeJob?.cancel()
                     probing = true
                     errorMessage = null
