@@ -50,6 +50,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
@@ -304,6 +305,8 @@ internal fun BodyShapeStudioContent(
             val err = executeShapeSyncAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
+                fallbackError = ctx.getString(R.string.settings_outfits_error_shape_sync_failed),
+                context = ctx,
             ) {
                 syncedOk =
                     saveAndSyncShapeAction(
@@ -349,6 +352,8 @@ internal fun BodyShapeStudioContent(
             executeRebakeAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
+                fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
+                context = ctx,
             ) {
                 rebakeAction()
             }?.let { syncError = it }

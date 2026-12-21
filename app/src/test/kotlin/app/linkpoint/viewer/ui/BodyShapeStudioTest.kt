@@ -80,7 +80,24 @@ class BodyShapeStudioTest {
         val direct = File(relativePath)
         val file = if (direct.exists()) direct else File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -4930,5 +4947,178 @@ class BodyShapeStudioTest {
             host.appearanceDraft.reset(selfId = host.session.selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }
+    }
+
+    @Test
+    fun slotScopedInvalidationPreservesUnrelatedShapeDraftAndUndoHistory() {
+        val selfId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+        val shirtId = UUID.randomUUID()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtSpec = VisualParams.slidersFor(WearableType.SHIRT).first()
+
+        val initialParams = VisualParams.defaultParams().also {
+            it[heightSpec.paramIndex] = 128.toByte()
+            it[shirtSpec.paramIndex] = 90.toByte()
+        }
+        val reportedDirtySlots = mutableListOf<Set<WearableType>>()
+        var sessionDirtySlots: Set<WearableType> = emptySet()
+        val controller = AppearanceDraftController(
+            setSessionDirtySlots = { slots ->
+                sessionDirtySlots = slots
+                val _ = reportedDirtySlots.add(slots)
+            },
+            getSessionDirtySlots = { sessionDirtySlots },
+        )
+        controller.bindSelfId(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "My Shape")
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "My Shirt")
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+        controller.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtId)
+
+        // Edit SHAPE (recording undo history) and edit SHIRT.
+        val _ = controller.onSliderCommitted(heightSpec, 0.85f, itemId = shapeId)
+        val editedHeightByte = controller.state.value.params[heightSpec.paramIndex]
+        val _ = controller.onSliderCommitted(shirtSpec, 0.90f, itemId = shirtId)
+        assertTrue(controller.canUndo.value)
+        assertEquals(setOf(WearableType.SHAPE, WearableType.SHIRT), sessionDirtySlots)
+
+        // Invalidating SHIRT must drop SHIRT draft/load state and restore SHIRT params to baseline
+        // without wiping SHAPE edits or SHAPE undo history.
+        sessionDirtySlots = setOf(WearableType.SHAPE)
+        controller.invalidateSlots(slots = setOf(WearableType.SHIRT), selfId = selfId, appearance = null)
+
+        val afterShirtInvalidation = controller.state.value
+        assertNull("SHIRT load state must be dropped", afterShirtInvalidation.loadStateFor(WearableType.SHIRT, shirtId))
+        assertFalse("SHIRT must no longer be dirty", afterShirtInvalidation.hasDirtyLayerInSlot(WearableType.SHIRT))
+        assertTrue("SHAPE must remain dirty", afterShirtInvalidation.hasDirtyLayerInSlot(WearableType.SHAPE))
+        assertEquals("SHAPE edited height must survive SHIRT invalidation", editedHeightByte, afterShirtInvalidation.params[heightSpec.paramIndex])
+        assertEquals("SHIRT param must revert to baseline", afterShirtInvalidation.baselineParams!![shirtSpec.paramIndex], afterShirtInvalidation.params[shirtSpec.paramIndex])
+        assertTrue("SHAPE undo history must survive SHIRT invalidation", afterShirtInvalidation.canUndo)
+        assertEquals(setOf(WearableType.SHAPE), sessionDirtySlots)
+
+        // Invalidating SHAPE must clear SHAPE draft, dirty state, and undo/redo history.
+        sessionDirtySlots = emptySet()
+        controller.invalidateSlots(slots = setOf(WearableType.SHAPE), selfId = selfId, appearance = null)
+        val afterShapeInvalidation = controller.state.value
+        assertNull("SHAPE load state must be dropped", afterShapeInvalidation.loadStateFor(WearableType.SHAPE, shapeId))
+        assertFalse("SHAPE must no longer be dirty", afterShapeInvalidation.hasAnyDirty)
+        assertFalse("SHAPE undo stack must be cleared", afterShapeInvalidation.canUndo)
+        assertFalse("SHAPE redo stack must be cleared", afterShapeInvalidation.canRedo)
+    }
+
+    @Test
+    fun stackableClothingLayerInvalidationKeepsRemainingDirtySiblingAndSyncsSessionDirtySlots() {
+        val selfId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+        val shirtAId = UUID.randomUUID()
+        val shirtBId = UUID.randomUUID()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT)
+        val shirtSpecA = shirtSliders[0]
+        val shirtSpecB = shirtSliders.getOrElse(1) { shirtSliders[0] }
+
+        val initialParams = VisualParams.defaultParams().also {
+            it[heightSpec.paramIndex] = 120.toByte()
+            it[shirtSpecA.paramIndex] = 80.toByte()
+            it[shirtSpecB.paramIndex] = 90.toByte()
+        }
+        var sessionDirtySlots: Set<WearableType> = emptySet()
+        val controller = AppearanceDraftController(
+            setSessionDirtySlots = { slots -> sessionDirtySlots = slots },
+            getSessionDirtySlots = { sessionDirtySlots },
+        )
+        controller.bindSelfId(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "My Shape")
+        val shirtA = LLWearable.createDefault(WearableType.SHIRT, "Shirt A")
+            .withSliderNormalized(shirtSpecA, 80f / 255f)
+            .withSliderNormalized(shirtSpecB, 90f / 255f)
+        val shirtB = LLWearable.createDefault(WearableType.SHIRT, "Shirt B")
+            .withSliderNormalized(shirtSpecA, 80f / 255f)
+            .withSliderNormalized(shirtSpecB, 90f / 255f)
+
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+        controller.onWearableLoaded(WearableType.SHIRT, shirtA, shirtAId)
+        controller.onWearableLoaded(WearableType.SHIRT, shirtB, shirtBId)
+
+        val _ = controller.onSliderCommitted(heightSpec, 0.80f, itemId = shapeId)
+        val editedHeightByte = controller.state.value.params[heightSpec.paramIndex]
+        val _ = controller.onSliderCommitted(shirtSpecA, 0.95f, itemId = shirtAId)
+        val _ = controller.onSliderCommitted(shirtSpecB, 0.10f, itemId = shirtBId)
+        val editedShirtBByte = controller.state.value.params[shirtSpecB.paramIndex]
+        assertEquals(setOf(WearableType.SHAPE, WearableType.SHIRT), sessionDirtySlots)
+
+        // Simulate ViewerSession clearing SHIRT on removing shirtA while shirtB remains worn and dirty.
+        sessionDirtySlots = setOf(WearableType.SHAPE)
+        controller.invalidateSlots(
+            slots = setOf(WearableType.SHIRT),
+            selfId = selfId,
+            appearance = null,
+            itemIds = setOf(shirtAId),
+        )
+
+        val next = controller.state.value
+        assertNull("Removed shirtA load state must be dropped", next.loadStateFor(WearableType.SHIRT, shirtAId))
+        assertFalse("Removed shirtA must not remain dirty", next.isSlotDirty(WearableType.SHIRT, shirtAId))
+        assertTrue("Remaining shirtB must stay dirty", next.isSlotDirty(WearableType.SHIRT, shirtBId))
+        assertTrue("Unrelated SHAPE must stay dirty", next.isSlotDirty(WearableType.SHAPE, shapeId))
+        assertEquals("SHAPE edit must be preserved", editedHeightByte, next.params[heightSpec.paramIndex])
+        assertEquals("Remaining shirtB edit must be preserved", editedShirtBByte, next.params[shirtSpecB.paramIndex])
+        if (shirtSpecA.paramIndex != shirtSpecB.paramIndex) {
+            assertEquals(
+                "Removed shirtA stale byte must not remain in params",
+                80.toByte(),
+                next.params[shirtSpecA.paramIndex],
+            )
+        }
+        assertEquals(
+            "AppearanceDraftController must re-sync session dirtyAppearanceSlots with remaining dirty SHIRT layer",
+            setOf(WearableType.SHAPE, WearableType.SHIRT),
+            sessionDirtySlots,
+        )
+    }
+
+    @Test
+    fun partialAppearanceUpdateRefreshesCleanSlotsWhilePreservingDirtySlotAndBaseline() {
+        val avatarId = UUID.randomUUID()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtIdx = VisualParams.wireIndicesFor(WearableType.SHIRT).first()
+
+        val initialParams = VisualParams.defaultParams().also {
+            it[heightSpec.paramIndex] = 128.toByte()
+            it[shirtIdx] = 100.toByte()
+        }
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+        state = state.onSliderCommitted(heightSpec, 0.90f)
+        val editedHeightByte = state.params[heightSpec.paramIndex]
+
+        // Incoming revision updates both SHAPE and SHIRT; SHAPE is dirty while SHIRT is clean.
+        val incomingParams = VisualParams.defaultParams().also {
+            it[heightSpec.paramIndex] = 55.toByte()
+            it[shirtIdx] = 195.toByte()
+        }
+        state = state.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = incomingParams, revision = 2L),
+        )
+
+        val baseline = state.baselineParams!!
+        assertEquals("Dirty SHAPE param must be preserved", editedHeightByte, state.params[heightSpec.paramIndex])
+        assertEquals("Dirty SHAPE pre-edit baseline must be preserved", 128.toByte(), baseline[heightSpec.paramIndex])
+        assertEquals("Clean SHIRT param must refresh from incoming appearance", 195.toByte(), state.params[shirtIdx])
+        assertEquals("Clean SHIRT baseline must refresh from incoming appearance", 195.toByte(), baseline[shirtIdx])
+        assertEquals(2L, state.lastAppearanceRevision)
+
+        // Reverting SHAPE restores SHAPE to 128 while keeping the refreshed SHIRT byte (195).
+        val reverted = state.onRevert()
+        assertEquals(128.toByte(), reverted.params[heightSpec.paramIndex])
+        assertEquals(195.toByte(), reverted.params[shirtIdx])
     }
 }

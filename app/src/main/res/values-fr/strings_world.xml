@@ -558,6 +558,7 @@
         <item quantity="other">Aucun élément reçu dans « %1$s » (0 sur %2$d vérifié). Vérifiez votre inventaire ou réessayez.</item>
     </plurals>
     <string name="unpack_not_connected">Non connecté à une région.</string>
+    <string name="unpack_not_owner">Vous n\'avez pas l\'autorisation de déballer \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Seulement %1$d sur %2$d élément vérifié dans « %3$s » avant expiration. L\'objet est resté dans le monde.</item>
         <item quantity="many">Seulement %1$d sur %2$d éléments vérifiés dans « %3$s » avant expiration. L\'objet est resté dans le monde.</item>
@@ -1099,6 +1100,7 @@
     <string name="world_build_edit_kind_shape">Forme</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
+    <string name="world_build_move_to_inventory_cd">Déplacer l\'élément dans l\'inventaire</string>
     <string name="world_build_redo_kind_applied">Modification (%1$s) rétablie</string>
     <string name="world_build_redo_kind_cd">Rétablir %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualiser le contenu</string>
@@ -1579,6 +1581,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de texture normale invalide</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de texture invalide. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s déplacé</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s déplacé dans l\'inventaire</string>
     <string name="world_build_studio_status_multi_select_off">Sélection multiple désactivée</string>
     <string name="world_build_studio_status_multi_select_on">Sélection multiple activée : touchez les prims dans la vue (le dernier touché est la racine)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID de l\'objet indisponible</string>
@@ -2082,6 +2085,8 @@
     <string name="world_lag_meter_age_minutes">il y a %1$d min</string>
     <string name="world_lag_meter_age_seconds">il y a %1$d s</string>
     <string name="world_lag_meter_age_unknown">âge inconnu</string>
+    <string name="world_lag_meter_bottleneck_badge">Goulot</string>
+    <string name="world_lag_meter_bottleneck_state">Principal goulot d\'étranglement</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag client : mémoire graphique élevée ; réduisez la qualité ou la complexité des avatars.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag client : chargement des textures et maillages ; patientez ou réduisez la distance d\'affichage.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag client : cadence d\'images faible ; réduisez la distance d\'affichage ou les ombres.</string>
@@ -2120,6 +2125,10 @@
     <string name="world_lag_meter_section_network">Réseau</string>
     <string name="world_lag_meter_section_simulator">Simulateur</string>
     <string name="world_lag_meter_server_chip">Serveur %1$s</string>
+    <string name="world_lag_meter_severity_critical">Critique</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Inconnu</string>
+    <string name="world_lag_meter_severity_warning">Avertissement</string>
     <string name="world_lag_meter_sim_counts">Avatars %1$s · Scripts actifs %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim i/s %1$s · Dilatation %2$s · Physique %3$s</string>
     <string name="world_lag_meter_status_healthy">Tous les systèmes sont normaux.</string>
@@ -2623,6 +2632,7 @@
     <string name="world_phototools_quality_ssao_label">Occlusion ambiante (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Améliore les réflexions pour les instantanés (exige Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Réflexions écran-espace (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA et SSR sont en pause lorsque la protection thermique est active.</string>
     <string name="world_phototools_reset_cam">Réinitialiser Cam</string>
     <string name="world_phototools_reset_look">Réinitialiser la vue</string>
     <string name="world_phototools_saturation_label">Saturation</string>
