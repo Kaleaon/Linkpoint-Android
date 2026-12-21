@@ -354,6 +354,20 @@
     <string name="hud_layout_preview_cd">倍率 %1$d%%、左右の余白 %2$d%%、上の余白 %3$d%%、下の余白 %4$d%% を示すHUDオーバーレイ配置プレビュー</string>
     <string name="hud_layout_reset_button">HUDレイアウトをリセット</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
+    <string name="hud_visibility_action_cluster_summary">飛行、カメラ、装着 HUD コントロール</string>
+    <string name="hud_visibility_action_cluster_title">アクションクラスター</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">ローカルチャット入力とクイック履歴</string>
+    <string name="hud_visibility_bottom_chat_bar_title">下部チャットバー</string>
+    <string name="hud_visibility_minimap_summary">フローティング 3D リージョンミニマップ</string>
+    <string name="hud_visibility_minimap_title">ミニマップ</string>
+    <string name="hud_visibility_movement_pad_summary">画面上のジョイスティックまたは方向ボタン</string>
+    <string name="hud_visibility_movement_pad_title">移動パッド</string>
+    <string name="hud_visibility_performance_summary">描画統計、FPS モニター、ラグメーター</string>
+    <string name="hud_visibility_performance_title">パフォーマンスオーバーレイ</string>
+    <string name="hud_visibility_section_title">2D HUD の表示設定</string>
+    <string name="hud_visibility_show_all_button">すべての HUD を表示</string>
+    <string name="hud_visibility_top_bar_summary">音声、ボイス、クイック設定、ツールボタン</string>
+    <string name="hud_visibility_top_bar_title">上部エッセンシャルバー</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 使用中</string>
     <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
@@ -1789,8 +1803,11 @@
     <string name="world_hud_panel_close_cd">装着中のHUDを閉じる</string>
     <string name="world_hud_panel_title">装着中のHUD</string>
     <string name="world_hud_quick_chip">クイック</string>
+    <string name="world_hud_quick_prefs_restore_cd">クイック設定と HUD 表示設定を開く</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
+    <string name="world_hud_restore_chip">HUD を表示</string>
+    <string name="world_hud_restore_chip_cd">非表示の HUD パネルをすべて復元</string>
     <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">HUD スケールを縮小</string>

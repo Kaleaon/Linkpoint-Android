@@ -354,6 +354,20 @@
     <string name="hud_layout_preview_cd">HUD 叠加层布局预览，显示缩放 %1$d%%，水平边距 %2$d%%，顶部边距 %3$d%%，底部边距 %4$d%%</string>
     <string name="hud_layout_reset_button">重置 HUD 布局</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
+    <string name="hud_visibility_action_cluster_summary">飞行、镜头与已穿戴 HUD 控制</string>
+    <string name="hud_visibility_action_cluster_title">动作控制区</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">本地聊天输入与快捷历史</string>
+    <string name="hud_visibility_bottom_chat_bar_title">底部聊天栏</string>
+    <string name="hud_visibility_minimap_summary">悬浮 3D 区域小地图叠加层</string>
+    <string name="hud_visibility_minimap_title">小地图</string>
+    <string name="hud_visibility_movement_pad_summary">屏幕摇杆或方向按钮</string>
+    <string name="hud_visibility_movement_pad_title">移动控制盘</string>
+    <string name="hud_visibility_performance_summary">渲染统计、FPS 监视器与延迟指示器</string>
+    <string name="hud_visibility_performance_title">性能叠加层</string>
+    <string name="hud_visibility_section_title">2D HUD 可见性</string>
+    <string name="hud_visibility_show_all_button">显示全部 HUD</string>
+    <string name="hud_visibility_top_bar_summary">音频、语音、快捷偏好与工具按钮</string>
+    <string name="hud_visibility_top_bar_title">顶部快捷栏</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
@@ -1789,8 +1803,11 @@
     <string name="world_hud_panel_close_cd">关闭已佩戴的 HUD</string>
     <string name="world_hud_panel_title">已佩戴的 HUD</string>
     <string name="world_hud_quick_chip">快捷</string>
+    <string name="world_hud_quick_prefs_restore_cd">打开快捷偏好与 HUD 可见性设置</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
+    <string name="world_hud_restore_chip">显示 HUD</string>
+    <string name="world_hud_restore_chip_cd">恢复所有隐藏的 HUD 面板</string>
     <string name="world_hud_rlva_hidden_notice">RLVa 限制已启用：已穿戴的 HUD 已被隐藏（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 限制已启用：HUD 交互已被锁定（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">缩小 HUD 比例</string>

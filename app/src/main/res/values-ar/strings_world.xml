@@ -354,6 +354,20 @@
     <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="hud_visibility_action_cluster_summary">أدوات الطيران والكاميرا وHUD المثبتة</string>
+    <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">محرر الدردشة المحلية والسجل السريع</string>
+    <string name="hud_visibility_bottom_chat_bar_title">شريط الدردشة السفلي</string>
+    <string name="hud_visibility_minimap_summary">تراكب الخريطة المصغرة ثلاثية الأبعاد للمنطقة</string>
+    <string name="hud_visibility_minimap_title">الخريطة المصغرة</string>
+    <string name="hud_visibility_movement_pad_summary">عصا التحكم أو أزرار الاتجاه على الشاشة</string>
+    <string name="hud_visibility_movement_pad_title">لوحة الحركة</string>
+    <string name="hud_visibility_performance_summary">إحصاءات العرض ومراقب الإطارات ومقياس التأخير</string>
+    <string name="hud_visibility_performance_title">تراكبات الأداء</string>
+    <string name="hud_visibility_section_title">رؤية HUD ثنائي الأبعاد</string>
+    <string name="hud_visibility_show_all_button">إظهار كل HUD</string>
+    <string name="hud_visibility_top_bar_summary">أزرار الصوت والمحادثة الصوتية والتفضيلات السريعة والأدوات</string>
+    <string name="hud_visibility_top_bar_title">شريط الأساسيات العلوي</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
@@ -2094,8 +2108,11 @@
     <string name="world_hud_panel_close_cd">إغلاق شاشات HUD المرفقة</string>
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
     <string name="world_hud_quick_chip">سريع</string>
+    <string name="world_hud_quick_prefs_restore_cd">فتح التفضيلات السريعة وعناصر التحكم في رؤية HUD</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
+    <string name="world_hud_restore_chip">إظهار HUD</string>
+    <string name="world_hud_restore_chip_cd">استعادة جميع لوحات HUD المخفية</string>
     <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">تصغير مقياس HUD</string>

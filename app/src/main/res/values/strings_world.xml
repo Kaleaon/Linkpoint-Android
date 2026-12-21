@@ -353,6 +353,20 @@
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
+    <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
+    <string name="hud_visibility_action_cluster_title">Action Cluster</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Local chat composer and quick history</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Bottom Chat Bar</string>
+    <string name="hud_visibility_minimap_summary">Floating 3D region mini-map overlay</string>
+    <string name="hud_visibility_minimap_title">Mini-Map</string>
+    <string name="hud_visibility_movement_pad_summary">On-screen joystick or directional buttons</string>
+    <string name="hud_visibility_movement_pad_title">Movement Pad</string>
+    <string name="hud_visibility_performance_summary">Render stats, FPS monitor, and lag meter</string>
+    <string name="hud_visibility_performance_title">Performance Overlays</string>
+    <string name="hud_visibility_section_title">2D HUD Visibility</string>
+    <string name="hud_visibility_show_all_button">Show All HUD</string>
+    <string name="hud_visibility_top_bar_summary">Audio, Voice, Quick Prefs, and Tools pills</string>
+    <string name="hud_visibility_top_bar_title">Top Essentials Bar</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
@@ -1849,8 +1863,11 @@
     <string name="world_hud_panel_close_cd">Close Worn HUDs</string>
     <string name="world_hud_panel_title">Worn HUDs</string>
     <string name="world_hud_quick_chip">Quick</string>
+    <string name="world_hud_quick_prefs_restore_cd">Open Quick Prefs and HUD visibility controls</string>
     <string name="world_hud_reattach_unavailable">Re-attach unavailable (not in inventory)</string>
     <string name="world_hud_recenter_xr_chip">Recenter XR</string>
+    <string name="world_hud_restore_chip">Show HUD</string>
+    <string name="world_hud_restore_chip_cd">Restore all hidden HUD panels</string>
     <string name="world_hud_rlva_hidden_notice">RLVa restriction active: worn HUDs are hidden (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa restriction active: HUD interaction is locked (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Decrease HUD scale</string>

@@ -354,6 +354,20 @@
     <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
     <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
+    <string name="hud_visibility_action_cluster_summary">Commandes de vol, caméra et HUD porté</string>
+    <string name="hud_visibility_action_cluster_title">Groupe d\'actions</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Saisie du chat local et historique rapide</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Barre de chat inférieure</string>
+    <string name="hud_visibility_minimap_summary">Superposition flottante de la mini-carte 3D de la région</string>
+    <string name="hud_visibility_minimap_title">Mini-carte</string>
+    <string name="hud_visibility_movement_pad_summary">Joystick à l\'écran ou boutons directionnels</string>
+    <string name="hud_visibility_movement_pad_title">Pavé de déplacement</string>
+    <string name="hud_visibility_performance_summary">Statistiques de rendu, moniteur FPS et indicateur de latence</string>
+    <string name="hud_visibility_performance_title">Superpositions de performances</string>
+    <string name="hud_visibility_section_title">Visibilité du HUD 2D</string>
+    <string name="hud_visibility_show_all_button">Tout afficher</string>
+    <string name="hud_visibility_top_bar_summary">Boutons audio, voix, réglages rapides et outils</string>
+    <string name="hud_visibility_top_bar_title">Barre supérieure essentielle</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Actif</string>
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
@@ -1911,8 +1925,11 @@
     <string name="world_hud_panel_close_cd">Fermer les HUD portés</string>
     <string name="world_hud_panel_title">HUD portés</string>
     <string name="world_hud_quick_chip">Rapide</string>
+    <string name="world_hud_quick_prefs_restore_cd">Ouvrir les réglages rapides et la visibilité du HUD</string>
     <string name="world_hud_reattach_unavailable">Réattachement indisponible (absent de l\'inventaire)</string>
     <string name="world_hud_recenter_xr_chip">Recentrer XR</string>
+    <string name="world_hud_restore_chip">Afficher HUD</string>
+    <string name="world_hud_restore_chip_cd">Restaurer tous les panneaux HUD masqués</string>
     <string name="world_hud_rlva_hidden_notice">Restriction RLVa active : les HUD portés sont masqués (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restriction RLVa active : l\'interaction avec les HUD est verrouillée (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Réduire l\'échelle du HUD</string>
