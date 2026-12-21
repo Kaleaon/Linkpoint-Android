@@ -226,6 +226,79 @@ class BlockedListLogicTest {
         assertNull(validByName.uuid)
         assertEquals("SpammerAlt", validByName.name)
         assertNull(validByName.nameErrorRes)
+
+        // Self UUID is also rejected in Object mode.
+        val selfObjectBlock = resolveBlockTarget(
+            type = MuteType.OBJECT,
+            query = "",
+            uuidInput = selfId.toString(),
+            selectedResident = null,
+            selectedObject = null,
+            knownNames = emptyMap(),
+            selfId = selfId,
+        )
+        assertNull(selfObjectBlock.uuid)
+        assertEquals(R.string.shell_more_block_error_self, selfObjectBlock.uuidErrorRes)
+    }
+
+    @Test
+    fun initialAddBlockModeMatchesActiveSubView() {
+        assertEquals(AddBlockMode.RESIDENT, initialAddBlockMode("all"))
+        assertEquals(AddBlockMode.RESIDENT, initialAddBlockMode("residents"))
+        assertEquals(AddBlockMode.OBJECT, initialAddBlockMode("objects"))
+        assertEquals(AddBlockMode.SOUND, initialAddBlockMode("sounds"))
+        assertEquals(AddBlockMode.RESIDENT, initialAddBlockMode("unknown"))
+    }
+
+    @Test
+    fun resolveSoundBlockTargetValidatesUuidAndRejectsBlankMalformedNullAndSelf() {
+        val selfId = UUID.randomUUID()
+        val soundId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+
+        val valid = resolveSoundBlockTarget(
+            uuidInput = "  $soundId  ",
+            nameInput = "  Airhorn Loop  ",
+            selfId = selfId,
+        )
+        assertEquals(soundId, valid.uuid)
+        assertEquals("Airhorn Loop", valid.name)
+        assertNull(valid.uuidErrorRes)
+        assertNull(valid.nameErrorRes)
+
+        val blank = resolveSoundBlockTarget(uuidInput = "   ", nameInput = "Label", selfId = selfId)
+        assertNull(blank.uuid)
+        assertEquals(R.string.shell_more_block_error_invalid_uuid, blank.uuidErrorRes)
+
+        val malformed = resolveSoundBlockTarget(uuidInput = "not-a-uuid", nameInput = "", selfId = selfId)
+        assertNull(malformed.uuid)
+        assertEquals(R.string.shell_more_block_error_invalid_uuid, malformed.uuidErrorRes)
+
+        val nullUuid = resolveSoundBlockTarget(
+            uuidInput = MuteListCodec.NULL_UUID.toString(),
+            nameInput = "",
+            selfId = selfId,
+        )
+        assertNull(nullUuid.uuid)
+        assertEquals(R.string.shell_more_block_error_invalid_uuid, nullUuid.uuidErrorRes)
+
+        val selfUuid = resolveSoundBlockTarget(
+            uuidInput = selfId.toString(),
+            nameInput = "",
+            selfId = selfId,
+        )
+        assertNull(selfUuid.uuid)
+        assertEquals(R.string.shell_more_block_error_self, selfUuid.uuidErrorRes)
+    }
+
+    @Test
+    fun isMuteEntryEffectivelyUnmutedDetectsAllChannelsOffOnlyOnNonNullNonByNameEntries() {
+        val id = UUID.randomUUID()
+        assertFalse(isMuteEntryEffectivelyUnmuted(MuteEntry(id, "Alex", MuteType.AGENT, MuteFlags.DEFAULT)))
+        assertFalse(isMuteEntryEffectivelyUnmuted(MuteEntry(id, "Alex", MuteType.AGENT, MuteFlags.TEXT_CHAT)))
+        assertTrue(isMuteEntryEffectivelyUnmuted(MuteEntry(id, "Alex", MuteType.AGENT, MuteFlags.ALL)))
+        assertTrue(isMuteEntryEffectivelyUnmuted(MuteEntry(id, "Noisy Box", MuteType.OBJECT, MuteFlags.ALL)))
+        assertFalse(isMuteEntryEffectivelyUnmuted(MuteEntry(MuteListCodec.NULL_UUID, "ByName", MuteType.BY_NAME, MuteFlags.ALL)))
+        assertFalse(isMuteEntryEffectivelyUnmuted(MuteEntry(MuteListCodec.NULL_UUID, "NullId", MuteType.AGENT, MuteFlags.ALL)))
     }
 
     @Test

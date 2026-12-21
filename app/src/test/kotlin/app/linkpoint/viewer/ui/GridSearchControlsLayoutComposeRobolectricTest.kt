@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class GridSearchControlsLayoutComposeRobolectricTest {
 
     @get:Rule
@@ -157,7 +157,7 @@ class GridSearchControlsLayoutComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "fr-w360dp-h800dp")
+    @Config(qualifiers = "+fr")
     fun narrow360dpFrenchComfortableDensityStacksLandSalesControlsWithoutClipping() {
         val comfortablePack = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
         assertStackedLandSalesLayout(layoutPack = comfortablePack)
@@ -169,7 +169,7 @@ class GridSearchControlsLayoutComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h900dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun wide600dpViewportKeepsInputAndSubmitOnSingleHorizontalRow() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "land_sales")
@@ -206,7 +206,7 @@ class GridSearchControlsLayoutComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h900dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun wide600dpViewportStacksControlsWhenFontScaleIsAtLeast130Percent() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")

@@ -2217,4 +2217,56 @@ class SharedFramePacingCoordinatorTest {
         assertEquals("BATTERY", throttledTelemetry.androidGameMode)
         assertTrue(throttledTelemetry.preferPowerEfficiency)
     }
+
+    @Test
+    fun `resolveWorldVideoRecordingPolicy and resolveWorldReplayBufferPolicy enforce battery saver under Game Mode Battery`() {
+        val fullBudget = createCoordinator().currentBudget
+        val plentyStorage = app.linkpoint.core.scene.VideoRecordingPolicy.MIN_START_FREE_STORAGE_BYTES * 4L
+
+        val batteryPower = DevicePowerState(gameMode = AndroidGameMode.BATTERY)
+        val batteryVideo = resolveWorldVideoRecordingPolicy(
+            deviceTier = DeviceTier.HIGH_END,
+            graphicsPresetLevel = GraphicsPreset.HIGH.level,
+            budget = fullBudget,
+            powerState = batteryPower,
+            batterySaverEnabled = false,
+            availableStorageBytes = plentyStorage,
+        )
+        assertFalse("Video recording must be blocked under Game Mode Battery", batteryVideo.allowed)
+        assertEquals(app.linkpoint.core.scene.VideoPolicyBlockReason.BATTERY_SAVER, batteryVideo.blockReason)
+
+        val batteryReplay = resolveWorldReplayBufferPolicy(
+            deviceTier = DeviceTier.HIGH_END,
+            graphicsPresetLevel = GraphicsPreset.HIGH.level,
+            budget = fullBudget,
+            powerState = batteryPower,
+            batterySaverEnabled = false,
+            availableStorageBytes = plentyStorage,
+        )
+        assertFalse("Replay buffer must be blocked under Game Mode Battery", batteryReplay.allowed)
+        assertEquals(app.linkpoint.core.scene.VideoPolicyBlockReason.BATTERY_SAVER, batteryReplay.blockReason)
+
+        for (mode in listOf(AndroidGameMode.STANDARD, AndroidGameMode.PERFORMANCE)) {
+            val normalPower = DevicePowerState(gameMode = mode)
+            val normalVideo = resolveWorldVideoRecordingPolicy(
+                deviceTier = DeviceTier.HIGH_END,
+                graphicsPresetLevel = GraphicsPreset.HIGH.level,
+                budget = fullBudget,
+                powerState = normalPower,
+                batterySaverEnabled = false,
+                availableStorageBytes = plentyStorage,
+            )
+            assertTrue("Video recording must remain allowed under Game Mode $mode", normalVideo.allowed)
+
+            val normalReplay = resolveWorldReplayBufferPolicy(
+                deviceTier = DeviceTier.HIGH_END,
+                graphicsPresetLevel = GraphicsPreset.HIGH.level,
+                budget = fullBudget,
+                powerState = normalPower,
+                batterySaverEnabled = false,
+                availableStorageBytes = plentyStorage,
+            )
+            assertTrue("Replay buffer must remain allowed under Game Mode $mode", normalReplay.allowed)
+        }
+    }
 }
