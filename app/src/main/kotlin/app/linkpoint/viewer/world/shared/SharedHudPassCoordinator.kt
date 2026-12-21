@@ -846,8 +846,8 @@ class SharedHudPassCoordinator(
     /** Dynamic mesh LOD selection at distance 0 for HUD prims. */
     fun selectMeshLodName(o: SimObject): String = MeshLod.selectLodName(0f, SharedWorldPickingSupport.meshRadius(o), lodFactorProvider())
 
-    /** CPU geometry lookup for HUD picking and GLES upload fallback. */
-    fun cpuFacesFor(o: SimObject): List<MeshFace>? {
+    /** Raw unprojected CPU geometry lookup for HUD picking and mirrored GLES upload fallback. */
+    internal fun rawCpuFacesFor(o: SimObject): List<MeshFace>? {
         if (o.isAvatar) return null
         if (PCode.isFoliage(o.pcode)) return FoliageMeshGenerator.build(o, detailTier = 2)
         if (o.pcode != PCode.PRIM) return null
@@ -861,11 +861,14 @@ class SharedHudPassCoordinator(
             requestMesh(s.assetId)
             return peekMesh(s.assetId, selectMeshLodName(o))?.faces
         }
-        return PlanarUvProjector.applyIfNeeded(
-            PrimVolume.build(o.params).faces,
-            o.scale,
-            o.textures,
-        )
+        return PrimVolume.build(o.params).faces
+    }
+
+    /** CPU geometry lookup for HUD picking and GLES upload fallback. */
+    fun cpuFacesFor(o: SimObject): List<MeshFace>? {
+        val rawFaces = rawCpuFacesFor(o) ?: return null
+        if (o.pcode != PCode.PRIM) return rawFaces
+        return PlanarUvProjector.applyIfNeeded(rawFaces, o.scale, o.textures)
     }
 
     /** Fingerprint of a HUD linkset including attachment point and each member's backend geometry signature and transform. */

@@ -40,7 +40,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvProjector
-import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
@@ -2677,6 +2676,7 @@ internal class GlesHudPass(
             supportsUintIndices = supportsUintIndices,
         )
     },
+    passCoordinatorOverride: SharedHudPassCoordinator? = null,
 ) {
     private class HudMember(
         val obj: SimObject,
@@ -2699,7 +2699,7 @@ internal class GlesHudPass(
         var hasPendingAssets: Boolean = false,
     )
 
-    private val passCoordinator = SharedHudPassCoordinator(
+    private val passCoordinator = passCoordinatorOverride ?: SharedHudPassCoordinator(
         session = session,
         meshes = meshes,
         sculpts = sculpts,
@@ -3295,7 +3295,7 @@ internal class GlesHudPass(
     private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
         uploadFacesOverride?.let { return it(o, mask) }
         val s = o.sculpt
-        val planarKey = if (s == null && o.pcode == PCode.PRIM) {
+        val planarKey = if (!o.isAvatar && o.pcode == PCode.PRIM) {
             PlanarUvProjector.cacheKey(o.textures, o.scale)
         } else {
             null
@@ -3303,11 +3303,11 @@ internal class GlesHudPass(
         val sharedKey: SharedGeometryKey? =
             when {
                 s != null && s.kind == SculptKind.MESH -> {
-                    SharedGeometryKey.Mesh(s.assetId, passCoordinator.selectMeshLodName(o), mask)
+                    SharedGeometryKey.Mesh(s.assetId, passCoordinator.selectMeshLodName(o), mask, planarKey)
                 }
 
                 s != null -> {
-                    SharedGeometryKey.Sculpt(s.assetId, s.type, mask)
+                    SharedGeometryKey.Sculpt(s.assetId, s.type, mask, planarKey = planarKey)
                 }
 
                 o.pcode == PCode.PRIM -> {
@@ -3356,8 +3356,9 @@ internal class GlesHudPass(
             }
         }
         val faces =
-            if (!o.isAvatar && s == null && o.pcode == PCode.PRIM && mask != 0) {
-                val mirrored = PrimVolume.build(o.params).faces.map { Geometry.mirrorFace(it, mask) }
+            if (!o.isAvatar && o.pcode == PCode.PRIM && mask != 0) {
+                val rawFaces = passCoordinator.rawCpuFacesFor(o) ?: return null
+                val mirrored = rawFaces.map { Geometry.mirrorFace(it, mask) }
                 PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
             } else {
                 val rawFaces = passCoordinator.cpuFacesFor(o) ?: return null
