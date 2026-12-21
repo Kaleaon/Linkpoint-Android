@@ -1223,6 +1223,7 @@
     <string name="social_profile_no_description">(Aucune description)</string>
     <string name="social_profile_notes_private_hint">Notes privées stockées sur la grille (visibles uniquement par vous)</string>
     <string name="social_profile_notes_unsaved">Modifications non enregistrées · visibles uniquement par vous</string>
+    <string name="social_profile_pick_default_name">Mon choix</string>
     <string name="social_profile_pick_detail_failed">Impossible de charger les détails de %1$s.</string>
     <string name="social_profile_pick_details">Détails du favori</string>
     <string name="social_profile_pick_fallback_name">Sélection</string>

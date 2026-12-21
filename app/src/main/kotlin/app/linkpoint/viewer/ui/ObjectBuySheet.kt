@@ -174,10 +174,16 @@ object ObjectBuySheetLogic {
         return if (parts.isEmpty()) noTransferLabel else parts.joinToString(" · ")
     }
 
-    fun deliverySummary(saleType: Int, objectName: String): String = when (saleType) {
-        1 -> "Transfers original object in-world"
-        3 -> "Delivers live to \"${objectName.ifBlank { "Purchased Contents" }}\" folder"
-        else -> "Delivers live to Received Items folder"
+    fun deliverySummary(saleType: Int, objectName: String): UiText = when (saleType) {
+        1 -> UiText.StringResource(R.string.world_object_buy_delivery_original)
+
+        3 -> if (objectName.isBlank()) {
+            UiText.StringResource(R.string.world_object_buy_delivery_contents_default)
+        } else {
+            UiText.StringResource(R.string.world_object_buy_delivery_contents_named, objectName)
+        }
+
+        else -> UiText.StringResource(R.string.world_object_buy_delivery_received_items)
     }
 }
 
@@ -334,7 +340,7 @@ fun ObjectBuySheet(
 
     ThemedCommerceConfirmationDialog(
         title = LocaleFormatters.isolateBidi(objectTitle),
-        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, LocaleFormatters.isolateBidi(props.saleTypeLabel))}$priceFormatted",
+        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, LocaleFormatters.isolateBidi(stringResource(formatSaleTypeLabel(props.saleType))))}$priceFormatted",
         onDismissRequest = onDismiss,
         canDismiss = !submitting,
         onDismissBlocked = {

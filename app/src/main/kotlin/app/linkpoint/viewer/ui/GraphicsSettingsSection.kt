@@ -79,6 +79,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -500,12 +501,23 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
             }
+            val hzDisplayLabel = stringResource(
+                R.string.settings_graphics_power_hz_display,
+                displayTelemetry.refreshRateHz.roundToInt(),
+            )
+            val chargingLabel = stringResource(R.string.settings_graphics_power_charging)
+            val batteryPercentLabel = stringResource(
+                R.string.settings_graphics_power_battery_percent,
+                displayTelemetry.powerState.batteryPercent,
+            )
+            val osPowerSaverLabel = stringResource(R.string.settings_graphics_power_os_saver)
+            val thermalLimitLabel = stringResource(R.string.settings_graphics_power_thermal_limit)
             val powerLabel = buildString {
-                append("${displayTelemetry.refreshRateHz.roundToInt()} Hz display")
+                append(hzDisplayLabel)
                 append(" · ")
-                append(if (displayTelemetry.powerState.isCharging) "Charging" else "${displayTelemetry.powerState.batteryPercent}% battery")
-                if (displayTelemetry.powerState.osPowerSaveMode) append(" · OS Power Saver")
-                if (displayTelemetry.powerState.thermalThrottling) append(" · Thermal limit")
+                append(if (displayTelemetry.powerState.isCharging) chargingLabel else batteryPercentLabel)
+                if (displayTelemetry.powerState.osPowerSaveMode) append(" · ").append(osPowerSaverLabel)
+                if (displayTelemetry.powerState.thermalThrottling) append(" · ").append(thermalLimitLabel)
             }
             val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
                 AndroidGameMode.STANDARD -> R.string.settings_graphics_game_mode_standard
@@ -540,8 +552,24 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
             }
+            val vsyncBadgeKindLabel = stringResource(previewVSyncDecision.statusBadgeKind.labelRes)
+            val vsyncBadgeSuffixRes = previewVSyncDecision.statusBadgeSuffix.labelRes
+            val vsyncBadgeLabel = if (vsyncBadgeSuffixRes == null) {
+                stringResource(
+                    R.string.settings_graphics_vsync_badge,
+                    vsyncBadgeKindLabel,
+                    previewVSyncDecision.statusBadgeHz,
+                )
+            } else {
+                stringResource(
+                    R.string.settings_graphics_vsync_badge_suffixed,
+                    vsyncBadgeKindLabel,
+                    previewVSyncDecision.statusBadgeHz,
+                    stringResource(vsyncBadgeSuffixRes),
+                )
+            }
             Text(
-                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), previewVSyncDecision.statusBadge, powerLabel),
+                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), vsyncBadgeLabel, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
@@ -1205,18 +1233,26 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
+                val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
+                    stringResource(
+                        xrStatus.runtimeKind.labelRes,
+                        xrStatus.runtimePackage ?: xrStatus.runtimeName,
+                    )
+                } else {
+                    stringResource(xrStatus.runtimeKind.labelRes)
+                }
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_openxr_stereo),
                     summary = if (stereoPreview) {
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_active,
-                            xrStatus.runtimeName,
+                            xrRuntimeLabel,
                             LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
                         )
                     } else {
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_off,
-                            xrStatus.runtimeName,
+                            xrRuntimeLabel,
                         )
                     },
                     checked = stereoPreview,

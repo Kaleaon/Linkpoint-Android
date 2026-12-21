@@ -1274,6 +1274,7 @@
     <string name="social_profile_no_description">(Нет описания)</string>
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
+    <string name="social_profile_pick_default_name">Мой выбор</string>
     <string name="social_profile_pick_detail_failed">Не удалось загрузить сведения о %1$s.</string>
     <string name="social_profile_pick_details">Подробности места</string>
     <string name="social_profile_pick_fallback_name">Избранное место</string>

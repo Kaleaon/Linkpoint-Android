@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CancellationException
 import java.io.OutputStream
 import java.nio.charset.Charset
@@ -14,7 +15,6 @@ import java.nio.charset.Charset
  */
 object SafDocumentWriter {
     const val WRITE_TRUNCATE_MODE: String = "wt"
-    const val DEFAULT_OPEN_ERROR_MESSAGE: String = "Unable to open destination file"
 
     /**
      * Opens [uri] with [WRITE_TRUNCATE_MODE] (`"wt"`), passes the [OutputStream] to [writer],
@@ -25,11 +25,11 @@ object SafDocumentWriter {
     inline fun <T> writeStream(
         context: Context,
         uri: Uri,
-        openErrorMessage: String = DEFAULT_OPEN_ERROR_MESSAGE,
+        openErrorMessage: String? = null,
         writer: (OutputStream) -> T,
     ): Result<T> = try {
         val stream = context.contentResolver.openOutputStream(uri, WRITE_TRUNCATE_MODE)
-            ?: error(openErrorMessage)
+            ?: error(openErrorMessage ?: context.getString(R.string.shell_saf_open_destination_failed))
         val value = stream.use { out ->
             val result = writer(out)
             out.flush()
@@ -47,7 +47,7 @@ object SafDocumentWriter {
         context: Context,
         uri: Uri,
         bytes: ByteArray,
-        openErrorMessage: String = DEFAULT_OPEN_ERROR_MESSAGE,
+        openErrorMessage: String? = null,
     ): Result<Unit> = writeStream(context, uri, openErrorMessage) { out ->
         out.write(bytes)
     }
@@ -58,7 +58,7 @@ object SafDocumentWriter {
         uri: Uri,
         content: String,
         charset: Charset = Charsets.UTF_8,
-        openErrorMessage: String = DEFAULT_OPEN_ERROR_MESSAGE,
+        openErrorMessage: String? = null,
     ): Result<Unit> = writeBytes(
         context = context,
         uri = uri,

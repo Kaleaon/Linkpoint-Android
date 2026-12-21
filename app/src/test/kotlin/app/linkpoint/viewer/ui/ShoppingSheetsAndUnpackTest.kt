@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,9 +48,22 @@ class ShoppingSheetsAndUnpackTest {
         assertEquals("Copy · Modify · Transfer", ObjectBuySheetLogic.formatNextOwnerPerms(0x0000E000L))
         assertEquals("No transfer", ObjectBuySheetLogic.formatNextOwnerPerms(0L))
 
-        assertTrue(ObjectBuySheetLogic.deliverySummary(1, "Vase").contains("original", ignoreCase = true))
-        assertTrue(ObjectBuySheetLogic.deliverySummary(2, "Jacket").contains("Received Items"))
-        assertTrue(ObjectBuySheetLogic.deliverySummary(3, "Cyberpunk Vendor").contains("Cyberpunk Vendor"))
+        assertEquals(
+            UiText.StringResource(R.string.world_object_buy_delivery_original),
+            ObjectBuySheetLogic.deliverySummary(1, "Vase"),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.world_object_buy_delivery_received_items),
+            ObjectBuySheetLogic.deliverySummary(2, "Jacket"),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.world_object_buy_delivery_contents_named, "Cyberpunk Vendor"),
+            ObjectBuySheetLogic.deliverySummary(3, "Cyberpunk Vendor"),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.world_object_buy_delivery_contents_default),
+            ObjectBuySheetLogic.deliverySummary(3, " "),
+        )
     }
 
     @Test

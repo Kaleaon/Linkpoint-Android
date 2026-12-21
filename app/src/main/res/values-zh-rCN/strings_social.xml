@@ -1121,6 +1121,7 @@
     <string name="social_profile_no_description">（无描述）</string>
     <string name="social_profile_notes_private_hint">保存在网格上的私人备注（仅自己可见）</string>
     <string name="social_profile_notes_unsaved">有未保存的更改 · 仅自己可见</string>
+    <string name="social_profile_pick_default_name">我的精选</string>
     <string name="social_profile_pick_detail_failed">无法加载 %1$s 的详情。</string>
     <string name="social_profile_pick_details">精选地点详情</string>
     <string name="social_profile_pick_fallback_name">精选地点</string>

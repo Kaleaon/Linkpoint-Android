@@ -519,4 +519,34 @@ class McpApprovalNotificationTest {
         assertFalse(result.isError)
         assertEquals(1, bridge.executedTools.size)
     }
+
+    @Test
+    fun `start survives a null channel registration context and still observes approvals`() {
+        // Regression for the 2.0.594 cold-start NPE (#2456/#2458): the
+        // registration-context provider read a not-yet-initialized ViewerHost
+        // field, so start() crashed in CoroutineContext.fold and the approval
+        // observer never started. A null context must fall back, not throw.
+        val pending = MutableStateFlow<List<McpPendingApproval>>(emptyList())
+        val poster = FakePoster()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = McpApprovalNotificationController(
+            scope = scope,
+            pendingApprovals = pending,
+            appInForeground = MutableStateFlow(false),
+            isInPictureInPictureMode = MutableStateFlow(false),
+            poster = poster,
+            clock = { 10_000L },
+            channelRegistrationContextProvider = { null },
+        )
+        try {
+            controller.start()
+            assertTrue(poster.channelEnsured)
+            pending.value = listOf(samplePending(id = "req-null-context"))
+            assertEquals(1, poster.posted.size)
+            assertEquals("req-null-context", poster.posted.last().pending.id)
+        } finally {
+            controller.stop()
+            scope.cancel()
+        }
+    }
 }

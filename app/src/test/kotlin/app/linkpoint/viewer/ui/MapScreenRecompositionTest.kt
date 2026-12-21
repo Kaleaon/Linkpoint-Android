@@ -23,6 +23,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RegionRatingKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -208,6 +209,16 @@ class MapScreenRecompositionTest {
                         region = region,
                         agentPositionFlow = agentPositionFlow,
                         onComposed = { inspectorSubtitleCompositions++ },
+                        ratingLabel = { kind ->
+                            when (kind) {
+                                RegionRatingKind.GENERAL -> "General"
+                                RegionRatingKind.MODERATE -> "Moderate"
+                                RegionRatingKind.ADULT -> "Adult"
+                                RegionRatingKind.OFFLINE -> "Offline"
+                                RegionRatingKind.WATER -> "Water"
+                                RegionRatingKind.UNKNOWN -> "Unknown"
+                            }
+                        },
                     ) { subtitle ->
                         lastSubtitle = subtitle
                     }

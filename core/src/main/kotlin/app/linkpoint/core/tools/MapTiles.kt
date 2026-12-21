@@ -11,6 +11,32 @@ import kotlin.math.roundToInt
 /** Layout and labelling for the world map, following the official viewer's map floater. */
 data class MapTile(val x: Int, val y: Int, val column: Int, val row: Int, val center: Boolean)
 
+/** Typed Second Life / OpenSimulator `RegionFlags` bits; [label] is the English debug/fallback. */
+enum class RegionFlagKind(val label: String) {
+    DAMAGE("Damage"),
+    ALLOW_LANDMARK("Allow Landmark"),
+    ALLOW_SET_HOME("Allow Set Home"),
+    FIXED_SUN("Fixed Sun"),
+    NO_COLLISIONS("No Collisions"),
+    NO_SCRIPTS("No Scripts"),
+    NO_PHYSICS("No Physics"),
+    SANDBOX("Sandbox"),
+    NO_FLY("No Fly"),
+    DIRECT_TP("Direct TP"),
+    NO_PUSH("No Push"),
+    VOICE("Voice"),
+}
+
+/** Typed Second Life / OpenSimulator `SimAccess` rating; [label] is the English debug/fallback. */
+enum class RegionRatingKind(val label: String) {
+    GENERAL("General"),
+    MODERATE("Moderate"),
+    ADULT("Adult"),
+    OFFLINE("Offline"),
+    WATER("Water"),
+    UNKNOWN("Unknown"),
+}
+
 object MapTiles {
     /** The tiles of a (2r+1) square around a region, north at the top (row 0). */
     fun around(centerX: Int, centerY: Int, radius: Int): List<MapTile> {
@@ -24,14 +50,17 @@ object MapTiles {
     }
 
     /** SimAccess: 13 PG, 21 Mature, 42 Adult, 254 Down/Offline, 255 Nonexistent/Water. */
-    fun ratingName(access: Int?): String = when (access) {
-        13 -> "General"
-        21 -> "Moderate"
-        42 -> "Adult"
-        254 -> "Offline"
-        255 -> "Water"
-        else -> "Unknown"
+    fun ratingKind(access: Int?): RegionRatingKind = when (access) {
+        13 -> RegionRatingKind.GENERAL
+        21 -> RegionRatingKind.MODERATE
+        42 -> RegionRatingKind.ADULT
+        254 -> RegionRatingKind.OFFLINE
+        255 -> RegionRatingKind.WATER
+        else -> RegionRatingKind.UNKNOWN
     }
+
+    /** English label for [ratingKind]; debug/fallback and existing tests. */
+    fun ratingName(access: Int?): String = ratingKind(access).label
 
     /** True when a [MapBlockInfo] represents an allocated, reachable online simulator. */
     fun isBlockOnline(block: MapBlockInfo?): Boolean = block != null && block.name.isNotBlank() && block.access != 254 && block.access != 255
@@ -100,26 +129,29 @@ object MapTiles {
     }
 
     /**
-     * Decode standard Second Life / OpenSimulator `RegionFlags` bitmask into human-readable labels.
-     * Unknown/unset bits are omitted; returns empty list when `flags == 0L`.
+     * Decode standard Second Life / OpenSimulator `RegionFlags` bitmask into typed kinds
+     * for localized display in `:app`. Unknown/unset bits are omitted; empty when `flags == 0L`.
      */
-    fun decodeRegionFlags(flags: Long): List<String> {
+    fun decodeRegionFlagKinds(flags: Long): List<RegionFlagKind> {
         if (flags == 0L) return emptyList()
-        val out = ArrayList<String>()
-        if ((flags and 0x00000001L) != 0L) out += "Damage"
-        if ((flags and 0x00000002L) != 0L) out += "Allow Landmark"
-        if ((flags and 0x00000004L) != 0L) out += "Allow Set Home"
-        if ((flags and 0x00000010L) != 0L) out += "Fixed Sun"
-        if ((flags and 0x00000040L) != 0L) out += "No Collisions"
-        if ((flags and 0x00000080L) != 0L) out += "No Scripts"
-        if ((flags and 0x00000100L) != 0L) out += "No Physics"
-        if ((flags and 0x00008000L) != 0L) out += "Sandbox"
-        if ((flags and 0x00010000L) != 0L) out += "No Fly"
-        if ((flags and 0x00020000L) != 0L) out += "Direct TP"
-        if ((flags and 0x00100000L) != 0L) out += "No Push"
-        if ((flags and 0x02000000L) != 0L) out += "Voice"
+        val out = ArrayList<RegionFlagKind>()
+        if ((flags and 0x00000001L) != 0L) out += RegionFlagKind.DAMAGE
+        if ((flags and 0x00000002L) != 0L) out += RegionFlagKind.ALLOW_LANDMARK
+        if ((flags and 0x00000004L) != 0L) out += RegionFlagKind.ALLOW_SET_HOME
+        if ((flags and 0x00000010L) != 0L) out += RegionFlagKind.FIXED_SUN
+        if ((flags and 0x00000040L) != 0L) out += RegionFlagKind.NO_COLLISIONS
+        if ((flags and 0x00000080L) != 0L) out += RegionFlagKind.NO_SCRIPTS
+        if ((flags and 0x00000100L) != 0L) out += RegionFlagKind.NO_PHYSICS
+        if ((flags and 0x00008000L) != 0L) out += RegionFlagKind.SANDBOX
+        if ((flags and 0x00010000L) != 0L) out += RegionFlagKind.NO_FLY
+        if ((flags and 0x00020000L) != 0L) out += RegionFlagKind.DIRECT_TP
+        if ((flags and 0x00100000L) != 0L) out += RegionFlagKind.NO_PUSH
+        if ((flags and 0x02000000L) != 0L) out += RegionFlagKind.VOICE
         return out
     }
+
+    /** English labels for [decodeRegionFlagKinds]; debug/fallback and existing tests. */
+    fun decodeRegionFlags(flags: Long): List<String> = decodeRegionFlagKinds(flags).map { it.label }
 
     /** Format a canonical SLurl (`secondlife://Region%20Name/x/y/z`) for copying or sharing. */
     fun formatSlurl(regionName: String, localX: Int, localY: Int, localZ: Int): String {

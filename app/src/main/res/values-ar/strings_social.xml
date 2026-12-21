@@ -1376,6 +1376,7 @@
     <string name="social_profile_no_description">(بدون وصف)</string>
     <string name="social_profile_notes_private_hint">ملاحظات خاصة محفوظة على الشبكة (مرئية لك فقط)</string>
     <string name="social_profile_notes_unsaved">تغييرات غير محفوظة · مرئية لك فقط</string>
+    <string name="social_profile_pick_default_name">اختياري</string>
     <string name="social_profile_pick_detail_failed">تعذر تحميل تفاصيل %1$s.</string>
     <string name="social_profile_pick_details">تفاصيل المكان المميز</string>
     <string name="social_profile_pick_fallback_name">اختيار</string>

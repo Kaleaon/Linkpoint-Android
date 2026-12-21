@@ -27,6 +27,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+private const val MIN_UDP_SOCKET_BUFFER_BYTES = 1024 * 1024
+
 /** A raw received message, before it is decoded into an [Incoming]. */
 class Received(val id: Int, val body: ByteArray)
 
@@ -68,7 +70,18 @@ class Circuit @JvmOverloads constructor(
     private val socketLock = Any()
     private val pingLock = Any()
 
-    @Volatile private var socket = DatagramSocket()
+    private fun newDatagramSocket(): DatagramSocket = DatagramSocket().apply {
+        val _ = runCatching {
+            if (receiveBufferSize < MIN_UDP_SOCKET_BUFFER_BYTES) {
+                receiveBufferSize = MIN_UDP_SOCKET_BUFFER_BYTES
+            }
+            if (sendBufferSize < MIN_UDP_SOCKET_BUFFER_BYTES) {
+                sendBufferSize = MIN_UDP_SOCKET_BUFFER_BYTES
+            }
+        }
+    }
+
+    @Volatile private var socket = newDatagramSocket()
     private val sequence = AtomicInteger(0)
     private val pingId = AtomicInteger(0)
     private val packetsSentCount = AtomicLong(0L)
@@ -338,7 +351,7 @@ class Circuit @JvmOverloads constructor(
         val old: DatagramSocket
         synchronized(socketLock) {
             if (closed) return false
-            val fresh = DatagramSocket()
+            val fresh = newDatagramSocket()
             old = socket
             socket = fresh
             lastReceivedOnCurrentSocketAt = 0L

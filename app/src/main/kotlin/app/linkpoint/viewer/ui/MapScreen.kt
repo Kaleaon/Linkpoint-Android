@@ -102,6 +102,7 @@ import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
@@ -2400,7 +2401,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
+                                    text = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -3979,6 +3980,7 @@ internal fun MapInspectorSubtitle(
     resolvedY: Float? = null,
     resolvedZ: Float? = null,
     onComposed: (() -> Unit)? = null,
+    ratingLabel: @Composable (RegionRatingKind) -> String = { localizedRegionRatingLabel(it) },
     content: @Composable (String) -> Unit = { subtitle ->
         Text(
             text = subtitle,
@@ -4001,10 +4003,10 @@ internal fun MapInspectorSubtitle(
         val sx = (resolvedX ?: selectedTarget.localX).toInt()
         val sy = (resolvedY ?: selectedTarget.localY).toInt()
         val sz = resolvedZ?.toInt() ?: (integerCoords?.third ?: SlurlParser.DEFAULT_Z)
-        "${selectedTarget.regionName} ($sx, $sy, $sz) · ${MapTiles.ratingName(selectedTarget.access)} · region ${selectedTarget.gridX}, ${selectedTarget.gridY}"
+        "${selectedTarget.regionName} ($sx, $sy, $sz) · ${ratingLabel(MapTiles.ratingKind(selectedTarget.access))} · region ${selectedTarget.gridX}, ${selectedTarget.gridY}"
     } else {
         val posText = integerCoords?.let { (ix, iy, iz) -> " ($ix, $iy, $iz)" }.orEmpty()
-        "${region.name ?: "—"}$posText · ${MapTiles.ratingName(region.access)} · region ${region.gridX}, ${region.gridY}"
+        "${region.name ?: "—"}$posText · ${ratingLabel(MapTiles.ratingKind(region.access))} · region ${region.gridX}, ${region.gridY}"
     }
     content(headerSubtitle)
 }

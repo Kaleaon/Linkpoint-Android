@@ -688,6 +688,7 @@
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Biometrische Eingabeaufforderung kann nicht gestartet werden.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Crash-Report ist fertig und sendet ihn an den Reporting-Endpunkt, GitHub-Probleme, Downloads oder Details.</string>
     <string name="shell_bug_report_all_count">Alle (%1$d)</string>
@@ -928,6 +929,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Bericht gesendet; %2$d bleiben vorgemerkt.</item>
         <item quantity="other">%1$d Berichte gesendet; %2$d bleiben vorgemerkt.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Remote-Upload von Fehlerberichten in Testumgebung deaktiviert.</string>
     <string name="shell_bug_report_viewer">Zuschauer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Was hast du gemacht? (optional)</string>
     <string name="shell_cancel_action">Abbrechen</string>
@@ -991,6 +993,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">Live-Renderer- &amp; Speicher-HUD in der Weltansicht aktiv</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Aktiviert — zeigt Echtzeit-FPS, Frame-Zeit (ms), gezeichnete/gecullte Objekte, VRAM-Nutzung, GPU-Skinning und Mipmap-Vorladen.</string>
     <string name="shell_dev_perf_overlay_title">Leistungsmonitor-Overlay</string>
+    <string name="shell_dialog_pane_title">Dialog</string>
     <string name="shell_error_recovery_connection_recovery">Verbindungswiederherstellung</string>
     <string name="shell_error_recovery_issue">Ausgabe: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Erneut versuchen</string>
@@ -1001,6 +1004,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid-Konsolenprotokolle</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
+    <string name="shell_grid_splash_checking">Prüfe…</string>
     <string name="shell_grid_splash_endpoint_destinations">Ziele</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
     <string name="shell_grid_splash_endpoint_login_uri">Login-URI</string>
@@ -1008,6 +1012,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
     <string name="shell_grid_splash_endpoint_splash_url">Splash-URL</string>
     <string name="shell_grid_splash_endpoints">Endpunkte</string>
+    <string name="shell_grid_splash_error_info_http">Grid-Info lieferte HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Grid-Info nicht erreichbar</string>
+    <string name="shell_grid_splash_error_status_http">Grid-Status lieferte HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Grid-Status nicht erreichbar</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid-Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Live-Grid-Status konnte nicht geladen werden.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live-Status nicht verfügbar</string>
@@ -1023,10 +1031,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Beladung</string>
     <string name="shell_grid_splash_start_destination_selected">Startzielpunkt ausgewählt</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Benutzerdefiniertes / lokales Entwicklungs-Grid</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim Grid Info erreichbar</string>
+    <string name="shell_grid_splash_status_received">Status empfangen</string>
     <string name="shell_grid_splash_subtitle">Live-Grid-Startseite &amp; Reiseziele</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tippen Sie auf einen beliebigen Ziel- oder SLurl-Link unten, um Ihre Anmelderegion festzulegen.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tippen Sie auf \"Diesen Ort besuchen\" oder auf einen beliebigen secondlife://- oder hop://-Link, um beim Anmelden dort zu starten.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Dieses Raster veröffentlicht keine Web-Splash-Seite. Überprüfen Sie die Registerkarte Grid Info für Live-Gitter-Endpunkte.</string>
+    <string name="shell_grid_splash_unavailable">Nicht verfügbar</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tippe auf einen beliebigen SLurl-Link, um deinen Startort auszuwählen</string>
     <string name="shell_grid_splash_webview_cd">%1$s-Startseite</string>
     <string name="shell_help_about_system_info_title">Über &amp; Systeminfos</string>
@@ -1347,6 +1359,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Stimme (%1$s)</string>
     <string name="shell_root_voice_status_cd">Sprachsteuerung</string>
+    <string name="shell_saf_open_destination_failed">Zieldatei kann nicht geöffnet werden</string>
     <string name="shell_script_debug_clipboard_label">Skript-Debug</string>
     <string name="shell_side_pane_hide">Seitenbereich ausblenden</string>
     <string name="shell_side_pane_show">Seitenbereich anzeigen</string>
@@ -1430,6 +1443,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Erneut versuchen</string>
     <string name="shell_update_skip_version">Skip diese Version</string>
     <string name="shell_update_up_to_date">Sie sind auf der neuesten Version - v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Snapshot konnte auf dem Telefon nicht gespeichert werden</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Öffne die 3D-Ansicht auf deinem Telefon, um einen Snapshot aufzunehmen</string>
     <string name="state_block_loading_progress_cd">Ladefortschritt</string>
     <string name="system_dialog_experience_allow">Zulassen</string>
     <string name="system_dialog_experience_allow_cd">Erlebnis %1$s zulassen (Eigentümer: %2$s)</string>

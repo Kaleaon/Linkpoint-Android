@@ -1278,7 +1278,11 @@ class AutoBugReporter(
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (isRemoteUploadBlocked(endpoint)) {
-                _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
+                _lastUploadSummary.value =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_test_blocked,
+                        TEST_UPLOAD_BLOCKED_MESSAGE,
+                    )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (!isManual && authRejectedDuringSession) {
@@ -1407,8 +1411,13 @@ class AutoBugReporter(
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
             if (isRemoteUploadBlocked(endpoint)) {
-                _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
-                return@withLock SingleUploadResult(uploaded = false, message = TEST_UPLOAD_BLOCKED_MESSAGE)
+                val msg =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_test_blocked,
+                        TEST_UPLOAD_BLOCKED_MESSAGE,
+                    )
+                _lastUploadSummary.value = msg
+                return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
             ensureLoadedFromDisk()
             val report = _reports.value.firstOrNull { it.id == reportId }
@@ -1504,7 +1513,12 @@ class AutoBugReporter(
             return UploadOutcome.TransientFailure(err)
         }
         if (isRemoteUploadBlocked(endpoint)) {
-            return UploadOutcome.TransientFailure(TEST_UPLOAD_BLOCKED_MESSAGE)
+            return UploadOutcome.TransientFailure(
+                uploadMessage(
+                    R.string.shell_bug_report_upload_test_blocked,
+                    TEST_UPLOAD_BLOCKED_MESSAGE,
+                ),
+            )
         }
         val clean = BugReportSanitizer.sanitizeReport(report)
         var maxPayloadBytes = BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES

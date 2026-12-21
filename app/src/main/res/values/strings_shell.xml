@@ -692,6 +692,7 @@
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Unable to launch biometric prompt.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.</string>
     <string name="shell_bug_report_all_count">All (%1$d)</string>
@@ -932,6 +933,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Sent %1$d report; %2$d remain queued.</item>
         <item quantity="other">Sent %1$d reports; %2$d remain queued.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Remote bug report upload disabled in test environment.</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_cancel_action">Cancel</string>
@@ -995,6 +997,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">Live renderer &amp; memory HUD enabled on World view</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view.</string>
     <string name="shell_dev_perf_overlay_title">Performance Monitor Overlay</string>
+    <string name="shell_dialog_pane_title">Dialog</string>
     <string name="shell_error_recovery_connection_recovery">Connection Recovery</string>
     <string name="shell_error_recovery_issue">Issue: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Retry</string>
@@ -1005,6 +1008,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
+    <string name="shell_grid_splash_checking">Checking…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinations</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_login_uri">Login URI</string>
@@ -1012,6 +1016,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoint_splash_url">Splash URL</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
+    <string name="shell_grid_splash_error_info_http">Grid info returned HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Unable to reach grid info</string>
+    <string name="shell_grid_splash_error_status_http">Grid status returned HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Unable to reach grid status</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Could not load live grid status.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
@@ -1027,10 +1035,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Custom / local development grid</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim Grid Info reachable</string>
+    <string name="shell_grid_splash_status_received">Status received</string>
     <string name="shell_grid_splash_subtitle">Live Grid Splash &amp; Destinations</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
+    <string name="shell_grid_splash_unavailable">Unavailable</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tap any SLurl link to select your start location</string>
     <string name="shell_grid_splash_webview_cd">%1$s splash page</string>
     <string name="shell_help_about_system_info_title">About &amp; System Info</string>
@@ -1354,6 +1366,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_saf_open_destination_failed">Unable to open destination file</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
     <string name="shell_side_pane_hide">Hide side pane</string>
     <string name="shell_side_pane_show">Show side pane</string>
@@ -1437,6 +1450,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Could not save snapshot on phone</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Open the 3D view on your phone to capture a snapshot</string>
     <string name="state_block_loading_progress_cd">Loading progress</string>
     <string name="system_dialog_experience_allow">Allow</string>
     <string name="system_dialog_experience_allow_cd">Allow Experience %1$s (Owner: %2$s)</string>

@@ -1121,6 +1121,7 @@
     <string name="social_profile_no_description">(설명 없음)</string>
     <string name="social_profile_notes_private_hint">그리드에 저장되는 개인 메모 (본인에게만 표시)</string>
     <string name="social_profile_notes_unsaved">저장되지 않은 변경 · 본인에게만 표시</string>
+    <string name="social_profile_pick_default_name">내 픽</string>
     <string name="social_profile_pick_detail_failed">%1$s의 세부 정보를 불러올 수 없습니다.</string>
     <string name="social_profile_pick_details">추천 장소 세부 정보</string>
     <string name="social_profile_pick_fallback_name">픽</string>
