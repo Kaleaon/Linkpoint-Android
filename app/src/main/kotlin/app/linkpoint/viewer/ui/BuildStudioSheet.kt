@@ -4478,7 +4478,7 @@ private fun TextureModeToggle(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
-                        .background(if (active) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
+                        .background(if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
                         .then(
                             if (active) {
                                 Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
@@ -6603,7 +6603,7 @@ private fun BuildStudioPbrSection(
                         editorState.faceState == MaterialFaceState.BASE_ONLY
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
+                    containerColor = if (isActiveBadge) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
                     borderColor = if (isActiveBadge) {
                         cs.primaryContainer.copy(alpha = 0.5f)
