@@ -1495,17 +1495,13 @@ class WorldRenderer(
 
     private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
-        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
-            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-        )
-        return VideoRecordingPolicy.evaluate(
+        return resolveWorldVideoRecordingPolicy(
             deviceTier = deviceTier,
             graphicsPresetLevel = currentGraphicsPreset().level,
-            powerPolicy = videoPowerPolicy,
-            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            budget = currentBudget,
+            powerState = powerState,
+            batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
             availableStorageBytes = availableStorageBytes,
         )
     }
@@ -1570,17 +1566,13 @@ class WorldRenderer(
 
     private fun evaluateReplayBufferPolicy(availableStorageBytes: Long? = null): app.linkpoint.core.scene.ReplayBufferDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
-        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
-            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-        )
-        return VideoRecordingPolicy.evaluateReplay(
+        return resolveWorldReplayBufferPolicy(
             deviceTier = deviceTier,
             graphicsPresetLevel = currentGraphicsPreset().level,
-            powerPolicy = videoPowerPolicy,
-            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            budget = currentBudget,
+            powerState = powerState,
+            batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
             availableStorageBytes = availableStorageBytes,
         )
     }
@@ -16194,6 +16186,54 @@ internal fun runBoundedCloseAction(
         onTimeout()
     }
     return completed
+}
+
+internal fun resolveWorldVideoRecordingPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): VideoRecordingDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluate(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
+internal fun resolveWorldReplayBufferPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): app.linkpoint.core.scene.ReplayBufferDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluateReplay(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
 }
 
 /**
