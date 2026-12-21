@@ -218,7 +218,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -1089,7 +1088,7 @@ private class WorldScreenState(
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
     )
     var passthroughPermissionDenied by mutableStateOf(false)
     var passthroughCameraError by mutableStateOf<String?>(null)
@@ -1312,7 +1311,7 @@ private class WorldScreenState(
             performHaptic(HapticEffect.REJECT)
             return
         }
-        val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+        val granted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         passthroughPermissionGranted = granted
         if (!granted) {
@@ -2340,7 +2339,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
-            passthroughPermissionGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+            passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         }
     }
@@ -12215,7 +12214,7 @@ internal fun defaultPassthroughCameraSessionBinder(
     lifecycleOwner: LifecycleOwner,
     onCameraError: (String?) -> Unit,
     providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
-    mainExecutorProvider: (Context) -> Executor = ContextCompat::getMainExecutor,
+    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
 ): () -> Unit {
     val ctx = previewView.context
     val disposed = AtomicBoolean(false)
