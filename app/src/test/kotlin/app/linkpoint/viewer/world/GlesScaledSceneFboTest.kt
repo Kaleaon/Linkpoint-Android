@@ -9,7 +9,9 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
+import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1109,8 +1111,15 @@ class GlesScaledSceneFboTest {
             isAccessible = true
             setInt(pass, 11)
         }
+        val postProgram =
+            GlesProgram(
+                id = GlesShaderProgramId.POST_BLOOM,
+                handle = 42,
+                glslVersionLabel = "300 es",
+                maxBones = 0,
+            )
         pass.finishAndComposite(
-            program = null,
+            program = postProgram,
             viewportWidth = 1080,
             viewportHeight = 2400,
             frame = frame,
