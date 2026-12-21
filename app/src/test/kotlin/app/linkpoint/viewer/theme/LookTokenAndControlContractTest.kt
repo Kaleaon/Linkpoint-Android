@@ -17,6 +17,7 @@ import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
@@ -67,7 +68,19 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
-    private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
+    private fun readAppSource(relPath: String): String {
+        val file = File(resolveAppDir(), relPath)
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
+    }
 
     private fun loadSkinContractsRoot(): JsonObject {
         val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
@@ -1961,6 +1974,41 @@ class LookTokenAndControlContractTest {
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
         assertEquals(scheme.onSurface, shaderColors.highlight)
+    }
+
+    @Test
+    fun chamferedSliderInactiveStrokeAndCyberpunkHudThumbMeetContrastAcrossAll56Palettes() {
+        val chamferPacks = listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)
+        for (pack in chamferPacks) {
+            assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(pack))
+        }
+        assertEquals(SliderThumbStyle.CYBERPUNK_HUD, LookResolver.controlProfileFor(LayoutPacks.CYBERPUNK).sliderThumbStyle)
+
+        for (palette in Palettes.ALL) {
+            for (pack in chamferPacks) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, scheme, extra)
+
+                val inactiveStroke = resolveChamferedSliderInactiveStrokeColor(
+                    controlBorder = resolved.controlBorder,
+                    trackFill = extra.trackFill,
+                )
+                assertMinContrast(
+                    "$tag chamfered inactive segment stroke vs trackFill",
+                    inactiveStroke,
+                    extra.trackFill,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertMinContrast(
+                    "$tag slider controlThumbOn vs controlTrackOn",
+                    resolved.controlThumbOn,
+                    resolved.controlTrackOn,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
     }
 
     private fun assertMinContrast(
