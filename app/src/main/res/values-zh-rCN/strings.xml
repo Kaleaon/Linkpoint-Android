@@ -719,6 +719,10 @@
     <string name="inventory_action_share_disabled_no_transfer">不可转让——不能共享</string>
     <string name="inventory_action_share_disabled_trash">共享前退出回收站</string>
     <string name="inventory_action_share_subtitle">寄给朋友或附近居民</string>
+    <string name="inventory_asset_type_folder_link">文件夹链接</string>
+    <string name="inventory_asset_type_item_with_code">物品 (%1$d)</string>
+    <string name="inventory_asset_type_link">链接</string>
+    <string name="inventory_asset_type_link_suffix">%1$s链接</string>
     <string name="inventory_attach_failed">无法附加 %1$s，请重试。</string>
     <string name="inventory_bulk_delete">删除</string>
     <plurals name="inventory_bulk_delete_body">

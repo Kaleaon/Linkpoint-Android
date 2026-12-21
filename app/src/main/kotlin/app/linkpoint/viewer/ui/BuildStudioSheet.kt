@@ -3456,7 +3456,8 @@ private fun BuildStudioAddItemDialog(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -3523,7 +3524,7 @@ private fun BuildStudioAddItemDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     for (invItem in candidates) {
-                        val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType)
+                        val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType, context)
                         val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
                         Surface(
                             color = cs.surfaceContainerLow,

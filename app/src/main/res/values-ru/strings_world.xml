@@ -650,8 +650,18 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
-    <string name="world_action_arc_label">ARC %1$d · вложений: %2$d</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · вложений: %2$d (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d вложение</item>
+        <item quantity="few">ARC %1$d · %2$d вложения</item>
+        <item quantity="many">ARC %1$d · %2$d вложений</item>
+        <item quantity="other">ARC %1$d · %2$d вложения</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d вложение (JellyDoll)</item>
+        <item quantity="few">ARC %1$d · %2$d вложения (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d вложений (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d вложения (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_build_chip">Строить</string>
@@ -2301,10 +2311,26 @@
     <string name="world_map_set_home">Задать дом</string>
     <string name="world_map_sim_clear_beacon">Убрать маяк</string>
     <string name="world_map_sim_copy_slurl">Копировать SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">Разрешены ориентиры</string>
+    <string name="world_map_sim_flag_allow_set_home">Разрешено устанавливать дом</string>
+    <string name="world_map_sim_flag_damage">Урон</string>
+    <string name="world_map_sim_flag_direct_tp">Прямой TP</string>
+    <string name="world_map_sim_flag_fixed_sun">Фиксированное солнце</string>
+    <string name="world_map_sim_flag_no_collisions">Без столкновений</string>
+    <string name="world_map_sim_flag_no_fly">Полёты запрещены</string>
+    <string name="world_map_sim_flag_no_physics">Без физики</string>
+    <string name="world_map_sim_flag_no_push">Без толчков</string>
+    <string name="world_map_sim_flag_no_scripts">Без скриптов</string>
+    <string name="world_map_sim_flag_sandbox">Песочница</string>
+    <string name="world_map_sim_flag_voice">Голос</string>
     <string name="world_map_sim_flags_heading">Флаги региона</string>
     <string name="world_map_sim_grid_coords">Грид %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">Для этого региона не указаны телехабы, инфохабы, события или объявления.</string>
     <string name="world_map_sim_items_heading">Объекты карты</string>
+    <string name="world_map_sim_rating_adult">Взрослый</string>
+    <string name="world_map_sim_rating_general">Общий</string>
+    <string name="world_map_sim_rating_moderate">Умеренный</string>
+    <string name="world_map_sim_rating_unknown">Неизвестно</string>
     <string name="world_map_sim_refresh_info">Обновить</string>
     <string name="world_map_sim_set_beacon">Поставить маяк</string>
     <string name="world_map_sim_status_offline">Офлайн</string>
@@ -3348,7 +3374,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Нажать: Идти · Удерживать: ТП</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s об.%4$s · %5$s fps%6$s · %7$sМБ</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Аватары: %1$s · Акс.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Отрисовка: %1$s вызовов · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3356,8 +3382,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Фазы: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Очередь: %1$sm/%2$st (%3$s ош.) · Част.: %4$s · Предз.: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Сцена: %1$s/%2$s отрис. (%3$s отсеч.) · %4$s свет · %5$s вода</string>
-    <string name="world_world_performance_source_fallback">Резерв</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Цикл рендера</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sМБ · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Сесть</string>
     <string name="world_world_tap_any_3d_object_or">Нажмите на любой 3D-объект или аксессуар для осмотра</string>

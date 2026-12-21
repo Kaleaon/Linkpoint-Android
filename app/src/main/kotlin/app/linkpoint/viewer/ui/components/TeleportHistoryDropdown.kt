@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import android.content.Context
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
@@ -380,7 +379,7 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 filteredEntries.forEachIndexed { idx, entry ->
                                     if (idx > 0) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }
                                     val ageLabel = formatRecentTeleportAge(entry.timestampMs, context = LocalContext.current)
                                     Row(

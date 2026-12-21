@@ -761,6 +761,10 @@
     <string name="inventory_action_share_disabled_no_transfer">Non trasferibile — impossibile condividere</string>
     <string name="inventory_action_share_disabled_trash">Sposta fuori dal Cestino prima di condividere</string>
     <string name="inventory_action_share_subtitle">Invia a un amico o residente vicino</string>
+    <string name="inventory_asset_type_folder_link">Collegamento cartella</string>
+    <string name="inventory_asset_type_item_with_code">Elemento (%1$d)</string>
+    <string name="inventory_asset_type_link">Collegamento</string>
+    <string name="inventory_asset_type_link_suffix">Collegamento: %1$s</string>
     <string name="inventory_attach_failed">Impossibile attaccare %1$s. Riprova.</string>
     <string name="inventory_bulk_delete">Elimina</string>
     <plurals name="inventory_bulk_delete_body">

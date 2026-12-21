@@ -1140,6 +1140,7 @@ class GlesWorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val tex = textures
         val env = envPasses
+        val pacingSnapshot = frameTelemetry.snapshot()
         return GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
@@ -1179,7 +1180,8 @@ class GlesWorldRenderer(
             includeAllRegionObjects = includeAllRegionObjects,
             pipelineTelemetry = run {
                 val effectivePost =
-                    glowOn &&
+                    softwareRendererCaps.allowOffscreenPostProcessing &&
+                        glowOn &&
                         isGlesOptionalPostAllowed(
                             batterySaverEnabled = effectiveBatterySaver,
                             deviceTier = deviceTier,
@@ -1211,6 +1213,10 @@ class GlesWorldRenderer(
                 fps = stats.fps,
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
+                snapshot = pacingSnapshot,
+            ),
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(
+                snapshot = pacingSnapshot,
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,
@@ -1451,6 +1457,7 @@ class GlesWorldRenderer(
             preferEs3 = es3Pipeline,
             deviceTier = deviceTier,
             shadowDetail = effectiveShadowDetail,
+            useEs3TerrainShader = es3Pipeline && caps.allowTerrainPbrArrays,
         ).also {
             if (caps.allowEagerCoreShaderCompile) {
                 it.compileCore()
@@ -1466,6 +1473,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
                 maxTerrainArrayDimension = caps.maxTerrainArrayDimension,
+                allowTerrainPbrArrays = caps.allowTerrainPbrArrays,
             ).also {
                 it.initGpuResources()
             }
@@ -2073,7 +2081,12 @@ class GlesWorldRenderer(
             )
         if (region != null) {
             val es3Pipeline = useEs3Pipeline
-            val minTerrainStep = if (es3Pipeline) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+            val minTerrainStep =
+                if (es3Pipeline && softwareRendererCaps.allowTerrainPbrArrays) {
+                    TerrainLodPolicy.STEP_FULL
+                } else {
+                    TerrainLodPolicy.STEP_MEDIUM
+                }
             val maxTerrainChunksPerFrame =
                 GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
                     deviceTier = deviceTier,
@@ -7421,6 +7434,7 @@ internal data class GlesSoftwareRendererCapabilities(
     val allowOffscreenPostProcessing: Boolean,
     val allowShaderWarmup: Boolean,
     val maxTerrainArrayDimension: Int,
+    val allowTerrainPbrArrays: Boolean = true,
     val allowEs3ShaderPipeline: Boolean = true,
     val allowEagerCoreShaderCompile: Boolean = true,
     val maxShaderCompilesPerFrame: Int = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
@@ -7433,6 +7447,7 @@ internal data class GlesSoftwareRendererCapabilities(
                 allowOffscreenPostProcessing = true,
                 allowShaderWarmup = true,
                 maxTerrainArrayDimension = Int.MAX_VALUE,
+                allowTerrainPbrArrays = true,
                 allowEs3ShaderPipeline = true,
                 allowEagerCoreShaderCompile = true,
                 maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
@@ -7452,6 +7467,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
             allowOffscreenPostProcessing = true,
             allowShaderWarmup = true,
             maxTerrainArrayDimension = safeMaxTex,
+            allowTerrainPbrArrays = true,
             allowEs3ShaderPipeline = true,
             allowEagerCoreShaderCompile = true,
             maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
@@ -7463,6 +7479,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         allowOffscreenPostProcessing = false,
         allowShaderWarmup = false,
         maxTerrainArrayDimension = minOf(safeMaxTex, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED),
+        allowTerrainPbrArrays = false,
         allowEs3ShaderPipeline = false,
         allowEagerCoreShaderCompile = false,
         maxShaderCompilesPerFrame = 1,

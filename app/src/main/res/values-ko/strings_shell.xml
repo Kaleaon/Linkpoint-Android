@@ -962,6 +962,7 @@
     <string name="shell_error_recovery_view_chat">채팅하기</string>
     <string name="shell_grid_console_logs_clipboard_label">그리드 콘솔 로그</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
+    <string name="shell_grid_splash_checking">확인 중…</string>
     <string name="shell_grid_splash_endpoint_destinations">목적지</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
     <string name="shell_grid_splash_endpoint_login_uri">로그인 URI</string>
@@ -969,6 +970,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
     <string name="shell_grid_splash_endpoint_splash_url">스플래시 URL</string>
     <string name="shell_grid_splash_endpoints">엔드포인트</string>
+    <string name="shell_grid_splash_error_info_http">그리드 정보가 HTTP %1$d를 반환했습니다</string>
+    <string name="shell_grid_splash_error_info_unreachable">그리드 정보에 연결할 수 없습니다</string>
+    <string name="shell_grid_splash_error_status_http">그리드 상태가 HTTP %1$d를 반환했습니다</string>
+    <string name="shell_grid_splash_error_status_unreachable">그리드 상태에 연결할 수 없습니다</string>
     <string name="shell_grid_splash_link_clipboard_label">그리드 링크</string>
     <string name="shell_grid_splash_live_status_load_failed">실시간 그리드 상태를 불러올 수 없습니다.</string>
     <string name="shell_grid_splash_live_status_unavailable">실시간 상태를 불러올 수 없음</string>
@@ -984,10 +989,14 @@
     <string name="shell_grid_splash_reload">제품 설명</string>
     <string name="shell_grid_splash_start_destination_selected">선택된 목적지</string>
     <string name="shell_grid_splash_status">상태: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">사용자 지정 / 로컬 개발 그리드</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim 그리드 정보에 연결 가능</string>
+    <string name="shell_grid_splash_status_received">상태를 받았습니다</string>
     <string name="shell_grid_splash_subtitle">실시간 그리드 스플래시 및 추천 장소</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">모든 목적지 또는 SLurl 링크를 눌러 로그인 지역을 설정하십시오.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">\"이 위치 방문\" 또는 임의의 secondlife:// / hop:// 링크를 탭하면 로그인 시 해당 위치에서 시작합니다.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">이 그리드는 웹 스플래시 페이지를 게시하지 않습니다. 그리드 정보 탭을 라이브 그리드 엔드 포인트에 확인하십시오.</string>
+    <string name="shell_grid_splash_unavailable">사용 불가</string>
     <string name="shell_grid_splash_web_dialog_subtitle">SLurl 링크를 탭하여 시작 위치를 선택하세요</string>
     <string name="shell_grid_splash_webview_cd">%1$s 시작 페이지</string>
     <string name="shell_help_about_system_info_title">정보 및 시스템 정보</string>

@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -44,9 +44,11 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -178,12 +180,13 @@ internal fun SavedOutfitContentsList(
     onEditWearableItem: ((WornWearable) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val isFolderLoaded = folderId in inv.loaded
         if (isLoadingContents || !isFolderLoaded) {
             Row(
@@ -235,14 +238,15 @@ internal fun SavedOutfitContentsList(
                 ) {
                     folderContents.forEachIndexed { index, contentItem ->
                         if (index > 0) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
-                        val actionState = remember(inv, contentItem, wornWearables, wornAttachmentIds) {
+                        val actionState = remember(inv, contentItem, wornWearables, wornAttachmentIds, context) {
                             InventoryActionLogic.resolveSavedOutfitItemActions(
                                 state = inv,
                                 item = contentItem,
                                 wornWearables = wornWearables,
                                 wornAttachmentIds = wornAttachmentIds,
+                                context = context,
                             )
                         }
                         SavedOutfitContentItemRow(

@@ -1908,7 +1908,9 @@
     <string name="settings_sell_land_uuid_invalid">有効な住人 UUID を入力してください。</string>
     <string name="settings_settings_theme_style_graphics_badge">グラフィックス: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint はオープンソースのサードパーティビューアです。 リンデン・ラボの提携、または承認されていません。 Second Life は、リンデン・ラボの商標です。</string>
-    <string name="settings_settings_theme_style_preset_count_badge">プリセット %1$d 件</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="other">プリセット %1$d 件</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">すべてのプリセットグループの厳選カラーパック</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS、ウォームアンバー、クリムゾン、戦術コマンドのパレット</string>
     <string name="settings_settings_theme_style_tagline_daylight">読みやすいペーパー、エアロ、シビック、グレイシャルのライトテーマ</string>

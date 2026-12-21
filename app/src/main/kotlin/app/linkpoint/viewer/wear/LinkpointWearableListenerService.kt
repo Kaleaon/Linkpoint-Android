@@ -333,5 +333,4 @@ class LinkpointWearableListenerService : WearableListenerService() {
     }
 
     private fun resolveViewerHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
-
 }

@@ -1908,7 +1908,9 @@
     <string name="settings_sell_land_uuid_invalid">请输入有效的居民 UUID。</string>
     <string name="settings_settings_theme_style_graphics_badge">图形：%1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint是一个开源第三方取景器,它不是由林登实验室制作,附属于林登实验室,也不是林登实验室的认可. Second Life是林登实验室的商标.</string>
-    <string name="settings_settings_theme_style_preset_count_badge">%1$d 个预设</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="other">%1$d 个预设</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">所有预设组中的精选色彩包</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS、暖琥珀、绯红与战术指挥调色板</string>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、航空、市政与冰川浅色主题</string>

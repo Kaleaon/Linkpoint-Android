@@ -638,8 +638,16 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Recolhido</string>
     <string name="world_action_accordion_expanded">Expandido</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d anexos</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d anexos (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d anexo</item>
+        <item quantity="many">ARC %1$d · %2$d anexos</item>
+        <item quantity="other">ARC %1$d · %2$d anexos</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d anexo (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d anexos (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d anexos (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Anexação bloqueada por RLVa</string>
     <string name="world_action_attached_object">Anexado %1$s</string>
     <string name="world_action_build_chip">Construir</string>
@@ -2234,10 +2242,26 @@
     <string name="world_map_set_home">Preparar para casa.</string>
     <string name="world_map_sim_clear_beacon">Limpar sinalizador</string>
     <string name="world_map_sim_copy_slurl">Copiar SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">Permitir marcos</string>
+    <string name="world_map_sim_flag_allow_set_home">Permitir definir casa</string>
+    <string name="world_map_sim_flag_damage">Dano</string>
+    <string name="world_map_sim_flag_direct_tp">TP direto</string>
+    <string name="world_map_sim_flag_fixed_sun">Sol fixo</string>
+    <string name="world_map_sim_flag_no_collisions">Sem colisões</string>
+    <string name="world_map_sim_flag_no_fly">Sem voo</string>
+    <string name="world_map_sim_flag_no_physics">Sem física</string>
+    <string name="world_map_sim_flag_no_push">Sem empurrões</string>
+    <string name="world_map_sim_flag_no_scripts">Sem scripts</string>
+    <string name="world_map_sim_flag_sandbox">Sandbox</string>
+    <string name="world_map_sim_flag_voice">Voz</string>
     <string name="world_map_sim_flags_heading">Sinalizadores da região</string>
     <string name="world_map_sim_grid_coords">Grade %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">Nenhum telehub, infohub, evento ou anúncio informado para esta região.</string>
     <string name="world_map_sim_items_heading">Itens do mapa</string>
+    <string name="world_map_sim_rating_adult">Adulto</string>
+    <string name="world_map_sim_rating_general">Geral</string>
+    <string name="world_map_sim_rating_moderate">Moderado</string>
+    <string name="world_map_sim_rating_unknown">Desconhecido</string>
     <string name="world_map_sim_refresh_info">Atualizar</string>
     <string name="world_map_sim_set_beacon">Definir sinalizador</string>
     <string name="world_map_sim_status_offline">Desconectado</string>
@@ -3000,7 +3024,7 @@
     <string name="world_sound_stream_blocked_policy">Stream bloqueado pela política de segurança de rede</string>
     <string name="world_sound_stream_error_detail">Erro de stream: %1$s</string>
     <string name="world_sound_stream_no_playable_url">Nenhuma URL de stream reproduzível encontrada</string>
-    <string name="world_sound_stream_offline_http">Stream offline (HTTP %1$d)</string>
+    <string name="world_sound_stream_offline_http">Transmissão fora do ar (HTTP %1$d)</string>
     <string name="world_sound_stream_reconnecting">Reconectando (%1$d/%2$d)…</string>
     <string name="world_sound_stream_resolving">Resolvendo stream…</string>
     <string name="world_sound_stream_status">Situação do fluxo: %1$s</string>
@@ -3262,7 +3286,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tocar: Andar · Segurar: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatares: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Desenho: %1$s chamadas · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3270,8 +3294,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Fases: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Fila: %1$sm/%2$st (falha de %3$s) · Ptcl: %4$s · Pré-carregamento: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Cena: %1$s/%2$s desenhado (%3$s cortado) · %4$s luzes · %5$s água</string>
-    <string name="world_world_performance_source_fallback">Alternativo</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Loop de renderização</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sinc.: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sente-se</string>
     <string name="world_world_tap_any_3d_object_or">Toque em qualquer objeto 3D ou anexo para inspecionar</string>

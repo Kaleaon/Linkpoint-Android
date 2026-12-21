@@ -69,6 +69,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             # tests-only allowlisted directories
             "app/src/test/kotlin/AppTest.kt": ("class AppTest\n", False),
             "app/src/androidTest/kotlin/AppAndroidTest.kt": ("class AppAndroidTest\n", False),
+            "app/src/benchmark/res/xml/network_security_config.xml": ("<network-security-config/>\n", False),
             "app/src/benchmarkTest/kotlin/AppBench.kt": ("class AppBench\n", False),
             "core/src/test/kotlin/CoreTest.kt": ("class CoreTest\n", False),
             "core/src/testFixtures/kotlin/FakeGrid.kt": ("class FakeGrid\n", False),
@@ -77,6 +78,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/settingsTest/kotlin/SettingsTest.kt": ("class SettingsTest\n", False),
             "wear/src/test/kotlin/WearTest.kt": ("class WearTest\n", False),
             "wear/src/androidTest/kotlin/WearAndroidTest.kt": ("class WearAndroidTest\n", False),
+            "macrobenchmark/build.gradle.kts": ("// macrobenchmark build\n", False),
             "mockgrid/src/main/kotlin/MockGrid.kt": ("class MockGrid\n", False),
             "test-vectors/sample.bin": ("vector-data\n", False),
             "tools/opensim/live.py": ("print('opensim')\n", False),
@@ -150,10 +152,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Ensure excluded paths and untracked files never appear in import-build.
         for forbidden in (
+            "macrobenchmark/build.gradle.kts",
             "mockgrid/src/main/kotlin/MockGrid.kt",
             "test-vectors/sample.bin",
             "app/src/test/kotlin/AppTest.kt",
             "app/src/androidTest/kotlin/AppAndroidTest.kt",
+            "app/src/benchmark/res/xml/network_security_config.xml",
             "core/src/test/kotlin/CoreTest.kt",
             "core/src/testFixtures/kotlin/FakeGrid.kt",
             "core/src/settingsTest/kotlin/SettingsTest.kt",
@@ -170,8 +174,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 15)  # 14 test/fixture/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 17)  # 16 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
+        self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", tests_files)
+        self.assertIn("macrobenchmark/build.gradle.kts", tests_files)
         self.assertIn("mockgrid/src/main/kotlin/MockGrid.kt", tests_files)
         self.assertIn("test-vectors/sample.bin", tests_files)
         self.assertIn("core/src/testFixtures/kotlin/FakeGrid.kt", tests_files)
@@ -189,8 +195,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 19)
-        self.assertEqual(manifest["tests_only_file_count"], 14)
-        self.assertEqual(manifest["tests_only_total_files"], 15)
+        self.assertEqual(manifest["tests_only_file_count"], 16)
+        self.assertEqual(manifest["tests_only_total_files"], 17)
+        self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
+        self.assertIn("macrobenchmark/", manifest["included_prefixes"])
         self.assertIn("wear/src/test/", manifest["included_prefixes"])
         self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
@@ -252,8 +260,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 15)
+        self.assertEqual(len(remote_tests_files), 17)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
+        self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", remote_tests_files)
+        self.assertIn("macrobenchmark/build.gradle.kts", remote_tests_files)
         self.assertIn("tools/opensim/live.py", remote_tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
 
@@ -304,17 +314,26 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertGreater(result.tests_only_count, 0)
 
         for rel in result.import_build_files:
+            self.assertFalse(rel.startswith("macrobenchmark/"), msg=f"unexpected macrobenchmark file: {rel}")
             self.assertFalse(rel.startswith("mockgrid/"), msg=f"unexpected mockgrid file: {rel}")
             self.assertFalse(rel.startswith("test-vectors/"), msg=f"unexpected test-vectors file: {rel}")
             self.assertFalse(rel.startswith("tools/opensim/"), msg=f"unexpected tools/opensim file: {rel}")
             self.assertFalse(rel.startswith("tools/j2k/"), msg=f"unexpected tools/j2k file: {rel}")
             self.assertFalse(rel.startswith("wear/"), msg=f"unexpected wear file: {rel}")
+            self.assertFalse(rel.startswith("app/src/benchmark/"), msg=f"unexpected benchmark file: {rel}")
             self.assertNotIn("/src/test/", rel)
             self.assertNotIn("/src/androidTest/", rel)
+            self.assertNotIn("/src/benchmark/", rel)
             self.assertNotIn("/src/benchmarkTest/", rel)
             self.assertNotIn("/src/liveTest/", rel)
             self.assertNotIn("/src/settingsTest/", rel)
             self.assertNotIn("/src/testFixtures/", rel)
+
+        self.assertEqual(
+            set(result.import_build_files) & set(result.tests_only_files),
+            set(),
+            msg="import-build and tests-only exports must remain disjoint",
+        )
 
         self.assertTrue(
             any(rel.startswith("materials/") and rel.endswith(".mat") for rel in result.import_build_files),
@@ -326,6 +345,29 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(os.access(result.import_build_dir / "tools/compile_materials.sh", os.X_OK))
         self.assertTrue(os.access(result.import_build_dir / "tools/ci/setup_filament_matc.sh", os.X_OK))
 
+        tracked_macrobenchmark = [
+            rel
+            for rel in export_sync_branches.list_source_files(REPO_ROOT)
+            if rel.startswith("macrobenchmark/")
+        ]
+        exported_macrobenchmark = [
+            rel for rel in result.tests_only_files if rel.startswith("macrobenchmark/")
+        ]
+        self.assertGreaterEqual(
+            len(tracked_macrobenchmark),
+            8,
+            msg="repository should track at least 8 macrobenchmark/ files",
+        )
+        self.assertEqual(
+            exported_macrobenchmark,
+            tracked_macrobenchmark,
+            msg="tests-only export must retain all tracked macrobenchmark/ files",
+        )
+        self.assertIn(
+            "app/src/benchmark/res/xml/network_security_config.xml",
+            result.tests_only_files,
+            msg="tests-only export must retain app/src/benchmark/ network security config",
+        )
         self.assertTrue(
             any(rel.startswith("wear/src/test/") for rel in result.tests_only_files),
             msg="tests-only export must retain wear/src/test/ unit test files",
@@ -348,6 +390,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], head_sha)
         self.assertEqual(manifest["import_build_file_count"], result.import_build_count)
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
+        self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
+        self.assertIn("macrobenchmark/", manifest["included_prefixes"])
         self.assertIn("wear/src/test/", manifest["included_prefixes"])
         self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
@@ -473,7 +517,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 15)
+            self.assertEqual(len(ext_files), 17)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
@@ -1622,6 +1666,143 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn(secret, str(ctx.exception))
         self.assertIn("***", str(ctx.exception))
         self.assertEqual(stderr_buf.getvalue(), "")
+
+    def test_merge_locale_strings_xml_round_trip_and_determinism(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        _, work, _ = self._create_synthetic_repo()
+        (work / "app/src/main/res/values").mkdir(parents=True, exist_ok=True)
+        (work / "app/src/main/res/values-fr").mkdir(parents=True, exist_ok=True)
+        (work / "app/src/main/res/values/strings.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+            '    <string name="z_key" tools:ignore="UnusedResources">Zeta</string>\n'
+            '    <string name="shared_name">String variant</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values/strings_world.xml").write_text(
+            "<resources>\n"
+            '    <string name="a_key">Alpha \\\'quoted\\\' &amp; ready</string>\n'
+            '    <plurals name="shared_name">\n'
+            '        <item quantity="one">%d item</item>\n'
+            '        <item quantity="other">%d items</item>\n'
+            "    </plurals>\n"
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values-fr/strings.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+            '    <string name="a_key">Bonjour</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values-fr/strings_shell.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="b_key">Monde</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        self._git(work, "add", ".")
+        self._git(work, "commit", "-m", "add split locale string catalogs")
+
+        out1 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "run1"
+        out2 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "run2"
+        res1 = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out1)
+        res2 = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out2)
+
+        # Split files collapse to one strings.xml per locale (2 files instead of 4).
+        self.assertIn("app/src/main/res/values/strings.xml", res1.import_build_files)
+        self.assertIn("app/src/main/res/values-fr/strings.xml", res1.import_build_files)
+        self.assertNotIn("app/src/main/res/values/strings_world.xml", res1.import_build_files)
+        self.assertNotIn("app/src/main/res/values-fr/strings_shell.xml", res1.import_build_files)
+        self.assertEqual(
+            list(res1.import_build_files),
+            check_import_build_budget.enumerate_import_build_files(work),
+        )
+
+        # Byte-identical across repeated runs.
+        merged_en_1 = (out1 / "import-build/app/src/main/res/values/strings.xml").read_bytes()
+        merged_en_2 = (out2 / "import-build/app/src/main/res/values/strings.xml").read_bytes()
+        merged_fr_1 = (out1 / "import-build/app/src/main/res/values-fr/strings.xml").read_bytes()
+        merged_fr_2 = (out2 / "import-build/app/src/main/res/values-fr/strings.xml").read_bytes()
+        self.assertEqual(merged_en_1, merged_en_2)
+        self.assertEqual(merged_fr_1, merged_fr_2)
+
+        text_en = merged_en_1.decode("utf-8")
+        self.assertTrue(text_en.startswith('<?xml version="1.0" encoding="utf-8"?>\n'))
+        self.assertIn('xmlns:tools="http://schemas.android.com/tools"', text_en)
+        # Unused xmlns:tools on French locale is also preserved on <resources>.
+        text_fr = merged_fr_1.decode("utf-8")
+        self.assertIn('xmlns:tools="http://schemas.android.com/tools"', text_fr)
+
+        root_en = ET.fromstring(text_en)
+        self.assertEqual(root_en.tag, "resources")
+        entries = [(child.tag, child.attrib["name"]) for child in root_en]
+        self.assertEqual(
+            entries,
+            [
+                ("string", "a_key"),
+                ("plurals", "shared_name"),
+                ("string", "shared_name"),
+                ("string", "z_key"),
+            ],
+        )
+        self.assertEqual(root_en[0].text, "Alpha \\'quoted\\' & ready")
+        self.assertEqual(
+            root_en[3].attrib.get("{http://schemas.android.com/tools}ignore"),
+            "UnusedResources",
+        )
+
+    def test_merge_locale_strings_xml_rejects_duplicate_keys(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        (work / "app/src/main/res/values").mkdir(parents=True, exist_ok=True)
+        (work / "app/src/main/res/values/strings.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="dup_key">First</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values/strings_world.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="dup_key">Second</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        self._git(work, "add", ".")
+        self._git(work, "commit", "-m", "add duplicate string key across split files")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "dup-fail"
+        with self.assertRaises(export_sync_branches.ExportError) as ctx:
+            export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+        self.assertIn("duplicate", str(ctx.exception))
+        self.assertIn("dup_key", str(ctx.exception))
+
+    def test_actual_repository_export_merges_11_locale_string_catalogs(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-merged-strings"
+        result = export_sync_branches.export_sync_trees(
+            source_dir=REPO_ROOT,
+            output_dir=out_dir,
+            max_import_files=999,
+        )
+        exported_strings = sorted(
+            p.relative_to(result.import_build_dir).as_posix()
+            for p in (result.import_build_dir / "app/src/main/res").glob("values*/strings*.xml")
+        )
+        self.assertEqual(len(exported_strings), 11)
+        for rel in exported_strings:
+            self.assertTrue(rel.endswith("/strings.xml"), msg=f"unmerged strings file: {rel}")
+            raw = (result.import_build_dir / rel).read_text(encoding="utf-8")
+            self.assertTrue(raw.startswith('<?xml version="1.0" encoding="utf-8"?>\n'))
+            root = ET.fromstring(raw)
+            self.assertEqual(root.tag, "resources")
+            self.assertGreater(len(list(root)), 0)
 
 
 if __name__ == "__main__":

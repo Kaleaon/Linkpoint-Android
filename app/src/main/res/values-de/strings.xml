@@ -740,6 +740,10 @@
     <string name="inventory_action_share_disabled_no_transfer">Nicht übertragbar — kann nicht geteilt werden</string>
     <string name="inventory_action_share_disabled_trash">Verlassen Sie den Papierkorb vor dem Teilen</string>
     <string name="inventory_action_share_subtitle">Senden Sie an einen Freund oder einen Anwohner in der Nähe</string>
+    <string name="inventory_asset_type_folder_link">Ordnerlink</string>
+    <string name="inventory_asset_type_item_with_code">Objekt (%1$d)</string>
+    <string name="inventory_asset_type_link">Link</string>
+    <string name="inventory_asset_type_link_suffix">%1$s-Link</string>
     <string name="inventory_attach_failed">%1$s konnte nicht angehängt werden. Bitte erneut versuchen.</string>
     <string name="inventory_bulk_delete">Löschen</string>
     <plurals name="inventory_bulk_delete_body">

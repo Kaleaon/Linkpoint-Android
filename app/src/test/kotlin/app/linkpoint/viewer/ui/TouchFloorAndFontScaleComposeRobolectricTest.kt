@@ -29,6 +29,8 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionFlagKind
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -157,10 +159,10 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
             isCurrentRegion = false,
             isOnline = true,
             access = 13,
-            maturityLabel = "General",
+            maturityKind = RegionRatingKind.GENERAL,
             residentCount = 4,
             waterHeightLabel = "20 m",
-            regionFlags = listOf("Direct TP"),
+            regionFlags = listOf(RegionFlagKind.DIRECT_TP),
             agentDots = emptyList(),
             mapItems = listOf(item),
         )
