@@ -599,4 +599,41 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         assertTrue(formattedMissingTokenError.contains("Falta el token de color obligatorio"))
         assertTrue(formattedMissingTokenError.contains("Primario"))
     }
+
+    @Test
+    fun terminalFeaturedComboAppliesTerminalLayoutAndInkPaletteAndBracketsPreviewTitle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.POLISHED.key)
+        app.host.setPalette("obsidian")
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            val customTheme by app.host.customTheme.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+                customTheme = customTheme,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val terminalCombo = LayoutPacks.FEATURED_COMBOS.first {
+            it.layoutKey == LayoutPacks.TERMINAL.key && it.paletteKey == "ink"
+        }
+        val _ = composeRule.onNodeWithTag("featured_combo_${terminalCombo.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(LayoutPacks.TERMINAL.key, app.host.layout.value)
+        assertEquals("ink", app.host.palette.value)
+        val _ = composeRule.onNodeWithText("[ TERMINAL · INK TERMINAL ]").assertExists()
+    }
 }

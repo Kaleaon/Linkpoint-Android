@@ -120,6 +120,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.ResolvedCredentialIdentity
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -1029,11 +1030,55 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.TERMINAL_BANNER -> {
-            Text(
-                text = stringResource(R.string.shell_login_grid_authentication_terminal),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+            val bannerSurface = look.headerBackground
+            val borderColor = ColorContrast.ensureMinContrast(
+                cs.primary,
+                bannerSurface,
+                ColorContrast.WCAG_AA_CHROME,
             )
+            val promptTextColor = ColorContrast.ensureMinContrast(
+                look.headerForeground,
+                bannerSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val bannerLabel = stringResource(R.string.shell_login_grid_authentication_terminal)
+                .removePrefix("//")
+                .trimStart()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_terminal"),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = bannerSurface,
+                    border = look.borderStroke(borderColor, width = layout.borderWidth.coerceAtLeast(1.dp)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            text = ">",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = promptTextColor,
+                        )
+                        Text(
+                            text = bannerLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = promptTextColor,
+                        )
+                    }
+                }
+                ThemedHorizontalDivider()
+            }
         }
 
         LoginHeaderStyle.ORBITAL_BEACON -> {

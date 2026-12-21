@@ -177,7 +177,12 @@ internal fun chromeElevationFor(
     elevatedShadow: Dp,
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
+    cardStyle: CardStyle? = null,
+    resolvedCardElevation: Dp? = null,
 ): ChromeElevation {
+    if (cardStyle == CardStyle.BOX && resolvedCardElevation == 0.dp) {
+        return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    }
     val base = when (shadowPolicy) {
         ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
         ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
@@ -361,7 +366,7 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
 
             (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
-                typography.labelLarge.copy(letterSpacing = 1.1.sp)
+                typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
             look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
 
@@ -380,6 +385,7 @@ internal fun panelChromeStyle(
         else -> { s -> s }
     }
     val formatSubtitle: (String) -> String = when {
+        pack.navChrome == NavChrome.BOTTOM_TERMINAL -> { s -> "> $s" }
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
@@ -928,6 +934,8 @@ fun ThemedHudSurface(
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
+        cardStyle = pack.look.card,
+        resolvedCardElevation = resolvedLook.cardElevation,
     )
 
     Surface(
@@ -1125,6 +1133,8 @@ fun ThemedToolPanel(
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
             isTransparentSurface = style.containerColor == Color.Transparent,
+            cardStyle = pack.look.card,
+            resolvedCardElevation = resolvedLook.cardElevation,
         )
         Surface(
             modifier = surfaceModifier,
