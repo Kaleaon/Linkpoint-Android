@@ -70,14 +70,15 @@ class J2kDecoderBenchmarkTest {
             }
         }
 
-        val samples = 15
+        val decodeSamples = 15
+        val probeSamples = 25
         val probeBatch = 500
-        val fullSamplesNs = LongArray(samples)
-        val discard1SamplesNs = LongArray(samples)
-        val probeSamplesNs = LongArray(samples)
+        val fullSamplesNs = LongArray(decodeSamples)
+        val discard1SamplesNs = LongArray(decodeSamples)
+        val probeSamplesNs = LongArray(probeSamples)
         var checksum = 0
 
-        for (s in 0 until samples) {
+        for (s in 0 until decodeSamples) {
             val t0 = System.nanoTime()
             val imgFull = J2kDecoder.decode(codestream, discardLevels = 0)
             fullSamplesNs[s] = System.nanoTime() - t0
@@ -87,7 +88,15 @@ class J2kDecoderBenchmarkTest {
             val imgHalf = J2kDecoder.decode(codestream, discardLevels = 1)
             discard1SamplesNs[s] = System.nanoTime() - t1
             checksum += imgHalf.data[0].toInt() and 0xFF
+        }
 
+        // Measure header probing in a dedicated loop separated from allocating J2K decodes
+        // so GC pressure from full image decodes does not spike sub-millisecond probe p95.
+        repeat(probeBatch) {
+            val dims = J2kDecoder.probeDimensions(codestream)
+            checksum += dims?.first ?: 0
+        }
+        for (s in 0 until probeSamples) {
             val t2 = System.nanoTime()
             repeat(probeBatch) {
                 val dims = J2kDecoder.probeDimensions(codestream)

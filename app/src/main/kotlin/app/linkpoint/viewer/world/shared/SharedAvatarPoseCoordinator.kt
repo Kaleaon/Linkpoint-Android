@@ -64,6 +64,34 @@ class SharedAvatarPoseCoordinator(
         var lastAvatarRot: Quat = Quat.IDENTITY,
     )
 
+    /**
+     * Rigged skin candidate paired with its deterministic sort key `(attachmentPoint, fullId ?: localId)`
+     * so [AvatarRig.extractJointPositionOverrides] (which keeps the first override per joint) produces
+     * identical results regardless of hash-collection iteration order.
+     */
+    data class RiggedSkinCandidate(
+        val localId: Long,
+        val attachmentPoint: Int,
+        val fullId: UUID?,
+        val skin: LlMesh.MeshSkin,
+    ) : Comparable<RiggedSkinCandidate> {
+        override fun compareTo(other: RiggedSkinCandidate): Int {
+            val attCmp = attachmentPoint.compareTo(other.attachmentPoint)
+            if (attCmp != 0) return attCmp
+            val aFull = fullId
+            val bFull = other.fullId
+            if (aFull != null && bFull != null) {
+                val idCmp = aFull.compareTo(bFull)
+                if (idCmp != 0) return idCmp
+            } else if (aFull != null) {
+                return -1
+            } else if (bFull != null) {
+                return 1
+            }
+            return localId.compareTo(other.localId)
+        }
+    }
+
     class AnimeshState(
         val localId: Long,
         var phaseSeconds: Float = 0f,
@@ -1890,6 +1918,47 @@ class SharedAvatarPoseCoordinator(
             } else {
                 h
             }
+        }
+
+        /**
+         * Build a [RiggedSkinCandidate] for [localId] using [scene.get] to resolve its attachment point
+         * and `fullId`, falling back to `Int.MAX_VALUE` / `localId` when either is unavailable.
+         */
+        fun createRiggedSkinCandidate(
+            scene: SceneStore,
+            localId: Long,
+            skin: LlMesh.MeshSkin,
+        ): RiggedSkinCandidate {
+            val obj = scene.get(localId)
+            val resolvedAttachmentPoint = obj?.let {
+                it.attachmentPoint.takeIf { pt -> pt > 0 }
+                    ?: scene.attachmentRoot(it)?.attachmentPoint?.takeIf { pt -> pt > 0 }
+            } ?: Int.MAX_VALUE
+            return RiggedSkinCandidate(
+                localId = localId,
+                attachmentPoint = resolvedAttachmentPoint,
+                fullId = obj?.fullId,
+                skin = skin,
+            )
+        }
+
+        /**
+         * Deterministically sort each owner's [RiggedSkinCandidate] list by `(attachmentPoint, fullId ?: localId)`
+         * and project to `List<LlMesh.MeshSkin>` for [updateJointOverrides].
+         */
+        fun sortRiggedSkins(
+            grouped: Map<Long, List<RiggedSkinCandidate>>,
+        ): Map<Long, List<LlMesh.MeshSkin>> {
+            if (grouped.isEmpty()) return emptyMap()
+            val out = HashMap<Long, List<LlMesh.MeshSkin>>(grouped.size)
+            for ((ownerId, candidates) in grouped) {
+                out[ownerId] = if (candidates.size <= 1) {
+                    candidates.map { it.skin }
+                } else {
+                    candidates.sorted().map { it.skin }
+                }
+            }
+            return out
         }
 
         private val UNIT_SCALE = Vec3(1f, 1f, 1f)
