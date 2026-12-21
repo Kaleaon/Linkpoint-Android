@@ -1334,6 +1334,8 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
+    <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
     <string name="shell_notification_center_accept">Принять</string>
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
@@ -1432,6 +1434,8 @@
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
     <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
+    <string name="shell_side_pane_hide">Скрыть боковую панель</string>
+    <string name="shell_side_pane_show">Показать боковую панель</string>
     <string name="shell_skin_switch_metro_off">Выкл</string>
     <string name="shell_skin_switch_metro_on">Вкл</string>
     <string name="shell_skin_switch_off">ВЫКЛ</string>

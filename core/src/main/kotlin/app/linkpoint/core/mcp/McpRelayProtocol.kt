@@ -213,7 +213,7 @@ object McpRelayProtocol {
         if (frameType == "ping") {
             return McpRelayFrameOutcome.ReplyText("""{"type":"pong"}""")
         }
-        if (frameType == "pong" || frameType == "relay_ack") {
+        if (frameType == "pong" || frameType == "relay_ack" || frameType == "relay_peer" || isNonJsonRpcRelayControlFrame(root)) {
             return McpRelayFrameOutcome.NoReply
         }
 
@@ -278,6 +278,17 @@ object McpRelayProtocol {
         val responseJson = server.processJsonRpc(rpcBody, clientName)
             ?: return McpRelayFrameOutcome.NoReply
         return McpRelayFrameOutcome.ReplyText(responseJson)
+    }
+
+    /**
+     * Returns true when [root] is a relay control/presence frame (for example `{"type":"relay_peer","peer":"app","online":true}`)
+     * carrying a non-blank string `type` and no JSON-RPC (`jsonrpc`, `method`, `id`) or envelope (`payload`) fields.
+     */
+    internal fun isNonJsonRpcRelayControlFrame(root: JsonObject): Boolean {
+        val frameType = (root["type"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        if (frameType.isNullOrBlank()) return false
+        if ("jsonrpc" in root || "method" in root || "id" in root || "payload" in root) return false
+        return true
     }
 
     /**

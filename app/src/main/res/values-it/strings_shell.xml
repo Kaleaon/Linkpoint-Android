@@ -1290,6 +1290,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome utente, ID o indirizzo</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mappatura visiva controller di gioco e tasti (predefiniti SL)</string>
     <string name="shell_more_where_region_slurl">Luogo (regione / SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">Non disturbare attivato</string>
+    <string name="shell_notification_bell_security_warning_cd">avviso di sicurezza in attesa</string>
     <string name="shell_notification_center_accept">Accetta</string>
     <string name="shell_notification_center_blocked_unsafe_link">Collegamento non sicuro bloccato: %1$s</string>
     <string name="shell_notification_center_call_back">Richiama</string>
@@ -1385,6 +1387,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
     <string name="shell_script_debug_clipboard_label">Debug script</string>
+    <string name="shell_side_pane_hide">Nascondi pannello laterale</string>
+    <string name="shell_side_pane_show">Mostra pannello laterale</string>
     <string name="shell_skin_switch_metro_off">Disattivo</string>
     <string name="shell_skin_switch_metro_on">Attivo</string>
     <string name="shell_skin_switch_off">NO</string>

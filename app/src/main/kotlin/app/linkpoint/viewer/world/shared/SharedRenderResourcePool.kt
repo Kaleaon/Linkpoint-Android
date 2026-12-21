@@ -146,14 +146,44 @@ class PackedFilamentMeshFace(
     }
 }
 
+/** Pixel format of pre-packed top-down Filament upload buffers stored on [SharedTextureEntry]. */
+enum class PreparedFilamentPixelFormat {
+    RGBA8,
+    RGB565,
+}
+
+/**
+ * Off-thread prepared top-down Filament upload buffers (either a single level-0 slab or a full
+ * sRGB-correct CPU mip chain down to 1x1) stored on [SharedTextureEntry] alongside the canonical
+ * bottom-up [TextureData] used by OpenGL ES.
+ */
+class PreparedFilamentTexture(
+    val format: PreparedFilamentPixelFormat,
+    val levels: List<ByteArray>,
+    val isCompactedRgb565: Boolean,
+    val hasFullMipChain: Boolean,
+    val isSrgbMipped: Boolean,
+) {
+    val byteSize: Long = levels.sumOf { it.size.toLong() } + PREPARED_OBJECT_OVERHEAD_BYTES
+
+    private companion object {
+        const val PREPARED_OBJECT_OVERHEAD_BYTES = 96L
+    }
+}
+
 /** Pooled decoded texture entry held transiently until GPU upload (or across an explicit backend swap pin). */
 class SharedTextureEntry internal constructor(
     val id: UUID,
     val data: TextureData,
     val dataBytes: Long,
+    internal var filamentPrepared: PreparedFilamentTexture? = null,
 ) {
+    internal var filamentPreparedBytes: Long = filamentPrepared?.byteSize ?: 0L
+
     internal val totalBytes: Long
-        get() = dataBytes
+        get() = dataBytes + filamentPreparedBytes
+
+    fun currentFilamentPrepared(): PreparedFilamentTexture? = filamentPrepared
 }
 
 /** Pooled geometry + optional backend-specific pre-packed direct buffer slabs. */
@@ -388,11 +418,15 @@ class SharedRenderResourcePool(
      * Full-resolution entries are never downgraded back to preview mipmaps; conversely, uploading a
      * full-resolution texture replaces any prior preview-mip entry in place.
      */
-    fun putTexture(id: UUID, data: TextureData): SharedTextureEntry {
+    fun putTexture(
+        id: UUID,
+        data: TextureData,
+        filamentPrepared: PreparedFilamentTexture? = null,
+    ): SharedTextureEntry {
         val dataBytes = estimateTextureBytes(data)
         var evictedTextures: List<UUID> = emptyList()
         val stored = synchronized(textureLock) {
-            putTextureLocked(id, data, dataBytes) { evictedTextures = it }
+            putTextureLocked(id, data, dataBytes, filamentPrepared) { evictedTextures = it }
         }
         notifyTexturesEvicted(evictedTextures)
         return stored
@@ -407,13 +441,14 @@ class SharedRenderResourcePool(
         id: UUID,
         data: TextureData,
         expectedEpoch: Long,
+        filamentPrepared: PreparedFilamentTexture? = null,
     ): SharedTextureEntry? {
         if (textureEpoch.get() != expectedEpoch) return null
         val dataBytes = estimateTextureBytes(data)
         var evictedTextures: List<UUID> = emptyList()
         val stored = synchronized(textureLock) {
             if (textureEpoch.get() != expectedEpoch) return@synchronized null
-            putTextureLocked(id, data, dataBytes) { evictedTextures = it }
+            putTextureLocked(id, data, dataBytes, filamentPrepared) { evictedTextures = it }
         } ?: return null
         if (evictedTextures.isNotEmpty() && textureEpoch.get() == expectedEpoch) {
             notifyTexturesEvicted(evictedTextures)
@@ -425,6 +460,7 @@ class SharedRenderResourcePool(
         id: UUID,
         data: TextureData,
         dataBytes: Long,
+        filamentPrepared: PreparedFilamentTexture?,
         onEvicted: (List<UUID>) -> Unit,
     ): SharedTextureEntry {
         val existing = textureLru[id]
@@ -440,9 +476,26 @@ class SharedRenderResourcePool(
             id = id,
             data = data,
             dataBytes = dataBytes,
+            filamentPrepared = filamentPrepared,
         )
         val entryBytes = candidate.totalBytes
         if (entryBytes > maxTexturePoolBytes) {
+            // If prepared buffers alone pushed the entry over budget, retain the raw bottom-up entry
+            // without prepared buffers so callers still benefit from the decoded texture.
+            val minimal = if (filamentPrepared != null) {
+                SharedTextureEntry(id = id, data = data, dataBytes = dataBytes)
+            } else {
+                null
+            }
+            if (minimal != null && minimal.totalBytes <= maxTexturePoolBytes) {
+                if (existing != null) {
+                    _texturePoolBytes = (_texturePoolBytes - existing.totalBytes).coerceAtLeast(0L)
+                }
+                textureLru[id] = minimal
+                _texturePoolBytes += minimal.totalBytes
+                onEvicted(evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id))
+                return minimal
+            }
             // Too large for the configured pool budget; do not wipe the rest of the cache.
             return candidate
         }
@@ -551,6 +604,7 @@ class SharedRenderResourcePool(
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         enqueueGpuUploadIfPooled: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        allowCompactRgb565: Boolean = true,
     ): SharedTextureEntry? = textureStreamer.requestStreamAsync(
         fetcher = fetcher,
         id = id,
@@ -560,6 +614,7 @@ class SharedRenderResourcePool(
         highPriority = highPriority,
         enqueueGpuUploadIfPooled = enqueueGpuUploadIfPooled,
         usage = usage,
+        allowCompactRgb565 = allowCompactRgb565,
     )
 
     /** Enqueue a lower-priority predictive mip pre-fetch into the shared pool. */

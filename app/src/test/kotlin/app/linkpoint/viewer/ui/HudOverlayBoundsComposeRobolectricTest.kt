@@ -3,7 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,14 +14,21 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,6 +45,8 @@ import java.util.UUID
  * - [WorldRadialPieMenuContent] keeps its dismiss scrim full-bleed while clamping the radial ring
  *   and "More Actions" pill inside [WindowInsets.safeDrawing].
  * - [StylusHoverReticleOverlay] clamps its hover label chip inside [WindowInsets.safeDrawing].
+ * - [ViewportGizmoOverlay] keeps its 3D canvas full-bleed while offsetting its scrollable mode bar
+ *   inside [WindowInsets.safeDrawing] below `topHudClearance` across narrow widths and RTL layouts.
  * - [WorldZenToggleButton] preserves 48dp minimum touch targets and toggles cleanly.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -269,5 +280,216 @@ class HudOverlayBoundsComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(1, toggled)
+    }
+
+    @Test
+    fun gizmoModeBarRespectsSafeDrawingInsetsAndTopHudClearanceWhileKeepingCanvasFullBleed() {
+        val viewportW = 400.dp
+        val viewportH = 800.dp
+        val safeLeft = 40.dp
+        val safeTop = 56.dp
+        val safeRight = 24.dp
+        val safeBottom = 48.dp
+        val topHudClearance = 84.dp
+        val stateFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.TRANSLATE,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                Box(modifier = Modifier.size(viewportW, viewportH)) {
+                    ViewportGizmoOverlay(
+                        stateFlow = stateFlow,
+                        visible = true,
+                        onModeChange = {},
+                        onCoordFrameToggle = {},
+                        onSnapToggle = {},
+                        safeDrawingInsets = WindowInsets(
+                            left = safeLeft,
+                            top = safeTop,
+                            right = safeRight,
+                            bottom = safeBottom,
+                        ),
+                        topHudClearance = topHudClearance,
+                    )
+                }
+            }
+        }
+
+        val canvasBounds = composeRule.onNodeWithTag("viewport_gizmo_canvas").getUnclippedBoundsInRoot()
+        assertEquals(0f, canvasBounds.left.value, 1.0f)
+        assertEquals(0f, canvasBounds.top.value, 1.0f)
+        assertEquals(viewportW.value, canvasBounds.right.value, 1.0f)
+        assertEquals(viewportH.value, canvasBounds.bottom.value, 1.0f)
+
+        val modeBarBounds = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").getUnclippedBoundsInRoot()
+        val expectedTop = safeTop + topHudClearance
+        assertEquals(
+            "Gizmo mode bar top (${modeBarBounds.top}) must sit below safeTop ($safeTop) + topHudClearance ($topHudClearance)",
+            expectedTop.value,
+            modeBarBounds.top.value,
+            1.0f,
+        )
+        assertTrue(
+            "Gizmo mode bar left (${modeBarBounds.left}) must clear safeLeft ($safeLeft) + 12.dp",
+            modeBarBounds.left >= safeLeft + 12.dp - 1.dp,
+        )
+        assertTrue(
+            "Gizmo mode bar right (${modeBarBounds.right}) must clear safeRight ($safeRight) + 12.dp",
+            modeBarBounds.right <= viewportW - safeRight - 12.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun gizmoModeBarScrollsAllFiveChipsReachablyAt360DpComfortableDensity() {
+        val viewportW = 360.dp
+        val viewportH = 800.dp
+        val safeLeft = 16.dp
+        val safeTop = 44.dp
+        val safeRight = 16.dp
+        val safeBottom = 24.dp
+        val topHudClearance = 76.dp
+        val comfortableLayout = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+        val stateFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.TRANSLATE,
+            ),
+        )
+        val selectedModes = mutableListOf<GizmoMode>()
+        var coordToggled = 0
+        var snapToggled = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = comfortableLayout,
+            ) {
+                Box(modifier = Modifier.size(viewportW, viewportH)) {
+                    ViewportGizmoOverlay(
+                        stateFlow = stateFlow,
+                        visible = true,
+                        onModeChange = { selectedModes += it },
+                        onCoordFrameToggle = { coordToggled++ },
+                        onSnapToggle = { snapToggled++ },
+                        safeDrawingInsets = WindowInsets(
+                            left = safeLeft,
+                            top = safeTop,
+                            right = safeRight,
+                            bottom = safeBottom,
+                        ),
+                        topHudClearance = topHudClearance,
+                    )
+                }
+            }
+        }
+
+        val modeBarBounds = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").getUnclippedBoundsInRoot()
+        assertEquals(
+            (safeTop + topHudClearance).value,
+            modeBarBounds.top.value,
+            1.0f,
+        )
+        assertTrue(
+            "Gizmo mode bar left (${modeBarBounds.left}) must stay inside safeLeft + 12.dp",
+            modeBarBounds.left >= safeLeft + 12.dp - 1.dp,
+        )
+        assertTrue(
+            "Gizmo mode bar right (${modeBarBounds.right}) must stay inside viewportW - safeRight - 12.dp",
+            modeBarBounds.right <= viewportW - safeRight - 12.dp + 1.dp,
+        )
+
+        val chipTags = listOf(
+            "gizmo_mode_translate",
+            "gizmo_mode_rotate",
+            "gizmo_mode_scale",
+            "gizmo_frame_toggle",
+            "gizmo_snap_toggle",
+        )
+        for (tag in chipTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(
+            listOf(GizmoMode.TRANSLATE, GizmoMode.ROTATE, GizmoMode.SCALE),
+            selectedModes,
+        )
+        assertEquals(1, coordToggled)
+        assertEquals(1, snapToggled)
+    }
+
+    @Test
+    fun gizmoModeBarRespectsAsymmetricSafeDrawingInsetsInRtlLayout() {
+        val viewportW = 360.dp
+        val viewportH = 800.dp
+        val safeLeft = 48.dp
+        val safeTop = 40.dp
+        val safeRight = 16.dp
+        val safeBottom = 24.dp
+        val topHudClearance = 72.dp
+        val comfortableLayout = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+        val stateFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.TRANSLATE,
+            ),
+        )
+        var snapToggled = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first { it.light },
+                    layout = comfortableLayout,
+                ) {
+                    Box(modifier = Modifier.size(viewportW, viewportH)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = stateFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = { snapToggled++ },
+                            safeDrawingInsets = WindowInsets(
+                                left = safeLeft,
+                                top = safeTop,
+                                right = safeRight,
+                                bottom = safeBottom,
+                            ),
+                            topHudClearance = topHudClearance,
+                        )
+                    }
+                }
+            }
+        }
+
+        val modeBarBounds = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").getUnclippedBoundsInRoot()
+        assertEquals(
+            (safeTop + topHudClearance).value,
+            modeBarBounds.top.value,
+            1.0f,
+        )
+        assertTrue(
+            "RTL gizmo mode bar left (${modeBarBounds.left}) must clear safeLeft ($safeLeft) + 12.dp",
+            modeBarBounds.left >= safeLeft + 12.dp - 1.dp,
+        )
+        assertTrue(
+            "RTL gizmo mode bar right (${modeBarBounds.right}) must clear safeRight ($safeRight) + 12.dp",
+            modeBarBounds.right <= viewportW - safeRight - 12.dp + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("gizmo_snap_toggle")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, snapToggled)
     }
 }

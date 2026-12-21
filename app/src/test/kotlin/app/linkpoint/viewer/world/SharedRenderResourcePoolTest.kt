@@ -3,16 +3,21 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
+import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
+import app.linkpoint.viewer.world.shared.PreparedFilamentPixelFormat
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -833,14 +838,14 @@ class SharedRenderResourcePoolTest {
                 .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = false),
         )
 
-        // 6 GB physical RAM caps at 768 MB (allows High 512 MB, caps Ultra 1024 MB to 768 MB)
+        // 6 GB physical RAM caps at 512 MB (allows High 512 MB, caps Ultra 1024 MB to 512 MB)
         assertEquals(
             512,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
         )
         assertEquals(
-            768,
+            512,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 1024, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
         )
@@ -1360,6 +1365,378 @@ class SharedRenderResourcePoolTest {
         } finally {
             val _ = executor.shutdownNow()
             pool.shutdown()
+        }
+    }
+
+    @Test
+    fun onDecodedReadyPopulatesPreparedFilamentBuffersOnWorkerExecutorAndCountsBytesInPoolAndReadyQueue() {
+        val j2kBytes = loadRev5J2kFixture()
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, j2kBytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        val manualExecutor = ManualExecutorService()
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 4L * 1024L * 1024L,
+                maxGeometryPoolBytes = 1024L * 1024L,
+                streamerWorkerExecutor = manualExecutor,
+            )
+        try {
+            // 1. SRGB_COLOR + preferCompactOpaqueRgb565 = true -> full top-down sRGB RGB565 mip chain on workerExecutor.
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = true,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+            )
+            val srgbRgb565Id = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = srgbRgb565Id,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued for sRGB RGB565 texture",
+            ) { manualExecutor.pendingCount > 0 }
+            // Before worker runs, entry is not yet pooled.
+            assertNull(pool.peekTexture(srgbRgb565Id))
+            assertTrue(manualExecutor.runAll() >= 1)
+
+            val entry = pool.peekTexture(srgbRgb565Id)
+            assertNotNull(entry)
+            val prepared = entry!!.currentFilamentPrepared()
+            assertNotNull("onDecodedReady must populate prepared Filament buffers on workerExecutor", prepared)
+            assertEquals(PreparedFilamentPixelFormat.RGB565, prepared!!.format)
+            assertTrue(prepared.isCompactedRgb565)
+            assertTrue(prepared.hasFullMipChain)
+            assertTrue(prepared.isSrgbMipped)
+            assertEquals(entry.data.expectedGpuMipLevels(), prepared.levels.size)
+            assertFalse("Canonical SharedTextureEntry.data must remain bottom-up for GLES", entry.data.isTopDown)
+            assertEquals(entry.dataBytes + prepared.byteSize, entry.totalBytes)
+            assertEquals(entry.totalBytes, pool.texturePoolBytes)
+            assertEquals(entry.totalBytes, pool.textureStreamer.readyForGpuBytes)
+
+            // 2. SRGB_COLOR + supportsSrgb8A8 = true + preferCompactOpaqueRgb565 = false -> level-0 RGBA8 only.
+            pool.clear()
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = false,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+            )
+            val srgbHardwareId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = srgbHardwareId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued for hardware SRGB8_A8 texture",
+            ) { manualExecutor.pendingCount > 0 }
+            assertTrue(manualExecutor.runAll() >= 1)
+
+            val hwEntry = pool.peekTexture(srgbHardwareId)!!
+            val hwPrepared = hwEntry.currentFilamentPrepared()!!
+            assertEquals(PreparedFilamentPixelFormat.RGBA8, hwPrepared.format)
+            assertFalse(hwPrepared.isCompactedRgb565)
+            assertFalse(hwPrepared.hasFullMipChain)
+            assertFalse(hwPrepared.isSrgbMipped)
+            assertEquals(1, hwPrepared.levels.size)
+            assertEquals(hwEntry.dataBytes + hwPrepared.byteSize, hwEntry.totalBytes)
+            assertEquals(hwEntry.totalBytes, pool.textureStreamer.readyForGpuBytes)
+
+            // 3. SRGB_COLOR + supportsSrgb8A8 = false -> full sRGB RGBA8 CPU mip chain.
+            pool.clear()
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = false,
+                supportsSrgb8A8 = false,
+                supportsRgb565 = true,
+            )
+            val srgbFallbackId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000003")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = srgbFallbackId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued for fallback sRGB RGBA8 texture",
+            ) { manualExecutor.pendingCount > 0 }
+            assertTrue(manualExecutor.runAll() >= 1)
+
+            val fbEntry = pool.peekTexture(srgbFallbackId)!!
+            val fbPrepared = fbEntry.currentFilamentPrepared()!!
+            assertEquals(PreparedFilamentPixelFormat.RGBA8, fbPrepared.format)
+            assertFalse(fbPrepared.isCompactedRgb565)
+            assertTrue(fbPrepared.hasFullMipChain)
+            assertTrue(fbPrepared.isSrgbMipped)
+            assertEquals(fbEntry.data.expectedGpuMipLevels(), fbPrepared.levels.size)
+            assertEquals(fbEntry.dataBytes + fbPrepared.byteSize, fbEntry.totalBytes)
+            assertEquals(fbEntry.totalBytes, pool.textureStreamer.readyForGpuBytes)
+        } finally {
+            pool.shutdown()
+            manualExecutor.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prepareFilamentTextureRespectsCompactionGuardrailsAndCountsPreparedBytesInLruEviction() {
+        val opaque = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4) { 0xFF.toByte() }),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val compactCfg = FilamentPreparationConfig(
+            preferCompactOpaqueRgb565 = true,
+            supportsSrgb8A8 = true,
+            supportsRgb565 = true,
+        )
+
+        // allowCompactRgb565 = false must never compact to RGB565.
+        val nonCompact = SharedTextureStreamer.prepareFilamentTexture(opaque, allowCompactRgb565 = false, config = compactCfg)!!
+        assertFalse(nonCompact.isCompactedRgb565)
+        assertEquals(PreparedFilamentPixelFormat.RGBA8, nonCompact.format)
+        assertEquals(1, nonCompact.levels.size)
+
+        // hasAlpha = true must never compact to RGB565.
+        val withAlpha = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = true,
+            levels = opaque.levels,
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val alphaPrepared = SharedTextureStreamer.prepareFilamentTexture(withAlpha, allowCompactRgb565 = true, config = compactCfg)!!
+        assertFalse(alphaPrepared.isCompactedRgb565)
+        assertEquals(PreparedFilamentPixelFormat.RGBA8, alphaPrepared.format)
+
+        // isPreviewMip = true must never compact to RGB565.
+        val preview = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = opaque.levels,
+            isPreviewMip = true,
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val previewPrepared = SharedTextureStreamer.prepareFilamentTexture(preview, allowCompactRgb565 = true, config = compactCfg)!!
+        assertFalse(previewPrepared.isCompactedRgb565)
+        assertEquals(PreparedFilamentPixelFormat.RGBA8, previewPrepared.format)
+
+        // Tangent-space normal maps return null (already top-down pre-renormalized).
+        val normal = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = opaque.levels,
+            usage = TextureUsage.TANGENT_NORMAL,
+        )
+        assertNull(SharedTextureStreamer.prepareFilamentTexture(normal, allowCompactRgb565 = true, config = compactCfg))
+
+        // Pool LRU eviction counts prepared Filament bytes so texturePoolBytes stays within maxTexturePoolBytes.
+        val preparedCompact = SharedTextureStreamer.prepareFilamentTexture(opaque, allowCompactRgb565 = true, config = compactCfg)!!
+        assertTrue(preparedCompact.isCompactedRgb565)
+        val singleEntryBytes = SharedRenderResourcePool.estimateTextureBytes(opaque) + preparedCompact.byteSize
+        val pool = SharedRenderResourcePool(maxTexturePoolBytes = singleEntryBytes + 128L)
+        try {
+            val idA = UUID(0x7000L, 1L)
+            val idB = UUID(0x7000L, 2L)
+            val _ = pool.putTexture(idA, opaque, filamentPrepared = preparedCompact)
+            assertEquals(singleEntryBytes, pool.texturePoolBytes)
+            val _ = pool.putTexture(idB, opaque, filamentPrepared = preparedCompact)
+            assertNull("Entry A must be evicted because prepared bytes are counted in texturePoolBytes", pool.peekTexture(idA))
+            assertNotNull(pool.peekTexture(idB))
+            assertTrue(pool.texturePoolBytes <= pool.maxTexturePoolBytes)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun glesTextureCacheDisablesFilamentPreparationAndUsageHintFalseIsNeverShadowed() {
+        val opaque = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4) { 0xFF.toByte() }),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        // 1. Disabled FilamentPreparationConfig must return null so GLES allocates no duplicate staging buffers.
+        val disabledCfg = FilamentPreparationConfig(
+            preferCompactOpaqueRgb565 = true,
+            supportsSrgb8A8 = true,
+            supportsRgb565 = true,
+            enabled = false,
+        )
+        assertNull(SharedTextureStreamer.prepareFilamentTexture(opaque, allowCompactRgb565 = true, config = disabledCfg))
+
+        // 2. Constructing GlesTextureCache with a sharedPool disables Filament preparation on its streamer.
+        val j2kBytes = loadRev5J2kFixture()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, j2kBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        val manualExecutor = ManualExecutorService()
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 8L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+            streamerWorkerExecutor = manualExecutor,
+        )
+        try {
+            assertTrue(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+            val glesCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+            )
+            assertFalse(
+                "GlesTextureCache init must disable Filament staging preparation",
+                pool.textureStreamer.currentFilamentPreparationConfig().enabled,
+            )
+            val glesId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000010")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = glesId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued while GLES active",
+            ) { manualExecutor.pendingCount > 0 }
+            assertTrue(manualExecutor.runAll() >= 1)
+            val glesEntry = pool.peekTexture(glesId)!!
+            assertNull("GLES-only mode must not allocate PreparedFilamentTexture", glesEntry.currentFilamentPrepared())
+            assertEquals(0L, glesEntry.filamentPreparedBytes)
+            assertEquals(glesEntry.dataBytes, glesEntry.totalBytes)
+
+            // Re-enable Filament preparation, then verify beginFrame() on GlesTextureCache disables it again.
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = true,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+                enabled = true,
+            )
+            assertTrue(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+            glesCache.beginFrame()
+            assertFalse(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+
+            // 3. Re-enable Filament with RGB565 compaction and verify a usageHint with allowCompactRgb565 = false
+            //    is never shadowed by StreamTrack's default allowCompactRgb565 = true.
+            pool.clear()
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = true,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+                enabled = true,
+            )
+            val hintedId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000011")
+            assertTrue(
+                pool.prefetchTextureMipAsync(
+                    fetcher = fetcher,
+                    id = hintedId,
+                    targetMaxDimension = 16,
+                    priorityScore = 1f,
+                    usageHint = PredictiveTextureUsageHint.LINEAR_DATA,
+                ),
+            )
+            // Promote to visible stream with allowCompactRgb565 = true; the prior usageHint=LINEAR_DATA
+            // (allowCompactRgb565 == false) must still prevent RGB565 compaction.
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = hintedId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued for usageHint-restricted texture",
+            ) { manualExecutor.pendingCount > 0 }
+            assertTrue(manualExecutor.runAll() >= 1)
+            val hintedEntry = pool.peekTexture(hintedId)!!
+            val hintedPrepared = hintedEntry.currentFilamentPrepared()!!
+            assertFalse(
+                "usageHint allowCompactRgb565=false must not be shadowed by track allowCompactRgb565=true",
+                hintedPrepared.isCompactedRgb565,
+            )
+            assertEquals(PreparedFilamentPixelFormat.RGBA8, hintedPrepared.format)
+        } finally {
+            pool.shutdown()
+            manualExecutor.shutdown()
+            scope.cancel()
         }
     }
 }

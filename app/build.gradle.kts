@@ -1226,6 +1226,21 @@ internal object DesignTokenCodegen {
 
     private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
 
+    private val validFontTokens =
+        setOf(
+            "ANTONIO",
+            "NUNITO_SANS",
+            "JOST",
+            "SOURCE_SERIF_4",
+            "SHARE_TECH_MONO",
+            "JETBRAINS_MONO",
+            "INTER",
+            "OPEN_SANS",
+            "SANS_SERIF",
+            "SERIF",
+            "MONOSPACE",
+        )
+
     @Suppress("UNCHECKED_CAST")
     fun render(
         snapshotFile: java.io.File,
@@ -1256,7 +1271,6 @@ internal object DesignTokenCodegen {
         appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
         appendLine("package app.linkpoint.viewer.theme")
         appendLine()
-        appendLine("import androidx.compose.ui.text.font.FontFamily")
         appendLine("import androidx.compose.ui.unit.dp")
         appendLine()
         appendLine("/** Immutable canonical layout packs generated from linkpoint-design layouts.js. */")
@@ -1287,8 +1301,26 @@ internal object DesignTokenCodegen {
             val borderWidth = formatDp(layout["borderWidthDp"] as Number)
             val useVoidBackground = layout["useVoidBackground"] as Boolean
             val uppercaseHeaders = layout["uppercaseHeaders"] as Boolean
-            val displayFont = layout["displayFontFamily"] as String
-            val bodyFont = layout["bodyFontFamily"] as String
+            val displayFontToken = layout["displayFontToken"] as? String
+            require(!displayFontToken.isNullOrBlank()) {
+                "Missing required 'displayFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validFontTokens.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs and re-export canonical-tokens.json."
+            }
+            require(displayFontToken in validFontTokens) {
+                "Invalid 'displayFontToken' '$displayFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validFontTokens.joinToString(", ")}."
+            }
+            val bodyFontToken = layout["bodyFontToken"] as? String
+            require(!bodyFontToken.isNullOrBlank()) {
+                "Missing required 'bodyFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validFontTokens.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs and re-export canonical-tokens.json."
+            }
+            require(bodyFontToken in validFontTokens) {
+                "Invalid 'bodyFontToken' '$bodyFontToken' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validFontTokens.joinToString(", ")}."
+            }
             val spacingUnit = formatDp(layout["spacingUnitDp"] as Number)
             val headerLetterSpacing = formatFloat(layout["headerLetterSpacing"] as Number)
             val cornerProfile = layout["cornerProfile"] as String
@@ -1332,8 +1364,8 @@ internal object DesignTokenCodegen {
             appendLine("        borderWidth = $borderWidth,")
             appendLine("        useVoidBackground = $useVoidBackground,")
             appendLine("        uppercaseHeaders = $uppercaseHeaders,")
-            appendLine("        displayFontFamily = FontFamily.$displayFont,")
-            appendLine("        bodyFontFamily = FontFamily.$bodyFont,")
+            appendLine("        displayFontFamily = PackFontRegistry.$displayFontToken,")
+            appendLine("        bodyFontFamily = PackFontRegistry.$bodyFontToken,")
             appendLine("        spacingUnit = $spacingUnit,")
             appendLine("        headerLetterSpacing = $headerLetterSpacing,")
             appendLine("        cornerProfile = CornerProfile.$cornerProfile,")

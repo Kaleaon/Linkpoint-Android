@@ -1,11 +1,23 @@
 package app.linkpoint.core.image
 
+import java.util.Arrays
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+
+/** Snapshot of rolling JPEG 2000 decode latency and counts collected by [J2kDecoder]. */
+data class J2kDecodeTelemetrySnapshot(
+    val decodeCount: Long = 0L,
+    val nativeDecodeCount: Long = 0L,
+    val meanDecodeMs: Float? = null,
+    val p95DecodeMs: Float? = null,
+    val lastDecodeMs: Float? = null,
+    val maxDecodeMs: Float? = null,
+)
 
 /**
  * Pluggable native JPEG 2000 decoder backend (backed by OpenJPEG `liblinkpoint_j2k.so` on Android).
@@ -37,6 +49,19 @@ object J2kDecoder {
     /** Reduced maximum source image pixel count (4 megapixels = 2048×2048) for constrained devices. */
     const val CONSTRAINED_MAX_SOURCE_PIXELS: Long = 4L * 1024 * 1024
 
+    private const val TELEMETRY_WINDOW_SIZE: Int = 128
+    private const val NANOS_PER_MS: Double = 1_000_000.0
+
+    private val decodeCountCounter = AtomicLong(0L)
+    private val nativeDecodeCountCounter = AtomicLong(0L)
+    private val lastDecodeNanosCounter = AtomicLong(-1L)
+    private val maxDecodeNanosCounter = AtomicLong(0L)
+    private val telemetryLock = Any()
+    private val recentDecodeNanos = LongArray(TELEMETRY_WINDOW_SIZE)
+    private val sortScratchNanos = LongArray(TELEMETRY_WINDOW_SIZE)
+    private var recentHead: Int = 0
+    private var recentCount: Int = 0
+
     @Volatile
     private var nativeBackend: J2kNativeDecoder? = null
 
@@ -50,6 +75,72 @@ object J2kDecoder {
 
     /** Currently installed native JPEG 2000 decoder backend, or `null` when using pure Kotlin. */
     fun currentNativeDecoder(): J2kNativeDecoder? = nativeBackend
+
+    /** Returns an immutable snapshot of rolling JPEG 2000 decode latency and counts. */
+    fun telemetrySnapshot(): J2kDecodeTelemetrySnapshot {
+        val count = decodeCountCounter.get()
+        val nativeCount = nativeDecodeCountCounter.get()
+        val lastNs = lastDecodeNanosCounter.get()
+        val maxNs = maxDecodeNanosCounter.get()
+        val meanMs: Float?
+        val p95Ms: Float?
+        synchronized(telemetryLock) {
+            if (recentCount > 0) {
+                var sum = 0L
+                for (i in 0 until recentCount) {
+                    sum += recentDecodeNanos[i]
+                }
+                meanMs = (sum.toDouble() / (recentCount.toDouble() * NANOS_PER_MS)).toFloat().coerceAtLeast(0f)
+                System.arraycopy(recentDecodeNanos, 0, sortScratchNanos, 0, recentCount)
+                Arrays.sort(sortScratchNanos, 0, recentCount)
+                val rank = ceil(0.95 * recentCount).toInt().coerceIn(1, recentCount) - 1
+                p95Ms = (sortScratchNanos[rank] / NANOS_PER_MS).toFloat().coerceAtLeast(0f)
+            } else {
+                meanMs = null
+                p95Ms = null
+            }
+        }
+        return J2kDecodeTelemetrySnapshot(
+            decodeCount = count,
+            nativeDecodeCount = nativeCount,
+            meanDecodeMs = meanMs,
+            p95DecodeMs = p95Ms,
+            lastDecodeMs = if (lastNs >= 0L) (lastNs / NANOS_PER_MS).toFloat() else null,
+            maxDecodeMs = if (count > 0L) (maxNs / NANOS_PER_MS).toFloat() else null,
+        )
+    }
+
+    /** Resets all JPEG 2000 decode telemetry counters and rolling latency samples (primarily for tests). */
+    fun resetTelemetry() {
+        decodeCountCounter.set(0L)
+        nativeDecodeCountCounter.set(0L)
+        lastDecodeNanosCounter.set(-1L)
+        maxDecodeNanosCounter.set(0L)
+        synchronized(telemetryLock) {
+            recentHead = 0
+            recentCount = 0
+        }
+    }
+
+    private fun recordDecodeDurationNanos(durationNanos: Long, usedNative: Boolean) {
+        val safeNanos = durationNanos.coerceAtLeast(0L)
+        val _ = decodeCountCounter.incrementAndGet()
+        if (usedNative) {
+            val _ = nativeDecodeCountCounter.incrementAndGet()
+        }
+        lastDecodeNanosCounter.set(safeNanos)
+        var prevMax = maxDecodeNanosCounter.get()
+        while (safeNanos > prevMax && !maxDecodeNanosCounter.compareAndSet(prevMax, safeNanos)) {
+            prevMax = maxDecodeNanosCounter.get()
+        }
+        synchronized(telemetryLock) {
+            recentDecodeNanos[recentHead] = safeNanos
+            recentHead = (recentHead + 1) % TELEMETRY_WINDOW_SIZE
+            if (recentCount < TELEMETRY_WINDOW_SIZE) {
+                recentCount++
+            }
+        }
+    }
 
     /**
      * Probe the full-resolution `(width, height)` from the JPEG 2000 SIZ marker without decoding
@@ -70,17 +161,23 @@ object J2kDecoder {
     ): J2kImage {
         val safeDiscard = discardLevels.coerceAtLeast(0)
         val safeMaxPixels = maxSourcePixels.coerceAtLeast(1L)
+        val startNanos = System.nanoTime()
         val backend = nativeBackend
         if (backend != null) {
             try {
-                backend.decode(bytes, safeDiscard, safeMaxPixels)?.let { return it }
+                backend.decode(bytes, safeDiscard, safeMaxPixels)?.let { decoded ->
+                    recordDecodeDurationNanos(System.nanoTime() - startNanos, usedNative = true)
+                    return decoded
+                }
             } catch (e: J2kException) {
                 throw e
             } catch (_: Throwable) {
                 // Fall back to pure-Kotlin decoder on unexpected native bridge errors.
             }
         }
-        return decodePureKotlin(bytes, safeDiscard, safeMaxPixels)
+        val decoded = decodePureKotlin(bytes, safeDiscard, safeMaxPixels)
+        recordDecodeDurationNanos(System.nanoTime() - startNanos, usedNative = false)
+        return decoded
     }
 
     internal fun decodePureKotlin(

@@ -262,6 +262,11 @@ class MotionAndDensityComposeRobolectricTest {
                         selected = true,
                         modifier = Modifier.testTag("themed_hud_chip"),
                     )
+                    ThemedHudChip(
+                        label = "X",
+                        onClick = {},
+                        modifier = Modifier.testTag("themed_hud_chip_short"),
+                    )
                 }
             }
         }
@@ -275,10 +280,13 @@ class MotionAndDensityComposeRobolectricTest {
         val compactFilterChip = composeRule.onNodeWithTag("themed_filter_chip").getUnclippedBoundsInRoot()
         val compactAssistChip = composeRule.onNodeWithTag("themed_assist_chip").getUnclippedBoundsInRoot()
         val compactHudChip = composeRule.onNodeWithTag("themed_hud_chip").getUnclippedBoundsInRoot()
+        val compactShortHudChip = composeRule.onNodeWithTag("themed_hud_chip_short").getUnclippedBoundsInRoot()
 
         assertTrue("Compact SafeListItem height >= 48dp", composeRule.onNodeWithTag("safe_list_default").getUnclippedBoundsInRoot().height >= 48.dp)
         assertTrue("Compact segmented tab height >= 48dp", compactSegA.height >= 48.dp)
         assertTrue("Compact HudChip height >= 48dp", compactHudChip.height >= 48.dp)
+        assertTrue("Compact short HudChip width >= 48dp", compactShortHudChip.width >= 48.dp)
+        assertTrue("Compact short HudChip height >= 48dp", compactShortHudChip.height >= 48.dp)
 
         // Switch to STANDARD
         activePack = LayoutPacks.DEFAULT.copy(key = "density_test_standard", densityProfile = DensityProfile.STANDARD)
@@ -291,6 +299,10 @@ class MotionAndDensityComposeRobolectricTest {
         val standardFilterChip = composeRule.onNodeWithTag("themed_filter_chip").getUnclippedBoundsInRoot()
         val standardAssistChip = composeRule.onNodeWithTag("themed_assist_chip").getUnclippedBoundsInRoot()
         val standardHudChip = composeRule.onNodeWithTag("themed_hud_chip").getUnclippedBoundsInRoot()
+        val standardShortHudChip = composeRule.onNodeWithTag("themed_hud_chip_short").getUnclippedBoundsInRoot()
+
+        assertTrue("Standard short HudChip width >= 48dp", standardShortHudChip.width >= 48.dp)
+        assertTrue("Standard short HudChip height >= 48dp", standardShortHudChip.height >= 48.dp)
 
         assertTrue("Standard SafeListItem horizontal padding > compact", standardListLead.left > compactListLead.left)
         assertTrue(

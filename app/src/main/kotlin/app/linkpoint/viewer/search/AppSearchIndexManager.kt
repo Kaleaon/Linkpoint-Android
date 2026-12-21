@@ -61,6 +61,7 @@ data class OutfitIndexEntry(
     val name: String,
     val itemCount: Int? = null,
     val pinned: Boolean = false,
+    val tags: List<String> = emptyList(),
 )
 
 /** Active AppSearch storage backend chosen for the current Android runtime. */
@@ -851,6 +852,7 @@ class AppSearchIndexManager internal constructor(
                 if (cleanName.isEmpty()) continue
                 if (!seen.add(entry.folderId)) continue
                 val folderIdStr = entry.folderId.toString()
+                val normalizedTags = sanitizeOutfitIndexTags(entry.tags)
                 out += OutfitAppSearchDocument(
                     namespace,
                     folderIdStr,
@@ -859,7 +861,28 @@ class AppSearchIndexManager internal constructor(
                     entry.itemCount?.coerceAtLeast(0)?.toLong() ?: -1L,
                     entry.pinned,
                     AppSearchNamespaces.outfitDeepLinkUri(entry.folderId),
+                    normalizedTags,
                 )
+            }
+            return out
+        }
+
+        private fun sanitizeOutfitIndexTags(tags: List<String>): List<String> {
+            if (tags.isEmpty()) return emptyList()
+            val out = ArrayList<String>(tags.size.coerceAtMost(app.linkpoint.viewer.data.OutfitTag.MAX_TAGS_PER_OUTFIT))
+            val seen = HashSet<String>()
+            for (raw in tags) {
+                if (out.size >= app.linkpoint.viewer.data.OutfitTag.MAX_TAGS_PER_OUTFIT) break
+                val clean = raw
+                    .replace('\r', ' ')
+                    .replace('\n', ' ')
+                    .trim()
+                    .take(app.linkpoint.viewer.data.OutfitTag.MAX_TAG_LENGTH)
+                    .trim()
+                if (clean.isEmpty()) continue
+                if (seen.add(clean.lowercase(Locale.ROOT))) {
+                    out += clean
+                }
             }
             return out
         }

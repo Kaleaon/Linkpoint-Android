@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.mcp.BuiltInRoutines
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -97,5 +99,25 @@ class QuickRoutinesContractTest {
             "triggerMcpKillSwitch must halt active Quick Routines immediately",
             killSwitchFn.contains("quickRoutineRunner.onKillSwitchTriggered()"),
         )
+    }
+
+    @Test
+    fun allBuiltInRoutinesHaveLocalizedPreviewMetadata() {
+        for (routine in BuiltInRoutines.ALL) {
+            assertNotNull(
+                "Built-in routine '${routine.id}' must have a localized name resource",
+                LocalizedQuickRoutines.nameResOrNull(routine.id),
+            )
+            assertNotNull(
+                "Built-in routine '${routine.id}' must have a localized summary resource",
+                LocalizedQuickRoutines.summaryResOrNull(routine.id),
+            )
+            routine.steps.forEachIndexed { idx, _ ->
+                assertNotNull(
+                    "Built-in routine '${routine.id}' step $idx must have a localized label resource",
+                    LocalizedQuickRoutines.stepLabelResOrNull(routine.id, idx),
+                )
+            }
+        }
     }
 }

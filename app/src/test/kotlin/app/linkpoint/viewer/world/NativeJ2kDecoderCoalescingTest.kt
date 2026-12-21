@@ -137,4 +137,101 @@ class NativeJ2kDecoderCoalescingTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun j2kDecodersAndTextureFetcherRecordAtomicTelemetryAndExportViaSharedSceneDiagnostics() = runBlocking {
+        NativeJ2kDecoder.resetTelemetry()
+        J2kDecoder.resetTelemetry()
+
+        val syntheticPixels = byteArrayOf(10, 20, 30, 40)
+        val timed = NativeJ2kDecoder.decodeWithTiming(
+            bytes = byteArrayOf(1),
+            discardLevels = 0,
+            maxSourcePixels = 1024L,
+        ) { _, _, _, outMeta ->
+            outMeta[0] = 0
+            outMeta[1] = 1
+            outMeta[2] = 1
+            outMeta[3] = 4
+            syntheticPixels
+        }
+        assertEquals(1, timed?.width)
+        assertEquals(10.toByte(), timed?.data?.get(0))
+        val nativeSnap = NativeJ2kDecoder.telemetrySnapshot()
+        assertEquals(1L, nativeSnap.decodeCount)
+        assertEquals(0L, nativeSnap.failureCount)
+        assertTrue(nativeSnap.meanDecodeMs != null && nativeSnap.meanDecodeMs >= 0f)
+
+        val j2kBytes = J2kEncoder.encodeCodestream(
+            pixels = ByteArray(16 * 16 * 3) { 0x66 },
+            width = 16,
+            height = 16,
+            components = 3,
+        )
+        val decodedDirect = J2kDecoder.decode(j2kBytes)
+        assertEquals(16, decodedDirect.width)
+        val j2kSnap = J2kDecoder.telemetrySnapshot()
+        assertEquals(1L, j2kSnap.decodeCount)
+        assertEquals(0L, j2kSnap.nativeDecodeCount)
+        val j2kMeanMs = j2kSnap.meanDecodeMs
+        val j2kP95Ms = j2kSnap.p95DecodeMs
+        assertTrue(j2kMeanMs != null && j2kMeanMs >= 0f)
+        assertTrue(j2kP95Ms != null && j2kP95Ms >= 0f)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, j2kBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.test/GetTexture" },
+                maxDimension = 64,
+                diskCache = null,
+                generateCpuMipChain = false,
+            )
+            fetcher.resetCacheTelemetry()
+            val texId = UUID.randomUUID()
+            val first = fetcher.awaitTexture(texId)
+            assertEquals(16, first?.width)
+            assertEquals(1L, fetcher.cacheMissCount)
+            assertEquals(0L, fetcher.cacheHitCount)
+
+            val second = fetcher.awaitTexture(texId)
+            assertEquals(16, second?.width)
+            assertEquals(1L, fetcher.cacheMissCount)
+            assertEquals(1L, fetcher.cacheHitCount)
+            assertEquals(0.5f, fetcher.cacheHitRate!!, 0.001f)
+
+            val decodeTelemetry = app.linkpoint.viewer.world.shared.SharedSceneDiagnostics.buildTextureDecodeTelemetry(fetcher)
+            assertTrue(decodeTelemetry.j2kDecodeCount >= 2L)
+            assertEquals(1L, decodeTelemetry.textureCacheHits)
+            assertEquals(1L, decodeTelemetry.textureCacheMisses)
+            assertEquals(0.5f, decodeTelemetry.textureCacheHitRate!!, 0.001f)
+
+            val session = app.linkpoint.core.ViewerSession(http = http, scope = scope)
+            val netTelemetry = app.linkpoint.viewer.world.shared.SharedSceneDiagnostics.buildNetworkTelemetry(session)
+            assertNull(netTelemetry.simFps)
+            assertNull(netTelemetry.pingRttMs)
+            assertNull(netTelemetry.packetsSentCount)
+            assertNull(netTelemetry.eventQueueLatencyMs)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -1202,6 +1202,8 @@
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
+    <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
     <string name="shell_notification_center_accept">수락</string>
     <string name="shell_notification_center_blocked_unsafe_link">차단된 안전 연결: %1$s</string>
     <string name="shell_notification_center_call_back">다시 걸기</string>
@@ -1291,6 +1293,8 @@
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
     <string name="shell_script_debug_clipboard_label">스크립트 디버그</string>
+    <string name="shell_side_pane_hide">측면 패널 숨기기</string>
+    <string name="shell_side_pane_show">측면 패널 표시</string>
     <string name="shell_skin_switch_metro_off">꺼짐</string>
     <string name="shell_skin_switch_metro_on">켜짐</string>
     <string name="shell_skin_switch_off">꺼짐</string>

@@ -7,6 +7,21 @@
     <string name="chat_action_back_cd">バックナンバー</string>
     <string name="chat_action_block">ブロック</string>
     <string name="chat_action_unblock">ブロック解除</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="other">質問 %1$d件</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="other">発言者 %1$d人</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="other">未読 %1$d件 (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">%1$sからのメンション: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">%1$sからの質問: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">%1$sからのTP/場所: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">%1$sからの場所/TP (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">要約を折りたたむ</string>
     <string name="chat_ai_digest_dismiss_cd">要約を閉じる</string>
     <string name="chat_ai_digest_expand_cd">要約を展開する</string>
@@ -23,6 +38,31 @@
         <item quantity="other">SLURL %1$d件</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">共有された SLURL</string>
+    <string name="chat_ai_resident_fallback">住人</string>
+    <string name="chat_ai_smart_reply_anytime">いつでもどうぞ！</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">すぐ行きます</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">了解です、ありがとう！</string>
+    <string name="chat_ai_smart_reply_happy_to_help">お役に立ててうれしいです</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">こんにちは！会えてうれしいです</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">こんにちは！元気ですか？</string>
+    <string name="chat_ai_smart_reply_hi_there">こんにちは！</string>
+    <string name="chat_ai_smart_reply_just_landed">今着きました</string>
+    <string name="chat_ai_smart_reply_let_me_check">確認しますね</string>
+    <string name="chat_ai_smart_reply_no_rush">急がなくて大丈夫ですよ！</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">今はちょっと難しくて、ごめんなさい</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">わかりました、ゆっくりどうぞ</string>
+    <string name="chat_ai_smart_reply_on_my_way">今向かっています</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">今向かっています！</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">少し待ってね、確認中です</string>
+    <string name="chat_ai_smart_reply_ready">準備OKです！</string>
+    <string name="chat_ai_smart_reply_see_you_soon">またすぐ会いましょう！</string>
+    <string name="chat_ai_smart_reply_send_tp_please">TPをお願いします</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">今TPを送ります</string>
+    <string name="chat_ai_smart_reply_sounds_good">いいですね</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">いいですね！</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">了解です、またあとで</string>
+    <string name="chat_ai_smart_reply_yes_im_here">はい、ここにいます！</string>
+    <string name="chat_ai_smart_reply_youre_welcome">どういたしまして！</string>
     <string name="chat_ai_thread_opt_out">このチャットでAI支援を一時停止</string>
     <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
     <string name="chat_ai_tier_aicore">端末内AI要約</string>
@@ -182,6 +222,14 @@
     <string name="inventory_create_new_script">新しいスクリプト</string>
     <string name="inventory_create_upload_local_asset">ローカルアセットをアップロード</string>
     <string name="inventory_create_wearable_notice">「%1$s」を作成しました。</string>
+    <string name="inventory_demo_filter_chip">デモ</string>
+    <string name="inventory_demo_filter_toggle">デモのみ</string>
+    <string name="inventory_demo_trash_action">デモをゴミ箱へ (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="other">%1$d 件のデモ項目をゴミ箱に移動しますか？現在のアウトフィット、ライブラリ、保護されたシステムフォルダは除外されます。完全削除は行われません。</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">ゴミ箱へ移動</string>
+    <string name="inventory_demo_trash_dialog_title">デモをゴミ箱へ移動しますか？</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
@@ -384,6 +432,7 @@
     <string name="social_calendar_error_minutes_required">分単位で長さを入力してください。</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 の形式で入力してください。</string>
     <string name="social_calendar_error_title_required">イベントのタイトルを入力してください。</string>
+    <string name="social_calendar_save_event_chooser_title">イベントを保存</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_announce_incoming_conference_message_from">%1$s からの会議メッセージ: %2$s</string>
     <string name="social_chat_announce_incoming_from">%1$s からの受信: %2$s</string>
@@ -764,7 +813,6 @@
     <string name="social_inventory_complete_failed">%1$s を完了できませんでした</string>
     <string name="social_inventory_notecard_load_failed">ノートカードを読み込めませんでした。</string>
     <string name="social_inventory_notecard_no_asset_id">この埋め込みノートカードには読み取り可能なアセットIDがありません。</string>
-    <string name="social_inventory_save_outfit_failed">アウトフィットを保存できませんでした。</string>
     <string name="social_inventory_save_outfit_not_connected">Second Lifeに接続されていません。アウトフィットを保存するには先に接続してください。</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="other">アウトフィット「%1$s」を保存しました（%2$d件）</item>
@@ -825,6 +873,7 @@
     <string name="social_people_detail_section_moderation">モデレーション</string>
     <string name="social_people_detail_section_social">ソーシャル</string>
     <string name="social_people_detail_section_utilities">ユーティリティ</string>
+    <string name="social_people_follow">フォロー</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
@@ -876,6 +925,7 @@
     <string name="social_people_save_contact">コンタクトを保存</string>
     <string name="social_people_saved_contact">保存済み</string>
     <string name="social_people_see_online">オンラインで見る</string>
+    <string name="social_people_status_unknown">ステータス不明</string>
     <string name="social_people_stop">ストップ</string>
     <string name="social_people_tap_radar_teleport">レーダータップ: テレポート</string>
     <string name="social_people_tap_radar_walk_to">レーダータップ: 歩いて移動</string>
@@ -954,6 +1004,7 @@
     <string name="social_profile_card_groups">グループ</string>
     <string name="social_profile_card_rezzed">登録日</string>
     <string name="social_profile_card_second_life">セカンドライフ</string>
+    <string name="social_profile_classified_ad_default_title">クラシファイド広告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自動更新"</string>
     <string name="social_profile_classified_details">クラシファイド詳細</string>
     <string name="social_profile_classified_err_invalid_fee">L$ 0 以上の整数の掲載料を入力してください。</string>
@@ -1089,6 +1140,7 @@
     <string name="social_profile_request_tp_failed">テレポート依頼を送信できませんでした。</string>
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
+    <string name="social_profile_resident_uuid_clip_label">住人UUID</string>
     <string name="social_profile_save_pick">ピックを保存</string>
     <string name="social_profile_share_profile">プロフィールを共有</string>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
@@ -1226,6 +1278,7 @@
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_object_fallback">オブジェクト</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
+    <string name="social_script_caution_announcement">%2$s（所有者 %3$s）から：%1$s。%4$s</string>
     <string name="social_script_caution_debit_body">引き落とし権限を許可すると、このスクリプトは再確認なしであなたの口座からL$を直接引き落とせます。完全に信頼できる所有者のオブジェクトのみ許可してください。</string>
     <string name="social_script_caution_debit_title">スクリプトによるL$の引き落としを許可しますか？</string>
     <string name="social_script_caution_elevated_body">このスクリプトは高度な権限（%1$s）を要求しています。オブジェクトと所有者を信頼できる場合のみ許可してください。</string>
@@ -1240,6 +1293,8 @@
     <string name="social_social_and_rlva_requests">リクエスト: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) はデフォルトで無効になっています。RLVa-enabled の添付ファイルを使用する場合は、Settings → Advanced &amp; Safety で有効にします。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa はアクティブです。 オブジェクトは、ビューアの制限を提示していません。</string>
+    <string name="social_teleport_default_offer_message">私のところに来て</string>
+    <string name="social_teleport_default_request_message">テレポートを送ってもらえますか？</string>
     <string name="social_teleport_dialog_friend_policy_title">フレンドからの受信テレポート</string>
     <string name="social_teleport_dialog_offer_helper">空欄の場合は \'Join me\' を送信します（最大254バイト）</string>
     <string name="social_teleport_dialog_recipient">宛先: %1$s</string>

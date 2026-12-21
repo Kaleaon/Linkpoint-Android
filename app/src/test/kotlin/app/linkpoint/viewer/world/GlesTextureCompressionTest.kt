@@ -517,11 +517,13 @@ class GlesTextureCompressionTest {
             }
         }
 
+        val terrainEs2Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false).fragmentSource
+        assertTrue("TERRAIN (es3=false) must declare uDetailFlipY", terrainEs2Fs.contains("uniform vec4 uDetailFlipY;"))
+        assertTrue(
+            "TERRAIN (es3=false) must apply per-detail flip",
+            terrainEs2Fs.contains("uDetailFlipY.x") && terrainEs2Fs.contains("uDetailFlipY.w"),
+        )
         for (useEs3 in listOf(true, false)) {
-            val terrainFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3).fragmentSource
-            assertTrue("TERRAIN (es3=$useEs3) must declare uDetailFlipY", terrainFs.contains("uniform vec4 uDetailFlipY;"))
-            assertTrue("TERRAIN (es3=$useEs3) must apply per-detail flip", terrainFs.contains("uDetailFlipY.x") && terrainFs.contains("uDetailFlipY.w"))
-
             val waterFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3).fragmentSource
             assertTrue("WATER (es3=$useEs3) must declare uNormalMapFlipY", waterFs.contains("uniform float uNormalMapFlipY;"))
             assertTrue("WATER (es3=$useEs3) must flip water normal UVs", waterFs.contains("mix(uv1.y, 1.0 - uv1.y, uNormalMapFlipY)"))

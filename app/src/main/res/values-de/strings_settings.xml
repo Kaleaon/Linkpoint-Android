@@ -221,6 +221,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Zeitüberschreitung</string>
     <string name="enum_mcp_permission_profile_full_app_test">Vollständiger App- &amp; Testmodus</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Ermöglicht MCP die Steuerung von UI-Navigation, Grafik/Einstellungen, Avatar-Steuerung und vollständigen In-App-Tests; Weltbau fragt weiterhin nach.</string>
+    <string name="enum_mcp_permission_profile_full_control">Vollständige Kontrolle</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Alle MCP-Werkzeuge erlaubt, einschließlich Weltbau und vollständiger UI-Erfassung/-Interaktion. Token-Authentifizierung, Not-Aus-Schalter und Audit gelten weiterhin; endet bei jeder manuellen Berechtigungs-, Profil- oder Sitzungsänderung.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Geführt (Fragen)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Nur-Lesen &amp; Diagnose erlaubt; alle ändernden und Navigationswerkzeuge erfordern Live-Bestätigung per Tippen.</string>
     <string name="enum_mcp_permission_profile_safe_default">Sicherer Standard</string>
@@ -1122,7 +1124,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Erlebnisse, die auf diesem Estate Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_key">Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Erlebnisse werden geladen…</string>
     <string name="settings_land_experiences_owner_only">Eigentümer: %1$s</string>
@@ -1153,6 +1154,10 @@
     <string name="settings_large_type_title">Große Schrift</string>
     <string name="settings_local_region_access_device_only">Nur dieses Gerät</string>
     <string name="settings_local_region_access_share_lan">Im WLAN/LAN freigeben</string>
+    <string name="settings_local_region_announce_hosting_device">Lokale Region läuft nur auf diesem Gerät</string>
+    <string name="settings_local_region_announce_hosting_lan">Lokale Region läuft und ist über WLAN oder LAN geteilt</string>
+    <string name="settings_local_region_announce_starting">Lokaler Regionssimulator wird gestartet</string>
+    <string name="settings_local_region_announce_stopped">Lokaler Regionssimulator gestoppt</string>
     <string name="settings_local_region_copied_invite_code">Einladungscode der lokalen Region in die Zwischenablage kopiert</string>
     <string name="settings_local_region_copied_login_url">Anmelde-URL der lokalen Region in die Zwischenablage kopiert</string>
     <string name="settings_local_region_copied_pairing_uri">Kopplungs-URI der lokalen Region in die Zwischenablage kopiert</string>
@@ -1168,6 +1173,7 @@
     <string name="settings_local_region_status_idle">Hoste die lokale Linkpoint-Einzelregion-Sandbox</string>
     <string name="settings_local_region_status_starting">Einzelregion-Simulator wird gestartet</string>
     <string name="settings_lovense_active_objects_header">Aktive Scripted Objects (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">Verbunden — keine gekoppelten Toys gemeldet</string>
     <string name="settings_lovense_consent_allow_session">Erlauben der Sitzung</string>
     <string name="settings_lovense_consent_deny">Leugnen</string>
     <string name="settings_lovense_consent_requested">Angefordert: %1$s (Intensität begrenzt auf %2$d/20)</string>
@@ -1179,9 +1185,13 @@
     <string name="settings_lovense_discovered_toys_header">Entdecktes Spielzeug (%1$d)</string>
     <string name="settings_lovense_discovering">Geräte werden gesucht…</string>
     <string name="settings_lovense_discovery_error">Suchfehler: %1$s</string>
+    <string name="settings_lovense_discovery_failed">Suche fehlgeschlagen: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Standardmäßig ausgeschaltet – kein lokaler Netzwerkverkehr und keine Bluetooth-Berechtigungen erforderlich</string>
     <string name="settings_lovense_enable_summary_on">Relais stimmten OwnerSay haptische Befehle zu Lovense Remote / Connect auf Ihrem Telefon oder LAN</string>
     <string name="settings_lovense_enable_title">Aktivieren Sie Lovense Standard API</string>
+    <string name="settings_lovense_endpoint_host_invalid">Host muss 127.0.0.1, localhost oder eine private LAN-IP / ein .lovense.club-Host sein.</string>
+    <string name="settings_lovense_endpoint_saved">Endpunkt gespeichert: %1$s</string>
+    <string name="settings_lovense_found_toys">%1$d Toy(s) gefunden: %2$s</string>
     <string name="settings_lovense_hide_control_sheet">Hide Control und Panic Stop</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 oder LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP-Port</string>
@@ -1322,7 +1332,7 @@
     <string name="settings_mcp_control_center_status_failed">Fehlgeschlagen: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Läuft · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Läuft · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">MCP-Server wird gestartet...</string>
+    <string name="settings_mcp_control_center_status_starting">MCP-Server wird gestartet…</string>
     <string name="settings_mcp_control_center_status_stopped">Gestoppt · Einschalten, um Linkpoint über MCP zu steuern und zu testen</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Wechseln Sie schnell zwischen gesperrter schreibgeschützter Governance und unbeaufsichtigter Full App Control &amp; E2E Testing (World Building bleibt immer Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Zertifikat SHA-256 Fingerabdruck (Client Pinning)</string>

@@ -179,8 +179,12 @@ object BomLayerManagerLogic {
         avatarObjectTextures: TextureEntry?,
         selfAttachments: List<SimObject>,
         hiddenClassicSlotsOverride: Set<Int>? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): List<BomChannelDiagnostic> {
-        val hiddenClassicSlots = hiddenClassicSlotsOverride ?: AvatarAppearanceResolver.hiddenClassicSlots(selfAttachments)
+        val hiddenClassicSlots = hiddenClassicSlotsOverride ?: AvatarAppearanceResolver.hiddenClassicSlots(
+            attachments = selfAttachments,
+            faceCountLookup = faceCountLookup,
+        )
         return AvatarTextureSlots.BOM_CHANNELS.map { spec ->
             val resolvedId = AvatarAppearanceResolver.bakedTextureFor(
                 slot = spec.bakedSlot,
@@ -255,6 +259,7 @@ object BomLayerManagerLogic {
         wornAttachmentIds: Set<UUID> = emptySet(),
         resolveTrackedPointId: ((UUID) -> Int?)? = null,
         context: android.content.Context? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): List<WornAttachmentSummary> {
         val sceneSummaries = ArrayList<WornAttachmentSummary>()
         val sceneByAttachItemId = HashMap<UUID, MutableList<WornAttachmentSummary>>()
@@ -294,6 +299,7 @@ object BomLayerManagerLogic {
                     linkset = linkset,
                     baseColorResolver = baseColorResolver,
                     hasPbrOverrides = hasPbrOverrides,
+                    faceCountLookup = faceCountLookup,
                 )
                 val pt = obj.attachmentPoint
                 val ptLabel = AttachmentPoints.nameOf(pt)
@@ -501,10 +507,12 @@ object BomLayerManagerLogic {
         linkset: List<SimObject>,
         baseColorResolver: ((SimObject, Int) -> UUID?)?,
         hasPbrOverrides: ((SimObject) -> Boolean)?,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): List<String> = AvatarAppearanceResolver.hiddenClassicSlots(
         attachments = linkset,
         baseColorResolver = baseColorResolver,
         hasPbrOverrides = hasPbrOverrides,
+        faceCountLookup = faceCountLookup,
     ).sorted().mapNotNull { CHANNEL_SHORT_LABEL_BY_SLOT[it] }
 
     /**

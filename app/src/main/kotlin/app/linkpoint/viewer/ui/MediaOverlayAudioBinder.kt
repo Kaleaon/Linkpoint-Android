@@ -194,7 +194,7 @@ internal fun BindExoPlayerOverlayAudio(
  * non-[MediaFocusState.GAINED] coordinator states).
  */
 @Composable
-internal fun BindWebViewOverlayAudio(
+internal fun bindWebViewOverlayAudio(
     webView: WebView?,
     isPlaybackActive: Boolean,
     isUserMuted: Boolean,

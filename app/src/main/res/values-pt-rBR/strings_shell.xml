@@ -1290,6 +1290,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
     <string name="shell_more_visual_game_controller_key_mapping">Controlador de jogo visual e mapeamento de chaves (defaults deSL)</string>
     <string name="shell_more_where_region_slurl">Onde (região / SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
+    <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
     <string name="shell_notification_center_accept">Aceitar</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
@@ -1385,6 +1387,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
+    <string name="shell_side_pane_hide">Ocultar painel lateral</string>
+    <string name="shell_side_pane_show">Mostrar painel lateral</string>
     <string name="shell_skin_switch_metro_off">Desativado</string>
     <string name="shell_skin_switch_metro_on">Ativado</string>
     <string name="shell_skin_switch_off">NÃO</string>

@@ -14,6 +14,7 @@ import app.linkpoint.core.env.resolveSunMoonBind
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -825,6 +826,58 @@ class EnvironmentRenderer(
         val _ = waterDriver.attachLitMaterialIfAvailable(waterEntity)
         if (waterEntity != 0) {
             waterDriver.setReceiveShadows(waterEntity, waterReceiveShadows)
+        }
+    }
+
+    /**
+     * Detach and destroy single-owner optional material instances disabled by [policy] (e.g. on
+     * runtime downgrade to [app.linkpoint.core.DeviceTier.CONSTRAINED]) before [Materials] retires
+     * their parent Filament [com.google.android.filament.Material] handles.
+     *
+     * Must run on the Filament render thread.
+     */
+    fun releaseDisabledOptionalMaterials(policy: RenderTierPolicy) {
+        if (!policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AURORA_SKY)) {
+            if (auroraSkyEntity != 0) {
+                if (auroraSkyInScene) scene.remove(auroraSkyEntity)
+                engine.destroyEntity(auroraSkyEntity)
+                EntityManager.get().destroy(auroraSkyEntity)
+                auroraSkyEntity = 0
+            }
+            auroraSkyInScene = false
+            auroraSkyVb?.let { engine.destroyVertexBuffer(it) }
+            auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
+            auroraSkyVb = null
+            auroraSkyIb = null
+            auroraSkyMi?.let { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    engine.destroyMaterialInstance(mi)
+                }
+            }
+            auroraSkyMi = null
+        }
+        if (!policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS)) {
+            if (godRaysEntity != 0) {
+                if (godRaysInScene) scene.remove(godRaysEntity)
+                engine.destroyEntity(godRaysEntity)
+                EntityManager.get().destroy(godRaysEntity)
+                godRaysEntity = 0
+            }
+            godRaysInScene = false
+            lastAppliedGodRaysStrength = 0f
+            godRaysVb?.let { engine.destroyVertexBuffer(it) }
+            godRaysIb?.let { engine.destroyIndexBuffer(it) }
+            godRaysVb = null
+            godRaysIb = null
+            godRaysMi?.let { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    engine.destroyMaterialInstance(mi)
+                }
+            }
+            godRaysMi = null
+        }
+        if (!policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
+            val _ = waterDriver.detachAndDestroyLitMaterial(waterEntity)
         }
     }
 

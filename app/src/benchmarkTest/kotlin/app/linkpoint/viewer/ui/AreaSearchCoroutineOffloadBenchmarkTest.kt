@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
@@ -9,6 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -26,7 +31,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -62,6 +69,15 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
         }
     }
 
+    private fun startedLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply {
+            currentState = Lifecycle.State.STARTED
+        }
+
+        override val lifecycle: Lifecycle
+            get() = registry
+    }
+
     private fun TestScope.flushCompose() {
         Snapshot.sendApplyNotifications()
         advanceUntilIdle()
@@ -85,6 +101,8 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
         }
 
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -106,37 +124,39 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
-                val debouncedNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
-                val results by produceState<List<AreaSearchItem>>(
-                    initialValue = emptyList(),
-                    keys = arrayOf(refPos, debouncedNames),
-                ) {
-                    value = withContext(Dispatchers.Default) {
-                        val currentThread = Thread.currentThread().name
-                        workerThread.set(currentThread)
-                        val isMain = currentThread == mainThreadName
-                        if (isMain) {
-                            mainThreadSearchCalls.incrementAndGet()
-                        }
-                        searchCalls.incrementAndGet()
-                        val startNanos = System.nanoTime()
-                        AreaSearchEngine.search(
-                            scene = scene,
-                            referencePos = refPos,
-                            query = AreaSearchQuery(includeObjects = true, includeAvatars = false),
-                            nameLookup = { debouncedNames[it] },
-                        ).also {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
+                    val debouncedNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
+                    val results by produceState<List<AreaSearchItem>>(
+                        initialValue = emptyList(),
+                        keys = arrayOf(refPos, debouncedNames),
+                    ) {
+                        value = withContext(Dispatchers.Default) {
+                            val currentThread = Thread.currentThread().name
+                            workerThread.set(currentThread)
+                            val isMain = currentThread == mainThreadName
                             if (isMain) {
-                                mainThreadSearchNanos.addAndGet(System.nanoTime() - startNanos)
+                                mainThreadSearchCalls.incrementAndGet()
                             }
-                            searchCompleted.countDown()
-                            warmupSearchCompleted.countDown()
+                            searchCalls.incrementAndGet()
+                            val startNanos = System.nanoTime()
+                            AreaSearchEngine.search(
+                                scene = scene,
+                                referencePos = refPos,
+                                query = AreaSearchQuery(includeObjects = true, includeAvatars = false),
+                                nameLookup = { debouncedNames[it] },
+                            ).also {
+                                if (isMain) {
+                                    mainThreadSearchNanos.addAndGet(System.nanoTime() - startNanos)
+                                }
+                                searchCompleted.countDown()
+                                warmupSearchCompleted.countDown()
+                            }
                         }
+                        initialResultsPublished.complete(Unit)
                     }
-                    initialResultsPublished.complete(Unit)
+                    latestResults = results
                 }
-                latestResults = results
             }
             flushCompose()
             assertTrue("Initial background area search must complete", searchCompleted.await(5, TimeUnit.SECONDS))
@@ -203,6 +223,7 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 }
