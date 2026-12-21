@@ -13,6 +13,7 @@ import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
@@ -307,12 +308,35 @@ internal data class OfflineDecodedOutfitAssets(
 internal object OfflineDressingRoomAssetLoader {
     const val MAX_OFFLINE_TEXTURE_DIM: Int = 512
 
+    internal fun resolveGridCacheKey(
+        snapshotGridKey: String,
+        fallbackGridKey: String,
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
+    ): String {
+        val candidate = snapshotGridKey.trim().ifEmpty { fallbackGridKey.trim() }
+        if (candidate.isEmpty()) return GridCacheKey.DEFAULT
+        val resolved = gridCacheKeyResolver(candidate).trim()
+        if (resolved.isNotEmpty()) return GridCacheKey.sanitize(resolved)
+        val fallback = fallbackGridKey.trim()
+        if (fallback.isNotEmpty()) {
+            val resolvedFallback = gridCacheKeyResolver(fallback).trim()
+            if (resolvedFallback.isNotEmpty()) return GridCacheKey.sanitize(resolvedFallback)
+            return GridCacheKey.sanitize(fallback)
+        }
+        return GridCacheKey.sanitize(candidate)
+    }
+
     fun auditSnapshot(
         snapshot: OutfitAppearanceSnapshot,
         gridKey: String,
         assetCacheManager: AssetCacheManager,
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     ): DressingRoomAssetAudit {
-        val effectiveGrid = snapshot.gridKey.ifBlank { gridKey }
+        val effectiveGrid = resolveGridCacheKey(
+            snapshotGridKey = snapshot.gridKey,
+            fallbackGridKey = gridKey,
+            gridCacheKeyResolver = gridCacheKeyResolver,
+        )
         val refs = snapshot.referencedAssets()
         var cachedMeshes = 0
         for (id in refs.meshIds) {
@@ -356,8 +380,13 @@ internal object OfflineDressingRoomAssetLoader {
         gridKey: String,
         assetCacheManager: AssetCacheManager,
         maxTextureDim: Int = MAX_OFFLINE_TEXTURE_DIM,
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     ): OfflineDecodedOutfitAssets {
-        val effectiveGrid = snapshot.gridKey.ifBlank { gridKey }
+        val effectiveGrid = resolveGridCacheKey(
+            snapshotGridKey = snapshot.gridKey,
+            fallbackGridKey = gridKey,
+            gridCacheKeyResolver = gridCacheKeyResolver,
+        )
         val refs = snapshot.referencedAssets()
         val meshes = LinkedHashMap<UUID, LlMesh.Decoded>()
         for (id in refs.meshIds) {
@@ -424,8 +453,16 @@ internal object OfflineDressingRoomAssetLoader {
         animId: UUID,
         gridKey: String,
         assetCacheManager: AssetCacheManager,
-    ): Boolean = BundledAnims.contains(animId) ||
-        assetCacheManager.hasCachedEntryForGrid(gridKey, CacheBucket.MESHES_ASSETS, "anim_$animId")
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
+    ): Boolean {
+        if (BundledAnims.contains(animId)) return true
+        val effectiveGrid = resolveGridCacheKey(
+            snapshotGridKey = "",
+            fallbackGridKey = gridKey,
+            gridCacheKeyResolver = gridCacheKeyResolver,
+        )
+        return assetCacheManager.hasCachedEntryForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "anim_$animId")
+    }
 }
 
 /**
@@ -447,6 +484,7 @@ internal class OfflineDressingRoomRenderer(
     private val deviceTier: DeviceTier,
     private val memoryBudgetProfile: MemoryBudgetProfile,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     private val onAssetsLoaded: (DressingRoomAssetAudit) -> Unit = {},
 ) : SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -596,6 +634,7 @@ internal class OfflineDressingRoomRenderer(
                 snapshot = snapshot,
                 gridKey = gridKey,
                 assetCacheManager = assetCacheManager,
+                gridCacheKeyResolver = gridCacheKeyResolver,
             )
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext

@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -143,19 +145,41 @@ internal fun OfflineDressingRoomSheet(
     var statusNotice by remember(account.canonicalScope, entry.folderId) { mutableStateOf<DressingRoomStatusNotice?>(null) }
     var capturingThumbnail by remember(account.canonicalScope, entry.folderId) { mutableStateOf(false) }
 
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridCacheKeyResolver: (String) -> String = remember(host.prefs, customGrids) {
+        { rawGridKey ->
+            val clean = rawGridKey.trim()
+            if (clean.isEmpty()) {
+                GridCacheKey.DEFAULT
+            } else {
+                val loadedGrids = host.prefs.loadCustomGrids()
+                if (loadedGrids.any { it.key.trim().equals(clean, ignoreCase = true) }) {
+                    host.prefs.canonicalGridCacheKey(clean, loadedGrids)
+                } else {
+                    GridCacheKey.sanitize(clean)
+                }
+            }
+        }
+    }
+
     val loadState by produceState(
         initialValue = DressingRoomLoadState(),
-        key1 = account.canonicalScope,
-        key2 = entry.folderId,
-        key3 = thumbnailRefreshTick,
+        keys = arrayOf(
+            account.canonicalScope,
+            account.gridCacheKey,
+            entry.folderId,
+            thumbnailRefreshTick,
+            gridCacheKeyResolver,
+        ),
     ) {
         value = withContext(Dispatchers.IO) {
             val snapshot = host.outfitLookbookStore.loadAppearanceSnapshot(account.canonicalScope, entry.folderId)
             val audit = snapshot?.let {
                 OfflineDressingRoomAssetLoader.auditSnapshot(
                     snapshot = it,
-                    gridKey = account.gridKey,
+                    gridKey = account.gridCacheKey,
                     assetCacheManager = host.caches,
+                    gridCacheKeyResolver = gridCacheKeyResolver,
                 )
             }
             val thumb = host.outfitLookbookStore.loadThumbnailBitmap(account.canonicalScope, entry.folderId)
@@ -170,7 +194,13 @@ internal fun OfflineDressingRoomSheet(
 
     val preFlight = remember(context) { evaluateDressingRoomPreFlight(context) }
     val activeSnapshot = loadState.snapshot
-    val rendererHolder = remember(activeSnapshot, preFlight.isFilamentSupported, force2DFallback) {
+    val rendererHolder = remember(
+        activeSnapshot,
+        account.gridCacheKey,
+        gridCacheKeyResolver,
+        preFlight.isFilamentSupported,
+        force2DFallback,
+    ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
             null to false
         } else {
@@ -178,11 +208,12 @@ internal fun OfflineDressingRoomSheet(
                 val created = OfflineDressingRoomRenderer(
                     context = context,
                     snapshot = activeSnapshot,
-                    gridKey = account.gridKey,
+                    gridKey = account.gridCacheKey,
                     assetCacheManager = host.caches,
                     deviceTier = host.deviceTier,
                     memoryBudgetProfile = host.memoryBudgetProfile,
                     requestedFilamentApi = preFlight.activeFilamentApi,
+                    gridCacheKeyResolver = gridCacheKeyResolver,
                     onAssetsLoaded = { audit -> liveAudit = audit },
                 )
                 created to false

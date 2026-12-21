@@ -12639,10 +12639,12 @@ class ViewerHost(
             .ifEmpty { session.selfName?.trim().orEmpty() }
             .ifEmpty { prefs.rememberedName.trim() }
         if (gridKey.isEmpty() || residentName.isEmpty()) return false
-        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        val customGrids = prefs.loadCustomGrids()
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
+        val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
         val snapshot = OutfitAppearanceSnapshot.captureFromScene(
             folderId = folderId,
-            gridKey = gridKey,
+            gridKey = canonicalGridKey,
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,

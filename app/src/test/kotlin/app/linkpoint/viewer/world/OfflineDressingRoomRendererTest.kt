@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
@@ -185,5 +188,233 @@ class OfflineDressingRoomRendererTest {
         // Reading a snapshot scoped to "agni" must not see "aditi"'s cached texture.
         val agniAudit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot.copy(gridKey = "agni"), "agni", cache)
         assertEquals(0, agniAudit.cachedTextures)
+    }
+
+    @Test
+    fun assetLoaderCanonicalizesCustomOpenSimGridForCanonicalAndLegacyRawKeySnapshotsWithStrictIsolation() {
+        val cache = AssetCacheManager(tempFolder.newFolder("custom_grid_cache"), initialGridKey = "agni")
+        val primaryGrid = Grid(
+            key = LoginClient.customGridKey(
+                loginUrl = "http://mygrid.opensim.example:8002/",
+                gridNick = "My OpenSim",
+            ),
+            label = "My OpenSim",
+            loginUrl = "http://mygrid.opensim.example:8002/",
+        )
+        val secondaryGrid = Grid(
+            key = LoginClient.customGridKey(
+                loginUrl = "http://second.opensim.example:9000/",
+                gridNick = "Second OpenSim",
+            ),
+            label = "Second OpenSim",
+            loginUrl = "http://second.opensim.example:9000/",
+        )
+        val primaryCanonical = GridCacheKey.fromGrid(primaryGrid)
+        val secondaryCanonical = GridCacheKey.fromGrid(secondaryGrid)
+        assertFalse("Raw custom key must differ from canonical GridCacheKey", primaryGrid.key == primaryCanonical)
+        assertFalse("Distinct custom grids must not share a cache namespace", primaryCanonical == secondaryCanonical)
+
+        val cachedTexId = UUID.randomUUID()
+        val missingTexId = UUID.randomUUID()
+        val cachedMeshId = UUID.randomUUID()
+        val cachedMatId = UUID.randomUUID()
+        val cachedAnimId = UUID.randomUUID()
+
+        val rgba = ByteArray(4 * 4 * 4) { 0x60.toByte() }
+        val j2kBytes = J2kEncoder.encode(width = 4, height = 4, components = 4, pixels = rgba).bytes
+        val _ = cache.switchGrid(primaryCanonical)
+        cache.textures.put("tex_$cachedTexId", j2kBytes)
+        cache.meshesAssets.put("mesh_$cachedMeshId", byteArrayOf(1, 2, 3, 4))
+        cache.meshesAssets.put("anim_$cachedAnimId", byteArrayOf(5, 6, 7, 8))
+        cache.gltfAssets.put("mat_$cachedMatId", "{}".toByteArray(Charsets.UTF_8))
+        val _ = cache.switchGrid("agni")
+        assertEquals("agni", cache.activeGridKey())
+
+        val configuredGrids = listOf(primaryGrid, secondaryGrid)
+        val configuredResolver: (String) -> String = { rawKey ->
+            val clean = rawKey.trim()
+            val match = configuredGrids.firstOrNull { it.key.trim().equals(clean, ignoreCase = true) }
+            when {
+                clean.isEmpty() -> GridCacheKey.DEFAULT
+                match != null -> GridCacheKey.fromGrid(match)
+                else -> GridCacheKey.sanitize(clean)
+            }
+        }
+
+        val canonicalSnapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = primaryCanonical,
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+            hoverHeight = SnapshotVec3(0f, 0f, 0f),
+            visualParams = ByteArray(0),
+            bakedSlotTextures = mapOf(
+                AvatarTextureSlots.HEAD_BAKED to cachedTexId,
+                AvatarTextureSlots.UPPER_BAKED to missingTexId,
+            ),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 200L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 2,
+                    position = SnapshotVec3(0f, 0f, 0f),
+                    rotation = SnapshotQuat(0f, 0f, 0f, 1f),
+                    scale = SnapshotVec3(1f, 1f, 1f),
+                    sculptAssetId = cachedMeshId,
+                    sculptType = 5,
+                    textureEntryBytes = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = FaceAppearance.NULL_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ).serialize(),
+                    materialIds = listOf(cachedMatId),
+                    primParams = PrimParams(),
+                ),
+            ),
+        )
+
+        // 1. Canonical snapshot audits and decodes cached custom grid assets without switching active grid.
+        val canonicalAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, canonicalAudit.cachedMeshes)
+        assertEquals(1, canonicalAudit.cachedMaterials)
+        assertEquals(1, canonicalAudit.cachedTextures)
+        assertEquals(2, canonicalAudit.totalTextures)
+
+        val canonicalLoaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = canonicalSnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, canonicalLoaded.textures.size)
+        assertNotNull(canonicalLoaded.textures[cachedTexId])
+
+        // 2. Legacy snapshot persisted with raw custom-<slug>-<8-hex> key resolves to GridCacheKey.fromGrid.
+        val legacySnapshot = canonicalSnapshot.copy(gridKey = primaryGrid.key)
+        val legacyAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = legacySnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, legacyAudit.cachedMeshes)
+        assertEquals(1, legacyAudit.cachedMaterials)
+        assertEquals(1, legacyAudit.cachedTextures)
+
+        val legacyLoaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = legacySnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, legacyLoaded.textures.size)
+        assertNotNull(legacyLoaded.textures[cachedTexId])
+
+        // 3. Blank snapshot gridKey falls back to canonicalized account gridKey.
+        val blankGridAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot.copy(gridKey = ""),
+            gridKey = primaryGrid.key,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals(1, blankGridAudit.cachedMeshes)
+        assertEquals(1, blankGridAudit.cachedMaterials)
+        assertEquals(1, blankGridAudit.cachedTextures)
+
+        // 4. Cached animation lookup canonicalizes raw custom grid keys and enforces isolation.
+        assertTrue(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = primaryGrid.key,
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+        assertTrue(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = primaryCanonical,
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+        assertFalse(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = "agni",
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+        assertFalse(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = secondaryGrid.key,
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+
+        // 5. Strict cross-grid isolation: agni and a second custom grid must never read primaryGrid's cache.
+        val agniAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot.copy(gridKey = "agni"),
+            gridKey = "agni",
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals(0, agniAudit.cachedMeshes)
+        assertEquals(0, agniAudit.cachedMaterials)
+        assertEquals(0, agniAudit.cachedTextures)
+
+        val secondaryRawAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot.copy(gridKey = secondaryGrid.key),
+            gridKey = secondaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals(0, secondaryRawAudit.cachedMeshes)
+        assertEquals(0, secondaryRawAudit.cachedMaterials)
+        assertEquals(0, secondaryRawAudit.cachedTextures)
+
+        // 6. Deleted custom grid: canonical snapshot still resolves cleanly via sanitize, and deleted raw key falls back cleanly.
+        val deletedGridResolver: (String) -> String = { rawKey -> GridCacheKey.sanitize(rawKey) }
+        val deletedCanonicalAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = deletedGridResolver,
+        )
+        assertEquals(1, deletedCanonicalAudit.cachedMeshes)
+        assertEquals(1, deletedCanonicalAudit.cachedMaterials)
+        assertEquals(1, deletedCanonicalAudit.cachedTextures)
+
+        val deletedRawAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = legacySnapshot,
+            gridKey = primaryGrid.key,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = deletedGridResolver,
+        )
+        assertEquals(0, deletedRawAudit.cachedMeshes)
+        assertEquals(0, deletedRawAudit.cachedMaterials)
+        assertEquals(0, deletedRawAudit.cachedTextures)
+        assertEquals("agni", cache.activeGridKey())
     }
 }
