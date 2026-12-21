@@ -1188,7 +1188,10 @@ internal fun dispatchChatOrSlashCommandResult(
                 )
             }
 
-            SlashCommandAction.StopAutoPilot -> onStopAutoPilot("Auto-Pilot stopped").let {
+            SlashCommandAction.StopAutoPilot -> onStopAutoPilot(
+                context?.getString(R.string.world_chat_status_autopilot_stopped)
+                    ?: "Auto-Pilot stopped",
+            ).let {
                 SlashCommandDispatchResult.Status(context?.getString(R.string.world_chat_status_autopilot_stopped) ?: "Auto-Pilot stopped")
             }
 

@@ -912,9 +912,11 @@ fun PeopleHubScreen(host: ViewerHost) {
             .testTag("people_hub_screen"),
     ) {
         if (selectedTab != PeopleHubTab.NEARBY) {
+            val autoPilotStoppedMessage =
+                stringResource(R.string.world_chat_status_autopilot_stopped)
             AutoPilotStatusBanner(
                 autoPilot = autoPilot,
-                onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+                onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
             )
         }
         ThemedSegmentedSubViewBar(
@@ -3767,9 +3769,11 @@ private fun RadarNearbyFilterHeader(
                 testTag = "people_radar_reconnecting_banner",
             )
         }
+        val autoPilotStoppedMessage =
+            stringResource(R.string.world_chat_status_autopilot_stopped)
         AutoPilotStatusBanner(
             autoPilot = autoPilot,
-            onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+            onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
         )
 
         val inChatCount = if (isObjectMode) {
@@ -5065,6 +5069,8 @@ private fun RadarAvatarCard(
                                 } else {
                                     stringResource(R.string.social_people_follow)
                                 }
+                            val stoppedFollowingMessage =
+                                stringResource(R.string.social_people_stopped_following)
                             ThemedHudChip(
                                 label = followLabel,
                                 icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,
@@ -5078,7 +5084,7 @@ private fun RadarAvatarCard(
                                 ),
                                 onClick = {
                                     if (isFollowingThis) {
-                                        host.session.stopAutoPilot("Stopped following")
+                                        host.session.stopAutoPilot(stoppedFollowingMessage)
                                     } else {
                                         val _ = runConnectedSessionAction(host.session) {
                                             host.session.startFollowAvatar(a.id, a.name)

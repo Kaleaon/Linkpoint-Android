@@ -1814,6 +1814,99 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("merge_queue.merge_method", result.stderr)
         self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
 
+    def test_fails_when_merge_queue_timeout_is_below_workflow_critical_path(self) -> None:
+        for bad_timeout in (60, 109):
+            with self.subTest(timeout=bad_timeout):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/main-protection.json"
+                ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                for rule in ruleset["rules"]:
+                    if rule.get("type") == "merge_queue":
+                        rule["parameters"]["check_response_timeout_minutes"] = bad_timeout
+                ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"main-protection.json: merge_queue.check_response_timeout_minutes ({bad_timeout}) must be >= required merge_group critical-path timeout (110m",
+                    result.stderr,
+                )
+
+    def test_fails_when_merge_queue_timeout_is_outside_github_range(self) -> None:
+        for invalid_timeout in (0, 361, "150"):
+            with self.subTest(timeout=invalid_timeout):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/main-protection.json"
+                ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                for rule in ruleset["rules"]:
+                    if rule.get("type") == "merge_queue":
+                        rule["parameters"]["check_response_timeout_minutes"] = invalid_timeout
+                ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 1 and 360",
+                    result.stderr,
+                )
+
+    def test_passes_when_merge_queue_timeout_equals_workflow_critical_path(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        for rule in ruleset["rules"]:
+            if rule.get("type") == "merge_queue":
+                rule["parameters"]["check_response_timeout_minutes"] = 110
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_fails_when_reusable_verify_job_timeout_exceeds_merge_queue_timeout(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "    name: Android App Macrobenchmarks\n    needs: [preflight]\n"
+        self.assertIn(target, content)
+        marker = content.index(target)
+        timeout_snippet = "    timeout-minutes: 90\n"
+        timeout_pos = content.index(timeout_snippet, marker)
+        updated = (
+            content[:timeout_pos]
+            + "    timeout-minutes: 140\n"
+            + content[timeout_pos + len(timeout_snippet) :]
+        )
+        workflow_path.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "main-protection.json: merge_queue.check_response_timeout_minutes (150) must be >= required merge_group critical-path timeout (160m",
+            result.stderr,
+        )
+
+    def test_fails_when_opensim_live_merge_group_timeout_exceeds_merge_queue_timeout(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/opensim-live.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}"
+        self.assertIn(target, content)
+        workflow_path.write_text(
+            content.replace(
+                target,
+                "timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 160 }}",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "main-protection.json: merge_queue.check_response_timeout_minutes (150) must be >= required merge_group critical-path timeout (160m",
+            result.stderr,
+        )
+
     def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
         fixture = self._create_repo_fixture()
         manifest_path = fixture / "app/src/main/AndroidManifest.xml"
