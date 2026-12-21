@@ -789,6 +789,8 @@
     <string name="settings_controller_mapping_panel_title">Visual Controller Mapping</string>
     <string name="settings_controller_mapping_pressed_action">Pressed: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">Pressed: %1$s (Unbound)</string>
+    <string name="settings_controller_mapping_state_pressed">Pressed</string>
+    <string name="settings_controller_mapping_state_pulled">Pulled %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">Connected: %1$s · Tap any button to bind</string>
     <string name="settings_controller_mapping_subtitle_disabled">Controller disabled above · Tap any button to pre-configure SL bindings</string>
     <string name="settings_controller_mapping_subtitle_tap">Tap any physical button below to assign jumping, camera, or movement</string>
@@ -796,6 +798,11 @@
     <string name="settings_controller_right_stick">Right Stick</string>
     <string name="settings_controller_right_stick_camera_rotate">Camera Rotate</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">Camera Rotate (Inv %1$s)</string>
+    <string name="settings_controller_stick_centered">centered</string>
+    <string name="settings_controller_stick_deflection_down">down %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">left %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">right %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">up %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>
     <string name="settings_controls_binding_add_alt">+ Alt</string>
     <string name="settings_controls_binding_bound">Bound</string>

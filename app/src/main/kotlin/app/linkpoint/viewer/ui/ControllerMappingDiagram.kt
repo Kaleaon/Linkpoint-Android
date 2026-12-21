@@ -243,12 +243,17 @@ internal object ControllerMappingAccessibility {
         selected: Boolean,
         isBound: Boolean,
         analogPull: Float = 0f,
+        localizedSelected: String = "Selected",
+        localizedPressed: String = "Pressed",
+        localizedPulled: String? = null,
+        localizedBound: String = "Bound",
+        localizedUnbound: String = "Unbound",
     ): String = buildList {
-        if (selected) add("Selected")
-        if (pressed) add("Pressed")
+        if (selected) add(localizedSelected)
+        if (pressed) add(localizedPressed)
         val pullPercent = quantizePercent10(analogPull)
-        if (pullPercent > 0) add("Pulled $pullPercent%")
-        add(if (isBound) "Bound" else "Unbound")
+        if (pullPercent > 0) add(localizedPulled ?: "Pulled $pullPercent%")
+        add(if (isBound) localizedBound else localizedUnbound)
     }.joinToString(", ")
 
     fun pickerChipContentDescription(
@@ -274,13 +279,15 @@ internal object ControllerMappingAccessibility {
         roleLabel: String,
         axisX: Float,
         axisY: Float,
+        localizedCentered: String = "centered",
+        localizedDeflection: String? = null,
     ): String {
         val qx = quantizeSignedPercent10(axisX)
         val qy = quantizeSignedPercent10(axisY)
         if (qx == 0 && qy == 0) {
-            return "$stickTitle, $roleLabel, centered"
+            return "$stickTitle, $roleLabel, $localizedCentered"
         }
-        val deflection = buildList {
+        val deflection = localizedDeflection ?: buildList {
             if (qx < 0) {
                 add("left ${-qx}%")
             } else if (qx > 0) {
@@ -300,8 +307,17 @@ internal object ControllerMappingAccessibility {
         roleLabel: String,
         axisX: Float,
         axisY: Float,
+        localizedCentered: String = "centered",
+        localizedDeflection: String? = null,
     ): SemanticsPropertyReceiver.() -> Unit {
-        val description = analogStickContentDescription(stickTitle, roleLabel, axisX, axisY)
+        val description = analogStickContentDescription(
+            stickTitle,
+            roleLabel,
+            axisX,
+            axisY,
+            localizedCentered,
+            localizedDeflection,
+        )
         return {
             role = Role.Image
             contentDescription = description
@@ -696,6 +712,9 @@ private fun ShoulderButtonHotspot(
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
     val boundLabel = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
+    val localizedStatePulled = ControllerMappingAccessibility.quantizePercent10(analogPull)
+        .takeIf { it > 0 }
+        ?.let { stringResource(R.string.settings_controller_mapping_state_pulled, it) }
     val isBound = boundAction != null
 
     val targetContainer = when {
@@ -734,6 +753,10 @@ private fun ShoulderButtonHotspot(
                 val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
                 val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
                 val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
+                val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
+                val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
+                val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
+                val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
                 mod.clearAndSetSemantics {
                     role = Role.Button
                     contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
@@ -748,6 +771,11 @@ private fun ShoulderButtonHotspot(
                         selected = selected,
                         isBound = isBound,
                         analogPull = analogPull,
+                        localizedSelected = localizedStateSelected,
+                        localizedPressed = localizedStatePressed,
+                        localizedPulled = localizedStatePulled,
+                        localizedBound = localizedStateBound,
+                        localizedUnbound = localizedStateUnbound,
                     )
                     onClick(label = mapActionLabel) {
                         onClick()
@@ -1002,6 +1030,10 @@ private fun PadNodeButton(
                 val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
                 val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
                 val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
+                val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
+                val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
+                val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
+                val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
                 mod.clearAndSetSemantics {
                     role = Role.Button
                     contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
@@ -1015,6 +1047,10 @@ private fun PadNodeButton(
                         pressed = pressed,
                         selected = selected,
                         isBound = isBound,
+                        localizedSelected = localizedStateSelected,
+                        localizedPressed = localizedStatePressed,
+                        localizedBound = localizedStateBound,
+                        localizedUnbound = localizedStateUnbound,
                     )
                     onClick(label = mapActionLabel) {
                         onClick()
@@ -1082,6 +1118,21 @@ private fun AnalogStickCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val quantizedX = ControllerMappingAccessibility.quantizeSignedPercent10(axisX)
+            val quantizedY = ControllerMappingAccessibility.quantizeSignedPercent10(axisY)
+            val localizedCentered = stringResource(R.string.settings_controller_stick_centered)
+            val localizedDeflection = buildList {
+                if (quantizedX < 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_left, -quantizedX))
+                } else if (quantizedX > 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_right, quantizedX))
+                }
+                if (quantizedY < 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_up, -quantizedY))
+                } else if (quantizedY > 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_down, quantizedY))
+                }
+            }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             val socketBg = cs.surfaceContainerHighest
             val ringStroke = if (stickActive) cs.primary else cs.outline
             val puckColor = if (stickActive || clickPressed) cs.primary else cs.secondary
@@ -1094,6 +1145,8 @@ private fun AnalogStickCard(
                             roleLabel = roleLabel,
                             axisX = axisX,
                             axisY = axisY,
+                            localizedCentered = localizedCentered,
+                            localizedDeflection = localizedDeflection,
                         ),
                     ),
             ) {

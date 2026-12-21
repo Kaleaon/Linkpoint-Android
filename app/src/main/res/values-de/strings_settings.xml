@@ -786,6 +786,8 @@
     <string name="settings_controller_mapping_panel_title">Visuelle Controller-Belegung</string>
     <string name="settings_controller_mapping_pressed_action">Gedrückt: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">Gedrückt: %1$s (Nicht belegt)</string>
+    <string name="settings_controller_mapping_state_pressed">Gedrückt</string>
+    <string name="settings_controller_mapping_state_pulled">Gezogen %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">Verbunden: %1$s · Taste antippen zum Belegen</string>
     <string name="settings_controller_mapping_subtitle_disabled">Controller oben deaktiviert · Taste antippen, um SL-Belegungen vorzubereiten</string>
     <string name="settings_controller_mapping_subtitle_tap">Physische Taste unten antippen, um Springen, Kamera oder Bewegung zu belegen</string>
@@ -793,6 +795,11 @@
     <string name="settings_controller_right_stick">Rechter Stick</string>
     <string name="settings_controller_right_stick_camera_rotate">Kamera drehen</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">Kamera drehen (Inv %1$s)</string>
+    <string name="settings_controller_stick_centered">zentriert</string>
+    <string name="settings_controller_stick_deflection_down">nach unten %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">links %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">rechts %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">nach oben %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, alternative Taste für %2$s</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Belegt</string>

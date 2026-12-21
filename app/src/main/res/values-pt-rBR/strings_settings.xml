@@ -806,6 +806,8 @@
     <string name="settings_controller_mapping_panel_title">Mapeamento visual do controle</string>
     <string name="settings_controller_mapping_pressed_action">Pressionado: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">Pressionado: %1$s (Não atribuído)</string>
+    <string name="settings_controller_mapping_state_pressed">Pressionado</string>
+    <string name="settings_controller_mapping_state_pulled">Puxado %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">Conectado: %1$s · Toque em um botão para atribuir</string>
     <string name="settings_controller_mapping_subtitle_disabled">Controle desativado acima · Toque em um botão para pré-configurar atribuições do SL</string>
     <string name="settings_controller_mapping_subtitle_tap">Toque em um botão físico abaixo para atribuir pulo, câmera ou movimento</string>
@@ -813,6 +815,11 @@
     <string name="settings_controller_right_stick">Analógico direito</string>
     <string name="settings_controller_right_stick_camera_rotate">Girar câmera</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">Girar câmera (Inv %1$s)</string>
+    <string name="settings_controller_stick_centered">centralizado</string>
+    <string name="settings_controller_stick_deflection_down">baixo %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">esquerda %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">direita %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">cima %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Vinculado</string>
