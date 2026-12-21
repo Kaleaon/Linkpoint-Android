@@ -338,9 +338,24 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
             else 1
         )
 
+        timing_mode: str | None = None
         metrics_map = entry.get("metrics")
         timing_source: str | None = None
         if isinstance(metrics_map, dict):
+            gpu_backed_raw = metrics_map.get("frameTimingGpuBacked")
+            if isinstance(gpu_backed_raw, dict):
+                gpu_runs = _flatten_numeric_runs(gpu_backed_raw.get("runs"))
+                gpu_val = (
+                    _finite_float(gpu_backed_raw["median"], f"{suite}::{test_name}.frameTimingGpuBacked.median")
+                    if "median" in gpu_backed_raw
+                    else (_percentile(gpu_runs, 50.0) if gpu_runs else None)
+                )
+                if gpu_val is not None:
+                    timing_mode = (
+                        "SurfaceFlinger FrameTimeline (GPU-backed)"
+                        if gpu_val >= 0.5
+                        else "CPU-only emulator fallback (Choreographer+RenderThread)"
+                    )
             raw_fallback = metrics_map.get("frameTimingCpuFallback")
             if isinstance(raw_fallback, dict):
                 fallback_runs = _flatten_numeric_runs(raw_fallback.get("runs"))
@@ -441,6 +456,8 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "max": max_val,
                         "commit": dict(commit_meta),
                     }
+                    if timing_mode is not None:
+                        record["timingMode"] = timing_mode
                     if timing_source is not None:
                         record["timingSource"] = timing_source
                     records.append(record)
@@ -882,6 +899,7 @@ def compare_against_baseline(
                 "hardThresholdPct": default_hard,
                 "p95SoftThresholdPct": default_p95_soft,
                 "p95HardThresholdPct": default_p95_hard,
+                **({"timingMode": rec["timingMode"]} if "timingMode" in rec else {}),
             })
             continue
 
@@ -1017,6 +1035,8 @@ def compare_against_baseline(
             "p95SoftThresholdPct": p95_soft_pct,
             "p95HardThresholdPct": p95_hard_pct,
         }
+        if "timingMode" in rec:
+            row["timingMode"] = rec["timingMode"]
         if "timingSource" in rec:
             row["timingSource"] = rec["timingSource"]
         rows.append(row)
@@ -1129,7 +1149,7 @@ def build_baseline_document(
     }
     if isinstance(existing_baseline, dict):
         for meta_key in ("environment", "notes"):
-            if isinstance(existing_baseline.get(meta_key), str):
+            if isinstance(existing_baseline.get(meta_key), str) and existing_baseline[meta_key].strip():
                 out_doc[meta_key] = existing_baseline[meta_key]
     out_doc["defaults"] = defaults
     out_doc["commit"] = commit_meta
@@ -1202,6 +1222,9 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
+    timing_modes = sorted({str(row["timingMode"]) for row in rows if row.get("timingMode")})
+    if timing_modes:
+        lines.append(f"**Frame Timing Mode:** {', '.join(f'`{m}`' for m in timing_modes)}")
     if write_baseline_path:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
     cpu_fallback_cases = sorted({
