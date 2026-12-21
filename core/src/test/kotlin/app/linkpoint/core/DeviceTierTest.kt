@@ -733,4 +733,55 @@ class DeviceTierTest {
         assertTrue(constrained.chatAiMaxTrackedThreads < standard.chatAiMaxTrackedThreads)
         assertTrue(standard.chatAiMaxTrackedThreads < highEnd.chatAiMaxTrackedThreads)
     }
+
+    @Test
+    fun `DeviceTierDefaults scales metadata, name, landmark, display name, and bounded session caps on CONSTRAINED while preserving STANDARD and HIGH_END defaults`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_OBJECT_PROPERTIES_CACHE_CAP, constrained.objectPropertiesCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_OBJECT_OWNERS_CACHE_CAP, constrained.objectOwnersCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_GROUP_OWNED_OBJECTS_CACHE_CAP, constrained.groupOwnedObjectsCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_REQUESTED_OBJECT_PROPS_CACHE_CAP, constrained.requestedObjectPropsCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_LANDMARK_ASSET_CACHE_CAP, constrained.landmarkAssetCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_RESOLVED_LANDMARKS_CACHE_CAP, constrained.resolvedLandmarksCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_KNOWN_NAMES_CACHE_CAP, constrained.knownNamesCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_REQUESTED_NAMES_CACHE_CAP, constrained.requestedNamesCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_GROUP_NAMES_CACHE_CAP, constrained.groupNamesCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_REQUESTED_GROUP_NAMES_CACHE_CAP, constrained.requestedGroupNamesCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_DISPLAY_NAME_CACHE_CAP, constrained.displayNameCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_PAY_PRICES_CACHE_CAP, constrained.payPricesCacheCap)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_SEEN_OFFLINE_IM_KEYS_CAP, constrained.seenOfflineImKeysCap)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
+            constrained.confirmedMissingInventoryItemIdsCap,
+        )
+
+        val pairs = listOf(
+            Triple(constrained.objectPropertiesCacheCap, standard.objectPropertiesCacheCap, highEnd.objectPropertiesCacheCap),
+            Triple(constrained.objectOwnersCacheCap, standard.objectOwnersCacheCap, highEnd.objectOwnersCacheCap),
+            Triple(constrained.groupOwnedObjectsCacheCap, standard.groupOwnedObjectsCacheCap, highEnd.groupOwnedObjectsCacheCap),
+            Triple(constrained.requestedObjectPropsCacheCap, standard.requestedObjectPropsCacheCap, highEnd.requestedObjectPropsCacheCap),
+            Triple(constrained.landmarkAssetCacheCap, standard.landmarkAssetCacheCap, highEnd.landmarkAssetCacheCap),
+            Triple(constrained.resolvedLandmarksCacheCap, standard.resolvedLandmarksCacheCap, highEnd.resolvedLandmarksCacheCap),
+            Triple(constrained.knownNamesCacheCap, standard.knownNamesCacheCap, highEnd.knownNamesCacheCap),
+            Triple(constrained.requestedNamesCacheCap, standard.requestedNamesCacheCap, highEnd.requestedNamesCacheCap),
+            Triple(constrained.groupNamesCacheCap, standard.groupNamesCacheCap, highEnd.groupNamesCacheCap),
+            Triple(constrained.requestedGroupNamesCacheCap, standard.requestedGroupNamesCacheCap, highEnd.requestedGroupNamesCacheCap),
+            Triple(constrained.displayNameCacheCap, standard.displayNameCacheCap, highEnd.displayNameCacheCap),
+            Triple(constrained.payPricesCacheCap, standard.payPricesCacheCap, highEnd.payPricesCacheCap),
+            Triple(constrained.seenOfflineImKeysCap, standard.seenOfflineImKeysCap, highEnd.seenOfflineImKeysCap),
+            Triple(
+                constrained.confirmedMissingInventoryItemIdsCap,
+                standard.confirmedMissingInventoryItemIdsCap,
+                highEnd.confirmedMissingInventoryItemIdsCap,
+            ),
+        )
+        for ((c, s, h) in pairs) {
+            assertTrue("CONSTRAINED cap must be positive", c > 0)
+            assertTrue("Expected CONSTRAINED ($c) < STANDARD ($s)", c < s)
+            assertEquals("STANDARD ($s) and HIGH_END ($h) must match existing defaults", s, h)
+        }
+    }
 }
