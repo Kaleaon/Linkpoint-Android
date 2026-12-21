@@ -178,7 +178,7 @@ class ChatMessageActionSheetComposeRobolectricTest {
         }
 
         // Incoming resident message exposes Send IM and routes callback + dismisses sheet.
-        val _ = composeRule.onNodeWithTag("chat_message_row_10")
+        val _ = composeRule.onNodeWithTag("chat_message_row_actions_10")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_message_action_send_im")
@@ -189,7 +189,7 @@ class ChatMessageActionSheetComposeRobolectricTest {
         composeRule.onNodeWithTag("chat_message_action_sheet").assertDoesNotExist()
 
         // Outgoing message hides Send IM.
-        val _ = composeRule.onNodeWithTag("chat_message_row_11")
+        val _ = composeRule.onNodeWithTag("chat_message_row_actions_11")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_message_action_sheet").assertExists()
@@ -199,7 +199,7 @@ class ChatMessageActionSheetComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Object message hides Send IM.
-        val _ = composeRule.onNodeWithTag("chat_message_row_12")
+        val _ = composeRule.onNodeWithTag("chat_message_row_actions_12")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_message_action_sheet").assertExists()
@@ -209,7 +209,7 @@ class ChatMessageActionSheetComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // System message hides Send IM.
-        val _ = composeRule.onNodeWithTag("chat_message_row_13")
+        val _ = composeRule.onNodeWithTag("chat_message_row_actions_13")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_message_action_sheet").assertExists()
@@ -245,7 +245,7 @@ class ChatMessageActionSheetComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("chat_message_row_20").performClick()
+        val _ = composeRule.onNodeWithTag("chat_message_row_actions_20").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_message_action_profile").assertExists()
         composeRule.onNodeWithTag("chat_message_action_send_im").assertDoesNotExist()

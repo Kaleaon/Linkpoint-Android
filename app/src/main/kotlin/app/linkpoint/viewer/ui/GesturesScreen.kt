@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +22,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -628,7 +629,6 @@ private fun GesturesSearchAndFilterBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ActiveGestureRow(
     gesture: ActiveGesture,
@@ -656,6 +656,7 @@ private fun ActiveGestureRow(
         stringResource(R.string.world_gestures_loading_asset)
     }
     val selectItemCd = stringResource(R.string.world_gestures_select_item_cd, gestureName)
+    val playItemCd = stringResource(R.string.world_gestures_play_cd, gestureName)
     val hotkeyLabel = GestureEngine.formatHotkeyLabel(gesture.key, gesture.mask)
     val hotkeyBadgeCd = hotkeyLabel?.let { stringResource(R.string.world_gestures_hotkey_badge_cd, it) }
 
@@ -667,13 +668,7 @@ private fun ActiveGestureRow(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("gesture_active_row_${gesture.itemId}")
-            .combinedClickable(
-                onClick = { if (selectionMode) onToggleSelection() },
-                onLongClick = onLongPressSelect,
-            ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
@@ -691,7 +686,21 @@ private fun ActiveGestureRow(
                         .testTag("gesture_select_checkbox_${gesture.itemId}"),
                 )
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { selected = isSelected }
+                    .audioCombinedClickable(
+                        role = Role.Button,
+                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                        onLongClickLabel = if (selectionMode) null else selectItemCd,
+                        onClick = if (selectionMode) onToggleSelection else onPlay,
+                        onLongClick = if (selectionMode) null else onLongPressSelect,
+                    )
+                    .testTag("gesture_active_row_${gesture.itemId}"),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -783,7 +792,6 @@ private fun ActiveGestureRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InventoryGestureRow(
     item: InventoryItem,
@@ -805,6 +813,7 @@ private fun InventoryGestureRow(
     val activeLabel = stringResource(R.string.outfits_active_badge)
     val inactiveLabel = stringResource(R.string.world_gestures_inactive_gesture)
     val selectItemCd = stringResource(R.string.world_gestures_select_item_cd, itemName)
+    val playItemCd = stringResource(R.string.world_gestures_play_cd, itemName)
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -814,13 +823,7 @@ private fun InventoryGestureRow(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f)
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("gesture_inv_row_${item.id}")
-            .combinedClickable(
-                onClick = { if (selectionMode) onToggleSelection() },
-                onLongClick = onLongPressSelect,
-            ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
@@ -838,7 +841,21 @@ private fun InventoryGestureRow(
                         .testTag("gesture_inv_select_checkbox_${item.id}"),
                 )
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { selected = isSelected }
+                    .audioCombinedClickable(
+                        role = Role.Button,
+                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                        onLongClickLabel = if (selectionMode) null else selectItemCd,
+                        onClick = if (selectionMode) onToggleSelection else onPlay,
+                        onLongClick = if (selectionMode) null else onLongPressSelect,
+                    )
+                    .testTag("gesture_inv_row_${item.id}"),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     itemName,
                     style = MaterialTheme.typography.bodyMedium,

@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -331,7 +332,10 @@ private fun DigestInteractiveBadgesSection(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(onClickLabel = openSlurlLabel) { onOpenSlurl(slurl) }
+                                .audioClickable(
+                                    onClickLabel = openSlurlLabel,
+                                    role = Role.Button,
+                                ) { onOpenSlurl(slurl) }
                                 .padding(vertical = 6.dp)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         } else {
@@ -357,7 +361,7 @@ private fun DigestInteractiveBadgesSection(
                             if (onOpenSlurl != null) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = openSlurlLabel,
+                                    contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(16.dp),
                                 )

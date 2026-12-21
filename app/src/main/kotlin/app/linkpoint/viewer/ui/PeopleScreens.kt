@@ -4352,17 +4352,13 @@ private fun ColumnScope.RadarObjectListSection(
                                 modifier = Modifier
                                     .testTag("radar_object_row_${obj.localId}")
                                     .semantics { selected = isSelectedObj }
-                                    .semantics {
-                                        customActions = listOf(
-                                            CustomAccessibilityAction(toggleObjModLabel) {
-                                                selectedObjectLocalId = obj.localId
-                                                moderationObjectLocalId = if (isObjModerationOpen) null else obj.localId
-                                                true
-                                            },
-                                        )
-                                    }
                                     .audioCombinedClickable(
                                         role = Role.Button,
+                                        onClickLabel = stringResource(
+                                            R.string.social_radar_action_select_target,
+                                            displayName,
+                                        ),
+                                        onLongClickLabel = toggleObjModLabel,
                                         onClick = {
                                             if (selectedObjectLocalId == obj.localId) {
                                                 selectedObjectLocalId = null
@@ -4907,19 +4903,13 @@ private fun RadarAvatarCard(
                     modifier = Modifier
                         .testTag("radar_row_${a.id}")
                         .semantics { selected = isSelected }
-                        .semantics {
-                            if (!conferenceSelectMode) {
-                                customActions = listOf(
-                                    CustomAccessibilityAction(toggleAvatarModLabel) {
-                                        selectedAvatarId = a.id
-                                        moderationAvatarId = if (isModerationOpen) null else a.id
-                                        true
-                                    },
-                                )
-                            }
-                        }
                         .audioCombinedClickable(
                             role = Role.Button,
+                            onClickLabel = stringResource(
+                                R.string.social_radar_action_select_target,
+                                residentDisplayName,
+                            ),
+                            onLongClickLabel = if (!conferenceSelectMode) toggleAvatarModLabel else null,
                             onClick = {
                                 if (conferenceSelectMode) {
                                     if (a.id != host.session.selfId) {
@@ -4936,11 +4926,13 @@ private fun RadarAvatarCard(
                                     selectedAvatarId = a.id
                                 }
                             },
-                            onLongClick = {
-                                if (!conferenceSelectMode) {
+                            onLongClick = if (!conferenceSelectMode) {
+                                {
                                     selectedAvatarId = a.id
                                     moderationAvatarId = if (isModerationOpen) null else a.id
                                 }
+                            } else {
+                                null
                             },
                         ),
                 )

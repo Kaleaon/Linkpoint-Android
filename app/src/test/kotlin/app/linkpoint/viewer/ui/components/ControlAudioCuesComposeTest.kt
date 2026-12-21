@@ -2168,6 +2168,8 @@ class ControlAudioCuesComposeTest {
                                 .size(48.dp)
                                 .audioCombinedClickable(
                                     role = Role.Button,
+                                    onClickLabel = "Open item",
+                                    onLongClickLabel = "Select item",
                                     onLongClick = { longClicks++ },
                                     longClickSound = UiInteractionSound.SELECTION_TICK,
                                     onClick = {},
