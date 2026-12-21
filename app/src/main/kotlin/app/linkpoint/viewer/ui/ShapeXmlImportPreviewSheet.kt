@@ -1,0 +1,649 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.ShapeXmlCodec
+import app.linkpoint.core.scene.ShapeXmlImportError
+import app.linkpoint.core.scene.ShapeXmlImportResult
+import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
+import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import kotlin.math.abs
+
+/** State holder for SAF XML shape export/import and diff preview modal presentation. */
+internal class ShapeXmlTransferState(
+    val xmlError: String?,
+    val pendingPreview: ShapeImportDiffPreview?,
+    val onExportXml: () -> Unit,
+    val onImportXml: () -> Unit,
+    val onDismissPreview: () -> Unit,
+    val onApplyPreview: (Set<String>) -> Unit,
+    val onDismissError: () -> Unit,
+)
+
+@Composable
+internal fun rememberShapeXmlTransferState(
+    host: ViewerHost,
+    wornShapeItemId: UUID?,
+    baseShapeName: String,
+    isSyncInProgress: Boolean,
+    onApplyParamsToScene: (ByteArray) -> Unit,
+    onStatusMessage: (String?) -> Unit,
+    onClearSyncError: () -> Unit,
+    exportXmlOverride: ((String) -> Unit)? = null,
+    importXmlOverride: (((fileName: String, bytes: ByteArray) -> Unit) -> Unit)? = null,
+): ShapeXmlTransferState {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var xmlError by remember { mutableStateOf<String?>(null) }
+    var pendingImportPreview by remember { mutableStateOf<ShapeImportDiffPreview?>(null) }
+
+    fun handleImportedXmlBytes(
+        fileName: String,
+        bytes: ByteArray,
+    ) {
+        val currentState = host.appearanceDraft.state.value
+        if (!currentState.hydrated) return
+        when (val parsed = ShapeXmlCodec.importXml(bytes)) {
+            is ShapeXmlImportResult.Success -> {
+                xmlError = null
+                val activeShapeWearable = currentState.activeWearableFor(WearableType.SHAPE, wornShapeItemId)
+                    ?: currentState.activeWearableFor(WearableType.SHAPE)
+                val sessionCanModify = host.session.canModifyWearable(WearableType.SHAPE, wornShapeItemId)
+                val modifiable = BodyShapeEditorLogic.isWornShapeModifiable(
+                    activeWearable = activeShapeWearable,
+                    sessionCanModify = sessionCanModify,
+                )
+                pendingImportPreview = BodyShapeEditorLogic.buildImportDiffPreview(
+                    fileName = fileName,
+                    archetypeName = parsed.archetypeName,
+                    currentParams = currentState.params,
+                    importedParams = parsed.parameters,
+                    skippedNonShapeCount = parsed.skippedNonShapeCount,
+                    wornShapeModifiable = modifiable,
+                )
+            }
+
+            is ShapeXmlImportResult.Failure -> {
+                xmlError = formatShapeXmlImportError(ctx, parsed.error)
+                onStatusMessage(null)
+            }
+        }
+    }
+
+    val exportXmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/xml"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val currentState = host.appearanceDraft.state.value
+            if (!currentState.hydrated) return@rememberLauncherForActivityResult
+            val xmlPayload = ShapeXmlCodec.exportXml(
+                visualParams = currentState.params,
+                archetypeName = baseShapeName,
+            )
+            val _ = scope.launch {
+                val writeOutcome = withContext(Dispatchers.IO) {
+                    SafDocumentWriter.writeText(ctx, uri, xmlPayload)
+                }
+                writeOutcome.fold(
+                    onSuccess = {
+                        xmlError = null
+                        onStatusMessage(ctx.getString(R.string.settings_outfits_appearance_xml_export_success))
+                    },
+                    onFailure = { err ->
+                        xmlError = ctx.getString(
+                            R.string.settings_outfits_appearance_xml_export_failed,
+                            err.message ?: err::class.simpleName.orEmpty(),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    val importXmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val _ = scope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    SafDocumentReader.readDocument(
+                        context = ctx,
+                        uri = uri,
+                        maxBytes = ShapeXmlCodec.MAX_IMPORT_BYTES.toLong(),
+                        fallbackDisplayName = "shape.xml",
+                    )
+                }
+                when (readResult) {
+                    is SafDocumentReadResult.Success -> handleImportedXmlBytes(readResult.displayName, readResult.bytes)
+
+                    is SafDocumentReadResult.TooLarge -> {
+                        xmlError = ctx.getString(R.string.settings_outfits_appearance_xml_import_too_large)
+                        onStatusMessage(null)
+                    }
+
+                    is SafDocumentReadResult.Unreadable -> {
+                        xmlError = ctx.getString(
+                            R.string.settings_outfits_appearance_xml_import_read_error,
+                            readResult.message,
+                        )
+                        onStatusMessage(null)
+                    }
+                }
+            }
+        }
+    }
+
+    return ShapeXmlTransferState(
+        xmlError = xmlError,
+        pendingPreview = pendingImportPreview,
+        onExportXml = {
+            val currentState = host.appearanceDraft.state.value
+            if (currentState.hydrated && !isSyncInProgress) {
+                xmlError = null
+                if (exportXmlOverride != null) {
+                    val xmlPayload = ShapeXmlCodec.exportXml(
+                        visualParams = currentState.params,
+                        archetypeName = baseShapeName,
+                    )
+                    exportXmlOverride(xmlPayload)
+                    onStatusMessage(ctx.getString(R.string.settings_outfits_appearance_xml_export_success))
+                } else {
+                    exportXmlLauncher.launch(BodyShapeEditorLogic.defaultExportFileName(baseShapeName))
+                }
+            }
+        },
+        onImportXml = {
+            val currentState = host.appearanceDraft.state.value
+            if (currentState.hydrated && !isSyncInProgress) {
+                xmlError = null
+                if (importXmlOverride != null) {
+                    importXmlOverride(::handleImportedXmlBytes)
+                } else {
+                    importXmlLauncher.launch(arrayOf("application/xml", "text/xml", "*/*"))
+                }
+            }
+        },
+        onDismissPreview = { pendingImportPreview = null },
+        onApplyPreview = { selectedCategories ->
+            val preview = pendingImportPreview
+            pendingImportPreview = null
+            if (preview != null) {
+                val filtered = BodyShapeEditorLogic.filterImportedParamsByCategories(preview, selectedCategories)
+                if (filtered.isNotEmpty()) {
+                    val nextState = host.appearanceDraft.onImportShapeParams(
+                        importedParams = filtered,
+                        itemId = wornShapeItemId,
+                    )
+                    onApplyParamsToScene(nextState.previewParams)
+                    onClearSyncError()
+                    xmlError = null
+                    onStatusMessage(
+                        ctx.getString(
+                            R.string.settings_outfits_appearance_xml_import_applied,
+                            filtered.size,
+                        ),
+                    )
+                }
+            }
+        },
+        onDismissError = { xmlError = null },
+    )
+}
+
+private fun formatShapeXmlImportError(
+    ctx: Context,
+    error: ShapeXmlImportError,
+): String = when (error) {
+    ShapeXmlImportError.EMPTY_INPUT -> ctx.getString(R.string.settings_outfits_appearance_xml_import_empty_input)
+    ShapeXmlImportError.TOO_LARGE -> ctx.getString(R.string.settings_outfits_appearance_xml_import_too_large)
+    ShapeXmlImportError.MALFORMED_XML -> ctx.getString(R.string.settings_outfits_appearance_xml_import_malformed)
+    ShapeXmlImportError.UNSUPPORTED_VERSION -> ctx.getString(R.string.settings_outfits_appearance_xml_import_unsupported_version)
+    ShapeXmlImportError.INVALID_SCHEMA -> ctx.getString(R.string.settings_outfits_appearance_xml_import_invalid_schema)
+    ShapeXmlImportError.EMPTY_PARAMS -> ctx.getString(R.string.settings_outfits_appearance_xml_import_empty_params)
+}
+
+/**
+ * Modal bottom sheet presenting a before-and-after diff preview for a Firestorm XML shape import,
+ * with per-category selection toggles, no-modify and sex-change warnings, and Cancel / Apply actions.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ShapeXmlImportPreviewSheet(
+    preview: ShapeImportDiffPreview,
+    onDismiss: () -> Unit,
+    onApply: (selectedCategories: Set<String>) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val categories = remember(preview) { preview.changedByCategory.keys.toList() }
+    var selectedCategories by remember(preview) {
+        mutableStateOf(preview.changedByCategory.keys.toSet())
+    }
+    var expandedCategories by remember(preview) {
+        mutableStateOf(preview.changedByCategory.keys.toSet())
+    }
+    val selectedChangedCount = remember(preview, selectedCategories) {
+        preview.changedByCategory.entries.sumOf { (category, diffs) ->
+            if (category in selectedCategories) diffs.size else 0
+        }
+    }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.settings_outfits_appearance_xml_import_preview_title),
+        closeTestTag = "shape_import_preview_close",
+        closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
+        modifier = Modifier.testTag("shape_import_preview_sheet"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .testTag("shape_import_preview_list"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "file_summary") {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shape_import_preview_file_card"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(cs.surfaceContainerHigh, MaterialTheme.shapes.small)
+                                    .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Description,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = preview.fileName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_outfits_appearance_xml_import_counts,
+                                        preview.totalChangedCount,
+                                        preview.unchangedCount,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!preview.wornShapeModifiable) {
+                    item(key = "no_modify_banner") {
+                        val noticeText = stringResource(R.string.settings_outfits_appearance_xml_import_no_modify_notice)
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.tertiary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shape_import_preview_no_modify_banner")
+                                .linkpointPoliteStatus(noticeText, mergeDescendants = true),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Info,
+                                    contentDescription = null,
+                                    tint = cs.tertiary,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .padding(top = 1.dp),
+                                )
+                                Text(
+                                    text = noticeText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (preview.sexChanges) {
+                    item(key = "sex_change_banner") {
+                        val warningText = if (preview.afterIsMale) {
+                            stringResource(R.string.settings_outfits_appearance_xml_import_sex_change_to_male)
+                        } else {
+                            stringResource(R.string.settings_outfits_appearance_xml_import_sex_change_to_female)
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.subtleContainerTint(ContainerTone.ERROR),
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shape_import_preview_sex_change_banner")
+                                .linkpointPoliteStatus(warningText, mergeDescendants = true),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .padding(top = 1.dp),
+                                )
+                                Text(
+                                    text = warningText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (categories.isEmpty()) {
+                    item(key = "no_changes") {
+                        Text(
+                            text = stringResource(R.string.settings_outfits_appearance_xml_import_no_changes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                                .testTag("shape_import_preview_no_changes"),
+                        )
+                    }
+                } else {
+                    items(categories, key = { "cat_$it" }) { category ->
+                        val diffs = preview.changedByCategory[category].orEmpty()
+                        val isSelected = category in selectedCategories
+                        val isExpanded = category in expandedCategories
+                        val categoryLabel = shapeCategoryLabel(category)
+
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.surfaceContainer,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shape_import_cat_card_$category"),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cs.surfaceContainerHigh.copy(alpha = 0.45f))
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ThemedCheckbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { checked ->
+                                            selectedCategories = if (checked) {
+                                                selectedCategories + category
+                                            } else {
+                                                selectedCategories - category
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("shape_import_cat_checkbox_$category"),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.settings_outfits_appearance_xml_import_category_header,
+                                            categoryLabel,
+                                            diffs.size,
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ThemedIconButton(
+                                        onClick = {
+                                            expandedCategories = if (isExpanded) {
+                                                expandedCategories - category
+                                            } else {
+                                                expandedCategories + category
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("shape_import_cat_toggle_$category"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = if (isExpanded) {
+                                                stringResource(
+                                                    R.string.settings_outfits_appearance_xml_import_collapse_cat_cd,
+                                                    categoryLabel,
+                                                )
+                                            } else {
+                                                stringResource(
+                                                    R.string.settings_outfits_appearance_xml_import_expand_cat_cd,
+                                                    categoryLabel,
+                                                )
+                                            },
+                                            tint = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
+                                if (isExpanded) {
+                                    for (diff in diffs) {
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                        ShapeSliderDiffRow(diff = diff)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ThemedHorizontalDivider()
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_import_preview_footer"),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_import_preview_cancel"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = { onApply(selectedCategories) },
+                    enabled = selectedChangedCount > 0,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_import_preview_apply"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_outfits_appearance_xml_import_apply_button,
+                            selectedChangedCount,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
+    val cs = MaterialTheme.colorScheme
+    val beforeText = formatDiffSliderValue(diff, isAfter = false)
+    val afterText = formatDiffSliderValue(diff, isAfter = true)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("shape_import_diff_row_${diff.spec.id}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = diff.spec.label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+        )
+        Text(
+            text = buildAnnotatedString {
+                append(beforeText)
+                append(" ")
+                withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
+                    append("→ ")
+                    append(afterText)
+                }
+            },
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun formatDiffSliderValue(
+    diff: ShapeSliderDiff,
+    isAfter: Boolean,
+): String {
+    if (diff.spec.id == VisualParams.PARAM_ID_HOVER) {
+        val normalized = if (isAfter) diff.afterNormalized else diff.beforeNormalized
+        val meters = (-2.0f + normalized * 4.0f).let { if (abs(it) < 0.016f) 0f else it }
+        return AccessibleControlsDefaults.formatSignedMeters(meters)
+    }
+    val pct = if (isAfter) diff.afterPercent else diff.beforePercent
+    return "$pct%"
+}

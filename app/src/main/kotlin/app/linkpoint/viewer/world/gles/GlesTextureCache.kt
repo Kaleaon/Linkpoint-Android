@@ -561,6 +561,8 @@ internal class GlesTextureCache(
 
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
+    val gpuTextureEvictions: Long get() = coordinator.gpuTextureEvictions
+    val gpuTextureEvictedBytes: Long get() = coordinator.gpuTextureEvictedBytes
     val previewMipCount: Int get() = coordinator.previewMipCount
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
 

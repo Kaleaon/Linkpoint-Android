@@ -1057,6 +1057,7 @@
     <string name="social_presence_status_chip_action">Präsenzstatus %1$s. Zum Ändern tippen.</string>
     <string name="social_presence_status_chip_action_auto_response">Präsenzstatus %1$s, Auto-Antwort aktiv. Zum Ändern tippen.</string>
     <string name="social_presence_status_section">Präsenzstatus</string>
+    <string name="social_profile_action_im">Nachricht</string>
     <string name="social_profile_add_pick_here">Favorit am aktuellen Ort hinzufügen</string>
     <string name="social_profile_born_on">Geboren: %1$s</string>
     <string name="social_profile_card_groups">Gruppen</string>

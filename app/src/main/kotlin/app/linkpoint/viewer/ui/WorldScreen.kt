@@ -218,7 +218,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -346,7 +345,9 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.PointerCaptureLossAction
 import app.linkpoint.viewer.world.PointerCapturePolicy
+import app.linkpoint.viewer.world.PointerCaptureStateTracker
 import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -1087,7 +1088,7 @@ private class WorldScreenState(
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
     )
     var passthroughPermissionDenied by mutableStateOf(false)
     var passthroughCameraError by mutableStateOf<String?>(null)
@@ -1127,6 +1128,8 @@ private class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var showLookAtCrosshairs by mutableStateOf(false)
+    var showLookAtLines by mutableStateOf(false)
     var effectiveShowChatBubbles by mutableStateOf(true)
     var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
@@ -1171,12 +1174,43 @@ private class WorldScreenState(
     var pendingOpenEepEditor by mutableStateOf(host.pendingOpenEepEditor.value)
     var windowHasFocus by mutableStateOf(host.worldInput.windowHasFocus.value)
     var pointerCaptured by mutableStateOf(host.worldInput.pointerCaptured.value)
+    var mouselookRecapturePromptVisible by mutableStateOf(false)
+    val pointerCaptureTracker = PointerCaptureStateTracker()
     var textInputFocused by mutableStateOf(host.worldInput.textInputFocusedState.value)
     var gyroViewfinderState by mutableStateOf(gyroViewfinder.state.value)
     var handheldGyroEnabled by mutableStateOf(host.handheldGyroEnabled.value)
     var layout by mutableStateOf(host.activeLayoutPack.value)
     var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
     var cameraTurnPulseActive: Boolean = false
+
+    fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
+        isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+        worldActive = isActive,
+        windowHasFocus = host.worldInput.windowHasFocus.value && (surfaceViewRef?.hasWindowFocus() != false),
+        overlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused || imeVisible || host.worldInput.textInputFocused,
+        isInPip = isInPip,
+        dockedPanelOpen = dockedPanelOpen,
+        theaterCockpitActive = theaterCockpitActive,
+    )
+
+    fun handlePointerCaptureChanged(hasCapture: Boolean) {
+        val shouldCapture = evaluatePointerCapturePolicy()
+        val isMouselookForced = renderer.cameraRig.isMouselookForced()
+        val action = pointerCaptureTracker.onPointerCaptureChanged(
+            hasCapture = hasCapture,
+            shouldCapture = shouldCapture,
+            isMouselookForced = isMouselookForced,
+        )
+        mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
+            shouldCapture = shouldCapture,
+            pointerCaptured = hasCapture,
+            isMouselookForced = isMouselookForced,
+        )
+        if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+            renderer.cameraRig.selectMode(CameraMode.ORBIT, host.session.bodyYawRadians)
+        }
+    }
 
     val isCameraDecoupled: Boolean get() = camMode.isDecoupled
     val isConnected: Boolean get() = connectionState == ConnectionState.CONNECTED
@@ -1279,7 +1313,7 @@ private class WorldScreenState(
             performHaptic(HapticEffect.REJECT)
             return
         }
-        val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+        val granted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         passthroughPermissionGranted = granted
         if (!granted) {
@@ -2011,6 +2045,14 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, showLookAtCrosshairs) { renderer.showLookAtCrosshairs = showLookAtCrosshairs }
+    LaunchedEffect(renderer, showLookAtNames) { renderer.showLookAtNames = showLookAtNames }
+    LaunchedEffect(renderer, hideOwnLookAtCrosshair) { renderer.hideOwnLookAtCrosshair = hideOwnLookAtCrosshair }
+    LaunchedEffect(renderer, showLookAtLines) { renderer.showLookAtLines = showLookAtLines }
     val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
     val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
     val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
@@ -2307,7 +2349,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
-            passthroughPermissionGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+            passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         }
     }
@@ -2375,6 +2417,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.showLookAtCrosshairs = showLookAtCrosshairs
+    this.showLookAtLines = showLookAtLines
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
     this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
@@ -3501,6 +3545,17 @@ private fun WorldScreenState.HudSharedMediaProducerEffect() {
 
 @Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
+    DisposableEffect(host.worldInput) {
+        val listener: (Boolean) -> Unit = { hasCapture ->
+            handlePointerCaptureChanged(hasCapture)
+        }
+        host.worldInput.onPointerCaptureChangedListener = listener
+        onDispose {
+            if (host.worldInput.onPointerCaptureChangedListener === listener) {
+                host.worldInput.onPointerCaptureChangedListener = null
+            }
+        }
+    }
     LaunchedEffect(isActive, worldInputOverlaySuppressed) {
         host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false
     }
@@ -3525,6 +3580,12 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
             theaterCockpitActive = theaterCockpitActive,
+        )
+        pointerCaptureTracker.onPolicyUpdated(shouldCapture)
+        mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
+            shouldCapture = shouldCapture,
+            pointerCaptured = host.worldInput.pointerCaptured.value,
+            isMouselookForced = renderer.cameraRig.isMouselookForced(),
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
     }
@@ -4495,6 +4556,20 @@ private fun WorldScreenState.WorldViewportSurface(
                                     }
                                     sv.onViewportTouchDown = {
                                         requestViewportFocus(clearComposeFocus = true)
+                                        val shouldCapture = evaluatePointerCapturePolicy()
+                                        if (pointerCaptureTracker.shouldRecaptureOnViewportClick(
+                                                shouldCapture = shouldCapture,
+                                                pointerCaptured = host.worldInput.pointerCaptured.value,
+                                            )
+                                        ) {
+                                            surfaceViewRef?.syncPointerCapture(true)
+                                        }
+                                    }
+                                    sv.shouldConsumePrimaryMouseClickForRecapture = {
+                                        pointerCaptureTracker.shouldRecaptureOnViewportClick(
+                                            shouldCapture = evaluatePointerCapturePolicy(),
+                                            pointerCaptured = host.worldInput.pointerCaptured.value,
+                                        )
                                     }
                                     sv.onStylusHover = { action, x, y ->
                                         dragAndStylusState.onStylusHover(
@@ -4580,6 +4655,9 @@ private fun WorldScreenState.WorldViewportSurface(
                                 sv.onStylusHover = null
                                 sv.onStylusHoverPrimaryButton = null
                                 sv.onMouseScroll = null
+                                sv.shouldConsumePrimaryMouseClickForRecapture = null
+                                pointerCaptureTracker.onPolicyUpdated(false)
+                                mouselookRecapturePromptVisible = false
                                 sv.syncPointerCapture(false)
                                 if (surfaceViewRef === sv) {
                                     surfaceViewRef = null
@@ -4609,6 +4687,13 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
             chatBubbleOpacity = chatBubbleOpacity,
+        )
+
+        ProjectedLookAtCrosshairOverlay(
+            crosshairsFlow = renderer.projectedLookAtCrosshairs,
+            visible = !zenMode && !capturing360 && showLookAtCrosshairs,
+            allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            showLines = showLookAtLines,
         )
 
         ProjectedScriptErrorOverlay(
@@ -4702,6 +4787,15 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             capturing360 = capturing360,
             isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
             hardwareActiveFlow = host.worldInput.hardwareActive,
+        )
+
+        MouselookRecaptureHint(
+            visible = !capturing360 &&
+                !zenMode &&
+                !anyOverlayOpen &&
+                mouselookRecapturePromptVisible &&
+                !pointerCaptured &&
+                camMode == CameraMode.MOUSELOOK,
         )
     }
 }
@@ -9557,6 +9651,37 @@ private fun BoxScope.WorldCenterReticle(
 }
 
 @Composable
+private fun BoxScope.MouselookRecaptureHint(
+    visible: Boolean,
+) {
+    if (!visible) return
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .padding(top = 64.dp)
+            .background(
+                color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                shape = CircleShape,
+            )
+            .border(
+                width = 1.dp,
+                color = cs.outlineVariant.copy(alpha = 0.65f),
+                shape = CircleShape,
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("world_mouselook_recapture_hint"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.world_mouselook_click_to_recapture),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun WorldMovementPadContainer(
     hardwareActiveFlow: StateFlow<Boolean>,
     hudEditLayoutMode: Boolean,
@@ -12108,7 +12233,7 @@ internal fun defaultPassthroughCameraSessionBinder(
     lifecycleOwner: LifecycleOwner,
     onCameraError: (String?) -> Unit,
     providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
-    mainExecutorProvider: (Context) -> Executor = ContextCompat::getMainExecutor,
+    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
 ): () -> Unit {
     val ctx = previewView.context
     val disposed = AtomicBoolean(false)

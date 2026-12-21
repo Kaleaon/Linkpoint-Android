@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.Quat
@@ -147,14 +148,14 @@ class SharedParticleStepCoordinatorTest {
 
         assertEquals(1, coordinator.activeEmitterCount)
         assertEquals(4, result.totalSprites)
-        assertTrue(result.groups.containsKey(defaultTex to false))
-        assertTrue(!result.groups.containsKey(secondTex to false))
-        val sprites = result.groups.getValue(defaultTex to false)
+        assertTrue(result.batches.contains(defaultTex, false))
+        assertTrue(!result.batches.contains(secondTex, false))
+        val sprites = result.batches.find(defaultTex, false)!!
         assertEquals(4, sprites.size)
-        for (s in sprites) {
-            assertEquals(resolvedPos.x, s.x, 1e-4f)
-            assertEquals(resolvedPos.y, s.y, 1e-4f)
-            assertEquals(resolvedPos.z, s.z, 1e-4f)
+        for (i in 0 until sprites.size) {
+            assertEquals(resolvedPos.x, sprites.x(i), 1e-4f)
+            assertEquals(resolvedPos.y, sprites.y(i), 1e-4f)
+            assertEquals(resolvedPos.z, sprites.z(i), 1e-4f)
         }
     }
 
@@ -273,7 +274,7 @@ class SharedParticleStepCoordinatorTest {
         )
 
         assertEquals(7, result.totalSprites)
-        assertEquals(7, result.groups.values.sumOf { it.size })
+        assertEquals(7, result.batches.totalSprites)
         assertEquals(2, coordinator.activeEmitterCount)
     }
 
@@ -413,7 +414,7 @@ class SharedParticleStepCoordinatorTest {
         )
         assertEquals(2, first.totalSprites)
         // At dt = 0.25f with partMaxAge = 5f (t = 0.05f), red interpolates from 1f -> 0f to 0.95f.
-        assertEquals(0.95f, first.groups.getValue(defaultTex to false).first().r, 1e-4f)
+        assertEquals(0.95f, first.batches.find(defaultTex, false)!!.r(0), 1e-4f)
 
         // Update only startColor contents on the same localId.
         val greenParams = redParams.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f))
@@ -434,9 +435,9 @@ class SharedParticleStepCoordinatorTest {
         )
         // Fresh emitter has only 2 sprites (not 4 accumulated from old emitter) and uses green color.
         assertEquals(2, second.totalSprites)
-        val sprite = second.groups.getValue(defaultTex to false).first()
-        assertEquals(0f, sprite.r, 1e-4f)
-        assertEquals(0.95f, sprite.g, 1e-4f)
+        val sprite = second.batches.find(defaultTex, false)!!
+        assertEquals(0f, sprite.r(0), 1e-4f)
+        assertEquals(0.95f, sprite.g(0), 1e-4f)
 
         // Update only endColor contents on the same localId -> must also replace cached emitter.
         val endColorParams = greenParams.copy(endColor = floatArrayOf(1f, 0f, 0f, 0f))
@@ -456,9 +457,9 @@ class SharedParticleStepCoordinatorTest {
             frustumCuller = null,
         )
         assertEquals(2, third.totalSprites)
-        val thirdSprite = third.groups.getValue(defaultTex to false).first()
-        assertEquals(0.05f, thirdSprite.r, 1e-4f)
-        assertEquals(0.95f, thirdSprite.g, 1e-4f)
+        val thirdSprite = third.batches.find(defaultTex, false)!!
+        assertEquals(0.05f, thirdSprite.r(0), 1e-4f)
+        assertEquals(0.95f, thirdSprite.g(0), 1e-4f)
     }
 
     @Test
@@ -519,5 +520,47 @@ class SharedParticleStepCoordinatorTest {
 
         coordinator.clear()
         assertEquals(0, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `reuses ParticleBatchSet buffers across frames without discarding inner arrays`() {
+        val scene = SceneStore()
+        scene.putForTest(testPrim(localId = 50L, position = Vec3(0f, 5f, 0f), particles = testParams(textureId = defaultTex)))
+        val coordinator = newCoordinator()
+        val reusableBatches = ParticleBatchSet()
+
+        val frame1 = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            outBatches = reusableBatches,
+        )
+        assertEquals(2, frame1.totalSprites)
+        val firstBuffer = reusableBatches.find(defaultTex, false)!!
+
+        val frame2 = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            outBatches = reusableBatches,
+        )
+        assertEquals(4, frame2.totalSprites)
+        assertTrue("Expected reused ParticleSpriteBuffer instance across frames", reusableBatches.find(defaultTex, false) === firstBuffer)
     }
 }

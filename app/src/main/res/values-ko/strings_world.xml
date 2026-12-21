@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">루틴 편집</string>
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
+    <string name="automation_camera_preset_reset">초기화</string>
     <string name="automation_cancel_button">취소</string>
     <string name="automation_cancel_edit_button">편집 취소</string>
     <string name="automation_cooldown_section_title">재실행 대기 시간</string>
@@ -1795,6 +1796,7 @@
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
     <string name="world_gestures_disabled_banner">제스처가 음소거되었습니다. 활성 제스처는 유지되며 채팅 트리거와 재생만 일시 중지됩니다.</string>
     <string name="world_gestures_done_selecting">완료</string>
+    <string name="world_gestures_enable_action">제스처 사용</string>
     <string name="world_gestures_enabled_label">제스처 활성화</string>
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
     <string name="world_gestures_filter_active_only">활성 항목만</string>
@@ -2296,6 +2298,7 @@
     <string name="world_minimap_track">추적</string>
     <string name="world_minimap_waypoint_label">미니맵</string>
     <string name="world_minimap_world_map">월드맵</string>
+    <string name="world_mouselook_click_to_recapture">뷰포트를 클릭하여 마우스 캡처 복원</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
     <string name="world_nearby_resident">주변 거주자</string>
@@ -2711,6 +2714,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">개인정보 보호막이 활성화된 동안 숨겨짐(저장된 설정 유지)</string>
     <string name="world_quick_prefs_labels_section">라벨 및 이름표</string>
     <string name="world_quick_prefs_land_owners">토지 소유자</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">모든 발신 LookAt 패킷 전송 차단</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">LookAt 대상 전송 안 함</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">중립 전방 카메라 초점 전송</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">다른 사용자에게 LookAt 숨기기</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">내 카메라 조준선 제외</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">내 십자선 숨기기</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">주변 아바타 시선 마커 투영</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAt 십자선 표시</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">주변 아바타에서 점선 시선 그리기</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">시선 연결선 표시</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">십자선에 주민 이름 표시</string>
+    <string name="world_quick_prefs_lookat_show_names_title">아바타 이름 표시</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">최대 아바타 복잡도</string>
     <string name="world_quick_prefs_panel_title">빠른 설정</string>
     <string name="world_quick_prefs_parcel_section">토지 및 구획</string>
@@ -2722,6 +2737,7 @@
     <string name="world_quick_prefs_property_lines">구획 경계선</string>
     <string name="world_quick_prefs_reset_0_00m">리셋 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">하늘 및 조명</string>
+    <string name="world_quick_prefs_sky_preset_custom">사용자 지정</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">골든 아워</string>
     <string name="world_quick_prefs_sky_preset_midday">정오</string>
     <string name="world_quick_prefs_sky_preset_midnight">자정</string>

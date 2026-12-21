@@ -75,7 +75,7 @@ import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
-import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PlanarUvProjector
@@ -161,6 +161,7 @@ import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -643,6 +644,7 @@ class GlesWorldRenderer(
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
+    override val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> get() = projectedLabels.projectedLookAtCrosshairs
 
     @Volatile private var lastSelfAvatarLocalId: Long? = null
 
@@ -679,6 +681,30 @@ class GlesWorldRenderer(
         get() = projectedLabels.allowAvatarNameplateLabels
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
+        }
+
+    override var showLookAtCrosshairs: Boolean
+        get() = projectedLabels.showLookAtCrosshairs
+        set(value) {
+            projectedLabels.showLookAtCrosshairs = value
+        }
+
+    override var showLookAtNames: Boolean
+        get() = projectedLabels.showLookAtNames
+        set(value) {
+            projectedLabels.showLookAtNames = value
+        }
+
+    override var hideOwnLookAtCrosshair: Boolean
+        get() = projectedLabels.hideOwnLookAtCrosshair
+        set(value) {
+            projectedLabels.hideOwnLookAtCrosshair = value
+        }
+
+    override var showLookAtLines: Boolean
+        get() = projectedLabels.showLookAtLines
+        set(value) {
+            projectedLabels.showLookAtLines = value
         }
 
     override var showChatBubbleLabels: Boolean
@@ -1815,10 +1841,14 @@ class GlesWorldRenderer(
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
         val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
-        updateSceneAndCamera(dt, frameTimeNanos)
+        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.SceneSync") {
+            updateSceneAndCamera(dt, frameTimeNanos)
+        }
         val _ = gpuTimerRing.beginFrameQuery()
         try {
-            renderFrame(frameTimeNanos)
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
+                renderFrame(frameTimeNanos)
+            }
         } finally {
             gpuTimerRing.endFrameQuery()
         }
@@ -1836,7 +1866,10 @@ class GlesWorldRenderer(
         }
         val swapStartNs = System.nanoTime()
         val workNanos = swapStartNs - workStartNs
-        when (val swapStatus = glContext.swapBuffersStatus(presentationTimeNanos)) {
+        val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
+            glContext.swapBuffersStatus(presentationTimeNanos)
+        }
+        when (swapStatus) {
             GlesEglStatus.OK -> cubemapCapture.markFrameRendered(frameCubemapToken)
 
             GlesEglStatus.CONTEXT_LOST -> {
@@ -1995,6 +2028,11 @@ class GlesWorldRenderer(
                     eventQueueLatencyMs = session.eventQueueLatencyMs,
                     j2kMeanDecodeMs = j2k.meanDecodeMs,
                     textureCacheHitRate = textureFetcher.cacheHitRate,
+                    gpuTextureEvictions = tex.gpuTextureEvictions,
+                    gpuTextureEvictedBytes = tex.gpuTextureEvictedBytes,
+                    thermalGovernor = framePacing.buildThermalGovernorTelemetry(
+                        telemetry.powerState,
+                    ),
                 )
             frames = 0
             fpsClock = frameTimeNanos
@@ -2315,6 +2353,7 @@ class GlesWorldRenderer(
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
+        val labelEffectsBudget = resolveEffectsBudget()
         lastSelfAvatarLocalId = selfAv?.localId
         projectedLabels.update(
             session = session,
@@ -2338,6 +2377,11 @@ class GlesWorldRenderer(
             hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
             hideSelfHeadOnly = isMouselookNow &&
                 renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            minUpdateIntervalNanos = labelEffectsBudget.worldLabelUpdateIntervalNs,
+            maxLabels = labelEffectsBudget.maxVisibleWorldLabels,
+            maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
+            maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
+            positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
         )
         gizmoController.updateFrame(
             pose = pose,
@@ -4104,20 +4148,23 @@ class GlesWorldRenderer(
         }
     }
 
-    private val particleBatches = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
+    private val particleBatches = ParticleBatchSet()
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
         val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
-        val particleEye = activeFrameCubemapToken.pose?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
+        val activeCubemapEye = activeFrameCubemapToken.pose?.eye
+        val eyeX = activeCubemapEye?.x ?: camPos[0]
+        val eyeY = activeCubemapEye?.y ?: camPos[1]
+        val eyeZ = activeCubemapEye?.z ?: camPos[2]
         val result = particleStepCoordinator.step(
             dt = dt,
             scene = session.scene,
-            camX = particleEye.x,
-            camY = particleEye.y,
-            camZ = particleEye.z,
+            camX = eyeX,
+            camY = eyeY,
+            camZ = eyeZ,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             filter = effectiveFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
@@ -4139,7 +4186,7 @@ class GlesWorldRenderer(
                     isRigged = drawn[o.localId]?.isRiggedAttachment == true,
                 )?.let { it.first to it.second }
             },
-            outGroups = particleBatches,
+            outBatches = particleBatches,
             onSpritesEmitted = { textureId, d2 ->
                 if (textureId != FaceAppearance.NULL_ID &&
                     textureId != FaceAppearance.BLANK_ID &&
@@ -4156,7 +4203,7 @@ class GlesWorldRenderer(
             },
             griefGuard = griefGuard,
         )
-        if (particleBatches.isNotEmpty()) {
+        if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)
             textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
         }
@@ -4223,7 +4270,13 @@ class GlesWorldRenderer(
             val _ = pendingTextureIndex.collectAffectedObjects(preUploaded, scratchAffectedObjectIds)
         }
         if (scratchAffectedObjectIds.isNotEmpty() && !retainedDrawCache.isDirty) {
-            patchAffectedObjectsInCache(tex, scratchAffectedObjectIds)
+            rebuildAffectedObjects(
+                tex = tex,
+                affectedIds = scratchAffectedObjectIds,
+                abortWhenCacheDirty = true,
+            ) { id, items ->
+                val _ = retainedDrawCache.replaceObjectItems(id, items)
+            }
             hasPendingDrawTextures =
                 pendingTextureIndex.isNotEmpty || hasPendingMaterialsInBuild || tex.uploadsDeferredThisFrame
         }
@@ -4246,7 +4299,13 @@ class GlesWorldRenderer(
                     if (postUploaded.isNotEmpty()) {
                         scratchAffectedObjectIds.clear()
                         if (pendingTextureIndex.collectAffectedObjects(postUploaded, scratchAffectedObjectIds)) {
-                            spliceAffectedObjectsInScratch(tex, scratchAffectedObjectIds)
+                            rebuildAffectedObjects(
+                                tex = tex,
+                                affectedIds = scratchAffectedObjectIds,
+                                abortWhenCacheDirty = false,
+                            ) { id, items ->
+                                spliceObjectItemsInScratch(scratchDrawItems, id, items)
+                            }
                         }
                     }
                 }
@@ -5002,7 +5061,7 @@ class GlesWorldRenderer(
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
-        if (particleBatches.isNotEmpty() || activeBeacon != null || categoryBeacons.isNotEmpty()) {
+        if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty()) {
             val rx = viewMat[0]
             val ry = viewMat[4]
             val rz = viewMat[8]
@@ -5157,9 +5216,11 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun patchAffectedObjectsInCache(
+    private inline fun rebuildAffectedObjects(
         tex: GlesTextureCache,
         affectedIds: Set<Long>,
+        abortWhenCacheDirty: Boolean,
+        commit: (Long, List<GlesDrawItem<GlesMeshBuffer>>) -> Unit,
     ) {
         val fogEye = lastCameraPose.eye
         val budget = currentBudget
@@ -5174,7 +5235,7 @@ class GlesWorldRenderer(
             val o = session.scene.get(localId)
             if (d == null || o == null) {
                 pendingTextureIndex.clearObject(localId)
-                val _ = retainedDrawCache.replaceObjectItems(localId, emptyList())
+                commit(localId, emptyList())
                 continue
             }
             val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
@@ -5192,8 +5253,8 @@ class GlesWorldRenderer(
                 highlightTransparent = highlightTransparent,
                 outItems = scratchObjectDrawItems,
             )
-            if (retainedDrawCache.isDirty) return
-            val _ = retainedDrawCache.replaceObjectItems(localId, scratchObjectDrawItems)
+            if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+            commit(localId, scratchObjectDrawItems)
             if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
                 avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
             ) {
@@ -5221,76 +5282,8 @@ class GlesWorldRenderer(
                     highlightTransparent = highlightTransparent,
                     outItems = scratchObjectDrawItems,
                 )
-                if (retainedDrawCache.isDirty) return
-                val _ = retainedDrawCache.replaceObjectItems(attId, scratchObjectDrawItems)
-            }
-        }
-    }
-
-    private fun spliceAffectedObjectsInScratch(
-        tex: GlesTextureCache,
-        affectedIds: Set<Long>,
-    ) {
-        val fogEye = lastCameraPose.eye
-        val budget = currentBudget
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val discardBoost = budget.distantDiscardBoost
-        val maxDim = textureFetcher.maxDimension
-        val highlightTransparent = renderDebugFilter.highlightTransparent
-
-        var extraAttachments: ArrayList<Long>? = null
-        for (localId in affectedIds) {
-            val d = drawn[localId]
-            val o = session.scene.get(localId)
-            if (d == null || o == null) {
-                pendingTextureIndex.clearObject(localId)
-                spliceObjectItemsInScratch(scratchDrawItems, localId, emptyList())
-                continue
-            }
-            val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
-            scratchObjectDrawItems.clear()
-            val _ = buildDrawItemsForObject(
-                tex = tex,
-                localId = localId,
-                d = d,
-                o = o,
-                fogEye = fogEye,
-                budget = budget,
-                tierPolicy = tierPolicy,
-                discardBoost = discardBoost,
-                maxDim = maxDim,
-                highlightTransparent = highlightTransparent,
-                outItems = scratchObjectDrawItems,
-            )
-            spliceObjectItemsInScratch(scratchDrawItems, localId, scratchObjectDrawItems)
-            if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
-                avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
-            ) {
-                val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
-                collectOwnedRiggedAttachments(localId, list)
-            }
-        }
-        extraAttachments?.let { attachments ->
-            for (i in attachments.indices) {
-                val attId = attachments[i]
-                if (attId in affectedIds) continue
-                val d = drawn[attId] ?: continue
-                val o = session.scene.get(attId) ?: continue
-                scratchObjectDrawItems.clear()
-                val _ = buildDrawItemsForObject(
-                    tex = tex,
-                    localId = attId,
-                    d = d,
-                    o = o,
-                    fogEye = fogEye,
-                    budget = budget,
-                    tierPolicy = tierPolicy,
-                    discardBoost = discardBoost,
-                    maxDim = maxDim,
-                    highlightTransparent = highlightTransparent,
-                    outItems = scratchObjectDrawItems,
-                )
-                spliceObjectItemsInScratch(scratchDrawItems, attId, scratchObjectDrawItems)
+                if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+                commit(attId, scratchObjectDrawItems)
             }
         }
     }
@@ -7014,6 +7007,8 @@ class GlesWorldRenderer(
                 trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
                 predictivePreloadedMips = tex?.previewMipCount ?: 0,
                 predictiveUpgradedMips = tex?.upgradedOnGpuCount ?: 0,
+                gpuTextureEvictions = tex?.gpuTextureEvictions ?: stats.gpuTextureEvictions,
+                gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: stats.gpuTextureEvictedBytes,
             )
     }
 
@@ -7176,8 +7171,8 @@ class GlesWorldRenderer(
         }
         envPasses?.collectActiveTextures(active)
         hudPass?.collectActiveTextures(active)
-        for (key in particleBatches.keys) {
-            active += key.first
+        for (i in 0 until particleBatches.batchCount) {
+            active += particleBatches.textureIdAt(i)
         }
         collectActiveGlesProjectorTextures(activeProjectors, active)
         return active

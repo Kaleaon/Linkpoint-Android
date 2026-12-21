@@ -3,9 +3,12 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
@@ -39,6 +42,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.ui.safeSnackbarInsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -336,6 +340,7 @@ internal fun resolveLinkpointSnackbarStyle(
 fun LinkpointSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = safeSnackbarInsets(),
 ) {
     val composeAccessibilityManager = LocalAccessibilityManager.current
     val undoLabel = stringResource(R.string.shell_undo_action)
@@ -360,7 +365,9 @@ fun LinkpointSnackbarHost(
 
     SnackbarHost(
         hostState = hostState,
-        modifier = modifier,
+        modifier = modifier
+            .windowInsetsPadding(windowInsets)
+            .consumeWindowInsets(windowInsets),
     ) { data ->
         val actionLabel = data.visuals.actionLabel
         val hasTrailingControls = actionLabel != null || data.visuals.withDismissAction

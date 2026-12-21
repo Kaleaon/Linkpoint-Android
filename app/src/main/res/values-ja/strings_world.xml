@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">ルーチンを編集</string>
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
+    <string name="automation_camera_preset_reset">リセット</string>
     <string name="automation_cancel_button">キャンセル</string>
     <string name="automation_cancel_edit_button">編集をキャンセル</string>
     <string name="automation_cooldown_section_title">クールダウン時間</string>
@@ -1795,6 +1796,7 @@
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
     <string name="world_gestures_done_selecting">完了</string>
+    <string name="world_gestures_enable_action">ジェスチャーを有効にする</string>
     <string name="world_gestures_enabled_label">ジェスチャー有効</string>
     <string name="world_gestures_fallback_name">ジェスチャー %1$s</string>
     <string name="world_gestures_filter_active_only">有効のみ</string>
@@ -2296,6 +2298,7 @@
     <string name="world_minimap_track">追跡</string>
     <string name="world_minimap_waypoint_label">ミニマップ</string>
     <string name="world_minimap_world_map">ワールドマップ</string>
+    <string name="world_mouselook_click_to_recapture">ビューポートをクリックしてマウスを再捕捉</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
     <string name="world_nearby_resident">近くの住人</string>
@@ -2711,6 +2714,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">プライバシー保護の有効中は非表示（保存した設定は維持されます）</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">すべての送信LookAtパケットを抑制します</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">LookAtターゲットを送信しない</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">中立な前方カメラ焦点を送信します</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">他の住民にLookAtを隠す</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">自分のカメラ照準を除外します</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">自分のクロスヘアを隠す</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">近くのアバターの注目マーカーを投影します</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAtクロスヘアを表示</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">近くのアバターから破線の視線を描画します</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">ターゲットラインを表示</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">クロスヘアに住民名を表示します</string>
+    <string name="world_quick_prefs_lookat_show_names_title">アバター名を表示</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">最大アバター複雑度</string>
     <string name="world_quick_prefs_panel_title">クイック設定</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
@@ -2722,6 +2737,7 @@
     <string name="world_quick_prefs_property_lines">区画境界線</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">空とライティング</string>
+    <string name="world_quick_prefs_sky_preset_custom">カスタム</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">ゴールデンアワー</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">真夜中</string>

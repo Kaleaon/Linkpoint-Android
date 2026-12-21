@@ -4,6 +4,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
@@ -18,8 +19,10 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
@@ -2625,6 +2628,168 @@ class GlesHudPassTest {
             assertTrue("$label HUD shader must declare uGlow", "uniform float uGlow;" in fs)
             assertTrue("$label HUD shader must add linear glow and emissive before linearToSrgb", "baseLinear + baseLinear * uGlow + emissiveLinear" in fs)
             assertTrue("$label HUD shader must convert back via linearToSrgb", "linearToSrgb(finalLinear)" in fs)
+        }
+    }
+
+    @Test
+    fun collectActiveTexturesIncludesPbrEmissiveAndFiltersNullInvisibleAndBomSentinels() {
+        val harness = createHudPassHarness(facesPerPrim = 5)
+        try {
+            val baseTexId = UUID.randomUUID()
+            val pbrBaseTexId = UUID.randomUUID()
+            val pbrEmissiveTexId = UUID.randomUUID()
+            val fallbackBaseTexId = UUID.randomUUID()
+
+            putHudPrim(harness, 801L, baseTexId, AttachmentPoint.HUD_TOP_LEFT)
+            putHudPrim(harness, 802L, fallbackBaseTexId, AttachmentPoint.HUD_BOTTOM_RIGHT)
+            harness.session.scene.applyOverride(
+                OverridePayload(
+                    localId = 801,
+                    faces = listOf(
+                        // Face 0: valid PBR base color + valid PBR emissive texture.
+                        0 to MaterialOverride(
+                            textures = listOf(pbrBaseTexId, null, null, pbrEmissiveTexId),
+                        ),
+                        // Face 1: null UUID in emissive slot -> ignored.
+                        1 to MaterialOverride(
+                            textures = listOf(null, null, null, FaceAppearance.NULL_ID),
+                        ),
+                        // Face 2: IMG_INVISIBLE sentinel in emissive slot -> ignored.
+                        2 to MaterialOverride(
+                            textures = listOf(null, null, null, AvatarTextureSlots.IMG_INVISIBLE),
+                        ),
+                        // Face 3: IMG_TRANSPARENT sentinel in emissive slot -> ignored.
+                        3 to MaterialOverride(
+                            textures = listOf(null, null, null, AvatarTextureSlots.IMG_TRANSPARENT),
+                        ),
+                        // Face 4: unowned BoM sentinel in emissive slot -> ignored.
+                        4 to MaterialOverride(
+                            textures = listOf(null, null, null, AvatarTextureSlots.BOM_UPPER),
+                        ),
+                    ),
+                ),
+            )
+
+            val _ = harness.hudPass.syncAndDraw(
+                program = null,
+                visibleHudIds = listOf(801L, 802L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+
+            val active = HashSet<UUID>()
+            harness.hudPass.collectActiveTextures(active)
+            assertEquals(
+                "collectActiveTextures must include both base and PBR emissive textures and omit invalid/sentinel emissive UUIDs",
+                setOf(baseTexId, pbrBaseTexId, pbrEmissiveTexId, fallbackBaseTexId),
+                active,
+            )
+
+            // Verify every BoM channel sentinel is ignored when placed in the emissive slot.
+            for (channel in AvatarTextureSlots.BOM_CHANNELS) {
+                harness.session.scene.applyOverride(
+                    OverridePayload(
+                        localId = 802,
+                        faces = listOf(
+                            0 to MaterialOverride(
+                                textures = listOf(null, null, null, channel.sentinelUuid),
+                            ),
+                        ),
+                    ),
+                )
+                active.clear()
+                harness.hudPass.collectActiveTextures(active)
+                assertFalse(
+                    "Unowned BoM sentinel ${channel.label} in emissive slot must not enter active set",
+                    channel.sentinelUuid in active,
+                )
+            }
+
+            // When PBR materials are disabled, PBR base and emissive textures are omitted and legacy diffuse remains.
+            harness.hudPass.pbrMaterialsEnabled = false
+            active.clear()
+            harness.hudPass.collectActiveTextures(active)
+            assertEquals(
+                "Disabling PBR materials must omit PBR base and emissive textures from collectActiveTextures",
+                setOf(baseTexId, fallbackBaseTexId),
+                active,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun collectActiveTexturesProtectsHudPbrEmissiveTextureFromCacheEviction() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val data = sampleRgbaTexture(size = 32)
+            val singleTexBytes = TextureEviction.gpuBytes(data)
+
+            val baseTexId = UUID.randomUUID()
+            val emissiveTexId = UUID.randomUUID()
+            val staleTexId = UUID.randomUUID()
+            val incomingTexId = UUID.randomUUID()
+
+            harness.pool.putTexture(baseTexId, data)
+            harness.pool.putTexture(emissiveTexId, data)
+            harness.pool.putTexture(staleTexId, data)
+            harness.pool.putTexture(incomingTexId, data)
+
+            putHudPrim(harness, 803L, baseTexId, AttachmentPoint.HUD_TOP_LEFT)
+            harness.session.scene.applyOverride(
+                OverridePayload(
+                    localId = 803,
+                    faces = listOf(
+                        0 to MaterialOverride(
+                            textures = listOf(null, null, null, emissiveTexId),
+                        ),
+                    ),
+                ),
+            )
+
+            val _ = harness.hudPass.syncAndDraw(
+                program = null,
+                visibleHudIds = listOf(803L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+
+            // Budget holds 3 textures: base + emissive (both active) + 1 evictable slot.
+            harness.textures.budgetBytes = singleTexBytes * 3L
+            harness.textures.collectActiveTextureIds = {
+                HashSet<UUID>().also { harness.hudPass.collectActiveTextures(it) }
+            }
+
+            // Upload emissiveTexId oldest, then baseTexId, then staleTexId so emissiveTexId would be
+            // the LRU victim if collectActiveTextures did not protect it.
+            harness.textures.beginFrame()
+            assertNotNull(harness.textures.get(emissiveTexId, highPriority = true))
+            harness.textures.beginFrame()
+            assertNotNull(harness.textures.get(baseTexId, highPriority = true))
+            harness.textures.beginFrame()
+            assertNotNull(harness.textures.get(staleTexId, highPriority = true))
+
+            // Advance past the recent-frame protection window and upload a 4th texture.
+            repeat(4) { harness.textures.beginFrame() }
+            assertNotNull(harness.textures.get(incomingTexId, highPriority = true))
+
+            assertNotNull(
+                "Active HUD PBR emissive texture must survive LRU cache eviction",
+                harness.textures.peekResident(emissiveTexId),
+            )
+            assertNotNull(
+                "Active HUD base texture must survive LRU cache eviction",
+                harness.textures.peekResident(baseTexId),
+            )
+            assertNull(
+                "Unreferenced stale texture must be evicted instead of active HUD emissive texture",
+                harness.textures.peekResident(staleTexId),
+            )
+        } finally {
+            harness.close()
         }
     }
 }

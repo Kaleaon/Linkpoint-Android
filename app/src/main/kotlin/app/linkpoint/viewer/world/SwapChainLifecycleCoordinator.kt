@@ -241,8 +241,10 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     }
 
     /**
-     * Final teardown called from `WorldRenderer.destroy()` after a bounded `engine.flushAndWait(timeoutNanos)`.
-     * Destroys all active and deferred SwapChains synchronously before `engine.destroy()`.
+     * Final teardown called from a Filament renderer's `destroy()` (`WorldRenderer`,
+     * `PlanetRenderer`, `OfflineDressingRoomRenderer`) after a bounded
+     * `engine.flushAndWait(timeoutNanos)`. Destroys all active and deferred SwapChains
+     * synchronously before `engine.destroy()`.
      */
     fun destroyAll() {
         cancelDeferredDrain()
@@ -262,10 +264,11 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     }
 
     /**
-     * Emergency teardown called from `WorldRenderer.destroy()` when `engine.flushAndWait` timed
-     * out because Filament's backend thread is wedged. Cancels deferred drains and clears all
-     * SwapChain references without calling `destroySwapChain`, which would synchronously block the
-     * main thread forever in native `Engine.nDestroySwapChain` -> `FSwapChain::terminate()`.
+     * Emergency teardown called from a Filament renderer's `destroy()` (`WorldRenderer`,
+     * `PlanetRenderer`, `OfflineDressingRoomRenderer`) when `engine.flushAndWait` timed out because
+     * Filament's backend thread is wedged. Cancels deferred drains and clears all SwapChain
+     * references without calling `destroySwapChain`, which would synchronously block the main
+     * thread forever in native `Engine.nDestroySwapChain` -> `FSwapChain::terminate()`.
      */
     fun abandonAll() {
         cancelDeferredDrain()
@@ -364,4 +367,131 @@ internal class FirstFrameSwapChainCallbackTracker<T : Any>(
         clear()
         return true
     }
+}
+
+/**
+ * Execute a bounded Filament `engine.flushAndWait(timeoutNanos)` on the main thread, invoking
+ * [onTimeout] if the backend fails to drain within [timeoutNanos].
+ */
+internal inline fun flushFilamentEngineBounded(
+    timeoutNanos: Long,
+    flushAndWait: (Long) -> Boolean,
+    onTimeout: (Long) -> Unit,
+): Boolean {
+    val flushed = flushAndWait(timeoutNanos)
+    if (!flushed) {
+        onTimeout(timeoutNanos)
+    }
+    return flushed
+}
+
+/**
+ * Pure-Kotlin teardown coordinator for the synchronous end of a Filament renderer's `destroy()`.
+ *
+ * When [initialBackendFlushed] is true, runs the full synchronous Filament teardown
+ * (`flushAllTextures` -> `destroyAllSwapChains` -> bounded post-swapchain flush ->
+ * `releaseScratchBuffers` -> `destroyEngineAndCoreHandles`). When [initialBackendFlushed] is false
+ * (or the post-swapchain flush times out), abandons SwapChains without calling native
+ * `Engine.destroySwapChain` (`Engine.nDestroySwapChain`) and skips `engine.destroy()` (which blocks
+ * forever in `mDriverThread.join()`), preventing a permanent Android main-thread wedge while still
+ * releasing CPU scratch buffers.
+ */
+internal inline fun finishFilamentEngineDestroyBounded(
+    initialBackendFlushed: Boolean,
+    hasAnySwapChain: Boolean,
+    flushAllTextures: () -> Unit,
+    destroyAllSwapChains: () -> Unit,
+    abandonAllSwapChains: () -> Unit,
+    flushAfterSwapChainDestroy: () -> Boolean,
+    releaseScratchBuffers: () -> Unit,
+    destroyEngineAndCoreHandles: () -> Unit,
+    onAbandonStalledBackend: (stage: String) -> Unit,
+): Boolean {
+    if (!initialBackendFlushed) {
+        abandonAllSwapChains()
+        releaseScratchBuffers()
+        onAbandonStalledBackend("initial-flush-timeout")
+        return false
+    }
+    flushAllTextures()
+    destroyAllSwapChains()
+    val postSwapChainFlushed = if (hasAnySwapChain) flushAfterSwapChainDestroy() else true
+    releaseScratchBuffers()
+    if (!postSwapChainFlushed) {
+        onAbandonStalledBackend("swapchain-flush-timeout")
+        return false
+    }
+    destroyEngineAndCoreHandles()
+    return true
+}
+
+/**
+ * Shared bounded teardown coordinator for all Filament renderers (`WorldRenderer`,
+ * `PlanetRenderer`, `OfflineDressingRoomRenderer`).
+ *
+ * Enforces one bounded-wait contract on the Android main thread:
+ * 1. Probes the backend with [flushFilamentEngineBounded] using [timeoutNanos] (default 1.2 s).
+ * 2. If the initial flush times out, runs [abandonResourcesCpuOnly] and abandons SwapChains via
+ *    [finishFilamentEngineDestroyBounded], skipping all native `Engine.destroy*` and
+ *    `Engine.destroy()` calls and reporting `"initial-flush-timeout"` to [onAbandonStalledBackend].
+ * 3. If the initial flush succeeds, runs [destroySceneResources] and finishes teardown through
+ *    [finishFilamentEngineDestroyBounded], running a bounded post-swapchain flush when
+ *    [hasAnySwapChain] is true and reporting `"swapchain-flush-timeout"` (without calling
+ *    [destroyEngineAndCoreHandles]) if that flush times out.
+ *
+ * Returns `true` if full synchronous native teardown completed, or `false` if teardown was
+ * abandoned to avoid a main-thread ANR.
+ */
+internal inline fun destroyFilamentRendererBounded(
+    timeoutNanos: Long = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+    flushAndWait: (Long) -> Boolean,
+    hasAnySwapChain: () -> Boolean,
+    onInitialFlushTimeout: (Long) -> Unit,
+    onPostSwapChainFlushTimeout: (Long) -> Unit,
+    destroySceneResources: () -> Unit,
+    abandonResourcesCpuOnly: () -> Unit,
+    flushAllTextures: () -> Unit = {},
+    destroyAllSwapChains: () -> Unit,
+    abandonAllSwapChains: () -> Unit,
+    releaseScratchBuffers: () -> Unit = {},
+    destroyEngineAndCoreHandles: () -> Unit,
+    onAbandonStalledBackend: (stage: String) -> Unit,
+): Boolean {
+    val initialBackendFlushed = flushFilamentEngineBounded(
+        timeoutNanos = timeoutNanos,
+        flushAndWait = flushAndWait,
+        onTimeout = onInitialFlushTimeout,
+    )
+    if (!initialBackendFlushed) {
+        abandonResourcesCpuOnly()
+        return finishFilamentEngineDestroyBounded(
+            initialBackendFlushed = false,
+            hasAnySwapChain = hasAnySwapChain(),
+            flushAllTextures = {},
+            destroyAllSwapChains = {},
+            abandonAllSwapChains = abandonAllSwapChains,
+            flushAfterSwapChainDestroy = { false },
+            releaseScratchBuffers = releaseScratchBuffers,
+            destroyEngineAndCoreHandles = {},
+            onAbandonStalledBackend = onAbandonStalledBackend,
+        )
+    }
+    destroySceneResources()
+    return finishFilamentEngineDestroyBounded(
+        initialBackendFlushed = true,
+        hasAnySwapChain = hasAnySwapChain(),
+        flushAllTextures = flushAllTextures,
+        destroyAllSwapChains = destroyAllSwapChains,
+        abandonAllSwapChains = abandonAllSwapChains,
+        flushAfterSwapChainDestroy = {
+            flushFilamentEngineBounded(
+                timeoutNanos = timeoutNanos,
+                flushAndWait = flushAndWait,
+                onTimeout = onPostSwapChainFlushTimeout,
+            )
+        },
+        releaseScratchBuffers = releaseScratchBuffers,
+        destroyEngineAndCoreHandles = destroyEngineAndCoreHandles,
+        onAbandonStalledBackend = onAbandonStalledBackend,
+    )
 }

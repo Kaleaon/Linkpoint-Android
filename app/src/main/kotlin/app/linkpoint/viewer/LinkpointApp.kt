@@ -10,7 +10,9 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.CoreTrace
 import app.linkpoint.core.diagnostics.DiagnosticsTrace
+import app.linkpoint.core.diagnostics.TraceBridge
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLanguages
@@ -103,6 +105,11 @@ open class LinkpointApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CoreTrace.bridge = object : TraceBridge {
+            override fun isEnabled(): Boolean = Trace.isEnabled()
+            override fun beginSection(label: String) = Trace.beginSection(label)
+            override fun endSection() = Trace.endSection()
+        }
         DiagnosticsTrace.beginSection = { label -> Trace.beginSection(label) }
         DiagnosticsTrace.endSection = { Trace.endSection() }
         val hardwareProfile = probeDeviceHardwareProfile()
