@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -688,9 +687,6 @@ private fun Main(
     val appInForeground by host.appInForeground.collectAsStateWithLifecycle()
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
-    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
-    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
-    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -711,21 +707,7 @@ private fun Main(
             }
         }
     }
-    LaunchedEffect(pendingMapRegionQuery) {
-        if (!pendingMapRegionQuery.isNullOrBlank()) {
-            destination = NavDestination.MAP
-        }
-    }
-    LaunchedEffect(pendingOpenEepEditor) {
-        if (pendingOpenEepEditor) {
-            destination = NavDestination.WORLD
-        }
-    }
-    LaunchedEffect(pendingOpenLinkManager) {
-        if (pendingOpenLinkManager != null) {
-            destination = NavDestination.INVENTORY
-        }
-    }
+    RootPendingNavigationEffects(host = host, onNavigate = { destination = it })
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
@@ -742,9 +724,15 @@ private fun Main(
                     onToggleZen = toggleZen,
                     onFocusChat = focusChat,
                     onOpenGraphicsSettings = {
-                        returnDestination = NavDestination.WORLD
-                        host.openSettingsRequested.value = true
-                        destination = NavDestination.MORE
+                        openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                    },
+                    onOpenHudLayoutSettings = {
+                        openSettingsFromWorld(
+                            host = host,
+                            targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                            onSetReturnDestination = { returnDestination = it },
+                            onNavigate = { destination = it },
+                        )
                     },
                     onOpenMoreDestination = { moreScreen ->
                         returnDestination = NavDestination.WORLD
@@ -1159,6 +1147,45 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootPendingNavigationEffects(
+    host: ViewerHost,
+    onNavigate: (NavDestination) -> Unit,
+) {
+    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
+    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
+    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingMapRegionQuery) {
+        if (!pendingMapRegionQuery.isNullOrBlank()) {
+            onNavigate(NavDestination.MAP)
+        }
+    }
+    LaunchedEffect(pendingOpenEepEditor) {
+        if (pendingOpenEepEditor) {
+            onNavigate(NavDestination.WORLD)
+        }
+    }
+    LaunchedEffect(pendingOpenLinkManager) {
+        if (pendingOpenLinkManager != null) {
+            onNavigate(NavDestination.INVENTORY)
+        }
+    }
+}
+
+internal fun openSettingsFromWorld(
+    host: ViewerHost,
+    targetKey: String? = null,
+    onSetReturnDestination: (NavDestination) -> Unit,
+    onNavigate: (NavDestination) -> Unit,
+) {
+    onSetReturnDestination(NavDestination.WORLD)
+    if (targetKey != null) {
+        host.openSettingsTargetKey.value = targetKey
+    }
+    host.openSettingsRequested.value = true
+    onNavigate(NavDestination.MORE)
 }
 
 @Composable
@@ -2363,7 +2390,7 @@ internal fun shouldCollapseHeaderActions(
     largeTypeEnabled: Boolean = false,
 ): Boolean = screenWidthDp < 840 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeaderActionIcons(
     balance: String,
@@ -3042,8 +3069,10 @@ internal fun HeaderActionIcons(state: ShellChromeState) {
 }
 
 /**
- * Shared top-center overlay container that applies top inset padding once and stacks active alert
- * toasts and [PrivacyShieldScreenshotBanner] vertically without overlapping.
+ * Shared top-center overlay container that applies safe-area and IME inset padding once,
+ * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
+ * active alert toasts, quick-reply toasts, and [PrivacyShieldScreenshotBanner] vertically
+ * without overlapping.
  */
 @Composable
 internal fun TopOverlayStack(
@@ -3077,9 +3106,11 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
-            .safeTopBarPadding()
+            .safeAreaChromePadding()
+            .imePadding()
             .widthIn(max = 460.dp)
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("top_overlay_stack"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
