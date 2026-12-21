@@ -70,7 +70,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
     @Composable
     private fun WithPackTheme(packKey: String, content: @Composable () -> Unit) {
         LinkpointTheme(
-            palette = Palettes.byKey("neon_cyber"),
+            palette = Palettes.requireByKey("cyberv"),
             layout = LayoutPacks.byKey(packKey),
             content = content,
         )

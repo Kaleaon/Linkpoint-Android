@@ -90,10 +90,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedTextFieldPopulatesErrorAndDisabledColorsAcrossThemeFamilies() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
@@ -103,7 +103,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -177,7 +177,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.byKey(activePackKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -232,7 +232,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey(activePack),
             ) {
                 val look = LocalLinkpointLook.current
@@ -357,10 +357,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedButtonWiresDisabledStateTokensAcrossAllVariantsAndHonorsOverrides() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "vaporwave" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
@@ -376,7 +376,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -488,10 +488,10 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun themedChipWiresDisabledStateTokensForFilterAndAssistChips() {
         val themePairs = listOf(
-            "neon_cyber" to "cyberpunk",
-            "paper_day" to "editorial",
-            "high_contrast" to "brutalist",
-            "ocean_glass" to "liquid_glass",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
@@ -508,7 +508,7 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
-                palette = Palettes.byKey(paletteKey),
+                palette = Palettes.requireByKey(paletteKey),
                 layout = LayoutPacks.byKey(packKey),
             ) {
                 val look = LocalLinkpointLook.current
@@ -634,7 +634,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey("cyberpunk"),
             ) {
                 val interactionSource = remember { MutableInteractionSource() }
@@ -687,7 +687,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("win95_classic"),
+                palette = Palettes.requireByKey("win95_classic"),
                 layout = LayoutPacks.byKey("win95"),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -774,7 +774,7 @@ class ThemedControlStatesComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("noir"),
                 layout = LayoutPacks.byKey("cyberpunk"),
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
