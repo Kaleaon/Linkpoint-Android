@@ -3040,6 +3040,7 @@ class WorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
