@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -265,12 +266,18 @@ class VoiceAudioFocusResumeUiTest {
             }
 
             val pill = composeRule.onNodeWithTag("voice_cockpit_pill")
+            val mixer = composeRule.onNodeWithTag("voice_mixer_open")
             val _ = pill.assertIsDisplayed()
+            val _ = pill.assertWidthIsAtLeast(48.dp)
+            val _ = pill.assertHeightIsAtLeast(48.dp)
             val _ = pill.assertTextContains("Audio Paused", substring = true)
             assertEquals(
                 "Audio paused by another app",
                 pill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
             )
+            val _ = mixer.assertIsDisplayed()
+            val _ = mixer.assertWidthIsAtLeast(48.dp)
+            val _ = mixer.assertHeightIsAtLeast(48.dp)
 
             // Denied focus keeps Audio Paused visible.
             peer.reacquireSucceeds = false
