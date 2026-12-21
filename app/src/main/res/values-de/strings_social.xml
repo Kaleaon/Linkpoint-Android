@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für das Live-Streaming von Gesichtsausdrücken auf deinen Avatar zuzulassen.</string>
+    <string name="camera_permission_recovery_live_face_title">Kamerazugriff für Live-Gesichtssteuerung</string>
+    <string name="camera_permission_recovery_passthrough_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für Kamera-Passthrough in den Fotowerkzeugen zuzulassen.</string>
+    <string name="camera_permission_recovery_passthrough_title">Kamerazugriff für Kamera-Passthrough</string>
     <string name="camera_permission_recovery_pose_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für die Live-Erfassung von Körperposen und Gesichtsausdrücken zuzulassen.</string>
     <string name="camera_permission_recovery_pose_title">Kamerazugriff für Posenerfassung</string>
     <string name="camera_permission_recovery_texture_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Texturfotos zuzulassen.</string>

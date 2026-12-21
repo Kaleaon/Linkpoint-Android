@@ -26,7 +26,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class OutfitLookbookStoreTest {
 
     @get:Rule

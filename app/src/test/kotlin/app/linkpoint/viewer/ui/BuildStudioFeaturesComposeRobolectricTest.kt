@@ -35,11 +35,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BuildStudioFeaturesComposeRobolectricTest {
 
     @get:Rule
@@ -141,7 +139,6 @@ class BuildStudioFeaturesComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h1400dp")
     fun numericFieldRowsRenderHorizontallyWhenWide() {
         setEditableFeaturesTab(containerWidth = 420.dp)
 
@@ -170,7 +167,6 @@ class BuildStudioFeaturesComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h1400dp")
     fun numericFieldRowsSplitAtIntermediateWidthBetween320And360Dp() {
         setEditableFeaturesTab(containerWidth = 370.dp)
 
@@ -198,7 +194,6 @@ class BuildStudioFeaturesComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h1400dp")
     fun numericFieldRowsStackVerticallyWhenNarrow() {
         setEditableFeaturesTab(containerWidth = 300.dp)
 
@@ -224,7 +219,6 @@ class BuildStudioFeaturesComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h1400dp")
     fun numericFieldRowsAcceptDecimalUpdatesAndDisplayValidationErrors() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val invalidNumberMsg = app.getString(R.string.world_build_studio_features_invalid_number)

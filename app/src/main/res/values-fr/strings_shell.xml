@@ -1002,6 +1002,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d prims exportés (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Impossible d\'ouvrir l\'archive OAR sélectionnée</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
         <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>

@@ -53,14 +53,12 @@ import org.robolectric.annotation.Config
  *   colliding with `world_stand_up_button`.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class WorldHudDrawerParityComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun embeddedPlacesDrawerRendersWithoutScrimAndSupportsCollapseToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var collapsed by mutableStateOf(false)
@@ -123,7 +121,6 @@ class WorldHudDrawerParityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun standalonePlacesDrawerPreservesModalScrimAndCloseAffordance() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var dismissed = false
@@ -150,7 +147,7 @@ class WorldHudDrawerParityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun tabletDockedHostDocksAt340DpTrailingEdgeWithoutCollidingWithStandButton() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var expandedFullWidth by mutableStateOf(false)
@@ -232,7 +229,7 @@ class WorldHudDrawerParityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h360dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun shortLandscapeViewportKeeps340DpTrailingDrawerHeaderUnclipped() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 

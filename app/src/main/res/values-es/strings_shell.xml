@@ -1002,6 +1002,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Exportados %1$d prims (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Error al importar OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">No se pudo abrir el archivo OAR seleccionado</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">Importado %1$d prim (%2$d entradas de archivo) desde %3$s.</item>
         <item quantity="many">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>

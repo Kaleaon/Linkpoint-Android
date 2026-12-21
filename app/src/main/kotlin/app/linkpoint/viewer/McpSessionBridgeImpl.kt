@@ -50,6 +50,22 @@ import kotlin.io.encoding.Base64
 import kotlin.math.sqrt
 
 /**
+ * Names of transform axis groups that were provided incompletely (1 or 2 of 3 axes).
+ * A group with 0 axes was not provided and is preserved by the session API; a group
+ * with all 3 axes is complete. Anything in between needs the object's current values
+ * from the scene snapshot to fill the missing axes.
+ */
+internal fun incompleteTransformGroups(
+    positionAxisCount: Int,
+    rotationAxisCount: Int,
+    scaleAxisCount: Int,
+): List<String> = buildList {
+    if (positionAxisCount in 1..2) add("position (x/y/z)")
+    if (rotationAxisCount in 1..2) add("rotation (rotationX/Y/Z)")
+    if (scaleAxisCount in 1..2) add("scale (scaleX/Y/Z)")
+}
+
+/**
  * Live bridge connecting [app.linkpoint.core.mcp.McpLocalServer] tools & resources to [ViewerHost],
  * [app.linkpoint.core.ViewerSession], full-app UI navigation, session lifecycle, graphics/settings,
  * dynamic weather, cinematic photography, avatar posing, and the live [McpAppTestRunner] QA harness.
@@ -1843,16 +1859,40 @@ class McpSessionBridgeImpl(
             // move/rotate/scale/set_transform are accepted aliases for transform.
             "transform", "move", "rotate", "scale", "set_transform" -> {
                 val current = session.scene.snapshot().firstOrNull { it.localId == localId }
-                val hasPosition = listOf("x", "y", "z").any { arguments.argFloat(it) != null }
-                val hasRotation = listOf("rotationX", "rotationY", "rotationZ")
-                    .any { arguments.argFloat(it) != null }
-                val hasScale = listOf("scaleX", "scaleY", "scaleZ")
-                    .any { arguments.argFloat(it) != null }
+                val positionAxisCount = listOf("x", "y", "z").count { arguments.argFloat(it) != null }
+                val rotationAxisCount = listOf("rotationX", "rotationY", "rotationZ")
+                    .count { arguments.argFloat(it) != null }
+                val scaleAxisCount = listOf("scaleX", "scaleY", "scaleZ")
+                    .count { arguments.argFloat(it) != null }
+                val hasPosition = positionAxisCount > 0
+                val hasRotation = rotationAxisCount > 0
+                val hasScale = scaleAxisCount > 0
                 if (!hasPosition && !hasRotation && !hasScale) {
                     return McpExecutionResult(
                         isError = true,
                         text = "transform requires at least one of x/y/z, rotationX/Y/Z, or scaleX/Y/Z.",
                     )
+                }
+                if (current == null) {
+                    // Without the object in the scene snapshot there are no current
+                    // values to fill missing axes from, so a partial group would
+                    // silently default them to 0 (scale: 1) and move/resize the
+                    // object somewhere unintended. Complete groups are fine, and
+                    // omitted groups are preserved by editObjectTransform.
+                    val incomplete = incompleteTransformGroups(
+                        positionAxisCount,
+                        rotationAxisCount,
+                        scaleAxisCount,
+                    )
+                    if (incomplete.isNotEmpty()) {
+                        return McpExecutionResult(
+                            isError = true,
+                            text = "transform for object #$localId has incomplete " +
+                                "${incomplete.joinToString()} and the object is not in the scene " +
+                                "snapshot, so missing axes would default to 0/1. Provide complete " +
+                                "axis groups or refresh the scene first.",
+                        )
+                    }
                 }
                 val position = if (hasPosition) {
                     Vec3(
