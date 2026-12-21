@@ -87,6 +87,13 @@ class LoginTest {
         assertEquals("http://127.0.0.1:19000/login", Grid.LOCAL.loginUrl)
     }
 
+    @Test fun onlineAndOfflinePresetsAreSeparated() {
+        assertTrue(Grid.ONLINE_PRESETS.all { it.kind == app.linkpoint.core.login.DestinationKind.LINDEN_GRID })
+        assertFalse(Grid.MY_WORLD in Grid.ONLINE_PRESETS)
+        assertEquals(listOf(Grid.MY_WORLD), Grid.OFFLINE_PRESETS)
+        assertEquals(Grid.ALL, Grid.ONLINE_PRESETS + Grid.OFFLINE_PRESETS)
+    }
+
     @Test fun startLocationIsValidated() {
         assertEquals("home", LoginClient.normalizeStart("first"))
         assertEquals("last", LoginClient.normalizeStart("garbage"))
