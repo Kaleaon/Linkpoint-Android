@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.orbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import kotlinx.serialization.json.Json
@@ -1285,6 +1286,17 @@ class LookTokenAndControlContractTest {
                     ChromeSurfaceDecorationKind.STANDARD,
                     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
                 )
+                assertEquals(
+                    "${pack.key} frosted decoration must fall back to STANDARD when glassEnabled = false",
+                    ChromeSurfaceDecorationKind.STANDARD,
+                    resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} non-frosted decoration must remain unchanged when glassEnabled = false",
+                    expected,
+                    resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                )
             }
         }
 
@@ -1292,11 +1304,39 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun orbitalCanopySubtitleColorMeetsWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val expectedRegressions = setOf("metro_magenta", "bauhaus")
+        var checkedRegressions = 0
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val subtitleColor = orbitalCanopySubtitleColor(scheme)
+            assertMinContrast(
+                "${palette.key} orbital canopy subtitle vs surfaceContainerHigh",
+                subtitleColor,
+                scheme.surfaceContainerHigh,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            if (palette.key in expectedRegressions) {
+                checkedRegressions++
+            }
+        }
+        assertEquals(expectedRegressions.size, checkedRegressions)
     }
 
     @Test

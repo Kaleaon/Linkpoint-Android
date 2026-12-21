@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -445,6 +446,171 @@ class ThemedToolPanelStyleTest {
                     ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun frostedChromeGlassDisabledFallbackRestoresOpaqueContainerAndElevation() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val fallbackColor = Color(0xFF223344)
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            val styleGlassOff = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val modalGlassOff = modalChromeTokens(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val decoratedGlassOn = resolveDecoratedChromeSurfaceSpec(
+                pack = pack,
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                applySurfaceTreatment = true,
+                glassEnabled = true,
+            )
+            val decoratedGlassOff = resolveDecoratedChromeSurfaceSpec(
+                pack = pack,
+                color = cs.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                applySurfaceTreatment = true,
+                glassEnabled = false,
+            )
+
+            when (treatment) {
+                SurfaceTreatment.FROSTED -> {
+                    assertFalse(
+                        "${pack.key} FROSTED must disable shader backdrop when glassEnabled = false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED must return fallback color when glassEnabled = false",
+                        fallbackColor,
+                        resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} panelChromeStyle must use opaque panelSurface when glassEnabled = false",
+                        resolved.panelSurface,
+                        styleGlassOff.containerColor,
+                    )
+                    assertEquals(
+                        "${pack.key} modalChromeTokens must use opaqueSurfaceRef when glassEnabled = false",
+                        modalGlassOff.opaqueSurfaceRef,
+                        modalGlassOff.surfaceColor,
+                    )
+                    assertTrue("${pack.key} DecoratedChromeSurface uses shader when glassEnabled = true", decoratedGlassOn.usesShaderBackdrop)
+                    assertEquals(Color.Transparent, decoratedGlassOn.containerColor)
+                    assertEquals(0.dp, decoratedGlassOn.tonalElevation)
+                    assertEquals(0.dp, decoratedGlassOn.shadowElevation)
+
+                    assertFalse("${pack.key} DecoratedChromeSurface disables shader when glassEnabled = false", decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(cs.surfaceContainerHigh, decoratedGlassOff.containerColor)
+                    assertEquals(6.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(8.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.GLOSS -> {
+                    assertTrue(
+                        "${pack.key} GLOSS must remain shader-backed when glassEnabled = false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false),
+                    )
+                    assertEquals(Color.Transparent, styleGlassOff.containerColor)
+                    assertEquals(Color.Transparent, modalGlassOff.surfaceColor)
+                    assertTrue(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(Color.Transparent, decoratedGlassOff.containerColor)
+                    assertEquals(0.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(0.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(fallbackColor, resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false))
+                    assertEquals(resolved.panelSurface, styleGlassOff.containerColor)
+                    assertEquals(modalGlassOff.opaqueSurfaceRef, modalGlassOff.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(cs.surfaceContainerHigh, decoratedGlassOff.containerColor)
+                    assertEquals(6.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(8.dp, decoratedGlassOff.shadowElevation)
+                }
+            }
+        }
+
+        // Non-transparent fallback surface preserves non-zero elevation for ELEVATED policy
+        val orbitalElevation = chromeElevationFor(
+            shadowPolicy = ShadowPolicy.ELEVATED,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+            isTransparentSurface = false,
+        )
+        assertTrue("Opaque fallback tonal elevation must be > 0.dp", orbitalElevation.tonal > 0.dp)
+        assertTrue("Opaque fallback shadow elevation must be > 0.dp", orbitalElevation.shadow > 0.dp)
+    }
+
+    @Test
+    fun orbitalHudSurfaceAndModalChromeUseSurfaceContainerHighReference() {
+        val typo = Typography()
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val (_, hudRefBg) = hudSurfaceColors(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD hudSurfaceColors refBg must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                hudRefBg,
+            )
+
+            val modalGlassOn = modalChromeTokens(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                glassEnabled = true,
+            )
+            val modalGlassOff = modalChromeTokens(
+                pack = LayoutPacks.ORBITAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD modalChromeTokens opaqueSurfaceRef must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                modalGlassOn.opaqueSurfaceRef,
+            )
+            assertEquals(Color.Transparent, modalGlassOn.surfaceColor)
+            assertEquals(cs.surfaceContainerHigh, modalGlassOff.opaqueSurfaceRef)
+            assertEquals(cs.surfaceContainerHigh, modalGlassOff.surfaceColor)
         }
     }
 }

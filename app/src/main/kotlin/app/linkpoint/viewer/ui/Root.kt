@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -142,6 +143,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -3293,6 +3295,7 @@ private fun PolishedGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -3308,6 +3311,7 @@ private fun PolishedGlassShell(
                 containerColor = resolveChromeSurfaceContainerColor(
                     pack = state.layout,
                     fallbackContainerColor = cs.surfaceContainer,
+                    glassEnabled = glassEnabled,
                 ),
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
@@ -3316,6 +3320,7 @@ private fun PolishedGlassShell(
                         pack = state.layout,
                         accentColor = cs.primary,
                         colorScheme = cs,
+                        glassEnabled = glassEnabled,
                     )
                     .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
                     .testTag("shell_polished_rail"),
@@ -4788,6 +4793,12 @@ private fun PressEditorialShell(
     }
 }
 
+internal fun orbitalCanopySubtitleColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.primary,
+    bg = colorScheme.surfaceContainerHigh,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
 private fun OrbitalHudShell(
@@ -4898,7 +4909,7 @@ private fun OrbitalHudShell(
                         modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                         subtitleText = state.subtitle.uppercase(),
                         titleStyle = MaterialTheme.typography.titleSmall,
-                        subtitleColor = cs.primary,
+                        subtitleColor = orbitalCanopySubtitleColor(cs),
                         leadingContent = {
                             Box(
                                 Modifier
