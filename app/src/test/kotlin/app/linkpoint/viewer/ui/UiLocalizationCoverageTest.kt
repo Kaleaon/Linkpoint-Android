@@ -2367,7 +2367,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
-            "viewer/ui/WorldScreen.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
         )
 
         val scanFiles = buildList {

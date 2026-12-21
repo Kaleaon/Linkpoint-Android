@@ -131,6 +131,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            kotlin_file_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
+            kotlin_file_allowlist_path.write_text(
+                "# Stub Kotlin file size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             collect_as_state_allowlist_path = root / "tools/ci/collect_as_state_allowlist.txt"
             collect_as_state_allowlist_path.write_text(
                 "# Stub collectAsState allowlist for fixture tests.\n",

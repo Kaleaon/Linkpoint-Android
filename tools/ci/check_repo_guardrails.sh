@@ -66,7 +66,9 @@
 #  18. Rejects secret/credential template placeholders under pr_review in
 #      .revyl/config.yaml via tools/ci/check_revyl_config.py.
 #  19. Enforces the @Composable function line-count ratchet allowlist (default 600 lines)
-#      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt.
+#      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt,
+#      and the Kotlin production file line-count ratchet allowlist (default 2500 lines)
+#      via tools/ci/check_kotlin_file_size.py and tools/ci/kotlin_file_size_allowlist.txt.
 #  20. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
 #      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
 #      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
@@ -113,6 +115,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
+    "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
@@ -504,6 +507,7 @@ PY
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_composable_size.py --repo-root "$REPO_ROOT"
+./tools/ci/check_kotlin_file_size.py --repo-root "$REPO_ROOT"
 IMPORT_BUILD_BASE_REF=""
 if [ "${GITHUB_EVENT_NAME:-}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA:-}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
   IMPORT_BUILD_BASE_REF="${MERGE_GROUP_BASE_SHA}"
