@@ -691,7 +691,7 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
-    fun `ADPF timing fields exclude healthy GLES swap waits while preserving GPU backpressure inflation and skipped frames`() {
+    fun `ADPF timing fields report non-zero GPU durations on healthy and skipped frames while clamping swapInterval sleep`() {
         val coordinator = createCoordinator()
         val _ = coordinator.syncDisplayTelemetry(
             telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
@@ -702,7 +702,7 @@ class SharedFramePacingCoordinatorTest {
         )
         val target60Ns = 16_666_666L
 
-        // 1. Healthy Filament frame: no GPU backpressure inflation.
+        // 1. Healthy Filament frame without measured GPU wait: gpuDurationNanos remains 0L.
         var nowNs = 1_000_000_000L
         val baseline = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -715,8 +715,22 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(0L, baseline.adpfGpuDurationNanos)
         assertEquals(5_000_000L, baseline.adpfTotalDurationNanos)
 
-        // 2. Healthy frame with measured GPU timing (swapInterval == 1) forwards gpuWaitNanos to ADPF
-        // without inflating adpfTotalDurationNanos when backpressureActive is false.
+        // 1b. Healthy Filament frame with measured gpuWaitNanos reports non-zero adpfGpuDurationNanos.
+        nowNs += 16_666_667L
+        val filamentGpuWait = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            gpuWaitNanos = 2_500_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+        assertFalse(filamentGpuWait.deadlineMissed)
+        assertEquals(5_000_000L, filamentGpuWait.adpfCpuDurationNanos)
+        assertEquals(2_500_000L, filamentGpuWait.adpfGpuDurationNanos)
+        assertEquals(7_500_000L, filamentGpuWait.adpfTotalDurationNanos)
+
+        // 2. Healthy GLES frame with swapInterval == 1 reports measured GPU wait in ADPF GPU time.
         nowNs += 16_666_667L
         val glesSwapWait = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -730,13 +744,14 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(7_500_000L, glesSwapWait.effectiveFrameDurationNanos)
         assertEquals(4_500_000L, glesSwapWait.adpfCpuDurationNanos)
         assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
-        assertEquals(4_500_000L, glesSwapWait.adpfTotalDurationNanos)
+        assertEquals(7_500_000L, glesSwapWait.adpfTotalDurationNanos)
 
-        // 2b. Healthy GLES frame with swapInterval > 1 (e.g. 30 FPS on 60 Hz panel) also excludes display wait from ADPF GPU time.
-        val glesSwapInterval2 = coordinator.recordRenderedFrame(
+        // 2b. Healthy GLES frame with swapInterval == 2 (30 FPS on 60 Hz panel) clamps 1-vsync sleep
+        // (~16.67ms) from gpuWaitNanos so only excess GPU work above V-Sync sleep is reported.
+        val glesSwapInterval2Excess = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs + 33_333_333L,
             workNanos = 4_500_000L,
-            gpuWaitNanos = 16_000_000L,
+            gpuWaitNanos = 18_000_000L,
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
             targetFps = 30f,
@@ -744,13 +759,28 @@ class SharedFramePacingCoordinatorTest {
             swapInterval = 2,
         )
         nowNs += 33_333_333L
-        assertFalse(glesSwapInterval2.deadlineMissed)
-        assertEquals(4_500_000L, glesSwapInterval2.adpfCpuDurationNanos)
-        assertEquals(0L, glesSwapInterval2.adpfGpuDurationNanos)
-        assertEquals(4_500_000L, glesSwapInterval2.adpfTotalDurationNanos)
+        assertFalse(glesSwapInterval2Excess.deadlineMissed)
+        assertEquals(4_500_000L, glesSwapInterval2Excess.adpfCpuDurationNanos)
+        assertEquals(18_000_000L - target60Ns, glesSwapInterval2Excess.adpfGpuDurationNanos)
+        assertEquals(4_500_000L + (18_000_000L - target60Ns), glesSwapInterval2Excess.adpfTotalDurationNanos)
 
-        // 3. Filament explicitGpuFallenBehind inflates ADPF total duration past target interval
-        // without fabricating a synthetic GPU duration when gpuWaitNanos is omitted.
+        // 2c. Healthy GLES frame with swapInterval == 2 where gpuWaitNanos <= 1-vsync sleep clamps to 0L.
+        val glesSwapInterval2PureSleep = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs + 33_333_333L,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 12_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 2,
+        )
+        nowNs += 33_333_333L
+        assertEquals(4_500_000L, glesSwapInterval2PureSleep.adpfCpuDurationNanos)
+        assertEquals(0L, glesSwapInterval2PureSleep.adpfGpuDurationNanos)
+        assertEquals(4_500_000L, glesSwapInterval2PureSleep.adpfTotalDurationNanos)
+
+        // 3. Filament explicitGpuFallenBehind inflates ADPF total and attributes excess above CPU to GPU.
         nowNs += 16_666_667L
         val gpuBehind = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -764,10 +794,10 @@ class SharedFramePacingCoordinatorTest {
             "GPU-behind frame must inflate ADPF total duration above 60 Hz target",
             gpuBehind.adpfTotalDurationNanos > target60Ns,
         )
-        assertEquals(0L, gpuBehind.adpfGpuDurationNanos)
+        assertEquals(gpuBehind.adpfTotalDurationNanos - 4_000_000L, gpuBehind.adpfGpuDurationNanos)
 
-        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval while
-        // reporting only the measured GLES gpuWaitNanos when swapInterval <= 1.
+        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval and
+        // attributes the non-CPU overrun to adpfGpuDurationNanos.
         nowNs += 33_333_333L
         val missed = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -780,23 +810,9 @@ class SharedFramePacingCoordinatorTest {
         assertTrue(missed.deadlineMissed)
         assertEquals(5_000_000L, missed.adpfCpuDurationNanos)
         assertEquals(33_333_333L, missed.adpfTotalDurationNanos)
-        assertEquals(8_000_000L, missed.adpfGpuDurationNanos)
+        assertEquals(33_333_333L - 5_000_000L, missed.adpfGpuDurationNanos)
 
-        // 5. GLES swapInterval > 1 excludes V-Sync idle wait from adpfGpuDurationNanos.
-        nowNs += 33_333_333L
-        val swapInterval2 = coordinator.recordRenderedFrame(
-            frameTimeNanos = nowNs,
-            workNanos = 4_500_000L,
-            gpuWaitNanos = 12_000_000L,
-            batterySaverEnabled = false,
-            thermalPressure = ThermalPressure.NONE,
-            targetFps = 30f,
-            swapInterval = 2,
-        )
-        assertEquals(4_500_000L, swapInterval2.adpfCpuDurationNanos)
-        assertEquals(0L, swapInterval2.adpfGpuDurationNanos)
-
-        // 6. Skipped beginFrame emits inflated ADPF overrun total duration with 0L GPU duration
+        // 5. Skipped beginFrame emits inflated ADPF overrun total duration with non-zero GPU duration
         // while keeping effectiveFrameDurationNanos == 0.
         val skipped = coordinator.recordSkippedFrame(
             batterySaverEnabled = false,
@@ -809,7 +825,79 @@ class SharedFramePacingCoordinatorTest {
             "Skipped frame must report overrun ADPF total duration above 60 Hz target",
             skipped.adpfTotalDurationNanos > target60Ns,
         )
-        assertEquals(0L, skipped.adpfGpuDurationNanos)
+        assertEquals(skipped.adpfTotalDurationNanos - 500_000L, skipped.adpfGpuDurationNanos)
+        assertTrue("Skipped frame must report non-zero ADPF GPU duration", skipped.adpfGpuDurationNanos > 0L)
+    }
+
+    @Test
+    fun `ADPF GPU duration forwards non-zero gpuDurationNanos into RenderPerformanceHintController on API 35+`() {
+        val reportedGpuDurations = mutableListOf<Long>()
+        val reportedTotalDurations = mutableListOf<Long>()
+        val fakeAdapter = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                reportedTotalDurations += actualDurationNanos
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                reportedTotalDurations += totalDurationNanos
+                reportedGpuDurations += gpuDurationNanos
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {}
+            override fun close() {}
+        }
+        val controller = RenderPerformanceHintController(
+            sdkInt = android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> fakeAdapter },
+            tidProvider = { 1234 },
+        )
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val rendered = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 5_000_000L,
+            gpuWaitNanos = 3_200_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        controller.reportActualWorkDuration(
+            totalDurationNanos = rendered.adpfTotalDurationNanos,
+            cpuDurationNanos = rendered.adpfCpuDurationNanos,
+            gpuDurationNanos = rendered.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = 995_000_000L,
+            targetFps = 60f,
+        )
+
+        val skipped = coordinator.recordSkippedFrame(
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            workNanos = 400_000L,
+        )
+        controller.reportActualWorkDuration(
+            totalDurationNanos = skipped.adpfTotalDurationNanos,
+            cpuDurationNanos = skipped.adpfCpuDurationNanos,
+            gpuDurationNanos = skipped.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = 1_016_000_000L,
+            targetFps = 60f,
+        )
+
+        assertEquals(2, reportedGpuDurations.size)
+        assertEquals(3_200_000L, reportedGpuDurations[0])
+        assertTrue("Skipped frame must forward non-zero GPU duration to ADPF", reportedGpuDurations[1] > 0L)
+        assertEquals(8_200_000L, reportedTotalDurations[0])
+        assertTrue(reportedTotalDurations[1] > 16_666_666L)
     }
 
     @Test
@@ -867,7 +955,7 @@ class SharedFramePacingCoordinatorTest {
         )
         assertEquals(5_200_000L, result.adpfCpuDurationNanos)
         assertEquals(7_400_000L, result.adpfGpuDurationNanos)
-        assertEquals(5_200_000L, result.adpfTotalDurationNanos)
+        assertEquals(12_600_000L, result.adpfTotalDurationNanos)
 
         controller.reportActualWorkDuration(
             totalDurationNanos = result.adpfTotalDurationNanos,
@@ -876,7 +964,7 @@ class SharedFramePacingCoordinatorTest {
             workPeriodStartTimestampNanos = workStartNs,
             targetFps = 60f,
         )
-        assertEquals(5_200_000L, reportedTotal)
+        assertEquals(12_600_000L, reportedTotal)
         assertEquals(5_200_000L, reportedCpu)
         assertEquals(7_400_000L, reportedGpu)
         assertEquals(workStartNs, reportedStart)
@@ -2046,7 +2134,7 @@ class SharedFramePacingCoordinatorTest {
             gpuWaitNanos = 2_000_000L,
         )
         assertEquals(2_000_000L, baseline.adpfGpuDurationNanos)
-        assertEquals(6_000_000L, baseline.adpfTotalDurationNanos)
+        assertEquals(8_000_000L, baseline.adpfTotalDurationNanos)
 
         // Explicit Filament GPU backpressure with non-zero frameSwapPhaseNs -> non-zero adpfGpuDurationNanos.
         val swapWaitNanos = 8_500_000L
@@ -2059,7 +2147,8 @@ class SharedFramePacingCoordinatorTest {
             targetFps = 60f,
             gpuWaitNanos = swapWaitNanos,
         )
-        assertEquals(swapWaitNanos, underBackpressure.adpfGpuDurationNanos)
+        assertTrue(underBackpressure.adpfGpuDurationNanos >= swapWaitNanos)
+        assertEquals(underBackpressure.adpfTotalDurationNanos - 6_000_000L, underBackpressure.adpfGpuDurationNanos)
         assertTrue(underBackpressure.adpfTotalDurationNanos >= 6_000_000L + swapWaitNanos)
 
         // Deadline overrun driven by swap wait alone also reports non-zero adpfGpuDurationNanos.
