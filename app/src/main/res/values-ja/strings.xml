@@ -5897,6 +5897,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">認証アプリから6桁のコード</string>
     <string name="shell_login_add_custom_grid">カスタムグリッドを追加する</string>
     <string name="shell_login_add_custom_grid_2">カスタムグリッドを追加</string>
+    <string name="shell_login_add_custom_tile">+ カスタム</string>
     <string name="shell_login_add_grid">グリッドを追加</string>
     <string name="shell_login_add_grid_failed_error">カスタムグリッドを追加できませんでした</string>
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
@@ -5940,6 +5941,7 @@
     <string name="shell_login_create_account">アカウントの作成</string>
     <string name="shell_login_crt_off">CRT:オフ</string>
     <string name="shell_login_crt_on">CRT:オン</string>
+    <string name="shell_login_custom_profile">— カスタムプロフィール —</string>
     <string name="shell_login_custom_region_or_slurl">カスタム領域またはSLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // グリッドオース</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
@@ -5974,6 +5976,8 @@
     <string name="shell_login_mfa_optional_label">認証コード（任意）</string>
     <string name="shell_login_mfa_required_label">認証コード（必須）</string>
     <string name="shell_login_mfa_wait_next_code">認証アプリで次の6桁コードが表示されるのを待ってから再試行してください。</string>
+    <string name="shell_login_mode_grid">グリッドログイン</string>
+    <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
@@ -5994,6 +5998,7 @@
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
     <string name="shell_login_remember_name">このデバイスに名前を記憶する</string>
     <string name="shell_login_remove_account_cd">保存されたアカウント %1$s を削除</string>
+    <string name="shell_login_remove_profile">削除</string>
     <string name="shell_login_reset_password">パスワードの再設定</string>
     <string name="shell_login_save_password_encrypted">パスワードを保存（暗号化）</string>
     <string name="shell_login_saved_accounts">保存されたアカウント</string>
@@ -7795,8 +7800,12 @@
     <string name="transactions_30d_outflow">30日間の支出</string>
     <string name="transactions_7d_inflow">7日間の収入</string>
     <string name="transactions_7d_outflow">7日間の支出</string>
+    <string name="transactions_action_profile">プロフィール</string>
+    <string name="transactions_action_view_profile">プロフィールを表示</string>
+    <string name="transactions_action_view_receipt">領収書を表示</string>
     <string name="transactions_all_inflow">全期間の収入</string>
     <string name="transactions_all_outflow">全期間の支出</string>
+    <string name="transactions_approx_usd_format">約 $%1$s USD（目安）</string>
     <string name="transactions_budget_over_pill">上限超過 +%1$s</string>
     <string name="transactions_buy_linden">L$を購入</string>
     <string name="transactions_buy_lindex_error">LindeXの購入ページを開けませんでした。</string>
@@ -7808,6 +7817,10 @@
     <string name="transactions_daily_budget_over">1日の上限に到達（+L$ %1$d 超過）</string>
     <string name="transactions_daily_budget_progress">今日 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">1日のL$予算</string>
+    <string name="transactions_direction_failed_cd">送金失敗</string>
+    <string name="transactions_direction_incoming_cd">入金</string>
+    <string name="transactions_direction_outgoing_cd">支払い</string>
+    <string name="transactions_direction_system_cd">システム通知</string>
     <string name="transactions_export_csv">CSV出力</string>
     <string name="transactions_export_csv_failed">CSV出力に失敗しました: %1$s</string>
     <string name="transactions_export_csv_open_error">CSV出力先を開けませんでした</string>
@@ -7829,6 +7842,7 @@
     <string name="transactions_guardrails_saved">支出ガード設定を保存しました。</string>
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
+    <string name="transactions_hero_approx_usd_format">約 $%1$s USD（目安、~%2$s L$/USD）</string>
     <string name="transactions_insights_title">分析と支出ガード</string>
     <string name="transactions_net_flow">純収支</string>
     <string name="transactions_no_matches">現在のフィルターに一致する取引はありません。</string>
@@ -10264,6 +10278,8 @@
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
     <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s は販売されていません</string>
+    <string name="world_quick_buy_sale_details_failed">%1$s の販売詳細を読み込めませんでした</string>
     <string name="world_quick_prefs_always_run">常に走る</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>

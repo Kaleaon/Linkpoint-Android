@@ -5897,6 +5897,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
     <string name="shell_login_add_custom_grid_2">사용자 정의 그리드 추가</string>
+    <string name="shell_login_add_custom_tile">+ 사용자 지정</string>
     <string name="shell_login_add_grid">그리드 추가</string>
     <string name="shell_login_add_grid_failed_error">사용자 지정 그리드를 추가할 수 없습니다</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · 그리드 액세스</string>
@@ -5940,6 +5941,7 @@
     <string name="shell_login_create_account">계정 만들기</string>
     <string name="shell_login_crt_off">CRT:꺼짐</string>
     <string name="shell_login_crt_on">CRT:켜짐</string>
+    <string name="shell_login_custom_profile">— 사용자 지정 프로필 —</string>
     <string name="shell_login_custom_region_or_slurl">사용자 정의 지역 또는 SLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID의 장점</string>
     <string name="shell_login_delete_grid_cd">%1$s 삭제</string>
@@ -5974,6 +5976,8 @@
     <string name="shell_login_mfa_optional_label">인증 코드(선택)</string>
     <string name="shell_login_mfa_required_label">인증 코드(필수)</string>
     <string name="shell_login_mfa_wait_next_code">인증 앱에서 다음 6자리 코드가 생성될 때까지 기다린 후 다시 시도하세요.</string>
+    <string name="shell_login_mode_grid">그리드 로그인</string>
+    <string name="shell_login_mode_offline">오프라인</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
@@ -5994,6 +5998,7 @@
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>
     <string name="shell_login_remove_account_cd">저장된 계정 %1$s 삭제</string>
+    <string name="shell_login_remove_profile">제거</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
     <string name="shell_login_saved_accounts">계정 저장</string>
@@ -7795,8 +7800,12 @@
     <string name="transactions_30d_outflow">30일 지출</string>
     <string name="transactions_7d_inflow">7일 수입</string>
     <string name="transactions_7d_outflow">7일 지출</string>
+    <string name="transactions_action_profile">프로필</string>
+    <string name="transactions_action_view_profile">프로필 보기</string>
+    <string name="transactions_action_view_receipt">영수증 보기</string>
     <string name="transactions_all_inflow">전체 수입</string>
     <string name="transactions_all_outflow">전체 지출</string>
+    <string name="transactions_approx_usd_format">약 $%1$s USD (추정)</string>
     <string name="transactions_budget_over_pill">한도 초과 +%1$s</string>
     <string name="transactions_buy_linden">L$ 구매</string>
     <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
@@ -7808,6 +7817,10 @@
     <string name="transactions_daily_budget_over">일일 한도 도달 (+L$ %1$d 초과)</string>
     <string name="transactions_daily_budget_progress">오늘 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">일일 L$ 예산</string>
+    <string name="transactions_direction_failed_cd">송금 실패</string>
+    <string name="transactions_direction_incoming_cd">입금</string>
+    <string name="transactions_direction_outgoing_cd">결제</string>
+    <string name="transactions_direction_system_cd">시스템 알림</string>
     <string name="transactions_export_csv">CSV 내보내기</string>
     <string name="transactions_export_csv_failed">CSV 내보내기 실패: %1$s</string>
     <string name="transactions_export_csv_open_error">CSV 대상을 열 수 없습니다</string>
@@ -7829,6 +7842,7 @@
     <string name="transactions_guardrails_saved">지출 가드레일이 저장되었습니다.</string>
     <string name="transactions_guardrails_single_limit_label">단일 결제 경고 기준 (L$, 0 = 끔)</string>
     <string name="transactions_guardrails_title">L$ 지출 가드레일</string>
+    <string name="transactions_hero_approx_usd_format">약 $%1$s USD (추정, ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">인사이트 및 지출 한도</string>
     <string name="transactions_net_flow">순흐름</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
@@ -10264,6 +10278,8 @@
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
     <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s은(는) 판매 중이 아닙니다</string>
+    <string name="world_quick_buy_sale_details_failed">%1$s 판매 세부 정보를 불러올 수 없습니다</string>
     <string name="world_quick_prefs_always_run">항상 달리기</string>
     <string name="world_quick_prefs_audio_camera">카메라</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>

@@ -6243,6 +6243,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos do aplicativo autenticador.</string>
     <string name="shell_login_add_custom_grid">Adicione uma grade personalizada</string>
     <string name="shell_login_add_custom_grid_2">Adicionar grade personalizada</string>
+    <string name="shell_login_add_custom_tile">+ Personalizada</string>
     <string name="shell_login_add_grid">Adicionar grade</string>
     <string name="shell_login_add_grid_failed_error">Não foi possível adicionar a grade personalizada</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass - Acesso à grade</string>
@@ -6288,6 +6289,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Criar conta.</string>
     <string name="shell_login_crt_off">CRT:NÃO</string>
     <string name="shell_login_crt_on">CRT:SIM</string>
+    <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Região personalizada ou SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">REDE // GRID AUTH</string>
     <string name="shell_login_delete_grid_cd">Excluir %1$s</string>
@@ -6322,6 +6324,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Código do autenticador (opcional)</string>
     <string name="shell_login_mfa_required_label">Código do autenticador (obrigatório)</string>
     <string name="shell_login_mfa_wait_next_code">Aguarde o próximo código de 6 dígitos no seu aplicativo autenticador e tente novamente.</string>
+    <string name="shell_login_mode_grid">Login na grade</string>
+    <string name="shell_login_mode_offline">Modo offline</string>
     <string name="shell_login_need_help_logging_in">Precisa de ajuda para entrar?</string>
     <string name="shell_login_orbital_cockpit_link">LINK DE COCKPIT ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles e atalhos</string>
@@ -6342,6 +6346,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Região, Região/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Lembrar meu nome neste dispositivo</string>
     <string name="shell_login_remove_account_cd">Remover conta salva %1$s</string>
+    <string name="shell_login_remove_profile">Remover</string>
     <string name="shell_login_reset_password">Reinicie a senha</string>
     <string name="shell_login_save_password_encrypted">Salvar senha (criptografada)</string>
     <string name="shell_login_saved_accounts">Contas salvas</string>
@@ -8239,8 +8244,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_30d_outflow">Saídas (30 dias)</string>
     <string name="transactions_7d_inflow">Entradas (7 dias)</string>
     <string name="transactions_7d_outflow">Saídas (7 dias)</string>
+    <string name="transactions_action_profile">Perfil</string>
+    <string name="transactions_action_view_profile">Ver perfil</string>
+    <string name="transactions_action_view_receipt">Ver recibo</string>
     <string name="transactions_all_inflow">Entradas totais</string>
     <string name="transactions_all_outflow">Saídas totais</string>
+    <string name="transactions_approx_usd_format">≈ US$ %1$s (aprox.)</string>
     <string name="transactions_budget_over_pill">Limite excedido +%1$s</string>
     <string name="transactions_buy_linden">Comprar L$</string>
     <string name="transactions_buy_lindex_error">Não foi possível abrir a página de cobrança do LindeX.</string>
@@ -8252,6 +8261,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_daily_budget_over">Limite diário atingido (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d hoje</string>
     <string name="transactions_daily_budget_title">Orçamento diário L$</string>
+    <string name="transactions_direction_failed_cd">Transferência falhou</string>
+    <string name="transactions_direction_incoming_cd">Crédito recebido</string>
+    <string name="transactions_direction_outgoing_cd">Pagamento enviado</string>
+    <string name="transactions_direction_system_cd">Aviso do sistema</string>
     <string name="transactions_export_csv">Exportar CSV</string>
     <string name="transactions_export_csv_failed">Falha ao exportar CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">Não foi possível abrir o destino CSV</string>
@@ -8275,6 +8288,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_guardrails_saved">Limites de gasto salvos.</string>
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
+    <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (aprox., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Análises e limites</string>
     <string name="transactions_net_flow">Fluxo líquido</string>
     <string name="transactions_no_matches">Nenhuma transferência corresponde ao filtro atual.</string>
@@ -10884,6 +10898,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_section_quick_presets">Predefinições rápidas de pose</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s não está à venda</string>
+    <string name="world_quick_buy_sale_details_failed">Não foi possível carregar os detalhes de venda de %1$s</string>
     <string name="world_quick_prefs_always_run">Correr sempre</string>
     <string name="world_quick_prefs_audio_camera">Câmera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>

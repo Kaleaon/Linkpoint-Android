@@ -5905,13 +5905,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_named_github_cd">Send bug report %1$s to GitHub</string>
     <string name="shell_bug_report_send_pending_now">Send Pending Reports Now (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Send pending bug reports to configured logging endpoint now</string>
-    <string name="shell_bug_report_send_to_endpoint">Send to Reporting Endpoint</string>
+    <string name="shell_bug_report_send_to_endpoint">Send Diagnostic Report</string>
     <plurals name="shell_bug_report_sending_pending">
         <item quantity="one">Sending %1$d pending report to reporting endpoint…</item>
         <item quantity="other">Sending %1$d pending reports to reporting endpoint…</item>
     </plurals>
     <string name="shell_bug_report_sending_reports">Sending Reports…</string>
-    <string name="shell_bug_report_sending_to_endpoint">Sending to Endpoint…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Sending Report…</string>
     <string name="shell_bug_report_session_diag_profile_title">Session Diagnostics · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Session Diagnostics</string>
     <string name="shell_bug_report_shader_error_detail">Error: %1$s</string>
@@ -6030,7 +6030,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_retry">Retry</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
     <string name="shell_error_recovery_safe_home">Safe Home</string>
-    <string name="shell_error_recovery_send_report_cd">Send recovery error bug report to reporting endpoint</string>
+    <string name="shell_error_recovery_send_report_cd">Send recovery diagnostic report</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
@@ -6093,6 +6093,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code from authenticator app</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>
     <string name="shell_login_add_custom_grid_2">Add Custom Grid</string>
+    <string name="shell_login_add_custom_tile">+ Custom</string>
     <string name="shell_login_add_grid">Add Grid</string>
     <string name="shell_login_add_grid_failed_error">Could not add custom grid</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Grid Access</string>
@@ -6137,6 +6138,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Create account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
+    <string name="shell_login_custom_profile">— Custom Profile —</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
     <string name="shell_login_delete_grid_cd">Delete %1$s</string>
@@ -6172,6 +6174,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Authenticator code (optional)</string>
     <string name="shell_login_mfa_required_label">Authenticator code (required)</string>
     <string name="shell_login_mfa_wait_next_code">Wait for the next 6-digit code in your authenticator app and try again.</string>
+    <string name="shell_login_mode_grid">Grid Login</string>
+    <string name="shell_login_mode_offline">Offline</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_overlay_controls">Controls &amp; Keybindings</string>
@@ -6192,6 +6196,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
     <string name="shell_login_remove_account_cd">Remove saved account %1$s</string>
+    <string name="shell_login_remove_profile">Remove</string>
     <string name="shell_login_reset_password">Reset password</string>
     <string name="shell_login_save_password_encrypted">Save password (encrypted)</string>
     <string name="shell_login_saved_accounts">Saved Accounts</string>
@@ -8045,8 +8050,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_30d_outflow">30-Day Outflow</string>
     <string name="transactions_7d_inflow">7-Day Inflow</string>
     <string name="transactions_7d_outflow">7-Day Outflow</string>
+    <string name="transactions_action_profile">Profile</string>
+    <string name="transactions_action_view_profile">View Profile</string>
+    <string name="transactions_action_view_receipt">View Receipt</string>
     <string name="transactions_all_inflow">All-Time Inflow</string>
     <string name="transactions_all_outflow">All-Time Outflow</string>
+    <string name="transactions_approx_usd_format">≈ $%1$s USD (est.)</string>
     <string name="transactions_budget_over_pill">Over cap +%1$s</string>
     <string name="transactions_buy_linden">Buy L$</string>
     <string name="transactions_buy_lindex_error">Could not open LindeX billing page.</string>
@@ -8058,6 +8067,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_daily_budget_over" tools:ignore="PluralsCandidate">Daily limit reached (+L$ %1$d over)</string>
     <string name="transactions_daily_budget_progress" tools:ignore="PluralsCandidate">L$ %1$d / L$ %2$d today</string>
     <string name="transactions_daily_budget_title">Daily L$ Budget</string>
+    <string name="transactions_direction_failed_cd">Failed transfer</string>
+    <string name="transactions_direction_incoming_cd">Incoming credit</string>
+    <string name="transactions_direction_outgoing_cd">Outgoing payment</string>
+    <string name="transactions_direction_system_cd">System notice</string>
     <string name="transactions_export_csv">Export CSV</string>
     <string name="transactions_export_csv_failed">CSV export failed: %1$s</string>
     <string name="transactions_export_csv_open_error">Unable to open CSV destination</string>
@@ -8080,6 +8093,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_guardrails_saved">Spend guardrails saved.</string>
     <string name="transactions_guardrails_single_limit_label">Single-payment warning threshold (L$, 0 = off)</string>
     <string name="transactions_guardrails_title">L$ Spend Guardrails</string>
+    <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (est., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Insights &amp; Guardrails</string>
     <string name="transactions_net_flow">Net Flow</string>
     <string name="transactions_no_matches">No transfers match your current filter.</string>
@@ -10608,6 +10622,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>
+    <string name="world_quick_buy_sale_details_failed">Unable to load sale details for %1$s</string>
     <string name="world_quick_prefs_always_run">Always Run</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>

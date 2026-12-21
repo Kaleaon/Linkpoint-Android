@@ -6762,6 +6762,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">رمز 6 أرقام من نظام التوثيق</string>
     <string name="shell_login_add_custom_grid">إضافة الشبكة العرفية</string>
     <string name="shell_login_add_custom_grid_2">إضافة شبكة مخصصة</string>
+    <string name="shell_login_add_custom_tile">+ مخصّص</string>
     <string name="shell_login_add_grid">(أضف (غريد</string>
     <string name="shell_login_add_grid_failed_error">تعذّرت إضافة الشبكة المخصصة</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · الوصول إلى الشبكة</string>
@@ -6810,6 +6811,7 @@
     <string name="shell_login_create_account">حساب الإنشاءات</string>
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
+    <string name="shell_login_custom_profile">— ملف شخصي مخصّص —</string>
     <string name="shell_login_custom_region_or_slurl">المنطقة العرفية أو (سلورل)…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // مصادقة الشبكة</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
@@ -6844,6 +6846,8 @@
     <string name="shell_login_mfa_optional_label">رمز المصادقة (اختياري)</string>
     <string name="shell_login_mfa_required_label">رمز المصادقة (مطلوب)</string>
     <string name="shell_login_mfa_wait_next_code">انتظر الرمز التالي المكوّن من 6 أرقام في تطبيق المصادقة وحاول مجددًا.</string>
+    <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
+    <string name="shell_login_mode_offline">دون اتصال</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
     <string name="shell_login_orbital_cockpit_link">رابط قمرة القيادة المدارية</string>
     <string name="shell_login_overlay_controls">عناصر التحكم واختصارات المفاتيح</string>
@@ -6864,6 +6868,7 @@
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
     <string name="shell_login_remember_name">تذكّر اسمي على هذا الجهاز</string>
     <string name="shell_login_remove_account_cd">إزالة الحساب المحفوظ %1$s</string>
+    <string name="shell_login_remove_profile">إزالة</string>
     <string name="shell_login_reset_password">إعادة كلمة السر</string>
     <string name="shell_login_save_password_encrypted">حفظ كلمة المرور (مشفّرة)</string>
     <string name="shell_login_saved_accounts">الحسابات المحتفظ بها</string>
@@ -8905,8 +8910,12 @@
     <string name="transactions_30d_outflow">مصروفات 30 يومًا</string>
     <string name="transactions_7d_inflow">إيرادات 7 أيام</string>
     <string name="transactions_7d_outflow">مصروفات 7 أيام</string>
+    <string name="transactions_action_profile">الملف الشخصي</string>
+    <string name="transactions_action_view_profile">عرض الملف الشخصي</string>
+    <string name="transactions_action_view_receipt">عرض الإيصال</string>
     <string name="transactions_all_inflow">إجمالي الإيرادات</string>
     <string name="transactions_all_outflow">إجمالي المصروفات</string>
+    <string name="transactions_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا)</string>
     <string name="transactions_budget_over_pill">تجاوز الحد ⁦+%1$s⁩</string>
     <string name="transactions_buy_linden">شراء L$</string>
     <string name="transactions_buy_lindex_error">تعذر فتح صفحة فوترة LindeX.</string>
@@ -8918,6 +8927,10 @@
     <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (⁦+L$ %1$d⁩ إضافي)</string>
     <string name="transactions_daily_budget_progress">⁦L$ %1$d⁩ / ⁦L$ %2$d⁩ اليوم</string>
     <string name="transactions_daily_budget_title">الميزانية اليومية L$</string>
+    <string name="transactions_direction_failed_cd">تحويل فاشل</string>
+    <string name="transactions_direction_incoming_cd">رصيد وارد</string>
+    <string name="transactions_direction_outgoing_cd">دفعة صادرة</string>
+    <string name="transactions_direction_system_cd">إشعار النظام</string>
     <string name="transactions_export_csv">تصدير CSV</string>
     <string name="transactions_export_csv_failed">فشل تصدير CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">تعذر فتح وجهة CSV</string>
@@ -8944,6 +8957,7 @@
     <string name="transactions_guardrails_saved">تم حفظ ضوابط الإنفاق.</string>
     <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (L$، 0 = إيقاف)</string>
     <string name="transactions_guardrails_title">ضوابط إنفاق L$</string>
+    <string name="transactions_hero_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا، ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">التحليلات وضوابط الإنفاق</string>
     <string name="transactions_net_flow">صافي التدفق</string>
     <string name="transactions_no_matches">لا توجد تحويلات تطابق الفلتر الحالي.</string>
@@ -11814,6 +11828,8 @@
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
+    <string name="world_quick_buy_sale_details_failed">تعذر تحميل تفاصيل بيع %1$s</string>
     <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>

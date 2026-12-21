@@ -6416,6 +6416,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">6-значный код из приложения-аутентификатора</string>
     <string name="shell_login_add_custom_grid">Добавить свой грид</string>
     <string name="shell_login_add_custom_grid_2">Добавить свой грид</string>
+    <string name="shell_login_add_custom_tile">+ Свой грид</string>
     <string name="shell_login_add_grid">Добавить грид</string>
     <string name="shell_login_add_grid_failed_error">Не удалось добавить пользовательский грид</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Доступ к гриду</string>
@@ -6462,6 +6463,7 @@
     <string name="shell_login_create_account">Создать аккаунт</string>
     <string name="shell_login_crt_off">CRT:ВЫКЛ</string>
     <string name="shell_login_crt_on">CRT:ВКЛ</string>
+    <string name="shell_login_custom_profile">— Другой профиль —</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
@@ -6496,6 +6498,8 @@
     <string name="shell_login_mfa_optional_label">Код аутентификатора (необязательно)</string>
     <string name="shell_login_mfa_required_label">Код аутентификатора (обязательно)</string>
     <string name="shell_login_mfa_wait_next_code">Дождитесь следующего 6-значного кода в приложении-аутентификаторе и попробуйте снова.</string>
+    <string name="shell_login_mode_grid">Вход в грид</string>
+    <string name="shell_login_mode_offline">Автономно</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
     <string name="shell_login_orbital_cockpit_link">ОРБИТАЛЬНЫЙ КАНАЛ СВЯЗИ</string>
     <string name="shell_login_overlay_controls">Управление и клавиши</string>
@@ -6516,6 +6520,7 @@
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
     <string name="shell_login_remove_account_cd">Удалить сохранённый аккаунт %1$s</string>
+    <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>
@@ -8461,8 +8466,12 @@
     <string name="transactions_30d_outflow">Расход за 30 дней</string>
     <string name="transactions_7d_inflow">Доход за 7 дней</string>
     <string name="transactions_7d_outflow">Расход за 7 дней</string>
+    <string name="transactions_action_profile">Профиль</string>
+    <string name="transactions_action_view_profile">Открыть профиль</string>
+    <string name="transactions_action_view_receipt">Показать чек</string>
     <string name="transactions_all_inflow">Общий доход</string>
     <string name="transactions_all_outflow">Общий расход</string>
+    <string name="transactions_approx_usd_format">≈ $%1$s USD (прибл.)</string>
     <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
     <string name="transactions_buy_linden">Купить L$</string>
     <string name="transactions_buy_lindex_error">Не удалось открыть страницу оплаты LindeX.</string>
@@ -8474,6 +8483,10 @@
     <string name="transactions_daily_budget_over">Дневной лимит достигнут (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d сегодня</string>
     <string name="transactions_daily_budget_title">Дневной бюджет L$</string>
+    <string name="transactions_direction_failed_cd">Ошибка перевода</string>
+    <string name="transactions_direction_incoming_cd">Входящее зачисление</string>
+    <string name="transactions_direction_outgoing_cd">Исходящий платёж</string>
+    <string name="transactions_direction_system_cd">Системное уведомление</string>
     <string name="transactions_export_csv">Экспорт CSV</string>
     <string name="transactions_export_csv_failed">Ошибка экспорта CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">Не удалось открыть место сохранения CSV</string>
@@ -8498,6 +8511,7 @@
     <string name="transactions_guardrails_saved">Лимиты расходов сохранены.</string>
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
+    <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (прибл., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Аналитика и лимиты</string>
     <string name="transactions_net_flow">Чистый поток</string>
     <string name="transactions_no_matches">Нет переводов, соответствующих текущему фильтру.</string>
@@ -11194,6 +11208,8 @@
     <string name="world_poser_section_quick_presets">Быстрые заготовки поз</string>
     <string name="world_posture_controls_cd">Управление позой</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · масштаб %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s не продаётся</string>
+    <string name="world_quick_buy_sale_details_failed">Не удалось загрузить сведения о продаже %1$s</string>
     <string name="world_quick_prefs_always_run">Всегда бежать</string>
     <string name="world_quick_prefs_audio_camera">Камера</string>
     <string name="world_quick_prefs_audio_chat">Чат</string>
