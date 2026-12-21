@@ -236,7 +236,7 @@ class NotificationChannelSoundReconcilerRobolectricTest {
     }
 
     @Test
-    fun ensureChannelsRegistrationReconcilesStaleSoundsOnceAndPreservesOsCustomizations() {
+    fun ensureChannelsRegistrationPreservesOsSoundCustomizationsWithoutRotating() {
         val prefs = Prefs(app)
         val defaultNotifUri = defaultNotificationUri()
         val defaultRingUri = defaultRingtoneUri()
@@ -250,7 +250,7 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             .build()
 
         // 1. BackgroundNotificationManager / AndroidBackgroundNotificationPoster.ensureChannelsRegistered
-        val stalePrivateIm = NotificationChannel(
+        val customPrivateIm = NotificationChannel(
             BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1),
             "Private IMs",
             NotificationManager.IMPORTANCE_LOW,
@@ -259,11 +259,11 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             setBypassDnd(true)
             setShowBadge(false)
         }
-        nm.createNotificationChannel(stalePrivateIm)
+        nm.createNotificationChannel(customPrivateIm)
         prefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, Prefs.NOTIFICATION_TONE_SILENT)
 
         val updatedRevisions = LinkedHashMap<BackgroundNotificationChannel, Int>()
-        val poster1 = AndroidBackgroundNotificationPoster(
+        val poster = AndroidBackgroundNotificationPoster(
             context = app,
             channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
             onChannelRevisionUpdated = { ch, rev ->
@@ -271,33 +271,17 @@ class NotificationChannelSoundReconcilerRobolectricTest {
                 updatedRevisions[ch] = rev
             },
         )
-        poster1.ensureChannelsRegistered()
+        poster.ensureChannelsRegistered()
 
-        assertEquals(2, updatedRevisions[BackgroundNotificationChannel.PRIVATE_IM])
-        assertEquals(2, prefs.notificationChannelRevision(BackgroundNotificationChannel.PRIVATE_IM.channelId))
-        assertNull(nm.getNotificationChannel("private_im_v1"))
-        val privateImV2 = nm.getNotificationChannel("private_im_v2")
-        assertNotNull(privateImV2)
-        assertNull(privateImV2!!.sound)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, privateImV2.importance)
-        assertTrue(privateImV2.canBypassDnd())
-        assertFalse(privateImV2.canShowBadge())
-
-        // Second registration on a fresh cold-start poster must not rotate again
-        updatedRevisions.clear()
-        val poster2 = AndroidBackgroundNotificationPoster(
-            context = app,
-            channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
-            onChannelRevisionUpdated = { ch, rev ->
-                prefs.setNotificationChannelRevision(ch.channelId, rev)
-                updatedRevisions[ch] = rev
-            },
-        )
-        poster2.ensureChannelsRegistered()
-        assertTrue("No channels should rotate when sounds already match", updatedRevisions.isEmpty())
-        assertEquals(2, prefs.notificationChannelRevision(BackgroundNotificationChannel.PRIVATE_IM.channelId))
-        assertNotNull(nm.getNotificationChannel("private_im_v2"))
-        assertNull(nm.getNotificationChannel("private_im_v3"))
+        assertTrue("Normal registration must not rotate OS-customized channels", updatedRevisions.isEmpty())
+        assertEquals(1, prefs.notificationChannelRevision(BackgroundNotificationChannel.PRIVATE_IM.channelId))
+        val privateImV1 = nm.getNotificationChannel("private_im_v1")
+        assertNotNull(privateImV1)
+        assertNull(nm.getNotificationChannel("private_im_v2"))
+        assertEquals(defaultNotifUri, privateImV1!!.sound)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, privateImV1.importance)
+        assertTrue(privateImV1.canBypassDnd())
+        assertFalse(privateImV1.canShowBadge())
 
         // 2. VoiceCallNotifications.ensureChannels
         nm.createNotificationChannel(
@@ -332,34 +316,20 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             onIncomingRevisionUpdated = { incomingCallbackRev = it },
             onMissedRevisionUpdated = { missedCallbackRev = it },
         )
-        assertEquals(3, incomingCallbackRev)
-        assertEquals(2, missedCallbackRev)
-        assertEquals(3, prefs.incomingVoiceCallChannelRevision)
-        assertEquals(2, prefs.missedVoiceCallChannelRevision)
-        assertNull(nm.getNotificationChannel("voice_incoming_call_v2"))
-        assertNull(nm.getNotificationChannel("voice_missed_call_v1"))
-        val incomingV3 = nm.getNotificationChannel("voice_incoming_call_v3")
-        val missedV2 = nm.getNotificationChannel("voice_missed_call_v2")
-        assertNotNull(incomingV3)
-        assertNotNull(missedV2)
-        assertNull(incomingV3!!.sound)
-        assertTrue(incomingV3.canBypassDnd())
-        assertNull(missedV2!!.sound)
-        assertEquals(Color.MAGENTA, missedV2.lightColor)
-
-        // Calling VoiceCallNotifications.ensureChannels again must be a no-op on revisions
-        incomingCallbackRev = null
-        missedCallbackRev = null
-        VoiceCallNotifications.ensureChannels(
-            context = app,
-            nm = nm,
-            onIncomingRevisionUpdated = { incomingCallbackRev = it },
-            onMissedRevisionUpdated = { missedCallbackRev = it },
-        )
         assertNull(incomingCallbackRev)
         assertNull(missedCallbackRev)
-        assertEquals(3, prefs.incomingVoiceCallChannelRevision)
-        assertEquals(2, prefs.missedVoiceCallChannelRevision)
+        assertEquals(2, prefs.incomingVoiceCallChannelRevision)
+        assertEquals(1, prefs.missedVoiceCallChannelRevision)
+        val incomingV2 = nm.getNotificationChannel("voice_incoming_call_v2")
+        val missedV1 = nm.getNotificationChannel("voice_missed_call_v1")
+        assertNotNull(incomingV2)
+        assertNotNull(missedV1)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v3"))
+        assertNull(nm.getNotificationChannel("voice_missed_call_v2"))
+        assertEquals(defaultRingUri, incomingV2!!.sound)
+        assertTrue(incomingV2.canBypassDnd())
+        assertEquals(defaultNotifUri, missedV1!!.sound)
+        assertEquals(Color.MAGENTA, missedV1.lightColor)
 
         // 3. UpdateNotifications.ensureChannel
         nm.createNotificationChannel(
@@ -379,35 +349,31 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             context = app,
             onRevisionUpdated = { updatesCallbackRev = it },
         )
-        assertEquals(2, updatesCallbackRev)
-        assertEquals(2, prefs.appUpdatesChannelRevision)
-        assertNull(nm.getNotificationChannel("app_updates_v1"))
-        val updatesV2 = nm.getNotificationChannel("app_updates_v2")
-        assertNotNull(updatesV2)
-        assertNull(updatesV2!!.sound)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, updatesV2.importance)
-        assertTrue(updatesV2.canBypassDnd())
-
-        // Second call must not rotate again
-        updatesCallbackRev = null
-        UpdateNotifications.ensureChannel(
-            context = app,
-            onRevisionUpdated = { updatesCallbackRev = it },
-        )
         assertNull(updatesCallbackRev)
-        assertEquals(2, prefs.appUpdatesChannelRevision)
-        assertNotNull(nm.getNotificationChannel("app_updates_v2"))
-        assertNull(nm.getNotificationChannel("app_updates_v3"))
+        assertEquals(1, prefs.appUpdatesChannelRevision)
+        val updatesV1 = nm.getNotificationChannel("app_updates_v1")
+        assertNotNull(updatesV1)
+        assertNull(nm.getNotificationChannel("app_updates_v2"))
+        assertEquals(defaultNotifUri, updatesV1!!.sound)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, updatesV1.importance)
+        assertTrue(updatesV1.canBypassDnd())
 
         // 4. EventReminderNotification.ensureChannel
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1),
+                "Event Reminders",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(defaultNotifUri, notifAttrs)
+            },
+        )
         prefs.setNotificationToneUri(BackgroundNotificationChannel.EVENT_REMINDERS.channelId, Prefs.NOTIFICATION_TONE_SILENT)
         val reminderChannelId = EventReminderNotification.ensureChannel(app)
-        assertEquals("event_reminders_v2", reminderChannelId)
-        assertEquals(2, prefs.notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId))
-        assertNull(nm.getNotificationChannel("event_reminders_v1"))
-        assertNull(nm.getNotificationChannel("event_reminders_v2")?.sound)
-        assertEquals("event_reminders_v2", EventReminderNotification.ensureChannel(app))
-        assertEquals(2, prefs.notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId))
+        assertEquals("event_reminders_v1", reminderChannelId)
+        assertEquals(1, prefs.notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId))
+        assertEquals(defaultNotifUri, nm.getNotificationChannel("event_reminders_v1")?.sound)
+        assertNull(nm.getNotificationChannel("event_reminders_v2"))
     }
 
     @Test
@@ -452,13 +418,9 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         prefs.missedVoiceCallToneUri = missingToneUri
         prefs.appUpdatesToneUri = missingToneUri
 
-        // Cold start 1: rotates each channel once to the system default sound
-        AndroidBackgroundNotificationPoster(
-            context = app,
-            channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
-        ).ensureChannelsRegistered()
-        VoiceCallNotifications.ensureChannels(app, nm)
-        UpdateNotifications.ensureChannel(app)
+        // Explicit one-shot restore reconciliation rotates each mismatched channel once to the system default sound
+        val firstReconcile = NotificationChannelSoundReconciler.reconcileAll(app, prefs)
+        assertEquals(4, firstReconcile.totalRotated)
 
         assertEquals(2, prefs.notificationChannelRevision(BackgroundNotificationChannel.GROUP_CHAT.channelId))
         assertEquals(defaultNotifUri, nm.getNotificationChannel("group_chat_v2")?.sound)
@@ -469,7 +431,7 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertEquals(2, prefs.appUpdatesChannelRevision)
         assertEquals(defaultNotifUri, nm.getNotificationChannel("app_updates_v2")?.sound)
 
-        // Cold start 2 & 3: zero additional rotations even though Prefs still stores the unplayable URI
+        // Subsequent cold starts & reconciliations: zero additional rotations even though Prefs still stores the unplayable URI
         repeat(2) {
             AndroidBackgroundNotificationPoster(
                 context = app,
@@ -488,12 +450,12 @@ class NotificationChannelSoundReconcilerRobolectricTest {
     }
 
     @Test
-    fun coldStartNotificationPostersTargetNewlyRotatedChannelIdsAndSyncViewerHostRevisions() {
+    fun coldStartNotificationPostersPreserveOsSoundCustomizationsAndTargetActiveChannelIds() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val shadowNm = Shadows.shadowOf(nm)
         val prefs = Prefs(app)
 
-        // Seed stale silent channels while Prefs expects system default sound
+        // Seed OS-customized silent channels while Prefs still expects system default sound
         nm.createNotificationChannel(
             NotificationChannel(
                 VoiceCallNotifications.incomingCallChannelId(2),
@@ -528,16 +490,18 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         assertTrue(VoiceCallNotifications.showIncomingCall(app, call))
         val incomingNotif = shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL)
         assertNotNull(incomingNotif)
-        assertEquals("voice_incoming_call_v3", incomingNotif.channelId)
-        assertNull(nm.getNotificationChannel("voice_incoming_call_v2"))
+        assertEquals("voice_incoming_call_v2", incomingNotif.channelId)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v2")?.sound)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v3"))
 
         assertTrue(VoiceCallNotifications.showMissedCall(app, call))
         val missedNotif = shadowNm.getNotification(
             VoiceCallNotifications.missedCallNotificationId(call.sessionId.toString()),
         )
         assertNotNull(missedNotif)
-        assertEquals("voice_missed_call_v2", missedNotif.channelId)
-        assertNull(nm.getNotificationChannel("voice_missed_call_v1"))
+        assertEquals("voice_missed_call_v1", missedNotif.channelId)
+        assertNull(nm.getNotificationChannel("voice_missed_call_v1")?.sound)
+        assertNull(nm.getNotificationChannel("voice_missed_call_v2"))
 
         val release = ReleaseInfo(
             tag = "v9.9.9",
@@ -548,30 +512,8 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         AndroidUpdateNotificationPoster(app).postReadyToInstall(release)
         val updateNotif = shadowNm.getNotification(UpdateNotifications.NOTIFICATION_ID)
         assertNotNull(updateNotif)
-        assertEquals("app_updates_v2", updateNotif.channelId)
-        assertNull(nm.getNotificationChannel("app_updates_v1"))
-
-        // Verify ViewerHost in-memory revision StateFlows stay synced when helper callbacks rotate channels
-        val host = app.host
-        // Override existing OS channel sounds to silent so ViewerHost helper calls trigger reconciliation
-        nm.getNotificationChannel(
-            VoiceCallNotifications.incomingCallChannelId(host.incomingVoiceCallChannelRevision.value),
-        )!!.setSound(null, null)
-        nm.getNotificationChannel(
-            VoiceCallNotifications.missedCallChannelId(host.missedVoiceCallChannelRevision.value),
-        )!!.setSound(null, null)
-        nm.getNotificationChannel(
-            UpdateNotifications.channelId(host.appUpdatesChannelRevision.value),
-        )!!.setSound(null, null)
-        val priorIncomingRev = host.incomingVoiceCallChannelRevision.value
-        val priorMissedRev = host.missedVoiceCallChannelRevision.value
-        val priorUpdatesRev = host.appUpdatesChannelRevision.value
-
-        VoiceCallNotifications.ensureChannels(app, nm)
-        UpdateNotifications.ensureChannel(app)
-
-        assertEquals(priorIncomingRev + 1, host.incomingVoiceCallChannelRevision.value)
-        assertEquals(priorMissedRev + 1, host.missedVoiceCallChannelRevision.value)
-        assertEquals(priorUpdatesRev + 1, host.appUpdatesChannelRevision.value)
+        assertEquals("app_updates_v1", updateNotif.channelId)
+        assertNull(nm.getNotificationChannel("app_updates_v1")?.sound)
+        assertNull(nm.getNotificationChannel("app_updates_v2"))
     }
 }

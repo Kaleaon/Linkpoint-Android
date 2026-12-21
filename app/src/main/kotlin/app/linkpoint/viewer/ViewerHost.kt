@@ -4429,14 +4429,18 @@ class ViewerHost(
             },
         ).start()
         try {
+            if (prefs.pendingNotificationChannelRestoreReconcile) {
+                val _ = NotificationChannelSoundReconciler.reconcileAll(
+                    context = app,
+                    prefs = prefs,
+                    onBackgroundChannelRevisionUpdated = ::syncNotificationChannelRevision,
+                    onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
+                    onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
+                    onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
+                )
+                prefs.pendingNotificationChannelRestoreReconcile = false
+            }
             backgroundNotifications.start()
-            val _ = NotificationChannelSoundReconciler.reconcileVoiceAndUpdateChannels(
-                context = app,
-                prefs = prefs,
-                onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
-                onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
-                onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
-            )
             mcpApprovalNotifications.start()
         } catch (t: Throwable) {
             val _ = bugReporter.captureException(
@@ -10142,14 +10146,14 @@ class ViewerHost(
                     notificationToneUris.update { it + (channel to cleanUri) }
                 }
             }
-            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-            notificationChannelRevisions.update { it + (channel to nextRevision) }
             backgroundNotifications.rotateChannelTone(
                 channel = channel,
                 previousRevision = previousRevision,
                 newRevision = nextRevision,
                 toneUri = cleanUri,
             )
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+            notificationChannelRevisions.update { it + (channel to nextRevision) }
         }
     }
 
@@ -10201,14 +10205,14 @@ class ViewerHost(
                     incomingVoiceCallRingtoneUri.value = cleanUri
                 }
             }
-            prefs.incomingVoiceCallChannelRevision = nextRevision
-            incomingVoiceCallChannelRevision.value = nextRevision
             val _ = VoiceCallNotifications.rotateIncomingCallChannel(
                 context = app,
                 previousRevision = previousRevision,
                 newRevision = nextRevision,
                 toneUri = cleanUri,
             )
+            prefs.incomingVoiceCallChannelRevision = nextRevision
+            incomingVoiceCallChannelRevision.value = nextRevision
         }
     }
 
@@ -10260,14 +10264,14 @@ class ViewerHost(
                     missedVoiceCallToneUri.value = cleanUri
                 }
             }
-            prefs.missedVoiceCallChannelRevision = nextRevision
-            missedVoiceCallChannelRevision.value = nextRevision
             val _ = VoiceCallNotifications.rotateMissedCallChannel(
                 context = app,
                 previousRevision = previousRevision,
                 newRevision = nextRevision,
                 toneUri = cleanUri,
             )
+            prefs.missedVoiceCallChannelRevision = nextRevision
+            missedVoiceCallChannelRevision.value = nextRevision
         }
     }
 
@@ -10319,14 +10323,14 @@ class ViewerHost(
                     appUpdatesToneUri.value = cleanUri
                 }
             }
-            prefs.appUpdatesChannelRevision = nextRevision
-            appUpdatesChannelRevision.value = nextRevision
             val _ = UpdateNotifications.rotateChannel(
                 context = app,
                 previousRevision = previousRevision,
                 newRevision = nextRevision,
                 toneUri = cleanUri,
             )
+            prefs.appUpdatesChannelRevision = nextRevision
+            appUpdatesChannelRevision.value = nextRevision
         }
     }
 
