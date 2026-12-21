@@ -523,13 +523,6 @@ fun MoreScreen(
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredDestination?.let(onReturnToDestination)
     }
-    var collapsedSectionNames by rememberSaveable(
-        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-    ) {
-        mutableStateOf(
-            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-        )
-    }
     if (s == null) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
