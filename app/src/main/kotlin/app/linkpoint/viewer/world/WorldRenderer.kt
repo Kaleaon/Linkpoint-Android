@@ -6886,7 +6886,9 @@ class WorldRenderer(
                 attachedSurface?.invalidateVirtualNodes()
             }
         }
-        if (materials.retiredInstanceCount >= RETIRED_RECLAIM_THRESHOLD && now - lastRetiredReclaimNanos >= RETIRED_RECLAIM_INTERVAL_NS) {
+        if ((materials.retiredInstanceCount >= RETIRED_RECLAIM_THRESHOLD || materials.retiredMaterialCount > 0) &&
+            now - lastRetiredReclaimNanos >= RETIRED_RECLAIM_INTERVAL_NS
+        ) {
             lastRetiredReclaimNanos = now
             reclaimUnusedRetiredMaterials()
         }
@@ -9091,7 +9093,11 @@ class WorldRenderer(
         }
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
         if (!hud && o.reflectionProbe?.isMirror == true) {
-            return materials.faceMirror(app, o.localId) to "prim_mirror"
+            return if (Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)) {
+                materials.faceMirror(app, o.localId) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
+            } else {
+                materials.faceLit(app, null) to "prim_lit"
+            }
         }
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
@@ -10877,7 +10883,12 @@ class WorldRenderer(
                 allowTwoPassBlend = allowTwoPassBlend,
             )
             val gateStateChanged = isRiggedDisplayGated != (d.appliedShaderPath[i] == "hidden_avatar_reveal_gate")
+            val mirrorTierChanged = !hud && o.reflectionProbe?.isMirror == true && (
+                (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
+                    Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
+                )
             if (!gateStateChanged &&
+                !mirrorTierChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId &&
@@ -11159,6 +11170,7 @@ class WorldRenderer(
             val readyLuminanceBumpId = if (luminanceBumpTex != null) luminanceBumpId else null
             val readyLuminanceBumpUsage = if (luminanceBumpTex != null) luminanceBumpUsage else null
             if (!gateStateChanged &&
+                !mirrorTierChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                 d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId &&
@@ -13639,6 +13651,22 @@ class WorldRenderer(
         if (!currentBudget.predictivePreloadsAllowed) {
             predictivePreloadCoordinator.clearAll()
         }
+        val nextTierPolicy = RenderTierPolicy.forTier(nextTier)
+        environmentRenderer.releaseDisabledOptionalMaterials(nextTierPolicy)
+        if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
+            waterPrimRenderer.onWaterLitMaterialDetached()
+        }
+        if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)) {
+            reflections.abortPendingGpuPrefilter(engine)
+            materials.unbindLocalBoxProbeToWhiteCubemap()
+            detachLocalProbeFromIbl()
+            if (localProbeCapturePass.hasAllocatedTargets) {
+                localProbeCapturePass.releaseTargets(
+                    onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
+                )
+            }
+            cubemapGgxPrefilterPass.releaseResources()
+        }
         materials.updateDeviceTier(nextTier)
         terrain.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
         val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
@@ -13715,6 +13743,7 @@ class WorldRenderer(
             maxLit = minOf(budget.maxLitMaterials, tierPolicy.maxLitMaterialInstances),
             maxLitMasked = minOf(budget.maxLitMaskedMaterials, tierPolicy.maxLitMaskedMaterialInstances),
             maxLitBlend = minOf(budget.maxLitBlendMaterials, tierPolicy.maxLitBlendMaterialInstances),
+            maxMirror = tierPolicy.maxMirrorMaterialInstances,
         )
         preparedStaticCandidateCache.clear()
         reclaimUnusedRetiredMaterials()

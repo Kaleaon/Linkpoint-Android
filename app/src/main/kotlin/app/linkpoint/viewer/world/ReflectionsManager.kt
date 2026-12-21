@@ -281,6 +281,11 @@ internal class ReflectionsManager(
         return InstalledReflections(installedSample, installedAmbient)
     }
 
+    /** Abort any in-flight GPU GGX sky prefilter session (e.g., before unloading `probe_ggx_prefilter`). */
+    internal fun abortPendingGpuPrefilter(engine: Engine) {
+        abortPendingPrefilter(engine)
+    }
+
     private fun abortPendingPrefilter(engine: Engine) {
         val active = pendingPrefilter ?: return
         pendingPrefilter = null
