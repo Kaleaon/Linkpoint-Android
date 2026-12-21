@@ -514,4 +514,150 @@ class MicrophonePermissionControllerTest {
         assertEquals(1, grantedCount)
         assertEquals(0, deniedCount)
     }
+
+    @Test
+    fun `camera passthrough handles first denial, permanent denial recovery, settings resume, and dismissal`() {
+        assertCameraReasonRecoveryLifecycle(
+            reason = CameraPermissionReason.CAMERA_PASSTHROUGH,
+            expectedTitleRes = R.string.camera_permission_recovery_passthrough_title,
+            expectedBodyRes = R.string.camera_permission_recovery_passthrough_body,
+        )
+    }
+
+    @Test
+    fun `live face puppeteering handles first denial, permanent denial recovery, settings resume, and dismissal`() {
+        assertCameraReasonRecoveryLifecycle(
+            reason = CameraPermissionReason.LIVE_FACE_PUPPETEERING,
+            expectedTitleRes = R.string.camera_permission_recovery_live_face_title,
+            expectedBodyRes = R.string.camera_permission_recovery_live_face_body,
+        )
+    }
+
+    private fun assertCameraReasonRecoveryLifecycle(
+        reason: CameraPermissionReason,
+        expectedTitleRes: Int,
+        expectedBodyRes: Int,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var hasCamera = false
+        var hasRequested = false
+        var shouldShowRationale = false
+        var runtimeLaunchCount = 0
+        var pendingRuntimeResult: ((Boolean) -> Unit)? = null
+        var settingsOpened = 0
+        var grantedCount = 0
+        var deniedCount = 0
+        var requester: CameraPermissionRequester? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequester(
+                        reason = reason,
+                        hasRequestedPermission = { hasRequested },
+                        markPermissionRequested = { hasRequested = true },
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { shouldShowRationale },
+                        launchPermissionRequest = { onResult ->
+                            runtimeLaunchCount++
+                            pendingRuntimeResult = onResult
+                        },
+                        openSettings = {
+                            settingsOpened++
+                            true
+                        },
+                    )
+                }
+            }
+        }
+
+        // 1. First denial (rationale becomes true): invokes onDenied without recovery dialog.
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+            shouldShowRationale = true
+            pendingRuntimeResult!!.invoke(false)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(hasRequested)
+        assertEquals(1, runtimeLaunchCount)
+        assertEquals(0, grantedCount)
+        assertEquals(1, deniedCount)
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+
+        // 2. Permanent denial (already requested, rationale false): shows recovery dialog and dismiss invokes onDenied.
+        composeRule.runOnIdle {
+            shouldShowRationale = false
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, runtimeLaunchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(expectedTitleRes)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(expectedBodyRes)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        assertEquals(0, settingsOpened)
+        assertEquals(0, grantedCount)
+        assertEquals(2, deniedCount)
+
+        // 3. Re-request -> Open Settings -> return on ON_RESUME without granting: clears pending request without activating.
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, settingsOpened)
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, grantedCount)
+        assertEquals(2, deniedCount)
+
+        // 4. Re-request -> Open Settings -> grant CAMERA -> ON_RESUME auto-continues.
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, settingsOpened)
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, grantedCount)
+        assertEquals(2, deniedCount)
+    }
 }
