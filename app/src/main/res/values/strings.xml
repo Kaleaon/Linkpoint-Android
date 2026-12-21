@@ -1879,6 +1879,9 @@
     <string name="upload_kind_text_hint">Import plain-text notecards (.txt) or LSL scripts (.lsl)</string>
     <string name="upload_kind_text_short">Text / LSL</string>
     <string name="upload_kind_text_title">Notecard / Script Upload</string>
+    <string name="upload_pipeline_state_completed">Completed</string>
+    <string name="upload_pipeline_state_in_progress">In progress</string>
+    <string name="upload_pipeline_state_pending">Pending</string>
     <string name="upload_quote_badge_confirming">Confirming…</string>
     <string name="upload_quote_badge_expired">Quote Expired</string>
     <string name="upload_quote_badge_failed">Quote Failed</string>

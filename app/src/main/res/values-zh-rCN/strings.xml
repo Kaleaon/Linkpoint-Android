@@ -1816,6 +1816,9 @@
     <string name="upload_kind_text_hint">导入纯文本记事卡 (.txt) 或 LSL 脚本 (.lsl)</string>
     <string name="upload_kind_text_short">文本 / LSL</string>
     <string name="upload_kind_text_title">上传记事卡 / 脚本</string>
+    <string name="upload_pipeline_state_completed">已完成</string>
+    <string name="upload_pipeline_state_in_progress">进行中</string>
+    <string name="upload_pipeline_state_pending">待处理</string>
     <string name="upload_quote_badge_confirming">确认中…</string>
     <string name="upload_quote_badge_expired">报价已过期</string>
     <string name="upload_quote_badge_failed">报价失败</string>

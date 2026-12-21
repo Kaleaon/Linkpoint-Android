@@ -1873,6 +1873,9 @@
     <string name="upload_kind_text_hint">Importiere Text-Notizkarten (.txt) oder LSL-Skripte (.lsl)</string>
     <string name="upload_kind_text_short">Notiz / LSL</string>
     <string name="upload_kind_text_title">Notizkarten- / Skript-Upload</string>
+    <string name="upload_pipeline_state_completed">Abgeschlossen</string>
+    <string name="upload_pipeline_state_in_progress">In Bearbeitung</string>
+    <string name="upload_pipeline_state_pending">Ausstehend</string>
     <string name="upload_quote_badge_confirming">Bestätige…</string>
     <string name="upload_quote_badge_expired">Angebot abgelaufen</string>
     <string name="upload_quote_badge_failed">Angebot fehlgeschlagen</string>

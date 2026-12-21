@@ -1930,6 +1930,9 @@
     <string name="upload_kind_text_hint">Importa tarjetas de texto (.txt) o scripts LSL (.lsl)</string>
     <string name="upload_kind_text_short">Texto / LSL</string>
     <string name="upload_kind_text_title">Subida de nota / script</string>
+    <string name="upload_pipeline_state_completed">Completado</string>
+    <string name="upload_pipeline_state_in_progress">En curso</string>
+    <string name="upload_pipeline_state_pending">Pendiente</string>
     <string name="upload_quote_badge_confirming">Confirmando…</string>
     <string name="upload_quote_badge_expired">Cotización expirada</string>
     <string name="upload_quote_badge_failed">Error de cotización</string>

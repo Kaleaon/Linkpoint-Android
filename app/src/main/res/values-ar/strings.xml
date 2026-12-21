@@ -2101,6 +2101,9 @@
     <string name="upload_kind_text_hint">استيراد بطاقات نصية (.txt) أو نصوص LSL البرمجية (.lsl)</string>
     <string name="upload_kind_text_short">نص / LSL</string>
     <string name="upload_kind_text_title">رفع بطاقة نصية / نص برمجي</string>
+    <string name="upload_pipeline_state_completed">اكتمل</string>
+    <string name="upload_pipeline_state_in_progress">قيد التقدم</string>
+    <string name="upload_pipeline_state_pending">قيد الانتظار</string>
     <string name="upload_quote_badge_confirming">جارٍ التأكيد…</string>
     <string name="upload_quote_badge_expired">انتهت صلاحية التسعيرة</string>
     <string name="upload_quote_badge_failed">فشلت التسعيرة</string>

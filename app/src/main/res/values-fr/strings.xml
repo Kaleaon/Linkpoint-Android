@@ -1930,6 +1930,9 @@
     <string name="upload_kind_text_hint">Importez des notes texte (.txt) ou des scripts LSL (.lsl)</string>
     <string name="upload_kind_text_short">Texte / LSL</string>
     <string name="upload_kind_text_title">Téléversement de note / script</string>
+    <string name="upload_pipeline_state_completed">Terminé</string>
+    <string name="upload_pipeline_state_in_progress">En cours</string>
+    <string name="upload_pipeline_state_pending">En attente</string>
     <string name="upload_quote_badge_confirming">Confirmation…</string>
     <string name="upload_quote_badge_expired">Devis expiré</string>
     <string name="upload_quote_badge_failed">Échec du devis</string>

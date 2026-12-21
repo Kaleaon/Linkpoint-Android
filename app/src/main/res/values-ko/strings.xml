@@ -1816,6 +1816,9 @@
     <string name="upload_kind_text_hint">텍스트 노트카드(.txt) 또는 LSL 스크립트(.lsl)를 가져옵니다</string>
     <string name="upload_kind_text_short">텍스트 / LSL</string>
     <string name="upload_kind_text_title">노트카드 / 스크립트 업로드</string>
+    <string name="upload_pipeline_state_completed">완료</string>
+    <string name="upload_pipeline_state_in_progress">진행 중</string>
+    <string name="upload_pipeline_state_pending">대기 중</string>
     <string name="upload_quote_badge_confirming">확인 중…</string>
     <string name="upload_quote_badge_expired">견적 만료됨</string>
     <string name="upload_quote_badge_failed">견적 실패</string>
