@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -1123,10 +1122,11 @@ private fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.LIQUID_GLASS_PILL -> {
             val pillColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                color = pillColors.container,
-                border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.18f)),
+                containerColor = pillColors.container,
+                borderColor = cs.onSurface.copy(alpha = 0.18f),
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
@@ -1139,9 +1139,10 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.M3_EXPRESSIVE_PILL -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                color = cs.primaryContainer,
+                containerColor = cs.primaryContainer,
                 modifier = Modifier.testTag("login_header_m3_expressive"),
             ) {
                 Text(
@@ -1289,10 +1290,11 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.BRUTALIST_BLOCK -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                color = look.headerBackground,
-                border = BorderStroke(look.controlBorderWidth, look.controlBorder),
+                containerColor = look.headerBackground,
+                border = look.borderStroke(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_brutalist"),
@@ -1308,9 +1310,10 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.SKEUOMORPH_BEZEL -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = look.tileShape,
-                color = look.headerBackground,
+                containerColor = look.headerBackground,
                 border = look.cardBorder,
                 tonalElevation = 2.dp,
                 modifier = Modifier
@@ -1328,10 +1331,11 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.CYBERPUNK_HUD -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                color = look.headerBackground,
-                border = BorderStroke(1.25.dp, cs.primary),
+                containerColor = look.headerBackground,
+                border = look.borderStroke(cs.primary, width = 1.25.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_cyberpunk"),
@@ -1347,10 +1351,11 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.DOCK_PILL -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                color = look.headerBackground,
-                border = BorderStroke(1.dp, look.headerDividerColor),
+                containerColor = look.headerBackground,
+                borderColor = look.headerDividerColor,
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
@@ -1375,10 +1380,11 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.COMPACT_STRIP -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                color = look.headerBackground,
-                border = BorderStroke(1.dp, look.headerDividerColor),
+                containerColor = look.headerBackground,
+                borderColor = look.headerDividerColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_compact"),
@@ -1559,12 +1565,11 @@ private fun ColumnScope.LoginStatusBanners(
         }
     }
     if (queuedActionLabel != null) {
-        val bannerLook = LocalLinkpointLook.current
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.primaryContainer.copy(alpha = 0.2f),
             contentColor = cs.primary,
-            border = BorderStroke(bannerLook.controlBorderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.35f)),
+            borderColor = cs.primary.copy(alpha = 0.35f),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_pending_inbound_banner"),
@@ -1677,13 +1682,12 @@ private fun ColumnScope.LoginStatusBanners(
         } else {
             stringResource(R.string.login_reconnect_generic)
         }
-        val disconnectLook = LocalLinkpointLook.current
         val disconnectColors = cs.opaqueContainerColors(ContainerTone.ERROR)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = disconnectColors.container,
             contentColor = disconnectColors.content,
-            border = BorderStroke(disconnectLook.controlBorderWidth.coerceAtLeast(1.dp), cs.error.copy(alpha = 0.45f)),
+            borderColor = cs.error.copy(alpha = 0.45f),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
@@ -4532,11 +4536,12 @@ private fun LoginHandoffBanner(
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
     }
     val handoffColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.cardShape,
-        color = handoffColors.container,
+        containerColor = handoffColors.container,
         contentColor = handoffColors.content,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
+        borderColor = cs.primary.copy(alpha = 0.4f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("login_handoff_banner"),
@@ -4580,11 +4585,12 @@ private fun LoginFailedErrorCard(
     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
     val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
     val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.cardShape,
-        color = errorColors.container,
+        containerColor = errorColors.container,
         contentColor = errorColors.content,
-        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+        borderColor = cs.error.copy(alpha = 0.4f),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointAssertiveAlert()
@@ -4723,12 +4729,14 @@ private fun LoginCardShell(
                     )
                 }
             } else {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
                     modifier = modifier,
                     shape = look.cardShape,
-                    color = look.cardSurface.copy(alpha = 1f),
+                    containerColor = look.cardSurface.copy(alpha = 1f),
                     contentColor = look.cardContentColor,
                     border = look.cardBorder,
+                    useDefaultBorder = false,
                     shadowElevation = look.cardElevation,
                 ) {
                     Column(
@@ -4746,12 +4754,14 @@ private fun LoginCardShell(
             } else {
                 modifier
             }
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 modifier = glossMod,
                 shape = look.cardShape,
-                color = if (glassEnabled) Color.Transparent else look.cardSurface,
+                containerColor = if (glassEnabled) Color.Transparent else look.cardSurface,
                 contentColor = look.cardContentColor,
                 border = if (glassEnabled) null else look.cardBorder,
+                useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -4769,12 +4779,14 @@ private fun LoginCardShell(
             } else {
                 modifier
             }
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 modifier = bevelMod,
                 shape = look.cardShape,
-                color = look.cardSurface,
+                containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
                 border = if (isSharp) null else look.cardBorder,
+                useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -4786,12 +4798,14 @@ private fun LoginCardShell(
         }
 
         CardStyle.CRT -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 modifier = modifier,
                 shape = look.cardShape,
-                color = look.cardSurface,
+                containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
                 border = look.cardBorder,
+                useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -4808,12 +4822,14 @@ private fun LoginCardShell(
                 else -> modifier
             }
             val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 modifier = decoratedMod,
                 shape = look.cardShape,
-                color = look.cardSurface,
+                containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
                 border = if (isBeveled) null else look.cardBorder,
+                useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(

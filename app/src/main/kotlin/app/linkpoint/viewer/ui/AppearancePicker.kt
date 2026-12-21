@@ -12,7 +12,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1041,25 +1040,25 @@ private fun LiveDesignPreviewCard(
     val cardBorder = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS, PreviewCardChrome.BEVEL_3D -> null
 
-        PreviewCardChrome.SWISS_HAIRLINE -> BorderStroke(1.dp, previewLook.headerDividerColor)
+        PreviewCardChrome.SWISS_HAIRLINE -> previewLook.borderStroke(previewLook.headerDividerColor, width = 1.dp)
 
-        PreviewCardChrome.BRUTALIST_FRAME -> BorderStroke(previewLook.controlBorderWidth, previewLook.controlBorder)
+        PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
 
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.METRO_FLAT,
         PreviewCardChrome.STANDARD,
         -> previewLook.cardBorder
 
-        PreviewCardChrome.CYBERPUNK_CHAMFER -> BorderStroke(1.5.dp, cs.primary)
+        PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(cs.primary, width = 1.5.dp)
 
-        PreviewCardChrome.LCARS_CAP -> BorderStroke(2.dp, previewLook.cardAccentBarColor)
+        PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
-        PreviewCardChrome.CRT_TERMINAL -> BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.85f))
+        PreviewCardChrome.CRT_TERMINAL -> previewLook.borderStroke(cs.primary.copy(alpha = 0.85f), width = 1.5.dp)
 
-        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> BorderStroke(1.dp, previewLook.controlBorder)
+        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
         PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
-            BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
+            previewLook.borderStroke(cs.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
     }
     val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
         previewLook.cardElevation
@@ -1073,10 +1072,12 @@ private fun LiveDesignPreviewCard(
         typography = previewTypography,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = previewShape,
-                color = cardColor,
+                containerColor = cardColor,
                 border = cardBorder,
+                useDefaultBorder = false,
                 tonalElevation = cardElevation,
                 modifier = cardModifier.testTag("appearance_live_preview_card"),
             ) {
@@ -1096,10 +1097,11 @@ private fun LiveDesignPreviewCard(
                             .padding(previewPad),
                         verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 12.dp)),
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
                             shape = previewLook.cardShape,
-                            color = cs.surfaceBright.copy(alpha = 0.85f),
-                            border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                            containerColor = cs.surfaceBright.copy(alpha = 0.85f),
+                            border = previewLook.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
@@ -1214,15 +1216,15 @@ private fun LiveDesignPreviewCard(
                                 val previewChips = listOf("Nearby", "Friends", "Groups")
                                 previewChips.forEachIndexed { idx, chipLabel ->
                                     val isSelectedChip = idx == 0
-                                    Surface(
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
                                         shape = previewLook.chipShape,
-                                        color = if (isSelectedChip) {
+                                        containerColor = if (isSelectedChip) {
                                             previewLook.chipActiveContainer
                                         } else {
                                             previewLook.chipInactiveContainer
                                         },
-                                        border = BorderStroke(
-                                            width = previewLook.controlBorderWidth,
+                                        border = previewLook.borderStroke(
                                             color = if (isSelectedChip) {
                                                 previewLook.chipActiveContainer
                                             } else {
@@ -1316,12 +1318,13 @@ private fun FeaturedDesignCombosStrip(
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
                 val shape = SettingsThemeStyle.buttonShape(layout)
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     shape = shape,
-                    color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
+                    containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                    border = LocalLinkpointLook.current.borderStroke(
                         color = if (isSelected) cs.primary else cs.outlineVariant,
+                        width = if (isSelected) 1.5.dp else 1.dp,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1392,14 +1395,10 @@ private fun AppearanceLayoutPackSection(
             exit = fadeOut() + shrinkVertically(),
         ) {
             if (onToggleCrtEffects != null) {
-                val crtLook = LocalLinkpointLook.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        crtLook.controlBorderWidth.coerceAtLeast(1.dp),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    ),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1435,14 +1434,10 @@ private fun AppearanceLayoutPackSection(
             exit = fadeOut() + shrinkVertically(),
         ) {
             if (onToggleGlassEffects != null) {
-                val glassLook = LocalLinkpointLook.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        glassLook.controlBorderWidth.coerceAtLeast(1.dp),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    ),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1663,9 +1658,9 @@ private fun AppearanceColourPackSection(
                     containerColor = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
                     border = if (containsActive || isExpanded) {
-                        BorderStroke(
-                            width = 1.5.dp,
+                        LocalLinkpointLook.current.borderStroke(
                             color = groupAccent.copy(alpha = 0.72f),
+                            width = 1.5.dp,
                         )
                     } else {
                         null
@@ -1807,7 +1802,7 @@ private fun LayoutPackTile(
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
         contentColor = cs.onSurface,
-        border = BorderStroke(borderWidth, borderColor),
+        border = LocalLinkpointLook.current.borderStroke(borderColor, width = borderWidth),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -1824,9 +1819,10 @@ private fun LayoutPackTile(
                     modifier = Modifier.size(width = 48.dp, height = 32.dp),
                 )
                 if (selected) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(activeLayout),
-                        color = cs.primary,
+                        containerColor = cs.primary,
                         contentColor = cs.onPrimary,
                     ) {
                         Icon(
@@ -2098,7 +2094,7 @@ private fun PaletteRow(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = if (selected) BorderStroke(2.dp, borderColor) else null,
+        border = if (selected) LocalLinkpointLook.current.borderStroke(borderColor, width = 2.dp) else null,
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.name, activeLayout),

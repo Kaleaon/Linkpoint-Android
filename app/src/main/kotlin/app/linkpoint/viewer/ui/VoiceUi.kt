@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -137,6 +135,8 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -325,24 +325,24 @@ fun VoiceCockpitPill(
                 resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
             }
             val border = if (pttActive) {
-                BorderStroke(
-                    width = hudChipActiveCueThickness(pack.navChrome),
+                resolvedLook.borderStroke(
                     color = hudChipActiveBorderColor(
                         accent = cs.primary,
                         navChrome = pack.navChrome,
                         colorScheme = cs,
                         extra = lp,
                     ),
+                    width = hudChipActiveCueThickness(pack.navChrome),
                 )
             } else {
-                BorderStroke(
-                    width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
+                resolvedLook.borderStroke(
                     color = hudChipBorderColor(
                         active = false,
                         accent = cs.primary,
                         navChrome = pack.navChrome,
                         colorScheme = cs,
                     ),
+                    width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
                 )
             }
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
@@ -539,10 +539,11 @@ fun IncomingVoiceCallBanner(
     } else {
         stringResource(R.string.social_voice_incoming_call_title)
     }
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        borderColor = cs.primary.copy(alpha = 0.5f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_incoming_call_banner"),
@@ -636,7 +637,7 @@ fun IncomingVoiceCallBanner(
                     enabled = !busy,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.6f)),
                     contentPadding = actionButtonPadding,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -820,10 +821,11 @@ internal fun VoiceAudioFocusSuspendedBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val resumeCd = stringResource(R.string.social_voice_resume_audio_cd)
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.6f)),
+        borderColor = cs.tertiary.copy(alpha = 0.6f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_audio_focus_suspended_banner"),
@@ -1323,7 +1325,7 @@ fun VoiceControlsSheet(
                     shape = LocalLinkpointLook.current.chipShape,
                     containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
-                    border = if (pttActive) BorderStroke(2.dp, cs.onPrimary.copy(alpha = 0.35f)) else null,
+                    border = if (pttActive) LocalLinkpointLook.current.borderStroke(color = cs.onPrimary.copy(alpha = 0.35f), width = 2.dp) else null,
                     pointerInputKey = voice,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1708,13 +1710,11 @@ private fun ParticipantMixerRow(
         else -> stringResource(R.string.social_voice_badge_silent)
     }
 
-    Surface(
-        color = cs.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.4f),
-        ),
+        borderColor = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.4f),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -2219,13 +2219,11 @@ fun ChatVoiceBar(
         else -> rawModeLabel
     }
 
-    Surface(
-        color = cs.surfaceContainer,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        border = BorderStroke(
-            width = look.controlBorderWidth.coerceAtLeast(1.dp),
-            color = cs.outlineVariant.copy(alpha = 0.7f),
-        ),
+        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_voice_bar"),
@@ -2240,13 +2238,14 @@ fun ChatVoiceBar(
             ) {
                 // Left: 3-state mode cycle control (MUTED -> SPEAKING -> PTT READY -> MUTED)
                 val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
-                Surface(
-                    color = modeContainerColor,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = modeContainerColor,
                     contentColor = modeContentColor,
                     shape = look.chipShape,
-                    border = BorderStroke(
-                        width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
+                    border = look.borderStroke(
                         color = modeBorderColor,
+                        width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
                     ),
                     modifier = Modifier
                         .defaultMinSize(
@@ -2414,8 +2413,10 @@ fun ChatVoiceBar(
                         else -> cs.onSurface
                     }
                     val muteActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
-                    Surface(
-                        color = actionContainerColor,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        useDefaultBorder = false,
+                        containerColor = actionContainerColor,
                         contentColor = actionContentColor,
                         shape = look.chipShape,
                         modifier = Modifier
@@ -2742,10 +2743,11 @@ internal fun VoiceLiveCaptionOverlayContent(
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
     val lines = remember(state.segments, state.partialSegment) { state.visibleLines(maxLines = 2) }
 
-    Surface(
-        color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.92f),
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        borderColor = cs.primary.copy(alpha = 0.45f),
         shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -3056,10 +3058,11 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
             }
         }
 
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.cardShape,
-            color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainer,
+            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("voice_head_tracking_card"),
