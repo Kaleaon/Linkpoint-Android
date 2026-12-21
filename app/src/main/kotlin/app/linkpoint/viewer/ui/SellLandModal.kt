@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,7 +55,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -435,7 +436,7 @@ fun SellLandModal(
                                         }
                                     }
                                     if (index < suggestions.lastIndex) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }
                                 }
                             }
@@ -534,7 +535,7 @@ fun SellLandModal(
                 projectedBalanceTestTag = "sell_land_projected_balance",
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             // 5. Bottom Action Row: Cancel + Set for Sale / Update Sale
             ThemedFlowActionRow(

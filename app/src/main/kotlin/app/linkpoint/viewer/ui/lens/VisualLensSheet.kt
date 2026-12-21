@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +56,8 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -242,7 +243,7 @@ fun VisualLensSheet(
 
                     if (scanResult.extractedText.isNotBlank()) {
                         if (scanResult.actionItems.isNotEmpty()) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
                         VisualLensExtractedTextSection(
                             extractedText = scanResult.extractedText,
