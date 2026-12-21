@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -57,6 +60,8 @@ import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -1388,4 +1393,137 @@ private class ThemedLiquidGlassNode(
         )
         drawContent()
     }
+}
+
+internal data class ThemedOutlinedButtonBorderPolicy(
+    val useFrostedRimBorder: Boolean,
+    val buttonBorder: BorderStroke?,
+    val frostedRimBorderColor: Color,
+    val frostedRimBorderWidth: Dp,
+)
+
+internal fun resolveThemedOutlinedButtonBorderPolicy(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    glassEnabled: Boolean,
+    callerBorder: BorderStroke? = null,
+): ThemedOutlinedButtonBorderPolicy {
+    val resolvedBorder = callerBorder ?: resolveThemedOutlinedButtonBorder(
+        enabled = enabled,
+        isRetroBevel = isRetroBevel,
+        look = look,
+        stateTokens = stateTokens,
+    )
+    val defaultRimColor = if (enabled) {
+        look.outlinedButtonBorder
+    } else {
+        stateTokens.buttonOutlinedDisabledBorderColor
+    }
+    val isFrostedShader = !isRetroBevel &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        enabled
+    val solidBorderColor = (resolvedBorder?.brush as? SolidColor)?.value
+    val routeToFrostedRim = isFrostedShader && (resolvedBorder == null || solidBorderColor != null)
+    return ThemedOutlinedButtonBorderPolicy(
+        useFrostedRimBorder = routeToFrostedRim,
+        buttonBorder = if (routeToFrostedRim) null else resolvedBorder,
+        frostedRimBorderColor = solidBorderColor ?: defaultRimColor,
+        frostedRimBorderWidth = resolvedBorder?.width ?: look.controlBorderWidth,
+    )
+}
+
+internal data class ThemedSurfaceBackdropPolicy(
+    val useShaderBackdrop: Boolean,
+    val surfaceColor: Color,
+    val surfaceBorder: BorderStroke?,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val frostedRimBorderColor: Color,
+    val frostedRimBorderWidth: Dp = 1.dp,
+)
+
+internal typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
+
+/**
+ * Pure, Android-framework-free shader-backdrop policy shared by [ThemedCard], [ThemedSurface],
+ * [ThemedDropdownMenu], and [ThemedExposedDropdownMenu].
+ *
+ * When a `FROSTED` or `GLOSS` shader owns the container fill:
+ * - sets [ThemedSurfaceBackdropPolicy.surfaceColor] to [Color.Transparent]
+ * - zeroes [ThemedSurfaceBackdropPolicy.tonalElevation] and [ThemedSurfaceBackdropPolicy.shadowElevation]
+ * - on `FROSTED`, makes the Liquid Glass shader rim the sole border owner (`surfaceBorder = null`)
+ *   and routes any solid [callerBorder] color and stroke width into [ThemedSurfaceBackdropPolicy.frostedRimBorderColor]
+ *   and [ThemedSurfaceBackdropPolicy.frostedRimBorderWidth]
+ * - on `GLOSS`, omits the default container border while preserving any explicit [callerBorder]
+ *
+ * When glass effects are disabled on a `FROSTED` surface, forces an opaque fallback surface color.
+ * Computes a WCAG 2.2 AA (`>= 3.0:1`) default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor].
+ */
+internal fun resolveThemedSurfaceBackdropPolicy(
+    surfaceTreatment: SurfaceTreatment,
+    colorScheme: ColorScheme,
+    glassEnabled: Boolean,
+    resolvedContainerColor: Color,
+    defaultBorder: BorderStroke?,
+    callerBorder: BorderStroke? = null,
+    useDefaultBorder: Boolean = true,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = 0.dp,
+    minBackdropAlpha: Float = 0f,
+): ThemedSurfaceBackdropPolicy {
+    val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
+        resolvedContainerColor.alpha >= minBackdropAlpha
+    val resolvedBorder = callerBorder ?: if (useDefaultBorder) defaultBorder else null
+    val useShaderBackdrop = eligibleForBackdrop &&
+        glassEnabled &&
+        surfaceTreatment.usesShaderBackdrop()
+    val surfaceColor = when {
+        useShaderBackdrop -> Color.Transparent
+
+        surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled && eligibleForBackdrop ->
+            resolvedContainerColor.copy(alpha = 1f)
+
+        else -> resolvedContainerColor
+    }
+    val contrastRef = if (resolvedContainerColor == Color.Transparent) {
+        colorScheme.surface
+    } else {
+        resolvedContainerColor.copy(alpha = 1f)
+    }
+    val defaultFrostedRimBorderColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = contrastRef,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
+    val callerSolidColor = (callerBorder?.brush as? SolidColor)?.value
+    val routeCallerBorderToFrostedRim = isFrostedShader && callerBorder != null && callerSolidColor != null
+    val surfaceBorder = when {
+        isFrostedShader && callerBorder == null -> null
+        routeCallerBorderToFrostedRim -> null
+        useShaderBackdrop -> callerBorder
+        else -> resolvedBorder
+    }
+    val frostedRimBorderColor = if (routeCallerBorderToFrostedRim) {
+        callerSolidColor
+    } else {
+        defaultFrostedRimBorderColor
+    }
+    val frostedRimBorderWidth = if (routeCallerBorderToFrostedRim) {
+        callerBorder.width
+    } else {
+        1.dp
+    }
+    return ThemedSurfaceBackdropPolicy(
+        useShaderBackdrop = useShaderBackdrop,
+        surfaceColor = surfaceColor,
+        surfaceBorder = surfaceBorder,
+        tonalElevation = if (useShaderBackdrop) 0.dp else tonalElevation,
+        shadowElevation = if (useShaderBackdrop) 0.dp else shadowElevation,
+        frostedRimBorderColor = frostedRimBorderColor,
+        frostedRimBorderWidth = frostedRimBorderWidth,
+    )
 }
