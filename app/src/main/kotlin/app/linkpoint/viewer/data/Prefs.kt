@@ -66,6 +66,7 @@ class Prefs(
         private set
 
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
+    private val startedWithEmptyPrefs: Boolean = sp.all.orEmpty().isEmpty()
 
     constructor(
         sp: SharedPreferences,
@@ -120,8 +121,30 @@ class Prefs(
         get() = sp.getString("palette", "ink") ?: "ink"
         set(v) = sp.edit { putString("palette", v) }
     var layoutKey: String
-        get() = sp.getString("layout", "polished") ?: "polished"
-        set(v) = sp.edit { putString("layout", v) }
+        get() {
+            if (sp.contains(KEY_LAYOUT)) {
+                return sp.getString(KEY_LAYOUT, DEFAULT_LAYOUT_KEY) ?: DEFAULT_LAYOUT_KEY
+            }
+            if (sp.contains(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3)) {
+                return DEFAULT_LAYOUT_KEY
+            }
+            if (sp.all.orEmpty().isNotEmpty()) {
+                if (startedWithEmptyPrefs) {
+                    sp.edit { putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true) }
+                    return DEFAULT_LAYOUT_KEY
+                }
+                sp.edit {
+                    putString(KEY_LAYOUT, LEGACY_DEFAULT_LAYOUT_KEY)
+                    putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
+                }
+                return LEGACY_DEFAULT_LAYOUT_KEY
+            }
+            return DEFAULT_LAYOUT_KEY
+        }
+        set(v) = sp.edit {
+            putString(KEY_LAYOUT, v)
+            putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
+        }
 
     var inventoryLayoutMode: String
         get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
@@ -807,6 +830,10 @@ class Prefs(
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
+        const val KEY_LAYOUT = "layout"
+        const val DEFAULT_LAYOUT_KEY = "m3_expressive"
+        internal const val LEGACY_DEFAULT_LAYOUT_KEY = "polished"
+        internal const val KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3 = "default_layout_migrated_to_m3"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"

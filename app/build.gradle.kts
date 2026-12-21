@@ -1310,6 +1310,7 @@ internal object DesignTokenCodegen {
             "JETBRAINS_MONO",
             "INTER",
             "OPEN_SANS",
+            "ROBOTO",
             "SANS_SERIF",
             "SERIF",
             "MONOSPACE",

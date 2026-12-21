@@ -275,6 +275,8 @@ data class ResolvedLook(
     val panelBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
+    val cardAccentOutlineWidth: Dp = 0.dp,
+    val cardAccentOutlineColor: Color = Color.Transparent,
     val cardTopRuleWidth: Dp,
     val cardBottomRuleWidth: Dp,
     val cardElevation: Dp,
@@ -1228,7 +1230,7 @@ object LookResolver {
         }
         val panelBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP -> null
-            CardStyle.TONAL -> BorderStroke(1.dp, safeBorderColor.copy(alpha = 0.65f))
+            CardStyle.TONAL -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor.copy(alpha = 0.65f)) else null
             CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
         }
@@ -1241,6 +1243,19 @@ object LookResolver {
         val cardAccentBarColor = when (look.card) {
             CardStyle.CAP -> colorScheme.tertiary
             CardStyle.FLAT -> colorScheme.primary
+            else -> Color.Transparent
+        }
+        val cardAccentOutlineWidth = when (look.card) {
+            CardStyle.TONAL -> 2.dp
+            else -> 0.dp
+        }
+        val cardAccentOutlineColor = when (look.card) {
+            CardStyle.TONAL -> ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
             else -> Color.Transparent
         }
         val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
@@ -1408,6 +1423,8 @@ object LookResolver {
             panelBorder = panelBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
+            cardAccentOutlineWidth = cardAccentOutlineWidth,
+            cardAccentOutlineColor = cardAccentOutlineColor,
             cardTopRuleWidth = cardTopRuleWidth,
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardElevation = cardElevation,

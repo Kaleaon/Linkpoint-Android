@@ -81,6 +81,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -88,6 +89,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -1878,6 +1880,12 @@ fun ThemedCard(
     )
     val accentWidth = look.cardAccentBarWidth
     val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
+    val accentOutlineWidth = look.cardAccentOutlineWidth
+    val resolvedAccentOutlineColor = when {
+        accentOutlineWidth <= 0.dp || accentBarColor == null || accentBarColor == Color.Transparent -> Color.Transparent
+        accentBarColor == Color.Unspecified -> look.cardAccentOutlineColor
+        else -> accentBarColor
+    }
     val topRuleWidth = look.cardTopRuleWidth
     val bottomRuleWidth = look.cardBottomRuleWidth
     val ruleColor = look.headerDividerColor
@@ -1896,6 +1904,22 @@ fun ThemedCard(
                 topLeft = Offset(xOffset, 0f),
                 size = Size(barPx, size.height),
             )
+        }
+        if (accentOutlineWidth > 0.dp && resolvedAccentOutlineColor != Color.Transparent) {
+            val strokePx = accentOutlineWidth.toPx()
+            val halfStroke = strokePx / 2f
+            val insetWidth = (size.width - strokePx).coerceAtLeast(0f)
+            val insetHeight = (size.height - strokePx).coerceAtLeast(0f)
+            if (insetWidth > 0f && insetHeight > 0f) {
+                val radiusPx = (layout.cornerMedium.toPx() - halfStroke).coerceAtLeast(0f)
+                drawRoundRect(
+                    color = resolvedAccentOutlineColor,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(insetWidth, insetHeight),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(width = strokePx),
+                )
+            }
         }
         if (topRuleWidth > 0.dp) {
             val rulePx = topRuleWidth.toPx()

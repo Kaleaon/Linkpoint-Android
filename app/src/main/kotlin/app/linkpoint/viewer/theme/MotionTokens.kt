@@ -178,7 +178,7 @@ object MotionResolver {
     const val STANDARD_REFLOW_DURATION_MS: Int = 200
     const val STANDARD_TOGGLE_SLIDE_DURATION_MS: Int = 180
 
-    // Expressive profile durations and spring constants for the 5 expressive layout packs
+    // Expressive profile durations and spring constants for the 6 expressive layout packs
     const val EXPRESSIVE_SETTLE_DURATION_MS: Int = 340
     const val EXPRESSIVE_PRESS_DURATION_MS: Int = 100
     const val EXPRESSIVE_REFLOW_DURATION_MS: Int = 240

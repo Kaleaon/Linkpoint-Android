@@ -325,7 +325,7 @@ object LayoutPacks {
 
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
-    val DEFAULT: LayoutPack = POLISHED
+    val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
     /** Canonical layout keys sourced from linkpoint-design. */
     val CANONICAL_KEYS: Set<String> = CanonicalLayoutPacks.CANONICAL_KEYS
