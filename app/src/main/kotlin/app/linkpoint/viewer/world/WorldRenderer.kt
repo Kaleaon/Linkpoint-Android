@@ -5946,6 +5946,8 @@ class WorldRenderer(
             hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
             avatarPoseProvider = { avatarRenderer.poseFor(it) },
             hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+            hideSelfHeadOnly = isMouselookNow &&
+                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
         )
         gizmoController.updateFrame(
             pose = pose,

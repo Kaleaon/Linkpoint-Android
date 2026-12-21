@@ -46,7 +46,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -240,7 +239,7 @@ internal fun CustomThemeStudioTabContent(
                             }.joinToString(" · ")
                             Text(
                                 text = warningSummary,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 color = cs.onSurfaceVariant,
                             )
                         }
@@ -261,7 +260,7 @@ internal fun CustomThemeStudioTabContent(
                     )
                     Text(
                         text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.testTag("theme_studio_name_counter"),
                     )
@@ -390,7 +389,7 @@ private fun TokenSwatchTile(
                 )
                 Text(
                     text = hex,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -610,7 +609,7 @@ internal fun TokenColorPickerDialog(
                     )
                     Text(
                         text = token.key,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurfaceVariant,
                     )
                 }

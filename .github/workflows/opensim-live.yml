@@ -19,13 +19,15 @@ name: OpenSim Live Tests
 #   when relevant paths changed (protocol/audio/terrain/live-session `core/`
 #   paths, `mockgrid/`, `tools/opensim/`, `tools/ci/report_junit.py`,
 #   `tools/ci/detect_ci_changes.py`, Gradle build configs, or this workflow file).
+# - Qualifying non-draft pull requests (when `run_opensim` is `true` or the
+#   `run-opensim-benchmarks` label is applied) and `merge_group` runs execute
+#   the lightweight `sparse-baseline` and `teleport-churn` OAR workload profiles
+#   via `opensim-workload-benchmarks`.
 # - Pull requests carrying the opt-in `run-opensim-workload` label (when ready
 #   for review and not closed) also run `opensim-workload-pr` with the
 #   deterministic `sparse-baseline` OAR workload profile and compare results
-#   against `tools/ci/opensim_workload_baseline.json`. Unlabeled and draft PRs
-#   skip this job so they consume at most one runner (`opensim-live-gate`) or
-#   zero runners (draft).
-# - Nightly schedules and manual dispatches run the four deterministic self-contained
+#   against `tools/ci/opensim_workload_baseline.json`.
+# - Nightly schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
 #   publishing machine-readable JSON benchmark reports as workflow artifacts.
@@ -57,6 +59,10 @@ on:
         description: 'Run --big against the cached 6.84 GB real-world OAR (Furniture Vault)'
         type: boolean
         default: false
+      refresh_baseline:
+        description: 'Run 3 consecutive samples per profile and publish a calibrated candidate opensim_workload_baseline.json artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -72,6 +78,8 @@ jobs:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
+    outputs:
+      run_opensim: ${{ steps.decision.outputs.run_opensim }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -276,7 +284,12 @@ jobs:
 
   opensim-workload-benchmarks:
     name: OpenSim Workload (${{ matrix.profile }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none')
+    needs: [opensim-live-gate]
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none') ||
+      (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -295,7 +308,17 @@ jobs:
           INPUT_PROFILE: ${{ inputs.workload_profile }}
           MATRIX_PROFILE: ${{ matrix.profile }}
         run: |
-          if [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+            case "$MATRIX_PROFILE" in
+              sparse-baseline|teleport-churn)
+                echo "run_profile=true" >> "$GITHUB_OUTPUT"
+                ;;
+              *)
+                echo "Skipping profile ${MATRIX_PROFILE} on ${EVENT_NAME} (PR/merge_group gate runs sparse-baseline and teleport-churn only)."
+                echo "run_profile=false" >> "$GITHUB_OUTPUT"
+                ;;
+            esac
+          elif [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
             echo "run_profile=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping profile ${MATRIX_PROFILE} (requested ${INPUT_PROFILE})."
@@ -327,7 +350,7 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Cache OpenSim 0.9.3.0 distribution
         if: steps.select.outputs.run_profile == 'true'
@@ -339,28 +362,54 @@ jobs:
       - name: Run OpenSim workload profile benchmark
         id: run-workload
         if: steps.select.outputs.run_profile == 'true'
-        timeout-minutes: 35
+        timeout-minutes: 40
         env:
           OPENSIM_BUDGET_MODE: strict
+          REFRESH_BASELINE: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh_baseline == true }}
         run: |
+          set -euo pipefail
           BUDGET_FLAGS=()
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
             BUDGET_FLAGS+=(--strict-budgets)
           fi
-          python3 tools/opensim/live.py \
-            --profile "${{ matrix.profile }}" \
-            --report-dir build/opensim-workload-reports \
-            "${BUDGET_FLAGS[@]}"
+          if [ "$REFRESH_BASELINE" = "true" ]; then
+            for sample in 1 2 3; do
+              echo "::group::Sample ${sample}/3 for ${{ matrix.profile }}"
+              python3 tools/opensim/live.py \
+                --profile "${{ matrix.profile }}" \
+                --report-dir "build/opensim-workload-reports/sample-${sample}" \
+                "${BUDGET_FLAGS[@]}"
+              echo "::endgroup::"
+            done
+          else
+            python3 tools/opensim/live.py \
+              --profile "${{ matrix.profile }}" \
+              --report-dir build/opensim-workload-reports \
+              "${BUDGET_FLAGS[@]}"
+          fi
 
       - name: Compare workload benchmark against baseline
         id: compare-workload-baseline
         if: steps.select.outputs.run_profile == 'true'
+        env:
+          REFRESH_BASELINE: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh_baseline == true }}
         run: |
-          python3 tools/ci/report_benchmarks.py \
-            --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
-            --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
-            --baseline tools/ci/opensim_workload_baseline.json \
-            --suite "${{ matrix.profile }}"
+          set -euo pipefail
+          if [ "$REFRESH_BASELINE" = "true" ]; then
+            python3 tools/ci/report_benchmarks.py \
+              --title "OpenSim Workload Benchmark (${{ matrix.profile }} — 3-sample refresh)" \
+              --results-dir "build/opensim-workload-reports" \
+              --baseline tools/ci/opensim_workload_baseline.json \
+              --suite "${{ matrix.profile }}" \
+              --no-fail-on-regression
+          else
+            python3 tools/ci/report_benchmarks.py \
+              --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
+              --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
+              --baseline tools/ci/opensim_workload_baseline.json \
+              --suite "${{ matrix.profile }}" \
+              --min-samples 1
+          fi
 
       - name: Upload workload benchmark JSON report
         if: always() && steps.select.outputs.run_profile == 'true'
@@ -368,7 +417,7 @@ jobs:
         with:
           name: opensim-workload-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            build/opensim-workload-reports/${{ matrix.profile }}.json
+            build/opensim-workload-reports/**/*.json
             core/build/reports/live-latency/**/*.json
           if-no-files-found: ignore
 
@@ -382,6 +431,45 @@ jobs:
             core/build/test-results/liveTest/**/*.xml
             core/build/reports/tests/liveTest/**
           if-no-files-found: ignore
+
+  opensim-workload-baseline-refresh:
+    name: Publish Candidate OpenSim Workload Baseline
+    if: github.event_name == 'workflow_dispatch' && inputs.refresh_baseline == true && (inputs.workload_profile == 'all' || inputs.workload_profile == '')
+    needs: opensim-workload-benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download workload benchmark sample artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: opensim-workload-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/opensim-workload-samples
+          merge-multiple: false
+
+      - name: Generate candidate opensim_workload_baseline.json
+        run: |
+          set -euo pipefail
+          mkdir -p build/opensim-workload-baseline
+          python3 tools/ci/report_benchmarks.py \
+            --title "OpenSim Workload Baseline Refresh Candidate" \
+            --results-dir "build/opensim-workload-samples/**/sample-*/*.json" \
+            --baseline tools/ci/opensim_workload_baseline.json \
+            --write-baseline build/opensim-workload-baseline/opensim_workload_baseline_candidate.json \
+            --no-fail-on-regression
+          python3 tools/ci/report_benchmarks.py \
+            --validate-baseline build/opensim-workload-baseline/opensim_workload_baseline_candidate.json
+
+      - name: Upload candidate OpenSim workload baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-workload-baseline-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/opensim-workload-baseline/opensim_workload_baseline_candidate.json
+          if-no-files-found: error
 
   opensim-workload-pr:
     name: OpenSim Workload (PR Opt-In)

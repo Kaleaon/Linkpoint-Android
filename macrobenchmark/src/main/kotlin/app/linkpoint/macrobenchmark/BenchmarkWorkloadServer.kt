@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.renderMaterialPayload
@@ -33,8 +34,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -70,6 +69,7 @@ internal class BenchmarkWorkloadServer(
         val primTextureIds: List<UUID>,
         val terrainTextureIds: List<UUID>,
         val meshAssetId: UUID,
+        val avatarMeshAssetId: UUID,
         val pbrMaterialIds: List<UUID>,
         val legacyMaterialIds: List<UUID>,
     ) {
@@ -148,6 +148,7 @@ internal class BenchmarkWorkloadServer(
                 regionUuid(0xB0B0B0B1L, idx, slot + 1)
             },
             meshAssetId = regionUuid(0xB1B1B1B1L, idx, 1),
+            avatarMeshAssetId = regionUuid(0xB1B1B1B2L, idx, 1),
             pbrMaterialIds = List(4) { slot ->
                 regionUuid(0xB2B2B2B2L, idx, slot + 1)
             },
@@ -170,7 +171,12 @@ internal class BenchmarkWorkloadServer(
             }
         }
     }
-    private val meshIds: Set<UUID> = regions.mapTo(HashSet()) { it.meshAssetId }
+    private val meshIds: Set<UUID> = buildSet {
+        for (region in regions) {
+            val _ = add(region.meshAssetId)
+            val _ = add(region.avatarMeshAssetId)
+        }
+    }
     private val pbrMaterialPayloads: Map<UUID, ByteArray> = buildMap {
         for (region in regions) {
             val tex = region.primTextureIds
@@ -183,6 +189,7 @@ internal class BenchmarkWorkloadServer(
                     put(TextureSlot.BASE_COLOR, baseTex)
                     put(TextureSlot.NORMAL, normalTex)
                     put(TextureSlot.METALLIC_ROUGHNESS, mrTex)
+                    put(TextureSlot.OCCLUSION, mrTex)
                     if (emissiveTex != null) {
                         put(TextureSlot.EMISSIVE, emissiveTex)
                     }
@@ -202,6 +209,7 @@ internal class BenchmarkWorkloadServer(
                     doubleSided = slot == 2,
                     textures = textures,
                     normalScale = 1.0f,
+                    occlusionStrength = 0.85f,
                 )
                 val envelope = mapOf(
                     "version" to "1.1",
@@ -257,7 +265,9 @@ internal class BenchmarkWorkloadServer(
     private val textureRequestCount = AtomicInteger(0)
     private val meshRequestCount = AtomicInteger(0)
     private val viewerAssetRequestCount = AtomicInteger(0)
+    private val materialNotFoundCount = AtomicInteger(0)
     private val renderMaterialsRequestCount = AtomicInteger(0)
+    private val httpNotFoundCount = AtomicInteger(0)
     private val udpPacketsReceived = AtomicInteger(0)
 
     val loginUrl: String
@@ -269,7 +279,16 @@ internal class BenchmarkWorkloadServer(
     val viewerAssetHits: Int
         get() = viewerAssetRequestCount.get()
 
+    val pbrMaterialFetchCount: Int
+        get() = viewerAssetRequestCount.get()
+
+    val pbrMaterialNotFoundCount: Int
+        get() = materialNotFoundCount.get()
+
     val renderMaterialsHits: Int
+        get() = renderMaterialsRequestCount.get()
+
+    val legacyMaterialFetchCount: Int
         get() = renderMaterialsRequestCount.get()
 
     val textureHits: Int
@@ -278,12 +297,16 @@ internal class BenchmarkWorkloadServer(
     val meshHits: Int
         get() = meshRequestCount.get()
 
+    val notFoundResponseCount: Int
+        get() = httpNotFoundCount.get()
+
     fun textureDimensionFor(id: UUID): Int? = textureSpecById[id]?.dimension
 
     fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
         "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCount.get()}, " +
         "tex=${textureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
-        "viewerAsset=${viewerAssetRequestCount.get()}, renderMaterials=${renderMaterialsRequestCount.get()}, " +
+        "viewerAsset=${viewerAssetRequestCount.get()}, material404=${materialNotFoundCount.get()}, " +
+        "renderMaterials=${renderMaterialsRequestCount.get()}, http404=${httpNotFoundCount.get()}, " +
         "udpRx=${udpPacketsReceived.get()})"
 
     val activeRegion: WorkloadRegion
@@ -384,9 +407,9 @@ internal class BenchmarkWorkloadServer(
                         "EventQueueGet" to "$base/eq$eqSuffix",
                         "GetTexture" to "$base/tex",
                         "GetMesh2" to "$base/mesh",
+                        "ExtEnvironment" to "$base/env",
                         "ViewerAsset" to "$base/asset",
                         "RenderMaterials" to "$base/materials",
-                        "ExtEnvironment" to "$base/env",
                     )
                     writeHttpResponse(s, 200, "application/llsd+xml", Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
                 }
@@ -432,10 +455,11 @@ internal class BenchmarkWorkloadServer(
                 }
 
                 "/tex" -> {
-                    val idStr = query.substringAfter("texture_id=", "").substringBefore('&')
-                    val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
+                    val idStr = queryParam(query, "texture_id")
+                    val uuid = idStr?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                     val texSpec = uuid?.let { textureSpecById[it] }
                     if (uuid == null || texSpec == null) {
+                        val _ = httpNotFoundCount.incrementAndGet()
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     } else {
                         val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
@@ -445,25 +469,55 @@ internal class BenchmarkWorkloadServer(
                 }
 
                 "/mesh" -> {
-                    val idStr = query.substringAfter("mesh_id=", "").substringBefore('&')
-                    val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
+                    val idStr = queryParam(query, "mesh_id")
+                    val uuid = idStr?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                     if (uuid != null && uuid in meshIds) {
                         val _ = meshRequestCount.incrementAndGet()
                         writeHttpResponse(s, 200, "application/vnd.ll.mesh", riggedMultiLodMeshPayload)
                     } else {
+                        val _ = httpNotFoundCount.incrementAndGet()
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     }
                 }
 
                 "/asset" -> {
-                    val idStr = query.substringAfter("material_id=", "").substringBefore('&')
-                    val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
-                    val payload = uuid?.let { pbrMaterialPayloads[it] }
-                    if (payload != null) {
-                        val _ = viewerAssetRequestCount.incrementAndGet()
-                        writeHttpResponse(s, 200, "application/llsd+binary", payload)
-                    } else {
-                        writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                    val materialId = queryParam(query, "material_id")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    val textureId = queryParam(query, "texture_id")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    val meshId = queryParam(query, "mesh_id")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    when {
+                        materialId != null -> {
+                            val payload = pbrMaterialPayloads[materialId]
+                            if (payload != null) {
+                                val _ = viewerAssetRequestCount.incrementAndGet()
+                                writeHttpResponse(s, 200, "application/llsd+binary", payload)
+                            } else {
+                                val _ = materialNotFoundCount.incrementAndGet()
+                                val _ = httpNotFoundCount.incrementAndGet()
+                                writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                            }
+                        }
+
+                        textureId != null -> {
+                            val texSpec = textureSpecById[textureId]
+                            if (texSpec != null) {
+                                val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
+                                val _ = textureRequestCount.incrementAndGet()
+                                writeHttpResponse(s, 200, "image/x-j2c", payload)
+                            } else {
+                                val _ = httpNotFoundCount.incrementAndGet()
+                                writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                            }
+                        }
+
+                        meshId != null && meshId in meshIds -> {
+                            val _ = meshRequestCount.incrementAndGet()
+                            writeHttpResponse(s, 200, "application/vnd.ll.mesh", riggedMultiLodMeshPayload)
+                        }
+
+                        else -> {
+                            val _ = httpNotFoundCount.incrementAndGet()
+                            writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                        }
                     }
                 }
 
@@ -473,7 +527,10 @@ internal class BenchmarkWorkloadServer(
                     writeHttpResponse(s, 200, "application/llsd+xml", responseBody)
                 }
 
-                else -> writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                else -> {
+                    val _ = httpNotFoundCount.incrementAndGet()
+                    writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                }
             }
         }
     }
@@ -797,7 +854,7 @@ internal class BenchmarkWorkloadServer(
                         position = Vec3(x, y, 26f),
                         scale = Vec3(0.45f, 0.6f, 1.85f),
                         textureEntry = avatarTextureEntry,
-                        meshAssetId = region.meshAssetId,
+                        meshAssetId = region.avatarMeshAssetId,
                         pbrMaterialId = avatarPbrMatId,
                     ),
                     false,
@@ -827,6 +884,9 @@ internal class BenchmarkWorkloadServer(
             )
         }
 
+        val agentTexId = region.primTextureIds.first()
+        val agentLegacyMatId = region.legacyMaterialIds.first()
+        val agentPbrMatId = region.pbrMaterialIds.first()
         send(
             Outgoing(
                 Msg.ObjectUpdate,
@@ -836,9 +896,9 @@ internal class BenchmarkWorkloadServer(
                     pcode = PCode.AVATAR,
                     position = Vec3(122f, 122f, 26f),
                     scale = Vec3(0.45f, 0.6f, 1.9f),
-                    textureEntry = ByteArray(0),
-                    meshAssetId = null,
-                    pbrMaterialId = null,
+                    textureEntry = encodeSingleTextureEntry(agentTexId, agentLegacyMatId),
+                    meshAssetId = region.avatarMeshAssetId,
+                    pbrMaterialId = agentPbrMatId,
                 ),
                 false,
             ),
@@ -903,6 +963,17 @@ internal class BenchmarkWorkloadServer(
         private val globalTextureCache = ConcurrentHashMap<Long, ByteArray>()
         internal val SHARED_RIGGED_MULTI_LOD_MESH: ByteArray = buildMultiLodRiggedLlMesh()
 
+        private fun queryParam(query: String, key: String): String? {
+            if (query.isEmpty()) return null
+            val prefix = "$key="
+            for (part in query.split('&')) {
+                if (part.startsWith(prefix)) {
+                    return part.substring(prefix.length).takeIf { it.isNotEmpty() }
+                }
+            }
+            return null
+        }
+
         private fun getOrEncodeSyntheticJ2k(seed: Int, dimension: Int): ByteArray {
             val cacheKey = (dimension.toLong() shl 32) or (seed.toLong() and 0xFFFFFFFFL)
             return globalTextureCache.computeIfAbsent(cacheKey) {
@@ -941,29 +1012,17 @@ internal class BenchmarkWorkloadServer(
         internal fun encodeSingleTextureEntry(
             textureId: UUID,
             legacyMaterialId: UUID = FaceAppearance.NULL_ID,
-        ): ByteArray {
-            val out = ByteArrayOutputStream(80)
-            fun section(defaultBytes: ByteArray) {
-                out.write(defaultBytes)
-                out.write(0)
-            }
-            val oneFloat = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(1f).array()
-            val zeroS16 = byteArrayOf(0, 0)
-            section(WireWriter().uuid(textureId).toByteArray())
-            section(byteArrayOf(0, 0, 0, 0))
-            section(oneFloat)
-            section(oneFloat)
-            section(zeroS16)
-            section(zeroS16)
-            section(zeroS16)
-            section(byteArrayOf(0))
-            section(byteArrayOf(0))
-            section(byteArrayOf(0))
-            if (legacyMaterialId != FaceAppearance.NULL_ID) {
-                section(WireWriter().uuid(legacyMaterialId).toByteArray())
-            }
-            return out.toByteArray()
-        }
+        ): ByteArray = TextureEntry(
+            default = FaceAppearance(
+                textureId = textureId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                materialId = legacyMaterialId,
+            ),
+            faces = emptyMap(),
+        ).serialize()
 
         internal fun encodeFullObjectUpdate(
             localId: Long,

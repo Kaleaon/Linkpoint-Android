@@ -597,6 +597,41 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(test_env["OPENSIM_BUDGET_MODE"], "strict")
             self.assertEqual(test_env["OPENSIM_STRICT_BUDGETS"], "1")
 
+    def test_run_workload_profile_resolves_relative_report_dir_to_absolute_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                rel_dir = os.path.join("build", "opensim-workload-reports")
+                args = live.build_arg_parser().parse_args([
+                    "--profile", "sparse-baseline",
+                    "--report-dir", rel_dir,
+                ])
+                captured_env = {}
+
+                def fake_gradle(*gargs, env=None):
+                    if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                        captured_env.update(env)
+                        with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                            fh.write('{"profile":"sparse-baseline","totalAsset404Count":0}\n')
+                    return 0
+
+                fake_sim = mock.MagicMock()
+                fake_sim.logfile = os.path.join(tmp, "opensim.log")
+                with mock.patch.object(live, "WORK", os.path.join(tmp, "work")), \
+                     mock.patch.object(live, "gradle", side_effect=fake_gradle), \
+                     mock.patch.object(live, "OpenSim", return_value=fake_sim):
+                    rc, report_path, report_data = live.run_workload_profile("sparse-baseline", args)
+
+                expected = os.path.abspath(os.path.join(rel_dir, "sparse-baseline.json"))
+                self.assertEqual(rc, 0)
+                self.assertEqual(captured_env["OPENSIM_WORKLOAD_REPORT"], expected)
+                self.assertTrue(os.path.isabs(captured_env["OPENSIM_WORKLOAD_REPORT"]))
+                self.assertEqual(report_path, expected)
+                self.assertEqual(report_data["profile"], "sparse-baseline")
+            finally:
+                os.chdir(old_cwd)
+
     def test_report_junit_renders_unsupported_operation_status(self):
         md = report_junit.render_markdown(
             totals={"files": 1, "tests": 1, "passed": 1, "failures": 0, "errors": 0, "skipped": 0},
