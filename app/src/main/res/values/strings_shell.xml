@@ -1125,7 +1125,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_home">Home</string>
-    <string name="shell_login_http_grid_example_org_8002" translatable="false">http://grid.example.org:8002/</string>
+    <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
     <string name="shell_login_invalid_uri_error">Enter a valid http:// or https:// login URI</string>
     <string name="shell_login_language_cd">Language: %1$s</string>
     <string name="shell_login_last_location">Last location</string>

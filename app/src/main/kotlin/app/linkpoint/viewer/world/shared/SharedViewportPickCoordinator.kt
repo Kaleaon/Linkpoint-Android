@@ -3,9 +3,11 @@ package app.linkpoint.viewer.world.shared
 import android.view.View
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PickHit
@@ -51,6 +53,7 @@ class SharedViewportPickCoordinator(
     private val heightmapProvider: () -> Heightmap? = { null },
     private val onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
     private val onEmptyWorldTap: () -> Unit = {},
+    private val mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
 ) {
     constructor(
         threadName: String,
@@ -74,6 +77,7 @@ class SharedViewportPickCoordinator(
         onWorldSecondaryPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onDiagnosticPickProvider: () -> ((List<DiagnosticPickHit>) -> Unit)?,
         onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
+        mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -101,6 +105,7 @@ class SharedViewportPickCoordinator(
         heightmapProvider = { session.heightmap },
         onWorldDoubleTapProvider = onWorldDoubleTapProvider,
         onEmptyWorldTap = session::clearObjectMediaFocus,
+        mouselookSelfVisibilityProvider = mouselookSelfVisibilityProvider,
     )
 
     private val pickGeneration = AtomicLong(0L)
@@ -173,7 +178,7 @@ class SharedViewportPickCoordinator(
             return true
         }
 
-        val ignoreId = ownLocalIdProvider()
+        val ignoreId = effectiveIgnoreLocalId()
         pickExecutor.execute {
             if (isDestroyed() || pickGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -373,7 +378,7 @@ class SharedViewportPickCoordinator(
         return WorldPicker.pick(
             ray = ray,
             scene = scene,
-            ignoreLocalId = ownLocalIdProvider(),
+            ignoreLocalId = effectiveIgnoreLocalId(),
             geometryProvider = pickingSupport::cpuFacesForPick,
             transformProvider = pickingSupport::pickTransformForObject,
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
@@ -431,7 +436,7 @@ class SharedViewportPickCoordinator(
         return WorldPicker.pick(
             ray = ray,
             scene = scene,
-            ignoreLocalId = ownLocalIdProvider(),
+            ignoreLocalId = effectiveIgnoreLocalId(),
             geometryProvider = pickingSupport::cpuFacesForPick,
             transformProvider = pickingSupport::pickTransformForObject,
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
@@ -536,7 +541,7 @@ class SharedViewportPickCoordinator(
         )
         val activePose = eyeMap.pose
         val gen = pickGeneration.incrementAndGet()
-        val ignoreId = ownLocalIdProvider()
+        val ignoreId = effectiveIgnoreLocalId()
         pickExecutor.execute {
             if (isDestroyed() || pickGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -612,7 +617,7 @@ class SharedViewportPickCoordinator(
         )
         val activePose = eyeMap.pose
         val gen = focusGeneration.incrementAndGet()
-        val ignoreId = ownLocalIdProvider()
+        val ignoreId = effectiveIgnoreLocalId()
         pickExecutor.execute {
             if (isDestroyed() || focusGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -706,7 +711,7 @@ class SharedViewportPickCoordinator(
             stereoEyes = stereoEyes,
         )
         val activePose = eyeMap.pose
-        val ignoreId = ownLocalIdProvider()
+        val ignoreId = effectiveIgnoreLocalId()
         pickExecutor.execute {
             if (isDestroyed() || hoverGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -761,6 +766,21 @@ class SharedViewportPickCoordinator(
         hoverGeneration.incrementAndGet()
         focusGeneration.incrementAndGet()
         (pickExecutor as? ExecutorService)?.shutdownNow()
+    }
+
+    /**
+     * Resolve the avatar localId to exclude from non-double-tap picking.
+     *
+     * Outside [CameraMode.MOUSELOOK], returns `null` so the user can tap, hover, right-click,
+     * and alt-focus their own avatar and worn body attachments. In [CameraMode.MOUSELOOK],
+     * suppresses self picking unless [MouselookSelfVisibility.SHOW_ALL] is active.
+     */
+    internal fun effectiveIgnoreLocalId(): Long? {
+        if (cameraRig.mode != CameraMode.MOUSELOOK) return null
+        return when (mouselookSelfVisibilityProvider()) {
+            MouselookSelfVisibility.SHOW_ALL -> null
+            MouselookSelfVisibility.HIDE_ALL, MouselookSelfVisibility.HIDE_HEAD_ONLY -> ownLocalIdProvider()
+        }
     }
 
     private fun resolveStereoEyes(viewWidth: Int): Pair<CameraPose, CameraPose>? = if (isStereoPreviewEnabled() && viewWidth >= 2) {

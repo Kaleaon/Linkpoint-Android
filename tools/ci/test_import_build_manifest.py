@@ -266,6 +266,77 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertEqual(stdout, "")
         self.assertIn("import_build_manifest error:", stderr)
 
+    def test_project_import_build_path_maps_locale_split_strings_only(self) -> None:
+        self.assertTrue(manifest.is_locale_strings_xml_path("app/src/main/res/values/strings.xml"))
+        self.assertTrue(
+            manifest.is_locale_strings_xml_path("app/src/main/res/values/strings_world.xml")
+        )
+        self.assertTrue(
+            manifest.is_locale_strings_xml_path("app/src/main/res/values-pt-rBR/strings_shell.xml")
+        )
+        self.assertFalse(manifest.is_locale_strings_xml_path("app/src/main/res/values/themes.xml"))
+        self.assertFalse(
+            manifest.is_locale_strings_xml_path("app/src/main/res/values-night/themes.xml")
+        )
+        self.assertFalse(
+            manifest.is_locale_strings_xml_path("wear/src/main/res/values/strings_wear.xml")
+        )
+
+        self.assertEqual(
+            manifest.project_import_build_path("app/src/main/res/values/strings_commerce.xml"),
+            "app/src/main/res/values/strings.xml",
+        )
+        self.assertEqual(
+            manifest.project_import_build_path("app/src/main/res/values-ja/strings_world.xml"),
+            "app/src/main/res/values-ja/strings.xml",
+        )
+        self.assertEqual(
+            manifest.project_import_build_path("app/src/main/res/values/themes.xml"),
+            "app/src/main/res/values/themes.xml",
+        )
+        self.assertEqual(
+            manifest.project_import_build_files(
+                [
+                    "app/src/main/res/values/strings.xml",
+                    "app/src/main/res/values/strings_world.xml",
+                    "app/src/main/res/values/strings_settings.xml",
+                    "app/src/main/res/values-fr/strings_social.xml",
+                    "app/src/main/res/values/themes.xml",
+                ]
+            ),
+            [
+                "app/src/main/res/values-fr/strings.xml",
+                "app/src/main/res/values/strings.xml",
+                "app/src/main/res/values/themes.xml",
+            ],
+        )
+
+    def test_enumerate_source_vs_projected_import_build_files(self) -> None:
+        fixture = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._populate_files(
+            fixture,
+            [
+                "app/src/main/res/values/strings.xml",
+                "app/src/main/res/values/strings_world.xml",
+                "app/src/main/res/values-de/strings.xml",
+                "app/src/main/res/values-de/strings_shell.xml",
+                "app/src/main/res/values/themes.xml",
+                "LICENSE",
+            ],
+        )
+        raw_files = manifest.enumerate_import_build_source_files(fixture)
+        projected_files = manifest.enumerate_import_build_files(fixture)
+        self.assertEqual(len(raw_files), 6)
+        self.assertEqual(
+            projected_files,
+            [
+                "LICENSE",
+                "app/src/main/res/values-de/strings.xml",
+                "app/src/main/res/values/strings.xml",
+                "app/src/main/res/values/themes.xml",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -438,4 +438,56 @@ class ViewerHostAoLifecycleTest {
             }
         }
     }
+
+    @Test
+    fun selectAoSlotAnimationForTypingSlotEmitsSelectedAnimationOnLocalChatTyping() = runBlocking {
+        val host = createHost("typing_slot_selection")
+        val firstAnimId = UUID.randomUUID()
+        val secondAnimId = UUID.randomUUID()
+        val firstEntry = AoAnimEntry(itemId = UUID.randomUUID(), assetId = firstAnimId, name = "Typing One")
+        val secondEntry = AoAnimEntry(itemId = UUID.randomUUID(), assetId = secondAnimId, name = "Typing Two")
+        val set = AoSet(
+            id = "main",
+            name = "Main AO",
+            slots = mapOf(AoSlot.TYPING to listOf(firstEntry, secondEntry)),
+            standCycleSeconds = 60,
+        )
+        host.aoProfile.value = AoProfile(enabled = false, activeSetId = "main", sets = listOf(set))
+        host.setAoEnabled(true)
+
+        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        CapturingUdpSim().use { sim ->
+            val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x6666_0000L)
+            try {
+                assertEquals(firstAnimId, host.session.typingAnimationOverrideProvider?.invoke())
+
+                host.selectAoSlotAnimation(AoSlot.TYPING, secondAnimId)
+                assertEquals(1, host.selectedAoIndexForSlot(AoSlot.TYPING))
+                assertEquals(secondAnimId, host.session.typingAnimationOverrideProvider?.invoke())
+
+                host.session.setLocalChatTyping(true)
+                awaitCondition(host, sim, { "selected typing animation start (packets=${sim.agentAnimations})" }) {
+                    sim.agentAnimations.any { it == listOf(secondAnimId to true) }
+                }
+
+                host.session.setLocalChatTyping(false)
+                awaitCondition(host, sim, { "selected typing animation stop (packets=${sim.agentAnimations})" }) {
+                    sim.agentAnimations.any { it == listOf(secondAnimId to false) }
+                }
+
+                // Removing the selected animation leaves index 1 out of range; provider falls back to firstOrNull().
+                host.removeAnimationFromAo(AoSlot.TYPING, secondAnimId)
+                assertEquals(firstAnimId, host.session.typingAnimationOverrideProvider?.invoke())
+
+                host.session.setLocalChatTyping(true)
+                awaitCondition(host, sim, { "fallback typing animation start (packets=${sim.agentAnimations})" }) {
+                    sim.agentAnimations.any { it == listOf(firstAnimId to true) }
+                }
+            } finally {
+                host.scope.cancel()
+                circuit.close()
+                circuitScope.cancel()
+            }
+        }
+    }
 }

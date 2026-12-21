@@ -569,4 +569,97 @@ class SharedMediaSheetLogicTest {
         assertTrue(webCrash.isFatalCanvas)
         assertEquals(SharedMediaRecoveryTarget.WEBVIEW_REMOUNT, webCrash.recoveryTarget)
     }
+
+    @Test
+    fun canOpenExternalUrlEnforcesGuardBlockStateCredentialsAndParcelMediaPolicy() {
+        // Allowed public HTTP and HTTPS parcel media URLs when not blocked by the guard.
+        assertTrue(SharedMediaLogic.canOpenExternalUrl("https://public4.example/kiosk", isBlockedByGuard = false))
+        assertTrue(SharedMediaLogic.canOpenExternalUrl("http://public4.example/stream.mp4", isBlockedByGuard = false))
+        assertTrue(SharedMediaLogic.canOpenExternalUrl("https://secondlife.com/media", isBlockedByGuard = false))
+
+        // Suppressed whenever the active probe blocked the target (e.g. DNS resolved to private IP).
+        assertFalse(SharedMediaLogic.canOpenExternalUrl("https://public4.example/kiosk", isBlockedByGuard = true))
+        assertFalse(SharedMediaLogic.canOpenExternalUrl("http://public4.example/stream.mp4", isBlockedByGuard = true))
+
+        // Blocked loopback, private IPs, userinfo credentials, cleartext grid hosts, and non-HTTP schemes.
+        val disallowed = listOf(
+            "http://127.0.0.1/secret",
+            "http://localhost/admin",
+            "http://[::1]/",
+            "http://10.0.0.1/internal",
+            "http://192.168.1.1/status",
+            "https://user:pass@public4.example/kiosk",
+            "http://user@public4.example/stream",
+            "http://secondlife.com/media",
+            "http://login.agni.lindenlab.com/page",
+            "about:blank",
+            "file:///etc/passwd",
+            "data:text/html,hi",
+            "",
+        )
+        for (url in disallowed) {
+            assertFalse("Expected external launch to reject $url", SharedMediaLogic.canOpenExternalUrl(url, isBlockedByGuard = false))
+        }
+    }
+
+    @Test
+    fun webViewGuardAndProberRejectCredentialsAndCleartextTrustedGridHosts() = runBlocking {
+        val fakeRecords = mapOf(
+            "public4.example" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "secondlife.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 10))),
+            "login.agni.lindenlab.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 20))),
+        )
+        val dns = ParcelMediaHttpGuard.PublicOnlyDns(
+            delegate = Dns { host -> fakeRecords[host] ?: throw UnknownHostException(host) },
+        )
+
+        val blocked = listOf(
+            "https://user:pass@public4.example/kiosk",
+            "http://user@public4.example/kiosk",
+            "http://secondlife.com/media",
+            "http://login.agni.lindenlab.com/page",
+        )
+        for (url in blocked) {
+            assertFalse("Expected syntactic guard to reject $url", SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url))
+            assertFalse("Expected public HTTP guard to reject $url", SharedMediaWebViewGuard.isAllowedPublicHttpUrl(url, dns))
+            assertFalse("Expected intercept guard to reject $url", SharedMediaWebViewGuard.isAllowedInterceptRequestUrl(url, dns))
+            val probe = SharedMediaProber.probe(url, dns = dns)
+            assertTrue("Expected probe to block $url", probe.blockedByGuard)
+            assertEquals(MediaPlugin.UNKNOWN, probe.plugin)
+        }
+
+        // HTTPS to trusted grid hosts and HTTP to third-party public hosts remain allowed.
+        assertTrue(SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl("https://secondlife.com/media"))
+        assertTrue(SharedMediaWebViewGuard.isAllowedPublicHttpUrl("https://secondlife.com/media", dns))
+        assertTrue(SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl("http://public4.example/stream"))
+        assertTrue(SharedMediaWebViewGuard.isAllowedPublicHttpUrl("http://public4.example/stream", dns))
+    }
+
+    @Test
+    fun webViewGuardDetectsHttpsToHttpTopLevelDowngradesOnly() {
+        assertTrue(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("https://public4.example/page", "http://public4.example/insecure"))
+        assertTrue(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("https://public4.example/page", "http://other.example/path"))
+        assertTrue(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("HTTPS://public4.example/page", "HTTP://public4.example/path"))
+
+        assertFalse(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("https://public4.example/page", "https://other.example/path"))
+        assertFalse(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("http://public4.example/page", "https://public4.example/secure"))
+        assertFalse(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("http://public4.example/page", "http://other.example/page"))
+        assertFalse(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("https://public4.example/page", "about:blank"))
+        assertFalse(SharedMediaWebViewGuard.isHttpsToHttpDowngrade(null, "http://public4.example/page"))
+        assertFalse(SharedMediaWebViewGuard.isHttpsToHttpDowngrade("about:blank", "http://public4.example/page"))
+    }
+
+    @Test
+    fun recoveryClassifierMapsCleartextNotPermittedToNonRetryablePolicyNotice() {
+        val status = SharedMediaRecovery.classifyPlaybackError(
+            PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED,
+            null,
+        )
+        assertEquals(SharedMediaStatusKind.POLICY_NOTICE, status.kind)
+        assertEquals(R.string.world_shared_media_error_video_cleartext_blocked, status.message.resId)
+        assertNull(status.recoveryTarget)
+        assertTrue(status.isError)
+        assertFalse("Cleartext policy denials must not offer Retry", status.isRetryable)
+        assertFalse("Cleartext policy denials must not show fatal canvas recovery", status.isFatalCanvas)
+    }
 }

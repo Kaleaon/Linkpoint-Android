@@ -129,7 +129,7 @@ class TransportDnsPinningBenchmarkTest {
             // BEFORE baseline: simulates previous un-deduplicated pre-call resolveAndValidate + per-cap isUrlAllowed
             val beforeLookups = AtomicInteger(0)
             val beforePolicy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
-                beforeLookups.incrementAndGet()
+                val _ = beforeLookups.incrementAndGet()
                 listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
             }
             val beforeHttp = OkHttpViewerHttp(endpointPolicy = beforePolicy)
@@ -151,41 +151,30 @@ class TransportDnsPinningBenchmarkTest {
             val beforeTotalNs = System.nanoTime() - beforeStart
             val beforeStats = computeStats(beforeLookups.get(), beforeTotalNs, beforeSamples)
 
-            // Warmup round to stabilize OkHttp connection pool and JIT before timing.
-            run {
-                val warmPolicy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
-                    listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
-                }
-                val warmHttp = OkHttpViewerHttp(endpointPolicy = warmPolicy)
-                repeat(10) {
-                    assertEquals(200, warmHttp.get(assetUrl).status)
-                }
-                val warmResult = Caps.fetchWithFeatures(
-                    http = seedHttp,
-                    seedUrl = seedUrl,
-                    endpointPolicy = warmPolicy,
-                )
-                assertEquals(capMap.size, warmResult.caps.size)
-            }
-
-            // AFTER implementation: pinned OkHttpViewerHttp + deduplicated Caps.fetchWithFeatures across 5 rounds
-            val totalRounds = 5
+            // AFTER implementation: pinned OkHttpViewerHttp + deduplicated Caps.fetchWithFeatures across 15 measured rounds
+            val warmupRounds = 3
+            val totalRounds = 15
             val afterSamples = ArrayList<Long>(totalRounds * (pooledRequestCount + 1))
             val afterTotalSamplesNs = LongArray(totalRounds)
             var lastAfterCalls = 0
-            for (round in 0 until totalRounds) {
+            var responseByteChecksum = 0L
+            for (round in 0 until (warmupRounds + totalRounds)) {
                 val afterLookups = AtomicInteger(0)
                 val afterPolicy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
-                    afterLookups.incrementAndGet()
+                    val _ = afterLookups.incrementAndGet()
                     listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
                 }
                 val afterHttp = OkHttpViewerHttp(endpointPolicy = afterPolicy)
+                val isMeasured = round >= warmupRounds
                 val afterStart = System.nanoTime()
                 repeat(pooledRequestCount) {
                     val t0 = System.nanoTime()
                     val resp = afterHttp.get(assetUrl)
                     assertEquals(200, resp.status)
-                    afterSamples.add(System.nanoTime() - t0)
+                    responseByteChecksum += resp.body.size
+                    if (isMeasured) {
+                        afterSamples.add(System.nanoTime() - t0)
+                    }
                 }
                 val afterCapsStart = System.nanoTime()
                 val seedResult = Caps.fetchWithFeatures(
@@ -194,8 +183,11 @@ class TransportDnsPinningBenchmarkTest {
                     endpointPolicy = afterPolicy,
                 )
                 assertEquals(capMap.size, seedResult.caps.size)
-                afterSamples.add(System.nanoTime() - afterCapsStart)
-                afterTotalSamplesNs[round] = System.nanoTime() - afterStart
+                responseByteChecksum += seedResult.caps.size
+                if (isMeasured) {
+                    afterSamples.add(System.nanoTime() - afterCapsStart)
+                    afterTotalSamplesNs[round - warmupRounds] = System.nanoTime() - afterStart
+                }
                 lastAfterCalls = afterLookups.get()
                 assertEquals("Expected 3 total DNS lookups after optimization (1 HTTP + 2 Caps)", 3, lastAfterCalls)
             }
@@ -217,6 +209,8 @@ class TransportDnsPinningBenchmarkTest {
                 unit = "ms",
             )
 
+            assertTrue("Expected positive response checksum", responseByteChecksum > 0L)
+            assertTrue("Expected positive pure-CPU median latency", afterStats.totalMs > 0.0)
             assertTrue("Expected >= 80%% DNS call reduction, got %.1f%%".format(callReductionPct), callReductionPct >= 80.0)
         } finally {
             val _ = runCatching { serverSocket.close() }

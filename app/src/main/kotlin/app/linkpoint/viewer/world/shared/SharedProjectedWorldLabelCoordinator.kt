@@ -92,6 +92,7 @@ class SharedProjectedWorldLabelCoordinator {
         hudHoverLabelsProvider: (() -> List<ProjectedWorldLabel>)? = null,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
     ) {
         update(
             scene = session.scene,
@@ -113,6 +114,7 @@ class SharedProjectedWorldLabelCoordinator {
             hudHoverLabelsProvider = hudHoverLabelsProvider,
             avatarPoseProvider = avatarPoseProvider,
             hideSelfAttachments = hideSelfAttachments,
+            hideSelfHeadOnly = hideSelfHeadOnly,
             scriptDebugGroups = session.scriptDebugState.value.groups,
         )
     }
@@ -141,6 +143,7 @@ class SharedProjectedWorldLabelCoordinator {
         hudHoverLabelsProvider: (() -> List<ProjectedWorldLabel>)? = null,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
         scriptDebugGroups: List<ScriptDebugObjectGroup> = emptyList(),
     ) {
         val allowHover = showHoverTextLabels
@@ -198,6 +201,7 @@ class SharedProjectedWorldLabelCoordinator {
                 viewportWidth = vpWidth,
                 avatarPoseProvider = avatarPoseProvider,
                 hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -236,6 +240,7 @@ class SharedProjectedWorldLabelCoordinator {
                 viewportWidth = vpWidth,
                 avatarPoseProvider = avatarPoseProvider,
                 hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
             )
         } else {
             emptyList()

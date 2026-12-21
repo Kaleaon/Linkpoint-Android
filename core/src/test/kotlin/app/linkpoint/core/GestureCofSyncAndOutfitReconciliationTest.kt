@@ -932,4 +932,352 @@ class GestureCofSyncAndOutfitReconciliationTest {
             }
         }
     }
+
+    @Test
+    fun activateGesturesBatchSyncsNonLibraryGesturesAndResolvedLinksToCofInSingleBatch(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val directGesture = testItem(
+                    id = UUID(0x9100L, 40L),
+                    parentId = gesturesFolderId,
+                    name = "Direct Wave",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 40L),
+                )
+                val linkedTargetGesture = testItem(
+                    id = UUID(0x9100L, 41L),
+                    parentId = gesturesFolderId,
+                    name = "Linked Cheer",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 41L),
+                )
+                val outfitGestureLink = testItem(
+                    id = UUID(0x9300L, 41L),
+                    parentId = targetOutfitId,
+                    name = linkedTargetGesture.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    assetId = linkedTargetGesture.id,
+                )
+                val libraryGesture = testItem(
+                    id = UUID(0x9100L, 42L),
+                    parentId = libraryGesturesFolderId,
+                    name = "Library Salute",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 42L),
+                )
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val createdLinks = CopyOnWriteArrayList<RecordedLinkRequest>()
+                val http = testHttp(
+                    calls = calls,
+                    createdLinksOut = createdLinks,
+                    folderItems = mapOf(
+                        cofId to emptyList(),
+                        gesturesFolderId to listOf(directGesture, linkedTargetGesture),
+                        targetOutfitId to listOf(outfitGestureLink),
+                        libraryGesturesFolderId to listOf(libraryGesture),
+                    ),
+                )
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                connectWithCapabilities(session, sim)
+                session.fetchInventoryFolder(gesturesFolderId)
+                session.fetchInventoryFolder(targetOutfitId)
+                session.fetchInventoryFolder(libraryGesturesFolderId)
+                session.fetchInventoryFolder(cofId)
+
+                val activated = session.activateGesturesBatch(
+                    listOf(directGesture, outfitGestureLink, libraryGesture),
+                )
+                assertEquals(3, activated.size)
+
+                val activatedWire = sim.awaitState(what = "Batched ActivateGestures packet") {
+                    val ids = decodeActivateGestureIds(sim)
+                    if (ids.size >= 3) ids else null
+                }
+                assertEquals(
+                    setOf(
+                        directGesture.id to directGesture.assetId!!,
+                        linkedTargetGesture.id to linkedTargetGesture.assetId!!,
+                        libraryGesture.id to libraryGesture.assetId!!,
+                    ),
+                    activatedWire.toSet(),
+                )
+                assertEquals(
+                    setOf(directGesture.id, linkedTargetGesture.id, libraryGesture.id),
+                    session.activeGestures.value.map { it.itemId }.toSet(),
+                )
+
+                val cofEntries = withTimeout(5_000L) {
+                    session.inventory.first { inv ->
+                        val targets = inv.items[cofId].orEmpty()
+                            .filter { it.assetType == ViewerSession.AT_LINK }
+                            .mapNotNull { it.assetId }
+                            .toSet()
+                        targets == setOf(directGesture.id, linkedTargetGesture.id)
+                    }.items[cofId].orEmpty()
+                }
+                assertEquals(2, cofEntries.size)
+                assertTrue(cofEntries.all { it.invType == 20 })
+
+                val cofPostCalls = calls.filter {
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$cofId")
+                }
+                assertEquals(
+                    "Batch gesture activation should sync COF in a single batched AIS request",
+                    1,
+                    cofPostCalls.size,
+                )
+                val cofCreatedTargets = createdLinks
+                    .filter { it.parentFolderId == cofId.toString() }
+                    .map { it.targetId }
+                    .toSet()
+                assertEquals(
+                    setOf(directGesture.id.toString(), linkedTargetGesture.id.toString()),
+                    cofCreatedTargets,
+                )
+                assertFalse(
+                    "Library gesture must be skipped from COF links",
+                    libraryGesture.id.toString() in cofCreatedTargets,
+                )
+
+                delay(150L)
+                assertTrue(
+                    "Batch-activating gestures must not trigger SSA bake",
+                    calls.none { it.url == "http://sim.test/bake" },
+                )
+                assertTrue(
+                    "Batch-activating gestures must not send AgentSetAppearance",
+                    sim.packets.none { (msgId, _) -> msgId == Msg.AgentSetAppearance },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deactivateGesturesBatchResolvesLinkTargetsAndRemovesMatchingCofLinksWithoutBake(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gestureA = testItem(
+                    id = UUID(0x9100L, 50L),
+                    parentId = gesturesFolderId,
+                    name = "Batch Clap",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 50L),
+                )
+                val gestureB = testItem(
+                    id = UUID(0x9100L, 51L),
+                    parentId = gesturesFolderId,
+                    name = "Batch Bow",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 51L),
+                )
+                val gestureC = testItem(
+                    id = UUID(0x9100L, 52L),
+                    parentId = gesturesFolderId,
+                    name = "Batch Dance",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 52L),
+                )
+                val libraryGesture = testItem(
+                    id = UUID(0x9100L, 53L),
+                    parentId = libraryGesturesFolderId,
+                    name = "Library Clap",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 53L),
+                )
+                val cofLinkA = testItem(
+                    id = UUID(0x9200L, 50L),
+                    parentId = cofId,
+                    name = gestureA.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    assetId = gestureA.id,
+                )
+                val cofLinkB = testItem(
+                    id = UUID(0x9200L, 51L),
+                    parentId = cofId,
+                    name = gestureB.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    assetId = gestureB.id,
+                )
+                val cofLinkC = testItem(
+                    id = UUID(0x9200L, 52L),
+                    parentId = cofId,
+                    name = gestureC.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    assetId = gestureC.id,
+                )
+                val outfitLinkC = testItem(
+                    id = UUID(0x9300L, 52L),
+                    parentId = targetOutfitId,
+                    name = gestureC.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    assetId = gestureC.id,
+                )
+
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val deletedIds = CopyOnWriteArrayList<String>()
+                val http = testHttp(
+                    calls = calls,
+                    deletedItemIdsOut = deletedIds,
+                    folderItems = mapOf(
+                        cofId to listOf(cofLinkA, cofLinkB, cofLinkC),
+                        gesturesFolderId to listOf(gestureA, gestureB, gestureC),
+                        targetOutfitId to listOf(outfitLinkC),
+                        libraryGesturesFolderId to listOf(libraryGesture),
+                    ),
+                )
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                connectWithCapabilities(session, sim)
+                session.fetchInventoryFolder(gesturesFolderId)
+                session.fetchInventoryFolder(targetOutfitId)
+                session.fetchInventoryFolder(libraryGesturesFolderId)
+                session.fetchInventoryFolder(cofId)
+                session._activeGestures.value = listOf(
+                    ActiveGesture(itemId = gestureA.id, assetId = gestureA.assetId!!, name = gestureA.name),
+                    ActiveGesture(itemId = gestureB.id, assetId = gestureB.assetId!!, name = gestureB.name),
+                    ActiveGesture(itemId = gestureC.id, assetId = gestureC.assetId!!, name = gestureC.name),
+                    ActiveGesture(itemId = libraryGesture.id, assetId = libraryGesture.assetId!!, name = libraryGesture.name),
+                )
+
+                // Mix direct target ID, COF link ID, outfit folder link ID, duplicate resolved ID, and library ID.
+                session.deactivateGesturesBatch(
+                    listOf(gestureA.id, cofLinkB.id, outfitLinkC.id, gestureC.id, libraryGesture.id),
+                )
+
+                val deactivatedWire = sim.awaitState(what = "Batched DeactivateGestures packet") {
+                    val ids = decodeDeactivateGestureIds(sim)
+                    if (ids.size >= 4) ids else null
+                }
+                assertEquals(
+                    listOf(gestureA.id, gestureB.id, gestureC.id, libraryGesture.id),
+                    deactivatedWire,
+                )
+                assertFalse("Link IDs must be resolved before sending DeactivateGestures", cofLinkB.id in deactivatedWire)
+                assertFalse("Outfit link IDs must be resolved before sending DeactivateGestures", outfitLinkC.id in deactivatedWire)
+                assertTrue(session.activeGestures.value.isEmpty())
+
+                val _ = withTimeout(5_000L) {
+                    session.inventory.first { inv -> inv.items[cofId].orEmpty().isEmpty() }
+                }
+                assertEquals(
+                    setOf(cofLinkA.id.toString(), cofLinkB.id.toString(), cofLinkC.id.toString()),
+                    deletedIds.toSet(),
+                )
+
+                delay(150L)
+                assertTrue(
+                    "Batch-deactivating gestures must not trigger SSA bake",
+                    calls.none { it.url == "http://sim.test/bake" },
+                )
+                assertTrue(
+                    "Batch-deactivating gestures must not send AgentSetAppearance",
+                    sim.packets.none { (msgId, _) -> msgId == Msg.AgentSetAppearance },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun batchGestureHandlersRespectSyncCofFalseWhileStillResolvingLinks(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val gestureA = testItem(
+                    id = UUID(0x9100L, 60L),
+                    parentId = gesturesFolderId,
+                    name = "Reconcile Wave",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 60L),
+                )
+                val gestureB = testItem(
+                    id = UUID(0x9100L, 61L),
+                    parentId = gesturesFolderId,
+                    name = "Reconcile Cheer",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    assetId = UUID(0xA100L, 61L),
+                )
+                val cofLinkB = testItem(
+                    id = UUID(0x9200L, 61L),
+                    parentId = cofId,
+                    name = gestureB.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 20,
+                    assetId = gestureB.id,
+                )
+
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val createdLinks = CopyOnWriteArrayList<RecordedLinkRequest>()
+                val deletedIds = CopyOnWriteArrayList<String>()
+                val http = testHttp(
+                    calls = calls,
+                    createdLinksOut = createdLinks,
+                    deletedItemIdsOut = deletedIds,
+                    folderItems = mapOf(
+                        cofId to listOf(cofLinkB),
+                        gesturesFolderId to listOf(gestureA, gestureB),
+                    ),
+                )
+
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                connectWithCapabilities(session, sim)
+                session.fetchInventoryFolder(gesturesFolderId)
+                session.fetchInventoryFolder(cofId)
+
+                val activated = session.activateGesturesBatch(listOf(gestureA, gestureB), syncCof = false)
+                assertEquals(2, activated.size)
+                val _ = sim.awaitState(what = "ActivateGestures with syncCof = false") {
+                    val ids = decodeActivateGestureIds(sim)
+                    if (ids.size >= 2) ids else null
+                }
+                assertEquals(setOf(gestureA.id, gestureB.id), session.activeGestures.value.map { it.itemId }.toSet())
+
+                delay(150L)
+                assertTrue(
+                    "activateGesturesBatch(syncCof = false) must not create COF links",
+                    createdLinks.isEmpty(),
+                )
+
+                session.deactivateGesturesBatch(listOf(gestureA.id, cofLinkB.id), syncCof = false)
+                val deactivatedWire = sim.awaitState(what = "DeactivateGestures with syncCof = false") {
+                    val ids = decodeDeactivateGestureIds(sim)
+                    if (ids.size >= 2) ids else null
+                }
+                assertEquals(listOf(gestureA.id, gestureB.id), deactivatedWire)
+                assertTrue(session.activeGestures.value.isEmpty())
+
+                delay(150L)
+                assertTrue(
+                    "deactivateGesturesBatch(syncCof = false) must not delete COF links",
+                    deletedIds.isEmpty(),
+                )
+                assertEquals(
+                    listOf(cofLinkB.id),
+                    session.inventory.value.items[cofId].orEmpty().map { it.id },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

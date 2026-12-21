@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -65,6 +63,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -157,7 +157,7 @@ internal fun WorldLagMeterOverlay(
                 onClose = onDisableOverlay,
             )
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -343,7 +343,7 @@ private fun LagStatusIndicator(
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -511,7 +511,7 @@ private fun LagMeterClientSection(
                 worldStats.drawn,
                 worldStats.objectsInRegion,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
         )
         Text(
@@ -521,7 +521,7 @@ private fun LagMeterClientSection(
                 p95Text,
                 worldStats.avatars,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
         )
         if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
@@ -532,7 +532,7 @@ private fun LagMeterClientSection(
                     worldStats.meshesPending,
                     worldStats.texturesPending,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
             )
         }
@@ -576,12 +576,12 @@ private fun LagMeterNetworkSection(
     ) {
         Text(
             text = stringResource(R.string.world_lag_meter_network_summary, pingText, lossText),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurface,
         )
         Text(
             text = freshnessLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = freshnessColor,
             modifier = Modifier.testTag("world_lag_meter_freshness_label"),
         )
@@ -618,15 +618,15 @@ private fun LagMeterSimulatorSection(
     ) {
         Text(
             text = stringResource(R.string.world_lag_meter_sim_summary, simFpsText, dilationText, physicsFpsText),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurface,
         )
         Text(
             text = stringResource(R.string.world_lag_meter_sim_counts, agentsText, scriptsText),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
         )
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -742,7 +742,7 @@ private fun LagSubsystemTile(
         Text(
             text = valueText,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = highlightedColors?.textTint ?: cs.onSurface,
@@ -802,7 +802,7 @@ private fun LagMeterCollapsibleSection(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

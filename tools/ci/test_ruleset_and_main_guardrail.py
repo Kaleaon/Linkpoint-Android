@@ -1118,17 +1118,19 @@ exit 2
         self.assertIn("push:", drift_text)
         self.assertIn("- main", drift_text)
         self.assertIn("workflow_dispatch:", drift_text)
+        self.assertIn("vars.RULESET_ROLLOUT_PHASE", drift_text)
+        self.assertIn("RULESET_PHASE: ${{ inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2' }}", drift_text)
         self.assertEqual(
-            drift_text.count("./tools/ci/apply_main_ruleset.sh --dry-run"),
+            drift_text.count('./tools/ci/apply_main_ruleset.sh --phase "${PHASE}" --dry-run'),
             1,
-            "ruleset-drift-check.yml must run --dry-run exactly once",
+            "ruleset-drift-check.yml must run --dry-run with --phase exactly once",
         )
         self.assertIn(
-            'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify-effective',
+            'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify-effective',
             drift_text,
         )
         self.assertIn(
-            'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify',
+            'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify',
             drift_text,
         )
         self.assertIn("RULESET_AUDIT_TOKEN: ${{ secrets.RULESET_AUDIT_TOKEN }}", drift_text)
@@ -1280,6 +1282,10 @@ exit 2
             step.get("env", {}).get("RULESET_AUDIT_TOKEN"),
             "${{ secrets.RULESET_AUDIT_TOKEN }}",
         )
+        self.assertEqual(
+            step.get("env", {}).get("RULESET_PHASE"),
+            "${{ inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2' }}",
+        )
         script = step["run"]
 
         # Case 1: RULESET_AUDIT_TOKEN unset -> skips cleanly and writes notice to GITHUB_STEP_SUMMARY
@@ -1302,6 +1308,7 @@ exit 2
 
         env_unset = os.environ.copy()
         env_unset.pop("RULESET_AUDIT_TOKEN", None)
+        env_unset.pop("RULESET_PHASE", None)
         env_unset["GITHUB_TOKEN"] = "read-only-default-token"
         env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
         env_unset["GITHUB_STEP_SUMMARY"] = str(summary_file)
@@ -1321,8 +1328,9 @@ exit 2
         self.assertIn("RULESET_AUDIT_TOKEN", summary_text)
         self.assertIn("bypass_actors", summary_text)
         self.assertIn("delete_branch_on_merge", summary_text)
+        self.assertIn("phase2", summary_text)
 
-        # Case 2: RULESET_AUDIT_TOKEN set -> runs --verify with GH_TOKEN=admin-token and GITHUB_TOKEN unset
+        # Case 2: RULESET_AUDIT_TOKEN set (default phase2) -> runs --phase phase2 --verify with GH_TOKEN=admin-token and GITHUB_TOKEN unset
         summary_set = tmpdir / "summary_set.md"
         env_set = env_unset.copy()
         env_set["RULESET_AUDIT_TOKEN"] = "admin-audit-secret"
@@ -1339,20 +1347,174 @@ exit 2
         self.assertEqual(res_set.returncode, 0, msg=f"stdout:\n{res_set.stdout}\nstderr:\n{res_set.stderr}")
         self.assertTrue(invocations_log.exists(), "--verify must run when RULESET_AUDIT_TOKEN is set")
         logged = invocations_log.read_text(encoding="utf-8")
-        self.assertIn("ARGS=--repo Kaleaon/Linkpoint-Android --verify", logged)
+        self.assertIn("ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2 --verify", logged)
         self.assertIn("GH_TOKEN=admin-audit-secret", logged)
         self.assertIn("GITHUB_TOKEN=\n", logged)
-        self.assertIn("Full Admin Ruleset Verification Passed", summary_set.read_text(encoding="utf-8"))
+        self.assertIn("Full Admin Ruleset Verification Passed (phase2)", summary_set.read_text(encoding="utf-8"))
+
+        # Case 3: RULESET_PHASE=phase1 -> runs --phase phase1 --verify and records phase1 in summary
+        invocations_log.unlink()
+        summary_p1 = tmpdir / "summary_p1.md"
+        env_p1 = env_set.copy()
+        env_p1["RULESET_PHASE"] = "phase1"
+        env_p1["GITHUB_STEP_SUMMARY"] = str(summary_p1)
+        res_p1 = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_p1,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_p1.returncode, 0, msg=f"stdout:\n{res_p1.stdout}\nstderr:\n{res_p1.stderr}")
+        self.assertIn(
+            "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase1 --verify",
+            invocations_log.read_text(encoding="utf-8"),
+        )
+        self.assertIn("Full Admin Ruleset Verification Passed (phase1)", summary_p1.read_text(encoding="utf-8"))
+
+        # Case 4: Invalid RULESET_PHASE -> fails closed even when RULESET_AUDIT_TOKEN is unset
+        invocations_log.unlink()
+        env_bad = env_unset.copy()
+        env_bad["RULESET_PHASE"] = "phase3"
+        res_bad = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_bad,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_bad.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "--verify must not run for invalid phase")
+        self.assertIn("Invalid rollout phase", res_bad.stdout)
+
+    def test_drift_workflow_phase_resolution_and_rejection_in_dry_run_and_effective_steps(self) -> None:
+        wf_path = REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                    'on_cfg = wf.key?("on") ? wf["on"] : wf[true]; '
+                    'steps = wf.dig("jobs", "verify-main-ruleset", "steps") || []; '
+                    'dry_step = steps.find { |s| s["name"].to_s.include?("Verify declarative ruleset definitions") }; '
+                    'eff_step = steps.find { |s| s["name"].to_s.include?("Verify effective branch rules") }; '
+                    'puts JSON.generate({'
+                    '  "phase_input" => on_cfg.dig("workflow_dispatch", "inputs", "phase"),'
+                    '  "dry_step" => dry_step || {},'
+                    '  "eff_step" => eff_step || {}'
+                    '})'
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        parsed = json.loads(ruby_extract.stdout)
+        phase_input = parsed["phase_input"]
+        self.assertIsInstance(phase_input, dict)
+        self.assertEqual(phase_input.get("type"), "choice")
+        self.assertEqual(phase_input.get("options"), ["phase1", "phase2"])
+
+        for step_key in ("dry_step", "eff_step"):
+            self.assertEqual(
+                parsed[step_key].get("env", {}).get("RULESET_PHASE"),
+                "${{ inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2' }}",
+            )
+
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        runner_temp = tmpdir / "runner_temp"
+        runner_temp.mkdir()
+        fake_repo = tmpdir / "repo"
+        fake_ci = fake_repo / "tools/ci"
+        fake_ci.mkdir(parents=True)
+        invocations_log = tmpdir / "invocations.log"
+        fake_apply = fake_ci / "apply_main_ruleset.sh"
+        fake_apply.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f'printf "ARGS=%s\\n" "$*" >> "{invocations_log}"\n',
+            encoding="utf-8",
+        )
+        fake_apply.chmod(fake_apply.stat().st_mode | stat.S_IXUSR)
+
+        base_env = os.environ.copy()
+        base_env.pop("RULESET_PHASE", None)
+        base_env["GITHUB_TOKEN"] = "read-only-default-token"
+        base_env["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
+        base_env["RUNNER_TEMP"] = str(runner_temp)
+
+        # Dry-run step with phase1
+        env_p1 = base_env.copy()
+        env_p1["RULESET_PHASE"] = "phase1"
+        res_dry_p1 = subprocess.run(
+            ["bash", "-c", parsed["dry_step"]["run"]],
+            cwd=fake_repo,
+            env=env_p1,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_dry_p1.returncode, 0, msg=f"stdout:\n{res_dry_p1.stdout}\nstderr:\n{res_dry_p1.stderr}")
+        self.assertEqual(invocations_log.read_text(encoding="utf-8").splitlines(), ["ARGS=--phase phase1 --dry-run"])
+
+        # Effective step with phase1 records active phase in summary
+        invocations_log.unlink()
+        summary_eff_p1 = tmpdir / "summary_eff_p1.md"
+        env_p1["GITHUB_STEP_SUMMARY"] = str(summary_eff_p1)
+        res_eff_p1 = subprocess.run(
+            ["bash", "-c", parsed["eff_step"]["run"]],
+            cwd=fake_repo,
+            env=env_p1,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_eff_p1.returncode, 0, msg=f"stdout:\n{res_eff_p1.stdout}\nstderr:\n{res_eff_p1.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            ["ARGS=--repo Kaleaon/Linkpoint-Android --phase phase1 --verify-effective"],
+        )
+        eff_summary_text = summary_eff_p1.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Drift Check Passed (phase1)", eff_summary_text)
+        self.assertIn("Active rollout phase: `phase1`", eff_summary_text)
+
+        # Invalid phase fails closed in both dry-run and verify-effective steps
+        for step_key in ("dry_step", "eff_step"):
+            if invocations_log.exists():
+                invocations_log.unlink()
+            env_bad = base_env.copy()
+            env_bad["RULESET_PHASE"] = "invalid-phase"
+            env_bad["GITHUB_STEP_SUMMARY"] = str(tmpdir / f"summary_bad_{step_key}.md")
+            res_bad = subprocess.run(
+                ["bash", "-c", parsed[step_key]["run"]],
+                cwd=fake_repo,
+                env=env_bad,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_bad.returncode, 0)
+            self.assertFalse(invocations_log.exists(), f"{step_key} must fail closed for invalid phase")
+            self.assertIn("Invalid rollout phase", res_bad.stdout)
 
     def test_ruleset_sync_workflow_contracts(self) -> None:
         sync_text = (REPO_ROOT / ".github/workflows/ruleset-sync.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", sync_text)
         self.assertIn("default: true", sync_text)
+        self.assertIn("sync_branches_only:", sync_text)
+        self.assertIn("default: false", sync_text)
         self.assertIn("type: choice", sync_text)
         self.assertIn("default: phase2", sync_text)
         self.assertIn("- phase1", sync_text)
         self.assertIn("- phase2", sync_text)
         self.assertIn("RULESET_PHASE: ${{ inputs.phase || 'phase2' }}", sync_text)
+        self.assertIn("SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}", sync_text)
         self.assertIn("contents: read", sync_text)
         self.assertNotIn("contents: write", sync_text)
         self.assertIn("github.ref == 'refs/heads/main'", sync_text)
@@ -1373,8 +1535,9 @@ exit 2
                 "-e",
                 (
                     'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                    'dry_step = wf.dig("jobs", "dry-run", "steps").find { |s| s["name"].to_s.include?("Validate declarative rulesets") }; '
                     'step = wf.dig("jobs", "apply-rulesets", "steps").find { |s| s["name"].to_s.include?("Apply and verify live rulesets") }; '
-                    'puts JSON.generate(step || {})'
+                    'puts JSON.generate({"dry_step" => dry_step || {}, "apply_step" => step || {}})'
                 ),
                 str(wf_path),
             ],
@@ -1382,7 +1545,14 @@ exit 2
             text=True,
             check=True,
         )
-        step = json.loads(ruby_extract.stdout)
+        extracted = json.loads(ruby_extract.stdout)
+        dry_step = extracted["dry_step"]
+        step = extracted["apply_step"]
+        self.assertIn("run", dry_step, "Dry-run step must exist in ruleset-sync.yml")
+        self.assertEqual(
+            dry_step.get("env", {}).get("SYNC_BRANCHES_ONLY"),
+            "${{ inputs.sync_branches_only || false }}",
+        )
         self.assertIn("run", step, "Apply and verify step must exist in ruleset-sync.yml")
         self.assertEqual(
             step.get("env", {}).get("RULESET_ADMIN_TOKEN"),
@@ -1391,6 +1561,10 @@ exit 2
         self.assertEqual(
             step.get("env", {}).get("RULESET_PHASE"),
             "${{ inputs.phase || 'phase2' }}",
+        )
+        self.assertEqual(
+            step.get("env", {}).get("SYNC_BRANCHES_ONLY"),
+            "${{ inputs.sync_branches_only || false }}",
         )
         script = step["run"]
 
@@ -1415,6 +1589,7 @@ exit 2
         env_unset = os.environ.copy()
         env_unset.pop("RULESET_ADMIN_TOKEN", None)
         env_unset.pop("RULESET_PHASE", None)
+        env_unset.pop("SYNC_BRANCHES_ONLY", None)
         env_unset["GITHUB_TOKEN"] = "read-only-default-token"
         env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
         env_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset)
@@ -1502,6 +1677,67 @@ exit 2
         self.assertNotEqual(res_bad.returncode, 0)
         self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run for invalid phase")
         self.assertIn("Invalid rollout phase", res_bad.stdout)
+
+        # Case 5: SYNC_BRANCHES_ONLY=true -> passes --sync-branches-only in both dry-run and apply/verify and records scope
+        summary_dry_sync = tmpdir / "summary_dry_sync.md"
+        env_sync_dry = env_unset.copy()
+        env_sync_dry["SYNC_BRANCHES_ONLY"] = "true"
+        env_sync_dry["GITHUB_STEP_SUMMARY"] = str(summary_dry_sync)
+        res_dry_sync = subprocess.run(
+            ["bash", "-c", dry_step["run"]],
+            cwd=fake_repo,
+            env=env_sync_dry,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_dry_sync.returncode, 0, msg=f"stdout:\n{res_dry_sync.stdout}\nstderr:\n{res_dry_sync.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            ["ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2 --sync-branches-only --dry-run|GH_TOKEN=|GITHUB_TOKEN=read-only-default-token"],
+        )
+        self.assertIn("Ruleset Sync Dry-Run Passed (sync-branches-only)", summary_dry_sync.read_text(encoding="utf-8"))
+
+        invocations_log.unlink()
+        summary_apply_sync = tmpdir / "summary_apply_sync.md"
+        env_sync_apply = env_set.copy()
+        env_sync_apply["SYNC_BRANCHES_ONLY"] = "true"
+        env_sync_apply["GITHUB_STEP_SUMMARY"] = str(summary_apply_sync)
+        res_apply_sync = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_sync_apply,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_apply_sync.returncode, 0, msg=f"stdout:\n{res_apply_sync.stdout}\nstderr:\n{res_apply_sync.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2 --sync-branches-only|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2 --sync-branches-only --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+            ],
+        )
+        apply_sync_summary_text = summary_apply_sync.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Applied & Verified (sync-branches-only)", apply_sync_summary_text)
+        self.assertIn("scope=`sync-branches-only`", apply_sync_summary_text)
+
+        # Case 6: Invalid SYNC_BRANCHES_ONLY -> fails closed without invoking apply_main_ruleset.sh
+        invocations_log.unlink()
+        env_bad_sync = env_set.copy()
+        env_bad_sync["SYNC_BRANCHES_ONLY"] = "maybe"
+        res_bad_sync = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_bad_sync,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_bad_sync.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run for invalid sync_branches_only")
+        self.assertIn("Invalid sync_branches_only value", res_bad_sync.stdout)
 
     def test_check_main_merge_commit_baseline_override_selects_newer_descendant_and_catches_new_direct_push(
         self,
