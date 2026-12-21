@@ -744,6 +744,10 @@
     <string name="inventory_action_share_disabled_no_transfer">Not transferable — cannot be shared</string>
     <string name="inventory_action_share_disabled_trash">Move out of Trash before sharing</string>
     <string name="inventory_action_share_subtitle">Send to a friend or nearby resident</string>
+    <string name="inventory_asset_type_folder_link">Folder link</string>
+    <string name="inventory_asset_type_item_with_code">Item (%1$d)</string>
+    <string name="inventory_asset_type_link">Link</string>
+    <string name="inventory_asset_type_link_suffix">%1$s link</string>
     <string name="inventory_attach_failed">Could not attach %1$s. Please try again.</string>
     <string name="inventory_bulk_delete">Delete</string>
     <plurals name="inventory_bulk_delete_body">

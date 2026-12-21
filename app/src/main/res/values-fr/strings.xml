@@ -761,6 +761,10 @@
     <string name="inventory_action_share_disabled_no_transfer">Non transférable — ne peut être partagée</string>
     <string name="inventory_action_share_disabled_trash">Sortir de la corbeille avant de partager</string>
     <string name="inventory_action_share_subtitle">Envoyer à un ami ou un résident proche</string>
+    <string name="inventory_asset_type_folder_link">Lien de dossier</string>
+    <string name="inventory_asset_type_item_with_code">Élément (%1$d)</string>
+    <string name="inventory_asset_type_link">Lien</string>
+    <string name="inventory_asset_type_link_suffix">Lien : %1$s</string>
     <string name="inventory_attach_failed">Impossible d\'attacher %1$s. Veuillez réessayer.</string>
     <string name="inventory_bulk_delete">Supprimer</string>
     <plurals name="inventory_bulk_delete_body">
