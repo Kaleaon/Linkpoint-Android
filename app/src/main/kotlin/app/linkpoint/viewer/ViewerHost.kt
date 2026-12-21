@@ -318,6 +318,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchNamespaces
 import app.linkpoint.viewer.search.FriendIndexEntry
+import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -933,6 +934,12 @@ class ViewerHost(
 
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
+
+        /** Debounce window coalescing rapid landmark/teleport emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_LANDMARKS_SYNC_DEBOUNCE_MS: Long = 300L
+
+        /** Debounce window coalescing rapid outfit/inventory emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_OUTFITS_SYNC_DEBOUNCE_MS: Long = 300L
 
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
@@ -2344,7 +2351,11 @@ class ViewerHost(
     private var appSearchOutfitsSyncJob: Job? = null
     private var appSearchOutfitsSyncScope: String? = null
     private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
+    private var lastSyncedAppSearchLandmarks: Pair<String, List<LandmarkIndexEntry>>? = null
+    private var lastSyncedAppSearchOutfits: Pair<String, List<OutfitIndexEntry>>? = null
     internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
+    internal var appSearchLandmarksSyncDebounceMs: Long = DEFAULT_APPSEARCH_LANDMARKS_SYNC_DEBOUNCE_MS
+    internal var appSearchOutfitsSyncDebounceMs: Long = DEFAULT_APPSEARCH_OUTFITS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
@@ -11566,6 +11577,8 @@ class ViewerHost(
         }
         synchronized(appSearchFriendsSyncLock) {
             lastSyncedAppSearchFriends = null
+            lastSyncedAppSearchLandmarks = null
+            lastSyncedAppSearchOutfits = null
         }
         session.applyDeviceTier(newTier)
         val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
@@ -13114,7 +13127,7 @@ class ViewerHost(
         }
     }
 
-    private fun scheduleAppSearchLandmarksSync(
+    internal fun scheduleAppSearchLandmarksSync(
         accountScope: String = activeAccountKey(),
         gridKey: String = activeGridAndResident().first,
         residentName: String = activeGridAndResident().second,
@@ -13124,10 +13137,15 @@ class ViewerHost(
         val favoriteItems = session.favoriteLandmarks.value
         val maxLandmarks = appSearchIndexManager.maxLandmarks
         val generation = appSearchIndexManager.currentCloseGeneration
+        val debounceMs = appSearchLandmarksSyncDebounceMs.coerceAtLeast(0L)
         synchronized(appSearchFriendsSyncLock) {
             appSearchLandmarksSyncJob?.cancel()
             appSearchLandmarksSyncScope = accountScope
             appSearchLandmarksSyncJob = scope.launch(Dispatchers.IO) {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                if (!systemSearchIndexingEnabled.value) return@launch
                 val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
                 val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
                 val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
@@ -13136,19 +13154,34 @@ class ViewerHost(
                     recentTeleports = recentTeleports,
                     maxEntries = maxLandmarks,
                 )
-                val _ = appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
+                val snapshotKey = accountScope to entries
+                val alreadySynced = synchronized(appSearchFriendsSyncLock) {
+                    lastSyncedAppSearchLandmarks == snapshotKey
+                }
+                if (alreadySynced) return@launch
+                val synced = appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
+                if (synced) {
+                    synchronized(appSearchFriendsSyncLock) {
+                        lastSyncedAppSearchLandmarks = snapshotKey
+                    }
+                }
             }
         }
     }
 
-    private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
+    internal fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
         if (!systemSearchIndexingEnabled.value) return
         if (accountScope.isBlank()) return
         val generation = appSearchIndexManager.currentCloseGeneration
+        val debounceMs = appSearchOutfitsSyncDebounceMs.coerceAtLeast(0L)
         synchronized(appSearchFriendsSyncLock) {
             appSearchOutfitsSyncJob?.cancel()
             appSearchOutfitsSyncScope = accountScope
             appSearchOutfitsSyncJob = scope.launch(Dispatchers.IO) {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                if (!systemSearchIndexingEnabled.value) return@launch
                 val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
                 val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
                 val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
@@ -13160,7 +13193,17 @@ class ViewerHost(
                         tags = meta.tags.map { it.value },
                     )
                 }
-                val _ = appSearchIndexManager.syncOutfits(accountScope, entries, generation)
+                val snapshotKey = accountScope to entries
+                val alreadySynced = synchronized(appSearchFriendsSyncLock) {
+                    lastSyncedAppSearchOutfits == snapshotKey
+                }
+                if (alreadySynced) return@launch
+                val synced = appSearchIndexManager.syncOutfits(accountScope, entries, generation)
+                if (synced) {
+                    synchronized(appSearchFriendsSyncLock) {
+                        lastSyncedAppSearchOutfits = snapshotKey
+                    }
+                }
             }
         }
     }
@@ -13178,6 +13221,8 @@ class ViewerHost(
             appSearchOutfitsSyncScope = null
             if (resetCache) {
                 lastSyncedAppSearchFriends = null
+                lastSyncedAppSearchLandmarks = null
+                lastSyncedAppSearchOutfits = null
             }
         }
     }
@@ -13204,6 +13249,8 @@ class ViewerHost(
             appSearchOutfitsSyncJob = null
             appSearchOutfitsSyncScope = null
             lastSyncedAppSearchFriends = null
+            lastSyncedAppSearchLandmarks = null
+            lastSyncedAppSearchOutfits = null
         }
         for (job in jobs) {
             job.join()
@@ -13240,6 +13287,12 @@ class ViewerHost(
             }
             if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
                 lastSyncedAppSearchFriends = null
+            }
+            if (lastSyncedAppSearchLandmarks?.first?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
+                lastSyncedAppSearchLandmarks = null
+            }
+            if (lastSyncedAppSearchOutfits?.first?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
+                lastSyncedAppSearchOutfits = null
             }
         }
         for (job in jobs) {
@@ -13278,6 +13331,12 @@ class ViewerHost(
             }
             if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
                 lastSyncedAppSearchFriends = null
+            }
+            if (lastSyncedAppSearchLandmarks?.first?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
+                lastSyncedAppSearchLandmarks = null
+            }
+            if (lastSyncedAppSearchOutfits?.first?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
+                lastSyncedAppSearchOutfits = null
             }
         }
         for (job in jobs) {
