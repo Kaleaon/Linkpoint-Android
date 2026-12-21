@@ -1569,7 +1569,11 @@ private fun LinkManagerResultBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = if (isError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.primaryContainer.copy(alpha = 0.2f),
+        containerColor = if (isError) {
+            cs.subtleContainerTint(ContainerTone.ERROR)
+        } else {
+            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
+        },
         border = BorderStroke(
             LocalLinkpointLook.current.controlBorderWidth,
             if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f),
@@ -1757,7 +1761,7 @@ private fun LinkManagerItemCard(
                         .background(
                             when {
                                 isBroken -> cs.subtleContainerTint(ContainerTone.ERROR)
-                                accentIcon -> cs.primaryContainer.copy(alpha = 0.2f)
+                                accentIcon -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
                                 else -> cs.surfaceContainerHighest
                             },
                         ),

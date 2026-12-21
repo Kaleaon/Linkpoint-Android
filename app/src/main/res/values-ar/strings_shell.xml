@@ -101,6 +101,9 @@
     <string name="dest_offline_grid_oar_runtime_status">حالة المبسط: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">مجموعة رمل مُزدحمة ذات منطقة واحدة</string>
     <string name="dest_offline_grid_oar_title">حالة عالم OAR</string>
+    <string name="dest_offline_grid_pfs_body">افتح أو احفظ حزم استوديو .pfs كاملة الدقة التي تحفظ هندسة العناصر ومواد PBR والميزات والأصول المضمنة.</string>
+    <string name="dest_offline_grid_pfs_subtitle">حزمة بناء أصلية بإصدارات وحفظ تلقائي</string>
+    <string name="dest_offline_grid_pfs_title">مشروع PrimForge (.pfs)</string>
     <string name="dest_teleport_go">انتقال فوري</string>
     <string name="dest_teleport_slurl_label">المنطقة، SLurl، أو المنطقة/x/y/z</string>
     <string name="dest_transactions_subtitle">الرصيد الحي</string>
@@ -388,6 +391,10 @@
     <string name="offline_dressing_room_queue_next_login">إضافة لقائمة تسجيل الدخول القادم</string>
     <string name="offline_dressing_room_reset_camera_cd">إعادة ضبط الكاميرا</string>
     <string name="offline_dressing_room_save_portrait">حفظ البورتريه</string>
+    <string name="offline_grid_pfs_open_btn">فتح .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">استرداد الحفظ التلقائي</string>
+    <string name="offline_grid_pfs_recovery_available">تم اكتشاف حفظ تلقائي أو سجل تراجع غير محفوظ.</string>
+    <string name="offline_grid_pfs_save_btn">حفظ .pfs</string>
     <string name="offline_hub_accounts_label">الحساب</string>
     <string name="offline_hub_chat_all_channel">الكل (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">كل القنوات</string>
@@ -1140,6 +1147,10 @@
     <string name="shell_dest_oar_open_failed">تعذر فتح ملف OAR الوجهة</string>
     <string name="shell_dest_password_reset_failed">فشل إعادة تعيين كلمة المرور: %1$s</string>
     <string name="shell_dest_password_updated">تم تحديث كلمة المرور لـ %1$s.</string>
+    <string name="shell_dest_pfs_failed">فشلت عملية المشروع: %1$s</string>
+    <string name="shell_dest_pfs_opened">تم فتح %1$s (العناصر: %2$d، الأصول: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">تم استرداد المشروع (العناصر: %1$d، السجل: %2$d)</string>
+    <string name="shell_dest_pfs_saved">تم حفظ حزمة .pfs (العناصر: %1$d، الحجم: %2$s)</string>
     <string name="shell_dest_unknown_error">خطأ غير معروف</string>
     <string name="shell_dev_3d_hud_active_subtitle">طبقة فحص 3D العائمة نشطة في عرض العالم</string>
     <string name="shell_dev_3d_hud_disabled_summary">معطّل — يخفي فاحص الأجسام ثلاثية الأبعاد وفلاتر عزل الطبقات وHUD التشخيص الذاتي من عرض العالم.</string>
@@ -1237,6 +1248,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">رمز 6 أرقام من نظام التوثيق</string>
     <string name="shell_login_add_custom_grid">إضافة الشبكة العرفية</string>
     <string name="shell_login_add_custom_grid_2">إضافة شبكة مخصصة</string>
+    <string name="shell_login_add_custom_tile">+ مخصّص</string>
     <string name="shell_login_add_grid">(أضف (غريد</string>
     <string name="shell_login_add_grid_failed_error">تعذّرت إضافة الشبكة المخصصة</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · الوصول إلى الشبكة</string>
@@ -1285,6 +1297,7 @@
     <string name="shell_login_create_account">حساب الإنشاءات</string>
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
+    <string name="shell_login_custom_profile">— ملف شخصي مخصّص —</string>
     <string name="shell_login_custom_region_or_slurl">المنطقة العرفية أو (سلورل)…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // مصادقة الشبكة</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
@@ -1319,6 +1332,8 @@
     <string name="shell_login_mfa_optional_label">رمز المصادقة (اختياري)</string>
     <string name="shell_login_mfa_required_label">رمز المصادقة (مطلوب)</string>
     <string name="shell_login_mfa_wait_next_code">انتظر الرمز التالي المكوّن من 6 أرقام في تطبيق المصادقة وحاول مجددًا.</string>
+    <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
+    <string name="shell_login_mode_offline">دون اتصال</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
     <string name="shell_login_orbital_cockpit_link">رابط قمرة القيادة المدارية</string>
     <string name="shell_login_overlay_controls">عناصر التحكم واختصارات المفاتيح</string>
@@ -1339,6 +1354,7 @@
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
     <string name="shell_login_remember_name">تذكّر اسمي على هذا الجهاز</string>
     <string name="shell_login_remove_account_cd">إزالة الحساب المحفوظ %1$s</string>
+    <string name="shell_login_remove_profile">إزالة</string>
     <string name="shell_login_reset_password">إعادة كلمة السر</string>
     <string name="shell_login_save_password_encrypted">حفظ كلمة المرور (مشفّرة)</string>
     <string name="shell_login_saved_accounts">الحسابات المحتفظ بها</string>

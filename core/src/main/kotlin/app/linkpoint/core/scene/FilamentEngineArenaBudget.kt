@@ -15,6 +15,9 @@ enum class FilamentEngineWorkload {
 
     /** Lightweight embedded offline 3D avatar dressing room (`OfflineDressingRoomRenderer`). */
     DRESSING_ROOM,
+
+    /** Lightweight standalone offline 3D build studio (`OfflineBuildStudioRenderer`). */
+    BUILD_STUDIO,
 }
 
 /**
@@ -133,6 +136,16 @@ data class FilamentEngineArenaBudget(
             useFilamentDefaults = false,
         )
 
+        /** Compact offline build-studio arena ceilings for constrained devices (20 MiB; 75% reduction). */
+        val CONSTRAINED_BUILD_STUDIO: FilamentEngineArenaBudget = FilamentEngineArenaBudget(
+            resourceAllocatorCacheSizeMB = 12L,
+            driverHandleArenaSizeMB = 3L,
+            commandBufferSizeMB = 2L,
+            perRenderPassArenaSizeMB = 2L,
+            perFrameCommandsSizeMB = 1L,
+            useFilamentDefaults = false,
+        )
+
         /**
          * Returns true when physical RAM, low-RAM flag, or JVM heap cap indicates a constrained
          * memory environment matching `MemoryBudgetProfile`'s constrained branch.
@@ -169,6 +182,7 @@ data class FilamentEngineArenaBudget(
                 FilamentEngineWorkload.WORLD -> CONSTRAINED_WORLD
                 FilamentEngineWorkload.PLANET -> CONSTRAINED_PLANET
                 FilamentEngineWorkload.DRESSING_ROOM -> CONSTRAINED_DRESSING_ROOM
+                FilamentEngineWorkload.BUILD_STUDIO -> CONSTRAINED_BUILD_STUDIO
             }
         }
     }
