@@ -1216,7 +1216,11 @@
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">El host debe ser 127.0.0.1, localhost o una IP LAN privada / host .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Punto de conexión guardado: %1$s</string>
-    <string name="settings_lovense_found_toys">Se encontraron %1$d juguete(s): %2$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="one">Se encontró %1$d juguete: %2$s</item>
+        <item quantity="many">Se encontraron %1$d juguetes: %2$s</item>
+        <item quantity="other">Se encontraron %1$d juguetes: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">Ocultar control y parada de pánico</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 o LAN IP)</string>
     <string name="settings_lovense_http_port_label">Puerto HTTP</string>
@@ -1372,13 +1376,28 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">URL de retransmisión WSS actualizada</string>
     <string name="settings_mcp_hud_agent_action_request">Solicitud de acción del agente</string>
     <string name="settings_mcp_hud_allow_for_session">Permiso para el período de sesiones</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Temporizador extendido para %1$s. Quedan %2$d segundos.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Solicitud de acción de agente: %1$s quiere ejecutar %2$s (%3$s). Vence en %4$d segundos.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">Quedan %1$d segundos para aprobar o denegar %2$s.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="one">Temporizador extendido para %1$s. Queda %2$d segundo.</item>
+        <item quantity="many">Temporizador extendido para %1$s. Quedan %2$d segundos.</item>
+        <item quantity="other">Temporizador extendido para %1$s. Quedan %2$d segundos.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="one">Solicitud de acción de agente: %1$s quiere ejecutar %2$s (%3$s). Vence en %4$d segundo.</item>
+        <item quantity="many">Solicitud de acción de agente: %1$s quiere ejecutar %2$s (%3$s). Vence en %4$d segundos.</item>
+        <item quantity="other">Solicitud de acción de agente: %1$s quiere ejecutar %2$s (%3$s). Vence en %4$d segundos.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="one">Queda %1$d segundo para aprobar o denegar %2$s.</item>
+        <item quantity="many">Quedan %1$d segundos para aprobar o denegar %2$s.</item>
+        <item quantity="other">Quedan %1$d segundos para aprobar o denegar %2$s.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">Interruptor de emergencia MCP activado. Todas las acciones de agentes están detenidas.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d aprobaciones MCP pendientes.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="one">%1$d aprobación MCP pendiente.</item>
+        <item quantity="many">%1$d aprobaciones MCP pendientes.</item>
+        <item quantity="other">%1$d aprobaciones MCP pendientes.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">No hay aprobaciones MCP pendientes.</string>
-    <string name="settings_mcp_hud_announce_pending_one">1 aprobación MCP pendiente.</string>
     <string name="settings_mcp_hud_approve">Aprobar</string>
     <string name="settings_mcp_hud_chip_halted">MCP detenido</string>
     <string name="settings_mcp_hud_chip_kill">Detener MCP</string>

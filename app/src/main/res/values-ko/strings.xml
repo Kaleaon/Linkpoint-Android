@@ -1214,7 +1214,9 @@
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
     <string name="outfits_tag_editor_add_cd">태그 추가</string>
-    <string name="outfits_tag_editor_count_hint">태그 %1$d / %2$d</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">태그 %1$d / %2$d</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">아직 태그가 없습니다. 위에서 항목을 선택해 태그를 추가하세요.</string>
     <string name="outfits_tag_editor_placeholder">예: Maitreya, EvoX, Addams, 캐주얼</string>
     <string name="outfits_tag_editor_remove_cd">태그 %1$s 제거</string>

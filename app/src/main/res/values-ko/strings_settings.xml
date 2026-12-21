@@ -1166,7 +1166,9 @@
     <string name="settings_lovense_enable_title">사용 가능한 Lovense 표준 API</string>
     <string name="settings_lovense_endpoint_host_invalid">호스트는 127.0.0.1, localhost 또는 사설 LAN IP / .lovense.club 호스트여야 합니다.</string>
     <string name="settings_lovense_endpoint_saved">엔드포인트 저장됨: %1$s</string>
-    <string name="settings_lovense_found_toys">토이 %1$d개 발견: %2$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="other">토이 %1$d개 발견: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">숨기기 컨트롤 &amp; 패닉 스톱</string>
     <string name="settings_lovense_host_label">Companion 호스트 (127.0.0.1 또는 LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP 포트</string>
@@ -1306,13 +1308,20 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS 릴레이 URL이 업데이트되었습니다</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action 요청</string>
     <string name="settings_mcp_hud_allow_for_session">수강신청</string>
-    <string name="settings_mcp_hud_announce_approval_extended">%1$s 타이머가 연장되었습니다. %2$d초 남았습니다.</string>
-    <string name="settings_mcp_hud_announce_approval_request">에이전트 작업 요청: %1$s이(가) %2$s(%3$s)를 실행하려고 합니다. %4$d초 후 만료됩니다.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">%2$s을(를) 승인하거나 거부할 시간이 %1$d초 남았습니다.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="other">%1$s 타이머가 연장되었습니다. %2$d초 남았습니다.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="other">에이전트 작업 요청: %1$s이(가) %2$s(%3$s)를 실행하려고 합니다. %4$d초 후 만료됩니다.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="other">%2$s을(를) 승인하거나 거부할 시간이 %1$d초 남았습니다.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">MCP 비상 킬 스위치가 작동했습니다. 모든 에이전트 작업이 중단되었습니다.</string>
-    <string name="settings_mcp_hud_announce_pending_many">대기 중인 MCP 승인이 %1$d개 있습니다.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="other">대기 중인 MCP 승인이 %1$d개 있습니다.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">대기 중인 MCP 승인이 없습니다.</string>
-    <string name="settings_mcp_hud_announce_pending_one">대기 중인 MCP 승인이 1개 있습니다.</string>
     <string name="settings_mcp_hud_approve">앱로드</string>
     <string name="settings_mcp_hud_chip_halted">MCP 중단됨</string>
     <string name="settings_mcp_hud_chip_kill">MCP 중단</string>

@@ -1268,7 +1268,10 @@
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
     <string name="outfits_tag_editor_add_cd">Add tag</string>
-    <string name="outfits_tag_editor_count_hint" tools:ignore="PluralsCandidate">%1$d / %2$d tags</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d tag</item>
+        <item quantity="other">%1$d / %2$d tags</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">No tags yet. Choose a facet and add a tag above.</string>
     <string name="outfits_tag_editor_placeholder">e.g. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Remove tag %1$s</string>

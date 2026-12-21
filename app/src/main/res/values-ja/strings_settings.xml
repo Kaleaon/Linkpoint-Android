@@ -1166,7 +1166,9 @@
     <string name="settings_lovense_enable_title">Lovense標準APIを有効にする</string>
     <string name="settings_lovense_endpoint_host_invalid">ホストは 127.0.0.1、localhost、またはプライベート LAN IP / .lovense.club ホストである必要があります。</string>
     <string name="settings_lovense_endpoint_saved">エンドポイントを保存しました: %1$s</string>
-    <string name="settings_lovense_found_toys">%1$d 個のトイが見つかりました: %2$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="other">%1$d 個のトイが見つかりました: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">コントロールとパニックストップを非表示</string>
     <string name="settings_lovense_host_label">コンパニオンホスト (127.0.0.1 または LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTPポート</string>
@@ -1306,13 +1308,20 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSSリレーURLを更新しました</string>
     <string name="settings_mcp_hud_agent_action_request">エージェントアクションリクエスト</string>
     <string name="settings_mcp_hud_allow_for_session">セッションの許可</string>
-    <string name="settings_mcp_hud_announce_approval_extended">%1$s のタイマーを延長しました。残り %2$d 秒です。</string>
-    <string name="settings_mcp_hud_announce_approval_request">エージェント操作リクエスト: %1$s が %2$s (%3$s) を実行しようとしています。%4$d 秒で期限切れです。</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">%2$s を承認または拒否するまで残り %1$d 秒です。</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="other">%1$s のタイマーを延長しました。残り %2$d 秒です。</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="other">エージェント操作リクエスト: %1$s が %2$s (%3$s) を実行しようとしています。%4$d 秒で期限切れです。</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="other">%2$s を承認または拒否するまで残り %1$d 秒です。</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">MCP 緊急キルスイッチが作動しました。すべてのエージェント操作が停止しています。</string>
-    <string name="settings_mcp_hud_announce_pending_many">保留中の MCP 承認が %1$d 件あります。</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="other">保留中の MCP 承認が %1$d 件あります。</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">保留中の MCP 承認はありません。</string>
-    <string name="settings_mcp_hud_announce_pending_one">保留中の MCP 承認が 1 件あります。</string>
     <string name="settings_mcp_hud_approve">承認する</string>
     <string name="settings_mcp_hud_chip_halted">MCP 停止中</string>
     <string name="settings_mcp_hud_chip_kill">MCP を停止</string>

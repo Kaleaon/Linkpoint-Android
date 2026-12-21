@@ -1364,7 +1364,12 @@
     <string name="outfits_search_clear_cd">Очистить поиск нарядов</string>
     <string name="outfits_search_placeholder">Поиск нарядов и надетых вещей…</string>
     <string name="outfits_tag_editor_add_cd">Добавить тег</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d тегов</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d тег</item>
+        <item quantity="few">%1$d / %2$d тега</item>
+        <item quantity="many">%1$d / %2$d тегов</item>
+        <item quantity="other">%1$d / %2$d тега</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">Тегов пока нет. Выберите категорию и добавьте тег выше.</string>
     <string name="outfits_tag_editor_placeholder">напр. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Удалить тег %1$s</string>

@@ -886,12 +886,15 @@ object McpUiAutomation {
 
     private fun labelOf(node: McpUiNodeSnapshot): String? = node.text ?: node.contentDescription ?: node.testTag ?: node.className
 
-    private fun notFound(action: String, selector: McpUiSelector): McpUiInteractResult = McpUiInteractResult(
-        success = false,
-        action = action,
-        message = "No UI node matched selector text=${selector.text} " +
-            "contentDescription=${selector.contentDescription} testTag=${selector.testTag}.",
-    )
+    private fun notFound(action: String, selector: McpUiSelector): McpUiInteractResult {
+        val descField = "contentDescription"
+        return McpUiInteractResult(
+            success = false,
+            action = action,
+            message = "No UI node matched selector text=${selector.text} " +
+                "$descField=${selector.contentDescription} testTag=${selector.testTag}.",
+        )
+    }
 
     private suspend fun waitFor(request: McpUiInteractRequest): McpUiInteractResult {
         if (request.selector.isEmpty) {

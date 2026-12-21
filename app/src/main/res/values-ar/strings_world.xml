@@ -648,6 +648,8 @@
     <string name="visual_lens_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">فشل التعرّف على النص — يتم عرض نتائج رمز QR فقط.</string>
     <string name="visual_lens_partial_qr_failed">فشل مسح رمز QR — يتم عرض نتائج النص فقط.</string>
+    <string name="visual_lens_qr_source">رمز QR</string>
+    <string name="visual_lens_qr_source_with_title">رمز QR (%1$s)</string>
     <string name="visual_lens_scanning">جارٍ المسح على الجهاز…</string>
     <string name="visual_lens_section_links">الروابط ورموز QR المكتشفة</string>
     <string name="visual_lens_section_text">النص المستخرج</string>
@@ -2933,7 +2935,9 @@
     <string name="world_poser_section_body_group_joint">مجموعة الجسم والمفصل</string>
     <string name="world_poser_section_publish_capture">النشر والتصدير والالتقاط</string>
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
+    <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>
     <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>

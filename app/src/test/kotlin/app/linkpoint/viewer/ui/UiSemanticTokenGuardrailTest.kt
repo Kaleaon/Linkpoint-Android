@@ -368,7 +368,6 @@ class UiSemanticTokenGuardrailTest {
      * `ThemedVerticalDivider` and lower or remove entries as files are migrated.
      */
     private val legacyRawDividerAllowlist = mapOf(
-        "AdaptiveNonWorldSplitHost.kt" to 6,
         "AdaptiveSplitCockpit.kt" to 1,
         "AnimationExplorerPanel.kt" to 3,
         "AppearancePicker.kt" to 2,
@@ -449,7 +448,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldMapPhotoMemorySheet.kt" to 1,
         "WorldMapSimInfoCard.kt" to 1,
         "WorldMinimapOverlay.kt" to 4,
-        "WorldPerformanceOverlay.kt" to 1,
         "WorldScreen.kt" to 2,
         "WorldTouchCockpit.kt" to 3,
         "WornHudPanel.kt" to 2,

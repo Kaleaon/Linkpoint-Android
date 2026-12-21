@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">소프트 스튜디오</string>
     <string name="offline_dressing_room_light_warm_portrait">따뜻한 인물</string>
     <string name="offline_dressing_room_lighting_label">스튜디오 조명</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">메시 %1$d개</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">텍스처/머티리얼 %1$d개</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">이 의상의 3D 외형 스냅샷이 아직 캐시되지 않았습니다. 연결된 상태에서 착용하거나 저장하면 오프라인 3D 보기가 활성화됩니다.</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s 3D 미리보기 열기</string>
-    <string name="offline_dressing_room_partial_assets_banner">일부 캐시 에셋이 누락되었습니다(메시 %1$d개, 텍스처/머티리얼 %2$d개). 사용 가능한 부분만 표시합니다.</string>
+    <string name="offline_dressing_room_partial_assets_banner">일부 캐시 에셋이 누락되었습니다(%1$s, %2$s). 사용 가능한 부분만 표시합니다.</string>
     <string name="offline_dressing_room_portrait_failed">새 인물 썸네일을 캡처하지 못했습니다.</string>
     <string name="offline_dressing_room_portrait_saved">새 룩북 인물 썸네일을 저장했습니다.</string>
     <string name="offline_dressing_room_pose_editorial">에디토리얼</string>

@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">ソフトスタジオ</string>
     <string name="offline_dressing_room_light_warm_portrait">ウォームポートレート</string>
     <string name="offline_dressing_room_lighting_label">スタジオ照明</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">メッシュ %1$d 件</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">テクスチャ/マテリアル %1$d 件</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">このアウトフィットの3D外観スナップショットはまだキャッシュされていません。オンライン中に着用または保存するとオフライン3D確認が有効になります。</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s の3Dプレビューを開く</string>
-    <string name="offline_dressing_room_partial_assets_banner">一部のキャッシュアセットが不足しています（メッシュ %1$d 件、テクスチャ/マテリアル %2$d 件）。利用可能なパーツを表示しています。</string>
+    <string name="offline_dressing_room_partial_assets_banner">一部のキャッシュアセットが不足しています（%1$s、%2$s）。利用可能なパーツを表示しています。</string>
     <string name="offline_dressing_room_portrait_failed">新しいポートレートサムネイルを撮影できませんでした。</string>
     <string name="offline_dressing_room_portrait_saved">新しいルックブック用ポートレートを保存しました。</string>
     <string name="offline_dressing_room_pose_editorial">エディトリアル</string>
