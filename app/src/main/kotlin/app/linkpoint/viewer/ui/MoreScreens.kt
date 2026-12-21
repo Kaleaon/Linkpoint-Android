@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
@@ -212,6 +214,20 @@ internal enum class MoreSection(
     SOCIAL_AND_GRID(R.string.more_section_social_and_grid),
     SYSTEM_AND_ACCOUNT(R.string.more_section_system_and_account),
 }
+
+/**
+ * Declutter slice 9 (#2444): the SYSTEM_AND_ACCOUNT section (MCP agent, cache,
+ * diagnostics, grid console, developer settings, ...) starts collapsed so the
+ * More hub opens on world/social destinations; every section header toggles.
+ * Settings stays reachable via its quick tile either way.
+ */
+internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean =
+    section != MoreSection.SYSTEM_AND_ACCOUNT
+
+internal fun toggleMoreSectionCollapsed(
+    collapsed: Set<MoreSection>,
+    section: MoreSection,
+): Set<MoreSection> = if (section in collapsed) collapsed - section else collapsed + section
 
 /** Pure back-stack logic for More sub-screens (multi-hop, cross-tab return). */
 object MoreRouteStack {
@@ -510,6 +526,16 @@ fun MoreScreen(
         val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
         val unreadGroupNotices by host.session.unreadNoticeCount.collectAsState()
         val pendingOutbox by host.pendingOutboxItems.collectAsState()
+        var collapsedSectionNames by rememberSaveable(
+            stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+        ) {
+            mutableStateOf(
+                MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+            )
+        }
+        val collapsedSections = collapsedSectionNames.mapNotNull { name ->
+            MoreSection.entries.firstOrNull { it.name == name }
+        }.toSet()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
@@ -883,12 +909,45 @@ fun MoreScreen(
 
             MoreSection.entries.forEach { section ->
                 val sectionItems = MoreScreen.entries.filter { it.section == section }
+                val sectionExpanded = section !in collapsedSections
                 item(key = "section_${section.name}") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ThemedSectionTitle(stringResource(section.titleRes))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(role = Role.Button) {
+                                    collapsedSectionNames =
+                                        toggleMoreSectionCollapsed(collapsedSections, section)
+                                            .map { it.name }
+                                }
+                                .testTag("more_section_toggle_${section.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                ThemedSectionTitle(stringResource(section.titleRes))
+                            }
+                            Icon(
+                                imageVector = if (sectionExpanded) {
+                                    Icons.Filled.KeyboardArrowUp
+                                } else {
+                                    Icons.Filled.KeyboardArrowDown
+                                },
+                                contentDescription = stringResource(
+                                    if (sectionExpanded) {
+                                        R.string.settings_panel_collapse_cd
+                                    } else {
+                                        R.string.settings_panel_expand_cd
+                                    },
+                                    stringResource(section.titleRes),
+                                ),
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                         Surface(
                             shape = sectionShape,
                             color = sectionSurfaceColor,
@@ -897,9 +956,9 @@ fun MoreScreen(
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
-                                    PendingOutboxMoreRow(pendingOutbox.size, sectionItems.isNotEmpty()) { host.openOutboxReviewSheet() }
+                                    PendingOutboxMoreRow(pendingOutbox.size, sectionExpanded && sectionItems.isNotEmpty()) { host.openOutboxReviewSheet() }
                                 }
-                                sectionItems.forEachIndexed { idx, m ->
+                                if (sectionExpanded) sectionItems.forEachIndexed { idx, m ->
                                     Row(
                                         modifier =
                                         Modifier

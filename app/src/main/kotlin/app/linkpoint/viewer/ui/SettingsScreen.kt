@@ -400,6 +400,10 @@ internal data class SettingsPanelDescriptor(
     val collapsible: Boolean = true,
 )
 
+// Declutter slice 12 (#2444): only the brand header (non-collapsible) and Appearance
+// start expanded; every other panel starts collapsed so Settings opens as a scannable
+// list of headers. Search, category pills, deep links (openSettingsTargetKey expands
+// its target), and header taps still reach every panel body.
 internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     SettingsPanelDescriptor(
         key = SETTINGS_BRAND_HEADER_KEY,
@@ -424,7 +428,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_language,
         keywords = listOf("language", "locale", "rtl", "english"),
         category = SettingsPanelCategory.APPEARANCE,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_DISPLAY_NAME_PANEL_KEY,
@@ -432,7 +436,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_display_name,
         keywords = listOf("display", "name", "username", "legacy", "avatar"),
         category = SettingsPanelCategory.APPEARANCE,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
@@ -440,7 +444,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_keyword_alerts,
         keywords = listOf("keyword", "alerts", "chat", "mention"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_NOTIFICATIONS_PANEL_KEY,
@@ -448,7 +452,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_notifications,
         keywords = listOf("notifications", "alerts", "im", "radar"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONNECTION_PANEL_KEY,
@@ -456,7 +460,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_connection,
         keywords = listOf("connection", "reconnect", "wifi", "network"),
         category = SettingsPanelCategory.CONNECTIVITY,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_MATURITY_PANEL_KEY,
@@ -464,7 +468,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_maturity,
         keywords = listOf("maturity", "rating", "general", "moderate", "adult"),
         category = SettingsPanelCategory.APPEARANCE,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_GRAPHICS_PANEL_KEY,
@@ -472,7 +476,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_graphics,
         keywords = listOf("graphics", "fps", "shadows", "lod", "filament", "vram", "arc", "xr", "aa"),
         category = SettingsPanelCategory.GRAPHICS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONTROLS_PANEL_KEY,
@@ -480,7 +484,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_controls,
         keywords = listOf("controls", "gamepad", "controller", "haptics"),
         category = SettingsPanelCategory.CONTROLS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
@@ -488,7 +492,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_hud_overlay_layout,
         keywords = listOf("hud", "overlay", "layout", "scale"),
         category = SettingsPanelCategory.CONTROLS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
@@ -496,7 +500,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_chat_translation,
         keywords = listOf("chat", "translation", "translate", "ml", "offline"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
@@ -504,7 +508,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_chat_ai,
         keywords = listOf("chat", "ai", "digest", "summary", "smart", "reply", "aicore"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_LOVENSE_PANEL_KEY,
@@ -536,7 +540,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_security,
         keywords = listOf("security", "biometric", "linden", "payment"),
         category = SettingsPanelCategory.SECURITY,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,

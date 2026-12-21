@@ -292,6 +292,7 @@
     <string name="commerce_object_buy_loading_contents">オブジェクトのコンテンツをロードする…</string>
     <string name="commerce_object_buy_no_contained_items">このオブジェクトに対して報告された項目は含まれていません。</string>
     <string name="commerce_object_buy_no_extra_items">追加のアイテムは内側にありません。オブジェクト自体を購入します。</string>
+    <string name="commerce_object_buy_perm_no_transfer">譲渡不可</string>
     <string name="commerce_object_buy_processing">加工…</string>
     <string name="commerce_object_buy_purchased">%1$s(%2$s)を購入</string>
     <string name="commerce_object_buy_purchased_contents_folder">購入したコンテンツ</string>
