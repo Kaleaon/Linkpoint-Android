@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -816,12 +817,13 @@ fun WorldActionSheet(
                 if (targetId != null) {
                     val arcLabel =
                         avatarComplexity?.let {
-                            stringResource(
+                            pluralStringResource(
                                 if (it.isJellyDoll) {
-                                    R.string.world_action_arc_label_jellydoll
+                                    R.plurals.world_action_arc_label_jellydoll
                                 } else {
-                                    R.string.world_action_arc_label
+                                    R.plurals.world_action_arc_label
                                 },
+                                it.attachmentCount,
                                 it.score,
                                 it.attachmentCount,
                             )

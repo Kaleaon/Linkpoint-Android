@@ -650,8 +650,18 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
-    <string name="world_action_arc_label">ARC %1$d · вложений: %2$d</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · вложений: %2$d (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d вложение</item>
+        <item quantity="few">ARC %1$d · %2$d вложения</item>
+        <item quantity="many">ARC %1$d · %2$d вложений</item>
+        <item quantity="other">ARC %1$d · %2$d вложения</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d вложение (JellyDoll)</item>
+        <item quantity="few">ARC %1$d · %2$d вложения (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d вложений (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d вложения (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_build_chip">Строить</string>

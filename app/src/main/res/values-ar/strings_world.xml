@@ -674,8 +674,22 @@
     <string name="world_a11y_target_label">%1$s، %2$s، %3$s</string>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d مرفقًا</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d مرفقًا (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="zero">ARC %1$d · %2$d مرفق</item>
+        <item quantity="one">ARC %1$d · مرفق واحد: %2$d</item>
+        <item quantity="two">ARC %1$d · مرفقان: %2$d</item>
+        <item quantity="few">ARC %1$d · %2$d مرفقات</item>
+        <item quantity="many">ARC %1$d · %2$d مرفقًا</item>
+        <item quantity="other">ARC %1$d · %2$d مرفق</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="zero">ARC %1$d · %2$d مرفق (JellyDoll)</item>
+        <item quantity="one">ARC %1$d · مرفق واحد: %2$d (JellyDoll)</item>
+        <item quantity="two">ARC %1$d · مرفقان: %2$d (JellyDoll)</item>
+        <item quantity="few">ARC %1$d · %2$d مرفقات (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d مرفقًا (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d مرفق (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>

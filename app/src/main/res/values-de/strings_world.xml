@@ -626,8 +626,14 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d Anhänge</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d Anhänge (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d Anhang</item>
+        <item quantity="other">ARC %1$d · %2$d Anhänge</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
