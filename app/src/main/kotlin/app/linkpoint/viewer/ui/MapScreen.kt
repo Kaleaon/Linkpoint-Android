@@ -108,6 +108,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -128,7 +129,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -146,7 +149,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1064,6 +1066,7 @@ fun MapScreen(host: ViewerHost) {
                     region = r,
                     mapServerUrl = mapServerUrl,
                     localTerrainTile = localTerrainTile,
+                    mapTileLoader = host.mapTileLoader,
                     isConnected = isConnected,
                     agentPositionFlow = host.session.agentPosition,
                     nearbyFlow = host.session.nearby,
@@ -1540,6 +1543,7 @@ private fun WorldMapCanvasPanel(
                 mapBlocks = mapBlocks,
                 mapServerUrl = mapServerUrl,
                 localTerrainTile = localTerrainTile,
+                mapTileLoader = host.mapTileLoader,
                 onSelectTile = onSelectTile,
                 worldZoomLevel = worldZoomLevel,
                 tileSpan = tileSpan,
@@ -1802,7 +1806,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = { applyWorldZoom(0.8f) },
                         modifier = Modifier
@@ -1811,7 +1815,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = {
                             onWorldZoomLevelChange(1)
@@ -1828,7 +1832,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = { showLegendSheet = true },
                         checked = showLegendSheet,
@@ -2441,7 +2445,7 @@ private fun MapInspectorSearchAndSelectionSection(
                             }
                         }
                         if (idx < searchResults.lastIndex) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
                     }
                 }
@@ -3401,6 +3405,7 @@ internal fun WorldMapTileLayer(
     mapServerUrl: String?,
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
+    mapTileLoader: MapTileLoader? = null,
     worldZoomLevel: Int = 1,
     tileSpan: Int = 1,
     displayTileSizePx: Float = viewport.tileSizePx,
@@ -3531,6 +3536,7 @@ internal fun WorldMapTileLayer(
                         worldZoomLevel = worldZoomLevel,
                         tileSpan = safeTileSpan,
                         localTerrainTile = if (isCurrent) localTerrainTile else null,
+                        mapTileLoader = mapTileLoader,
                         onSelectTile = onSelectTile,
                     )
                 }
@@ -3553,6 +3559,7 @@ internal fun WorldMapTile(
     tileSpan: Int,
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
+    mapTileLoader: MapTileLoader? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -3626,12 +3633,28 @@ internal fun WorldMapTile(
     ) {
         if (isOnline || (worldZoomLevel > 1 && tileUrl != null)) {
             when {
-                tileUrl != null -> {
-                    AsyncImage(
-                        model = tileUrl,
-                        contentDescription = null,
+                tileUrl != null && mapTileLoader != null -> {
+                    MapTileImage(
+                        tileUrl = tileUrl,
+                        mapTileLoader = mapTileLoader,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
+                        fallback = {
+                            if (isCurrent && localTerrainTile != null) {
+                                Image(
+                                    bitmap = localTerrainTile,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(cs.surfaceContainerHigh),
+                                )
+                            }
+                        },
                     )
                 }
 
@@ -4036,6 +4059,7 @@ internal fun MiniMapView(
     onTeleportHome: () -> Unit,
     onBookmark: () -> Unit,
     isConnected: Boolean = true,
+    mapTileLoader: MapTileLoader? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -4075,12 +4099,24 @@ internal fun MiniMapView(
                     .testTag("map_mini_canvas"),
             ) {
                 when {
-                    miniTileUrl != null -> {
-                        AsyncImage(
-                            model = miniTileUrl,
-                            contentDescription = null,
+                    miniTileUrl != null && mapTileLoader != null -> {
+                        MapTileImage(
+                            tileUrl = miniTileUrl,
+                            mapTileLoader = mapTileLoader,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
+                            fallback = {
+                                if (localTerrainTile != null) {
+                                    Image(
+                                        bitmap = localTerrainTile,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
+                                }
+                            },
                         )
                     }
 

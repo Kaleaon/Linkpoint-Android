@@ -672,7 +672,6 @@ class ThemedModalChromeContractTest {
         "GroupAdminPanels.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
         "GroupLandAndMoneyTab.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "HelpAndGridStatusScreen.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "HudOverlayLayoutControls.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
         "InboundShareDestinationSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "InventoryAssetPickerSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
         "InventoryDialogs.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),

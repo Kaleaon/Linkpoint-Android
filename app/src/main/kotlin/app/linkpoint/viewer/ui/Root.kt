@@ -600,6 +600,11 @@ private fun Main(
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
             }
+            if (target != NavDestination.MORE) {
+                host.pendingMoreNavigation.value
+                    ?.takeIf { it.second == null }
+                    ?.let { host.consumeMoreNavigation(it.first) }
+            }
             destination = target
         }
         host.consumeTabNavigation(req.first)
@@ -931,6 +936,7 @@ private fun Main(
                                         posture = currentPosture,
                                         containerOriginInWindow = containerOriginInWindow,
                                         containerWidthPx = constraints.maxWidth.toFloat(),
+                                        containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
                                         onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
                                         onSelectPaneMode = { persistentSidePaneMode = it },
@@ -4224,9 +4230,7 @@ private fun MetroPivotShell(
                                 ) {
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontSize = 30.sp,
-                                        lineHeight = 34.sp,
+                                        style = MaterialTheme.typography.headlineLarge,
                                         fontWeight = FontWeight.Light,
                                         letterSpacing = (-0.5).sp,
                                         color = if (active) cs.onBackground else lp.mutedTabOnBackground,

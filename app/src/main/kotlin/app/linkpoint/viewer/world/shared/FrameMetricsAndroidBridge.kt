@@ -20,11 +20,13 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Attaches Android's native [Window.OnFrameMetricsAvailableListener] (API 24+, supported on
- * `minSdk = 29`) to the host [Activity.getWindow] and feeds compositor-accurate total frame
- * durations, UI-to-swap latency, and dropped-frame jank flags into [FramePacingTelemetry].
+ * `minSdk = 29`) to the host [Activity.getWindow] and feeds Compose/Activity HWUI window frame
+ * durations, UI-to-swap latency, and dropped-frame jank flags into [FramePacingTelemetry]'s
+ * separate UI telemetry ring buffers (`uiFrameTelemetry`).
  *
  * When no host [Window] is available (headless unit tests or non-Activity contexts), attachment
- * is a clean no-op and [FramePacingTelemetry] automatically falls back to render-loop timestamps.
+ * is a clean no-op and [FramePacingTelemetry.Snapshot.uiFrameTelemetry] remains `null` while 3D
+ * `SurfaceView` render-loop metrics continue unaffected.
  */
 internal class WindowFrameMetricsBridge(
     private val telemetry: FramePacingTelemetry,

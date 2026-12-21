@@ -10,9 +10,10 @@ so the file-budget guardrail and the `import-build` exporter cannot drift.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -55,6 +56,10 @@ IMPORT_BUILD_EXCLUDED_EXACT_FILES: frozenset[str] = frozenset(
 
 _IGNORED_FS_DIRS: frozenset[str] = frozenset({".git", ".gradle", "__pycache__", "build"})
 
+LOCALE_STRINGS_XML_RE: re.Pattern[str] = re.compile(
+    r"^app/src/main/res/(values(?:-[^/]+)?)/strings(?:_[^/]+)?\.xml$"
+)
+
 
 def normalize_rel_path(path: str) -> str:
     """Normalize a repository-relative path to POSIX separators without leading ./ or /."""
@@ -77,6 +82,30 @@ def is_import_build_path(rel_path: str) -> bool:
     if normalized in IMPORT_BUILD_EXACT_FILES:
         return True
     return normalized.startswith(IMPORT_BUILD_PREFIXES)
+
+
+def is_locale_strings_xml_path(rel_path: str) -> bool:
+    """Return True if rel_path is a per-locale Android strings XML catalog merged at export."""
+    normalized = normalize_rel_path(rel_path)
+    return bool(LOCALE_STRINGS_XML_RE.fullmatch(normalized))
+
+
+def project_import_build_path(rel_path: str) -> str:
+    """Project a source import-build path to its exported path in the `import-build` tree.
+
+    Domain-split locale string catalogs (`app/src/main/res/values*/strings_*.xml`) are
+    merged per locale into `app/src/main/res/values*/strings.xml` during export.
+    """
+    normalized = normalize_rel_path(rel_path)
+    match = LOCALE_STRINGS_XML_RE.fullmatch(normalized)
+    if match is not None:
+        return f"app/src/main/res/{match.group(1)}/strings.xml"
+    return normalized
+
+
+def project_import_build_files(rel_paths: Iterable[str]) -> list[str]:
+    """Return sorted unique exported `import-build` paths projected from source paths."""
+    return sorted({project_import_build_path(path) for path in rel_paths})
 
 
 def _is_git_repo_root(repo_root: Path) -> bool:
@@ -176,12 +205,12 @@ def _enumerate_filesystem_paths(repo_root: Path) -> list[str]:
     return sorted(paths)
 
 
-def enumerate_import_build_files(
+def enumerate_import_build_source_files(
     repo_root: Path,
     *,
     git_ref: str | None = None,
 ) -> list[str]:
-    """Enumerate all canonical minimal import-build files in repo_root (or at git_ref)."""
+    """Enumerate raw allowlisted source files in repo_root (or at git_ref) before export projection."""
     resolved_root = repo_root.resolve()
     if git_ref is not None:
         all_paths = _enumerate_git_ref_paths(resolved_root, git_ref)
@@ -190,6 +219,16 @@ def enumerate_import_build_files(
     else:
         all_paths = _enumerate_filesystem_paths(resolved_root)
     return sorted(p for p in all_paths if is_import_build_path(p))
+
+
+def enumerate_import_build_files(
+    repo_root: Path,
+    *,
+    git_ref: str | None = None,
+) -> list[str]:
+    """Enumerate canonical projected exported import-build files in repo_root (or at git_ref)."""
+    source_files = enumerate_import_build_source_files(repo_root, git_ref=git_ref)
+    return project_import_build_files(source_files)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

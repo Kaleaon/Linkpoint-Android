@@ -2352,6 +2352,17 @@
     <string name="world_map_home_set_success">تم تعيين الموقع الحالي كمنزل</string>
     <string name="world_map_hud_coords">الشبكة %1$d، %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">رقم غير صالح</string>
+    <string name="world_map_item_type_adult_event">فعالية للبالغين</string>
+    <string name="world_map_item_type_adult_land_for_sale">أرض للبالغين للبيع</string>
+    <string name="world_map_item_type_classified">إعلان مبوب</string>
+    <string name="world_map_item_type_general_event">فعالية عامة</string>
+    <string name="world_map_item_type_infohub">مركز معلومات</string>
+    <string name="world_map_item_type_land_for_sale">أرض للبيع</string>
+    <string name="world_map_item_type_moderate_event">فعالية متوسطة</string>
+    <string name="world_map_item_type_popular_place">مكان شائع</string>
+    <string name="world_map_item_type_residents">السكان</string>
+    <string name="world_map_item_type_telehub">مركز نقل</string>
+    <string name="world_map_item_type_unknown">عنصر خريطة</string>
     <string name="world_map_jump_dialog_title">الانتقال إلى إحداثيات الشبكة</string>
     <string name="world_map_jump_go">انتقال</string>
     <string name="world_map_jump_grid_x">الشبكة X (0–65535)</string>
@@ -3550,7 +3561,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI←Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI←Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">الرسم: %1$s نداءات · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · تعثر: %4$s</string>
@@ -3558,8 +3569,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">المراحل: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">الانتظار: %1$sm/%2$st (%3$s فشل) · جسيمات: %4$s · تحميل مسبق: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">المشهد: %1$s/%2$s مرسوم (%3$s مستبعد) · %4$s أضواء · %5$s ماء</string>
-    <string name="world_world_performance_source_fallback">بديل</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">حلقة التصيير</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · مزامنة: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">اجلس</string>
     <string name="world_world_tap_any_3d_object_or">تصاميم أي شيء من 3D أو ملحق بالتفتيش</string>

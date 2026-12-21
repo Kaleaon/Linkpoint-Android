@@ -64,7 +64,7 @@ import java.util.concurrent.atomic.AtomicReference
  * `PowerManager.getThermalHeadroom(10)`, `DisplayManager`, `BatteryManager`, `GameManager`),
  * [ThermalHeadroomPoller], [GameModeBridge], [SharedFramePacingCoordinator],
  * [AdaptiveFrameGovernor], and live [WorldRenderer] (Filament) / [GlesWorldRenderer] (GLES)
- * render loops against [AndroidLoopbackMockGrid].
+ * render loops against [AndroidLoopbackMultiRegionGrid].
  *
  * Supports live hardware thermal sensor reads on physical devices and deterministic thermal step
  * injection on GMD emulators (`pixel6Api34Atd` with `swiftshader_indirect`), writes both the
@@ -205,7 +205,7 @@ class ThermalStabilityInstrumentationTest {
                 if (watchdogStop.get()) break
                 val stageAgeMs = System.currentTimeMillis() - stageSinceMs.get()
                 Log.i(LOG_TAG, "watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs")
-                val dumpThresholdMs = if (currentStage.get() == "teardown" || currentStage.get() == "scenario-close") 8_000L else 25_000L
+                val dumpThresholdMs = if (currentStage.get() == "teardown" || currentStage.get() == "scenario-close") 8_000L else 12_000L
                 if (stageAgeMs > dumpThresholdMs) {
                     val mainThread = Looper.getMainLooper().thread
                     Log.e(LOG_TAG, "wedge-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs main state=${mainThread.state}")
@@ -224,7 +224,7 @@ class ThermalStabilityInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = DeviceTier.STANDARD,
         )
-        val localGrid = AndroidLoopbackMockGrid(regionCount = 2, textureSizePx = 64).start()
+        val localGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2, textureSizePx = 64).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
         val filamentTeardownAbandoned = AtomicBoolean(false)
@@ -260,7 +260,7 @@ class ThermalStabilityInstrumentationTest {
 
         fun runOnMainBounded(
             label: String,
-            timeoutSeconds: Long = 20L,
+            timeoutSeconds: Long = 30L,
             block: () -> Unit,
         ) {
             val latch = CountDownLatch(1)
@@ -274,10 +274,20 @@ class ThermalStabilityInstrumentationTest {
                     latch.countDown()
                 }
             }
-            assertTrue(
-                "Main thread wedged >${timeoutSeconds}s during $label at stage ${currentStage.get()}",
-                latch.await(timeoutSeconds, TimeUnit.SECONDS),
-            )
+            if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
+                // Capture where the main thread actually is before
+                // failing: the stage watchdog previously dumped after 25s,
+                // past the previous 20s bound, so a wedge here previously
+                // left no stack (and no backend) in the report.
+                val mainThread = Looper.getMainLooper().thread
+                val stack = mainThread.stackTrace.take(24)
+                    .joinToString(separator = "\n") { frame -> "  at $frame" }
+                val message = "Main thread wedged >${timeoutSeconds}s during $label " +
+                    "at stage ${currentStage.get()} [$backendName] " +
+                    "main state=${mainThread.state}\n$stack"
+                Log.e(LOG_TAG, message)
+                throw AssertionError(message)
+            }
             err.get()?.let { throw AssertionError("Error during $label", it) }
         }
 

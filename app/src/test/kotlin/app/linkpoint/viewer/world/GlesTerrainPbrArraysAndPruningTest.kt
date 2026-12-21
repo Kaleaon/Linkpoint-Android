@@ -13,8 +13,10 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
@@ -486,7 +488,10 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(hw.allowShadowMaps)
         assertTrue(hw.allowOffscreenPostProcessing)
         assertTrue(hw.allowShaderWarmup)
+        assertTrue(hw.allowTerrainPbrArrays)
         assertEquals(4096, hw.maxTerrainArrayDimension)
+        assertEquals(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET, hw.maxShaderCompilesPerFrame)
+        assertEquals(Int.MAX_VALUE, hw.maxTerrainChunksPerFrame)
 
         val sw = resolveGlesSoftwareRendererCapabilities(
             isSoftwareRenderer = true,
@@ -496,7 +501,10 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertFalse(sw.allowShadowMaps)
         assertFalse(sw.allowOffscreenPostProcessing)
         assertFalse(sw.allowShaderWarmup)
+        assertFalse(sw.allowTerrainPbrArrays)
         assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, sw.maxTerrainArrayDimension)
+        assertEquals(1, sw.maxShaderCompilesPerFrame)
+        assertEquals(GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME, sw.maxTerrainChunksPerFrame)
 
         val swSmall = resolveGlesSoftwareRendererCapabilities(
             isSoftwareRenderer = true,
@@ -611,6 +619,66 @@ class GlesTerrainPbrArraysAndPruningTest {
         } finally {
             pool.shutdown()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun softwareOpenGlEsSelectsLightweightTerrainShaderWhileKeepingEs3ForOtherPrograms() {
+        val swLib = GlesShaderLibrary(
+            preferEs3 = true,
+            useEs3TerrainShader = false,
+        )
+        assertFalse(
+            "Software OpenGL ES must use lightweight 4-sampler2D terrain shader to avoid SwiftShader LLVM JIT wedge",
+            swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN),
+        )
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.SKY))
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.PRIM_LIT))
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.PRIM_UNLIT))
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.RIGGED_MESH))
+
+        val hwLib = GlesShaderLibrary(
+            preferEs3 = true,
+            useEs3TerrainShader = true,
+        )
+        assertTrue(hwLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+    }
+
+    @Test
+    fun softwareOpenGlEsUsesLightweight4Sampler2dTerrainPathInsteadOfTexture2dArrays() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                allowGpuMipmapGeneration = false,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+                allowTerrainPbrArrays = false,
+            )
+            assertFalse("Software OpenGL ES must disable terrain PBR 2D arrays", env.useTerrainPbrArrays)
+
+            val detail0 = UUID.randomUUID()
+            harness.pool.putTexture(detail0, solidRgba(64, 180, 140, 100))
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0, 0), UUID(0, 0), UUID(0, 0)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            assertTrue(
+                "Software OpenGL ES terrain fallback must never allocate GL_TEXTURE_2D_ARRAY handles",
+                glOps.created.isEmpty(),
+            )
+            assertTrue(
+                "Software OpenGL ES terrain fallback must never call glGenerateMipmap(GL_TEXTURE_2D_ARRAY)",
+                glOps.mipmapped.isEmpty(),
+            )
+            val active = HashSet<UUID>()
+            env.collectActiveTextures(active)
+            assertTrue("Lightweight 4-sampler2D fallback must still track active detail UUID", active.contains(detail0))
+        } finally {
+            harness.close()
         }
     }
 }
