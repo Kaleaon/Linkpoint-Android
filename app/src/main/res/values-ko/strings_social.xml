@@ -813,7 +813,6 @@
     <string name="social_inventory_complete_failed">%1$s을(를) 완료할 수 없습니다</string>
     <string name="social_inventory_notecard_load_failed">노트카드를 불러올 수 없습니다.</string>
     <string name="social_inventory_notecard_no_asset_id">이 포함된 노트카드에 읽을 수 있는 에셋 ID가 없습니다.</string>
-    <string name="social_inventory_save_outfit_failed">의상을 저장할 수 없습니다.</string>
     <string name="social_inventory_save_outfit_not_connected">Second Life에 연결되어 있지 않습니다. 의상을 저장하려면 먼저 연결하세요.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="other">의상 \"%1$s\" 저장됨(항목 %2$d개)</item>

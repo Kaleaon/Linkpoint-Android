@@ -813,7 +813,6 @@
     <string name="social_inventory_complete_failed">无法完成 %1$s</string>
     <string name="social_inventory_notecard_load_failed">无法加载记事卡。</string>
     <string name="social_inventory_notecard_no_asset_id">此嵌入记事卡没有可读取的资产 ID。</string>
-    <string name="social_inventory_save_outfit_failed">无法保存装扮。</string>
     <string name="social_inventory_save_outfit_not_connected">未连接到 Second Life。请先连接后再保存装扮。</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="other">已保存装扮“%1$s”（%2$d 个项目）</item>

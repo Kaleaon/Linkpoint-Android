@@ -221,6 +221,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Zeitüberschreitung</string>
     <string name="enum_mcp_permission_profile_full_app_test">Vollständiger App- &amp; Testmodus</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Ermöglicht MCP die Steuerung von UI-Navigation, Grafik/Einstellungen, Avatar-Steuerung und vollständigen In-App-Tests; Weltbau fragt weiterhin nach.</string>
+    <string name="enum_mcp_permission_profile_full_control">Vollständige Kontrolle</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Alle MCP-Werkzeuge erlaubt, einschließlich Weltbau und vollständiger UI-Erfassung/-Interaktion. Token-Authentifizierung, Not-Aus-Schalter und Audit gelten weiterhin; endet bei jeder manuellen Berechtigungs-, Profil- oder Sitzungsänderung.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Geführt (Fragen)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Nur-Lesen &amp; Diagnose erlaubt; alle ändernden und Navigationswerkzeuge erfordern Live-Bestätigung per Tippen.</string>
     <string name="enum_mcp_permission_profile_safe_default">Sicherer Standard</string>
@@ -1330,7 +1332,7 @@
     <string name="settings_mcp_control_center_status_failed">Fehlgeschlagen: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Läuft · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Läuft · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">MCP-Server wird gestartet...</string>
+    <string name="settings_mcp_control_center_status_starting">MCP-Server wird gestartet…</string>
     <string name="settings_mcp_control_center_status_stopped">Gestoppt · Einschalten, um Linkpoint über MCP zu steuern und zu testen</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Wechseln Sie schnell zwischen gesperrter schreibgeschützter Governance und unbeaufsichtigter Full App Control &amp; E2E Testing (World Building bleibt immer Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Zertifikat SHA-256 Fingerabdruck (Client Pinning)</string>

@@ -2063,6 +2063,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">Copied SLurl: %1$s</string>
+    <string name="world_map_destination_invalid">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_destination_label">Destination: %1$s</string>
     <string name="world_map_enter_valid_destination">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_find">Find</string>

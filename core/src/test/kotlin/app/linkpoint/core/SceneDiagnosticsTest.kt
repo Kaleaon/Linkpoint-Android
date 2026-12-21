@@ -1570,7 +1570,7 @@ class SceneDiagnosticsTest {
 
         // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
         val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = object : app.linkpoint.core.net.Http {
                 override suspend fun get(
                     url: String,

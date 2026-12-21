@@ -582,7 +582,9 @@ internal fun applyThemedWebViewSurfaceInternal(
         WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
     },
     setAlgorithmicDarkeningAllowed: (WebSettings, Boolean) -> Unit = { settings, allowed ->
-        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, allowed)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, allowed)
+        }
     },
 ) {
     webView.setBackgroundColor(surfaceColor.toArgb())

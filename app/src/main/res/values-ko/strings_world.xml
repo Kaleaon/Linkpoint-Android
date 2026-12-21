@@ -1999,6 +1999,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl 복사됨: %1$s</string>
+    <string name="world_map_destination_invalid">유효한 지역 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_destination_label">목적지: %1$s</string>
     <string name="world_map_enter_valid_destination">유효한 리전 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_find">찾기</string>

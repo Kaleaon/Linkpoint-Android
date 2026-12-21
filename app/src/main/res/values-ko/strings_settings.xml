@@ -216,6 +216,8 @@
     <string name="enum_mcp_audit_decision_timed_out">시간 초과</string>
     <string name="enum_mcp_permission_profile_full_app_test">전체 앱 및 테스트 모드</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">MCP가 UI 탐색, 그래픽/설정, 아바타 제어 및 전체 앱 내 테스트를 수행하도록 허용하며 월드 빌드는 여전히 확인을 요청합니다.</string>
+    <string name="enum_mcp_permission_profile_full_control">전체 제어</string>
+    <string name="enum_mcp_permission_profile_full_control_description">월드 빌드와 전체 UI 캡처/상호작용을 포함해 모든 MCP 도구를 허용합니다. 토큰 인증, 긴급 종료 스위치 및 감사는 계속 적용되며 수동 권한, 프로필 또는 세션 변경 시 종료됩니다.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">안내 (묻기)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">읽기 전용 및 진단만 허용되며 모든 변경 및 이동 도구는 실시간 탭 확인이 필요합니다.</string>
     <string name="enum_mcp_permission_profile_safe_default">안전 기본값</string>
@@ -1297,7 +1299,7 @@
     <string name="settings_mcp_control_center_status_failed">실패: %1$s</string>
     <string name="settings_mcp_control_center_status_running">실행 중 · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">실행 중 · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">MCP 서버 시작 중...</string>
+    <string name="settings_mcp_control_center_status_starting">MCP 서버 시작 중…</string>
     <string name="settings_mcp_control_center_status_stopped">중지됨 · 켜서 MCP로 Linkpoint를 제어하고 테스트하세요</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">잠금 해제 읽기 전용 관리 및 무인 상태 풀 앱 제어 및 E2E 테스트 (세계 빌딩은 항상 요청을 유지) 사이에 신속하게 전환합니다.</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS 인증서 SHA-256 지문 (클라이언트 핀닝)</string>

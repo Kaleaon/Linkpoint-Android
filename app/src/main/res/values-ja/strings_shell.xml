@@ -1204,7 +1204,6 @@
     <string name="shell_more_where_region_slurl">どこ (region / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
-    <string name="shell_notification_bell_unread_cd">未読 %1$d 件</string>
     <string name="shell_notification_center_accept">承認</string>
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>

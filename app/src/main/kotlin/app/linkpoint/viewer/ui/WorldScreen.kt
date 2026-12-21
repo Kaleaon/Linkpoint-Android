@@ -4945,7 +4945,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        defaultModifier = Modifier
+                        modifier = Modifier
                             .onSizeChanged {
                                 topEssentialsHeightPx = it.height
                                 if (perfLagCustom || !perfLagActive) {
@@ -4990,7 +4990,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        defaultModifier = Modifier
+                        modifier = Modifier
                             .padding(
                                 start = 8.dp + extraHudPadH,
                                 top = topEssentialsBottomDp + 6.dp,
@@ -5228,7 +5228,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopEnd,
-                        defaultModifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
+                        modifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -5493,7 +5493,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = bottomSlots.movementPadAlignment,
-                        defaultModifier = Modifier.padding(
+                        modifier = Modifier.padding(
                             start = 12.dp + extraHudPadH,
                             end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
                                 maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
@@ -5570,7 +5570,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = bottomSlots.camFlyAlignment,
-                        defaultModifier = Modifier.padding(
+                        modifier = Modifier.padding(
                             start = 12.dp + extraHudPadH,
                             end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
                                 maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
@@ -5733,7 +5733,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     thumbstickPlacement = thumbstickPlacement,
                     protectedTopEndBounds = protectedTopEndBounds,
                     defaultAlignment = Alignment.BottomCenter,
-                    defaultModifier = Modifier
+                    modifier = Modifier
                         .padding(
                             start = 8.dp + extraHudPadH,
                             end = 8.dp + extraHudPadH,

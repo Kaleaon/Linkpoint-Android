@@ -23,6 +23,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.view.isNotEmpty
+import androidx.core.view.isVisible
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -701,7 +705,7 @@ object McpUiAutomation {
                 scrollable = info?.isScrollable ?: false,
                 checkable = info?.isCheckable ?: false,
                 checked = info?.isChecked ?: false,
-                visible = view.visibility == View.VISIBLE && view.width > 0 && view.height > 0,
+                visible = view.isVisible && view.width > 0 && view.height > 0,
                 password = info?.isPassword ?: false,
                 editable = info?.isEditable ?: false,
             )
@@ -712,7 +716,7 @@ object McpUiAutomation {
                 return
             }
             if (depth >= maxDepth) {
-                if (view is ViewGroup && view.childCount > 0) truncated = true
+                if (view is ViewGroup && view.isNotEmpty()) truncated = true
                 return
             }
             if (view is ViewGroup) {
@@ -779,7 +783,7 @@ object McpUiAutomation {
                 val scaledHeight = (sourceHeight.toFloat() * cappedMaxWidth / sourceWidth)
                     .roundToInt()
                     .coerceAtLeast(1)
-                Bitmap.createScaledBitmap(bitmap, cappedMaxWidth, scaledHeight, true)
+                bitmap.scale(cappedMaxWidth, scaledHeight)
             } else {
                 bitmap
             }
@@ -822,7 +826,7 @@ object McpUiAutomation {
     }
 
     private suspend fun pixelCopyWindow(activity: Activity, width: Int, height: Int): Bitmap? {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         val result = withTimeoutOrNull(3_000L) {
             suspendCancellableCoroutine<Int> { continuation ->
                 PixelCopy.request(
@@ -844,7 +848,7 @@ object McpUiAutomation {
     }
 
     private fun drawDecorToBitmap(decor: View, width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.BLACK)
         decor.draw(canvas)

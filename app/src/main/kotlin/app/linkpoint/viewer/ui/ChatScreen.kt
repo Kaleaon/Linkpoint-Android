@@ -544,12 +544,12 @@ fun ChatScreen(host: ViewerHost) {
                         // presence + search visible; auto-translate and logs
                         // collapse into one overflow menu instead of two
                         // permanent chips stacking chrome above the transcript.
-                        val chromeActions = buildList {
+                        val chromeActions: List<OverflowMenuAction> = buildList {
                             if (activeSubView == "local") {
                                 val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
                                 val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
                                 val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
-                                val detectedSourceLanguage =
+                                val detectedSourceLanguage: String? =
                                     detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
                                 val autoTranslateLabel = when {
                                     localAuto && !detectedSourceLanguage.isNullOrBlank() &&

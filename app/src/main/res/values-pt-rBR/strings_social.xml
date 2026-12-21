@@ -897,7 +897,6 @@
     <string name="social_inventory_complete_failed">Não foi possível concluir %1$s</string>
     <string name="social_inventory_notecard_load_failed">Não foi possível carregar a nota.</string>
     <string name="social_inventory_notecard_no_asset_id">Esta nota incorporada não tem um ID de recurso legível.</string>
-    <string name="social_inventory_save_outfit_failed">Não foi possível salvar o traje.</string>
     <string name="social_inventory_save_outfit_not_connected">Não conectado ao Second Life. Conecte-se primeiro para salvar um traje.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Traje \"%1$s\" salvo (%2$d item)</item>

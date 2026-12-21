@@ -47,6 +47,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -79,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
@@ -885,7 +891,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     thumbstickPlacement: ThumbstickPlacement,
     protectedTopEndBounds: HudRect?,
     defaultAlignment: Alignment,
-    defaultModifier: Modifier,
+    modifier: Modifier,
     onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
     onResetClusterPosition: (Hud2dClusterId) -> Unit,
     onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
@@ -896,7 +902,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 
     if (!useGridPositioning) {
         Box(
-            modifier = defaultModifier
+            modifier = modifier
                 .align(defaultAlignment)
                 .testTag("world_hud_2d_cluster_${clusterId.key}"),
         ) {
@@ -1042,6 +1048,36 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                                     true
                                 },
                             )
+                        }
+                        .linkpointFocusable()
+                        .onKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
+                                        true
+                                    }
+
+                                    Key.DirectionRight -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
+                                        true
+                                    }
+
+                                    Key.DirectionUp -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
+                                        true
+                                    }
+
+                                    Key.DirectionDown -> {
+                                        onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
                         }
                         .pointerInput(clusterId, density) {
                             detectDragGestures(

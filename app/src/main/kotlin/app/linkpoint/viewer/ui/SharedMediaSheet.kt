@@ -2025,7 +2025,7 @@ internal fun SharedMediaWebViewCanvas(
     onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
-    val effectiveMuted = BindWebViewOverlayAudio(
+    val effectiveMuted = bindWebViewOverlayAudio(
         webView = createdWebView,
         isPlaybackActive = isPlaybackActive,
         isUserMuted = isMuted,

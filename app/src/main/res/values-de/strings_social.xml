@@ -855,7 +855,6 @@
     <string name="social_inventory_complete_failed">%1$s konnte nicht abgeschlossen werden</string>
     <string name="social_inventory_notecard_load_failed">Notizkarte konnte nicht geladen werden.</string>
     <string name="social_inventory_notecard_no_asset_id">Diese eingebettete Notizkarte hat keine lesbare Asset-ID.</string>
-    <string name="social_inventory_save_outfit_failed">Outfit konnte nicht gespeichert werden.</string>
     <string name="social_inventory_save_outfit_not_connected">Nicht mit Second Life verbunden. Verbinde dich zuerst, um ein Outfit zu speichern.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Outfit \"%1$s\" gespeichert (%2$d Objekt)</item>
