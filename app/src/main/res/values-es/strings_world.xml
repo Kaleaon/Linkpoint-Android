@@ -1933,6 +1933,32 @@
     <string name="world_grief_guard_action_restore">Restaurar</string>
     <string name="world_grief_guard_action_turn_off">Desactivar</string>
     <string name="world_grief_guard_action_undo">Deshacer</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s adjunto</item>
+        <item quantity="many">%1$s adjuntos</item>
+        <item quantity="other">%1$s adjuntos</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s adjunto)</item>
+        <item quantity="many">ARC %1$s (%2$s adjuntos)</item>
+        <item quantity="other">ARC %1$s (%2$s adjuntos)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s partícula</item>
+        <item quantity="many">%1$s partículas</item>
+        <item quantity="other">%1$s partículas</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s partícula (%2$s%% del límite)</item>
+        <item quantity="many">%1$s partículas (%2$s%% del límite)</item>
+        <item quantity="other">%1$s partículas (%2$s%% del límite)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s activación/%2$s</item>
+        <item quantity="many">%1$s activaciones/%2$s</item>
+        <item quantity="other">%1$s activaciones/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">No hay fuentes en cuarentena automática en esta sesión.</string>
     <string name="world_grief_guard_incidents_header">Incidentes registrados (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Partículas desactivadas, audio 3D silenciado, avatares cercanos simplificados</string>
