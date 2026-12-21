@@ -44,6 +44,7 @@ class PackChromeModalSheetBadgeRobolectricTest {
         "firestorm", // FLAT rounded
         "pipboy", // CHAMFER
         "cyberpunk", // CHAMFER neon HUD
+        "stargate", // CHAMFER (Stargate Command)
         "win95", // CAP
         "metro", // 0dp BOX
     )
