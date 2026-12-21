@@ -30,6 +30,13 @@ class ToolsTest {
         assertEquals(4, MapTiles.around(0, 0, 1).size)
         assertEquals("Moderate", MapTiles.ratingName(21))
         assertEquals("Unknown", MapTiles.ratingName(null))
+        assertEquals(RegionRatingKind.GENERAL, MapTiles.ratingKind(13))
+        assertEquals(RegionRatingKind.MODERATE, MapTiles.ratingKind(21))
+        assertEquals(RegionRatingKind.ADULT, MapTiles.ratingKind(42))
+        assertEquals(RegionRatingKind.OFFLINE, MapTiles.ratingKind(254))
+        assertEquals(RegionRatingKind.WATER, MapTiles.ratingKind(255))
+        assertEquals(RegionRatingKind.UNKNOWN, MapTiles.ratingKind(null))
+        assertEquals(RegionRatingKind.UNKNOWN, MapTiles.ratingKind(99))
     }
 
     @Test fun linksAreValidated() {
