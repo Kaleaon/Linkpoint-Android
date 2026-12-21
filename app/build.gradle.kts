@@ -1117,6 +1117,11 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
+    constraints {
+        // Align WorkManager pulled in transitively by glance-appwidget with libs.androidx.work.runtime
+        // so debugAndroidTestRuntimeClasspath consistent resolution succeeds.
+        implementation(libs.androidx.work.runtime)
+    }
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.exifinterface)
