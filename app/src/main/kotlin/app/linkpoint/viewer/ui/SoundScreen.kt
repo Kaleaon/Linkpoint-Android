@@ -1730,7 +1730,7 @@ private fun buildRingtonePickerIntent(
     }
 }
 
-private fun launchChannelSettingsAsync(
+internal fun launchChannelSettingsAsync(
     scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
     ensureChannelOnIo: () -> Unit,
@@ -2221,11 +2221,7 @@ private fun NotificationChannelActionRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
         ) {
-            Text(
-                text = stringResource(R.string.sound_notif_choose_tone),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(text = stringResource(R.string.sound_notif_choose_tone))
         }
         ThemedButton(
             onClick = onPreview,
@@ -2241,11 +2237,7 @@ private fun NotificationChannelActionRow(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.sound_notif_preview),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(text = stringResource(R.string.sound_notif_preview))
         }
         ThemedButton(
             onClick = onOpenOsSettings,
@@ -2254,11 +2246,7 @@ private fun NotificationChannelActionRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
         ) {
-            Text(
-                text = stringResource(R.string.sound_notif_os_settings),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(text = stringResource(R.string.sound_notif_os_settings))
         }
     }
 }

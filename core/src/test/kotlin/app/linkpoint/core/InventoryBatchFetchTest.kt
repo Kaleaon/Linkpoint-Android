@@ -8,7 +8,9 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import kotlinx.coroutines.CompletableDeferred
@@ -24,10 +26,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -1573,6 +1578,208 @@ class InventoryBatchFetchTest {
                     "Expected queued workers to honor shared AisClient 429 backoff (>= 180ms), observed deltas: $post429ArrivalDeltasMs",
                     post429ArrivalDeltasMs.all { it >= 180L },
                 )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventoryFolderViaUdp preserves cached item metadata while HTTP empty thumbnail map clears thumbnailId`(): Unit = runBlocking {
+        val folderId = UUID(0, 8801)
+        val itemId = UUID(0, 8802)
+        val assetId = UUID(0, 8803)
+        val thumbId = UUID(0, 8804)
+        val lastOwnerId = UUID(0, 8805)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(folderId, MockGrid.INV_ROOT, "UdpFallbackFolder")
+        }
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "udp-fallback-meta"),
+                )
+                var httpMode = "initial" // "initial" | "fail" | "clear"
+                val interceptHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url.endsWith("/inv")) {
+                            return when (httpMode) {
+                                "fail" -> HttpResponse(503, ByteArray(0))
+
+                                "clear" -> {
+                                    val payload = mapOf(
+                                        "folders" to listOf(
+                                            mapOf(
+                                                "folder_id" to folderId,
+                                                "version" to 3,
+                                                "descendents" to 1,
+                                                "categories" to emptyList<Any>(),
+                                                "items" to listOf(
+                                                    mapOf(
+                                                        "item_id" to itemId,
+                                                        "parent_id" to folderId,
+                                                        "asset_id" to assetId,
+                                                        "name" to "Jacket",
+                                                        "type" to 5,
+                                                        "inv_type" to 18,
+                                                        "permissions" to mapOf(
+                                                            "creator_id" to login.agentId,
+                                                            "owner_id" to login.agentId,
+                                                            "last_owner_id" to lastOwnerId,
+                                                            "group_id" to Messages.NULL_UUID,
+                                                            "base_mask" to 0x7FFFFFFF,
+                                                            "owner_mask" to 0x7FFFFFFF,
+                                                            "group_mask" to 0,
+                                                            "everyone_mask" to 0,
+                                                            "next_owner_mask" to 0x7FFFFFFF,
+                                                        ),
+                                                        "thumbnail" to emptyMap<String, Any>(),
+                                                    ),
+                                                ),
+                                            ),
+                                        ),
+                                    )
+                                    HttpResponse(200, Llsd.toXml(payload).toByteArray())
+                                }
+
+                                else -> {
+                                    val payload = mapOf(
+                                        "folders" to listOf(
+                                            mapOf(
+                                                "folder_id" to folderId,
+                                                "version" to 1,
+                                                "descendents" to 1,
+                                                "categories" to emptyList<Any>(),
+                                                "items" to listOf(
+                                                    mapOf(
+                                                        "item_id" to itemId,
+                                                        "parent_id" to folderId,
+                                                        "asset_id" to assetId,
+                                                        "name" to "Jacket",
+                                                        "type" to 5,
+                                                        "inv_type" to 18,
+                                                        "permissions" to mapOf(
+                                                            "creator_id" to login.agentId,
+                                                            "owner_id" to login.agentId,
+                                                            "last_owner_id" to lastOwnerId,
+                                                            "group_id" to Messages.NULL_UUID,
+                                                            "base_mask" to 0x7FFFFFFF,
+                                                            "owner_mask" to 0x7FFFFFFF,
+                                                            "group_mask" to 0,
+                                                            "everyone_mask" to 0,
+                                                            "next_owner_mask" to 0x7FFFFFFF,
+                                                        ),
+                                                        "thumbnail" to mapOf("asset_id" to thumbId),
+                                                    ),
+                                                ),
+                                            ),
+                                        ),
+                                    )
+                                    HttpResponse(200, Llsd.toXml(payload).toByteArray())
+                                }
+                            }
+                        }
+                        return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = createTestViewerSession(interceptHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                awaitCapabilities(session)
+
+                // 1. Initial HTTP fetch populates thumbnailId and lastOwnerId.
+                session.fetchInventoryFolder(folderId, force = true)
+                val initial = session.inventory.value.items[folderId].orEmpty().single { it.id == itemId }
+                assertEquals(thumbId, initial.thumbnailId)
+                assertEquals(lastOwnerId, initial.lastOwnerId)
+
+                // 2. HTTP fails -> fallback to UDP FetchInventoryDescendents.
+                httpMode = "fail"
+                val udpFetchJob = async { session.fetchInventoryFolder(folderId, force = true) }
+                grid.awaitCondition(timeoutMs = 5_000L, what = "UDP FetchInventoryDescendents packet") {
+                    Msg.FetchInventoryDescendents in it.packetsReceived
+                }
+
+                fun ByteBuffer.putUuid(id: UUID) {
+                    val prevOrder = order()
+                    order(ByteOrder.BIG_ENDIAN)
+                    putLong(id.mostSignificantBits)
+                    putLong(id.leastSignificantBits)
+                    order(prevOrder)
+                }
+
+                fun ByteBuffer.putStr1(text: String) {
+                    val bytes = text.toByteArray(Charsets.UTF_8)
+                    put((bytes.size + 1).toByte())
+                    put(bytes)
+                    put(0)
+                }
+
+                val agentUuid = UUID.fromString(login.agentId)
+                val udpPayload = ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    putUuid(folderId)
+                    putUuid(agentUuid)
+                    putInt(2) // version
+                    putInt(1) // descendents
+                    put(0) // folderCount
+                    put(1) // itemCount
+                    putUuid(itemId)
+                    putUuid(folderId)
+                    putUuid(agentUuid) // creatorId
+                    putUuid(agentUuid) // ownerId
+                    putUuid(Messages.NULL_UUID) // groupId
+                    putInt(0x7FFFFFFF) // baseMask
+                    putInt(0x7FFFFFFF) // ownerMask
+                    putInt(0) // groupMask
+                    putInt(0) // everyoneMask
+                    putInt(0x7FFFFFFF) // nextOwnerMask
+                    put(0) // groupOwned
+                    putUuid(assetId)
+                    put(5) // assetType
+                    put(18) // invType
+                    putInt(0) // flags
+                    put(0) // saleType
+                    putInt(0) // salePrice
+                    putStr1("Jacket UDP")
+                    putStr1("")
+                    putInt(0) // creationDate
+                    putInt(0) // crc
+                }.let { buf ->
+                    ByteArray(buf.position()).also {
+                        buf.flip()
+                        buf.get(it)
+                    }
+                }
+
+                session.dispatchMessageForTest(Received(Msg.InventoryDescendents, udpPayload))
+                udpFetchJob.await()
+
+                val afterUdp = session.inventory.value.items[folderId].orEmpty().single { it.id == itemId }
+                assertEquals("Jacket UDP", afterUdp.name)
+                assertEquals(thumbId, afterUdp.thumbnailId)
+                assertEquals(lastOwnerId, afterUdp.lastOwnerId)
+
+                // 3. Subsequent HTTP fetch with empty thumbnail map clears thumbnailId.
+                httpMode = "clear"
+                session.fetchInventoryFolder(folderId, force = true)
+                val afterHttpClear = session.inventory.value.items[folderId].orEmpty().single { it.id == itemId }
+                assertNull(afterHttpClear.thumbnailId)
+                assertEquals(lastOwnerId, afterHttpClear.lastOwnerId)
 
                 session.logout()
             } finally {

@@ -108,12 +108,40 @@ class GriefGuardCoordinatorTest {
         )
         assertNotNull(incident)
         assertEquals(GriefGuardAnomalyKind.PARTICLE_FLOOD, incident!!.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.ParticleFlood(spriteCount = 300, budgetSharePercent = 75),
+            incident.detail,
+        )
         assertEquals(grieferObj, incident.targetId)
         assertEquals(grieferOwner, incident.offenderId)
         assertEquals("Flood Griefer", incident.offenderName)
         assertEquals("Club Sandbox", incident.regionName)
         assertTrue(store.state.value.isTemporary(grieferObj))
         assertFalse(store.state.value.isPermanent(grieferObj))
+
+        // When global maxParticles is below particleBudgetShareMinCap, budgetSharePercent is omitted (null).
+        val lowCapObj = UUID.randomUUID()
+        assertNull(
+            coordinator.recordParticleEmission(
+                objectId = lowCapObj,
+                ownerId = grieferOwner,
+                spriteCount = 300,
+                maxParticles = 32,
+            ),
+        )
+        nowMs += 1_100L
+        val lowCapIncident = coordinator.recordParticleEmission(
+            objectId = lowCapObj,
+            ownerId = grieferOwner,
+            spriteCount = 300,
+            maxParticles = 32,
+        )
+        assertNotNull(lowCapIncident)
+        assertEquals(GriefGuardAnomalyKind.PARTICLE_FLOOD, lowCapIncident!!.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.ParticleFlood(spriteCount = 300, budgetSharePercent = null),
+            lowCapIncident.detail,
+        )
     }
 
     @Test
@@ -166,7 +194,15 @@ class GriefGuardCoordinatorTest {
 
         assertTrue(store.state.value.isTemporary(spammerObj))
         assertEquals(1, coordinator.state.value.incidents.size)
-        assertEquals(GriefGuardAnomalyKind.SOUND_SPAM, coordinator.state.value.incidents.first().reason)
+        val soundIncident = coordinator.state.value.incidents.first()
+        assertEquals(GriefGuardAnomalyKind.SOUND_SPAM, soundIncident.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.SoundSpam(
+                triggeredCount = coordinator.config.soundTriggerBurstThreshold,
+                windowSeconds = 2L,
+            ),
+            soundIncident.detail,
+        )
 
         // Build scene with self avatar, worn local HUD sound, and a non-HUD world object sound.
         val scene = SceneStore()
@@ -270,6 +306,13 @@ class GriefGuardCoordinatorTest {
         )
         assertNotNull(crasherIncident)
         assertEquals(GriefGuardAnomalyKind.AVATAR_CRASHER_ARC, crasherIncident!!.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.AvatarCrasherArc(
+                arcScore = crasherReport.score,
+                attachmentCount = crasherReport.attachmentCount,
+            ),
+            crasherIncident.detail,
+        )
         assertTrue(coordinator.isAvatarQuarantined(crasherId))
         assertTrue(store.state.value.isTemporary(crasherId))
 
@@ -288,6 +331,10 @@ class GriefGuardCoordinatorTest {
         val burstIncident = coordinator.recordAvatarComplexity(burstId, spikedBurstReport)
         assertNotNull(burstIncident)
         assertEquals(GriefGuardAnomalyKind.AVATAR_ATTACHMENT_BURST, burstIncident!!.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.AvatarAttachmentBurst(burstDelta = 18),
+            burstIncident.detail,
+        )
         assertTrue(coordinator.isAvatarQuarantined(burstId))
         assertTrue(store.state.value.isTemporary(burstId))
     }

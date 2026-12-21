@@ -205,10 +205,15 @@ class ParcelAudioPlayer(
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
     val state: StateFlow<ParcelAudioState> = _state
     private val libraryLock = Any()
-    private val initialLibrary = streamLibraryStore.load()
-    private val _trackJournal = MutableStateFlow(initialLibrary.trackJournal)
+    private val libraryIoDispatcher: CoroutineDispatcher = ioDispatcher.limitedParallelism(1)
+    private var libraryHydrated = false
+    private var libraryDirty = false
+    private var journalClearedBeforeHydration = false
+    private val removedJournalEntryIdsBeforeHydration = mutableSetOf<String>()
+    private val removedBookmarkIdsBeforeHydration = mutableSetOf<String>()
+    private val _trackJournal = MutableStateFlow<List<TrackJournalEntry>>(emptyList())
     val trackJournal: StateFlow<List<TrackJournalEntry>> = _trackJournal
-    private val _bookmarks = MutableStateFlow(initialLibrary.bookmarks)
+    private val _bookmarks = MutableStateFlow<List<StreamBookmark>>(emptyList())
     val bookmarks: StateFlow<List<StreamBookmark>> = _bookmarks
     private val mediaOverride = MutableStateFlow(MediaUserOverride.FOLLOW_SIMULATOR)
     private val customUrl = MutableStateFlow(prefs.customMusicUrl)
@@ -274,6 +279,9 @@ class ParcelAudioPlayer(
     private var suspendedForCacheReset = false
 
     init {
+        scope.launch(libraryIoDispatcher) {
+            hydrateLibrary()
+        }
         val focusFlow: StateFlow<MediaFocusState> =
             audioFocusCoordinator?.mediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
         scope.launch(mainDispatcher) {
@@ -564,7 +572,7 @@ class ParcelAudioPlayer(
         val parcelName = if (locationHidden) null else session.parcel.value?.name?.takeIf { it.isNotBlank() }
         val regionName = if (locationHidden) null else session.region.value?.name?.takeIf { it.isNotBlank() }
         val now = clockMs()
-        val snapshotToSave = synchronized(libraryLock) {
+        val shouldPersist = synchronized(libraryLock) {
             val current = _trackJournal.value
             val next = StreamLibraryCodec.appendTrack(
                 journal = current,
@@ -575,37 +583,53 @@ class ParcelAudioPlayer(
                 parcelName = parcelName,
                 regionName = regionName,
             )
-            if (next === current || next == current) return@synchronized null
+            if (next === current || next == current) return@synchronized false
             _trackJournal.value = next
-            StreamLibrarySnapshot(trackJournal = next, bookmarks = _bookmarks.value)
+            libraryDirty = true
+            libraryHydrated
         }
-        if (snapshotToSave != null) {
-            persistLibrarySnapshot(snapshotToSave)
+        if (shouldPersist) {
+            persistLibrarySnapshot()
         }
     }
 
     /** Clears all entries from the local track journal. */
     fun clearTrackJournal() {
-        val snapshotToSave = synchronized(libraryLock) {
-            if (_trackJournal.value.isEmpty()) return@synchronized null
+        val shouldPersist = synchronized(libraryLock) {
+            if (!libraryHydrated) {
+                _trackJournal.value = emptyList()
+                journalClearedBeforeHydration = true
+                removedJournalEntryIdsBeforeHydration.clear()
+                libraryDirty = true
+                return@synchronized false
+            }
+            if (_trackJournal.value.isEmpty()) return@synchronized false
             _trackJournal.value = emptyList()
-            StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = _bookmarks.value)
+            libraryDirty = true
+            true
         }
-        if (snapshotToSave != null) {
-            persistLibrarySnapshot(snapshotToSave)
+        if (shouldPersist) {
+            persistLibrarySnapshot()
         }
     }
 
     /** Removes a single entry from the local track journal by [entryId]. */
     fun removeTrackJournalEntry(entryId: String): Boolean {
-        val snapshotToSave = synchronized(libraryLock) {
+        val (removed, shouldPersist) = synchronized(libraryLock) {
             val current = _trackJournal.value
             val next = current.filterNot { it.id == entryId }
-            if (next.size == current.size) return@synchronized null
+            if (next.size == current.size) return@synchronized false to false
             _trackJournal.value = next
-            StreamLibrarySnapshot(trackJournal = next, bookmarks = _bookmarks.value)
-        } ?: return false
-        persistLibrarySnapshot(snapshotToSave)
+            if (!libraryHydrated) {
+                removedJournalEntryIdsBeforeHydration += entryId
+            }
+            libraryDirty = true
+            true to libraryHydrated
+        }
+        if (!removed) return false
+        if (shouldPersist) {
+            persistLibrarySnapshot()
+        }
         return true
     }
 
@@ -620,14 +644,14 @@ class ParcelAudioPlayer(
         val fallbackLabel = runCatching { URI(cleanUrl).host?.takeIf { it.isNotBlank() } }.getOrNull() ?: cleanUrl
         val cleanLabel = label.trim().ifEmpty { fallbackLabel }
         val now = clockMs()
-        val (savedBookmark, snapshotToSave) = synchronized(libraryLock) {
+        val (savedBookmark, shouldPersist) = synchronized(libraryLock) {
             val current = _bookmarks.value
             val existing = current.firstOrNull { it.url.equals(cleanUrl, ignoreCase = false) }
-            if (existing != null) {
+            val result = if (existing != null) {
                 val updatedBookmark = existing.copy(label = cleanLabel)
                 val next = current.map { if (it.id == existing.id) updatedBookmark else it }
                 _bookmarks.value = next
-                updatedBookmark to StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+                updatedBookmark
             } else {
                 val created = StreamBookmark(
                     id = UUID.randomUUID().toString(),
@@ -637,10 +661,14 @@ class ParcelAudioPlayer(
                 )
                 val next = (listOf(created) + current).take(StreamLibraryCodec.MAX_BOOKMARKS)
                 _bookmarks.value = next
-                created to StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+                created
             }
+            libraryDirty = true
+            result to libraryHydrated
         }
-        persistLibrarySnapshot(snapshotToSave)
+        if (shouldPersist) {
+            persistLibrarySnapshot()
+        }
         return savedBookmark
     }
 
@@ -648,27 +676,38 @@ class ParcelAudioPlayer(
     fun renameBookmark(bookmarkId: String, newLabel: String): Boolean {
         val cleanLabel = newLabel.trim()
         if (cleanLabel.isEmpty()) return false
-        val snapshotToSave = synchronized(libraryLock) {
+        val (renamed, shouldPersist) = synchronized(libraryLock) {
             val current = _bookmarks.value
-            if (current.none { it.id == bookmarkId }) return@synchronized null
+            if (current.none { it.id == bookmarkId }) return@synchronized false to false
             val next = current.map { if (it.id == bookmarkId) it.copy(label = cleanLabel) else it }
             _bookmarks.value = next
-            StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
-        } ?: return false
-        persistLibrarySnapshot(snapshotToSave)
+            libraryDirty = true
+            true to libraryHydrated
+        }
+        if (!renamed) return false
+        if (shouldPersist) {
+            persistLibrarySnapshot()
+        }
         return true
     }
 
     /** Deletes a saved stream bookmark by [bookmarkId]. */
     fun removeBookmark(bookmarkId: String): Boolean {
-        val snapshotToSave = synchronized(libraryLock) {
+        val (removed, shouldPersist) = synchronized(libraryLock) {
             val current = _bookmarks.value
             val next = current.filterNot { it.id == bookmarkId }
-            if (next.size == current.size) return@synchronized null
+            if (next.size == current.size) return@synchronized false to false
             _bookmarks.value = next
-            StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
-        } ?: return false
-        persistLibrarySnapshot(snapshotToSave)
+            if (!libraryHydrated) {
+                removedBookmarkIdsBeforeHydration += bookmarkId
+            }
+            libraryDirty = true
+            true to libraryHydrated
+        }
+        if (!removed) return false
+        if (shouldPersist) {
+            persistLibrarySnapshot()
+        }
         return true
     }
 
@@ -682,14 +721,17 @@ class ParcelAudioPlayer(
         val bookmark = _bookmarks.value.firstOrNull { it.id == bookmarkId } ?: return false
         if (!StreamLibraryCodec.isAllowedBookmarkUrl(bookmark.url)) return false
         val now = clockMs()
-        val snapshotToSave = synchronized(libraryLock) {
+        val shouldPersist = synchronized(libraryLock) {
             val next = _bookmarks.value.map {
                 if (it.id == bookmarkId) it.copy(lastPlayedAtMs = now) else it
             }
             _bookmarks.value = next
-            StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+            libraryDirty = true
+            libraryHydrated
         }
-        persistLibrarySnapshot(snapshotToSave)
+        if (shouldPersist) {
+            persistLibrarySnapshot()
+        }
         prefs.customMusicUrl = bookmark.url
         if (customUrl.value != bookmark.url) {
             customUrl.value = bookmark.url
@@ -701,8 +743,80 @@ class ParcelAudioPlayer(
         return true
     }
 
-    private fun persistLibrarySnapshot(snapshot: StreamLibrarySnapshot) {
-        scope.launch(ioDispatcher) {
+    private fun hydrateLibrary() {
+        val persisted = streamLibraryStore.load()
+        val snapshotToSave = synchronized(libraryLock) {
+            val preJournal = _trackJournal.value
+            val mergedJournal = if (journalClearedBeforeHydration) {
+                preJournal.take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
+            } else {
+                val preIds = preJournal.mapTo(HashSet(preJournal.size)) { it.id }
+                val filteredPersisted = persisted.trackJournal.filterNot {
+                    it.id in removedJournalEntryIdsBeforeHydration || it.id in preIds
+                }
+                if (preJournal.isNotEmpty() && filteredPersisted.isNotEmpty()) {
+                    val seamPre = preJournal.last()
+                    val seamDisk = filteredPersisted.first()
+                    if (seamPre.title == seamDisk.title && seamPre.streamUrl == seamDisk.streamUrl) {
+                        val updatedPre = if (seamPre.station == null && seamDisk.station != null) {
+                            preJournal.dropLast(1) + seamPre.copy(station = seamDisk.station)
+                        } else {
+                            preJournal
+                        }
+                        (updatedPre + filteredPersisted.drop(1)).take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
+                    } else {
+                        (preJournal + filteredPersisted).take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
+                    }
+                } else {
+                    (preJournal + filteredPersisted).take(StreamLibraryCodec.MAX_JOURNAL_ENTRIES)
+                }
+            }
+
+            val preBookmarks = _bookmarks.value
+            val persistedByUrl = persisted.bookmarks.associateBy { it.url }
+            val reconciledPreBookmarks = preBookmarks.map { pre ->
+                val diskMatch = persistedByUrl[pre.url]
+                if (diskMatch != null && pre.lastPlayedAtMs == null && diskMatch.lastPlayedAtMs != null) {
+                    pre.copy(lastPlayedAtMs = diskMatch.lastPlayedAtMs)
+                } else {
+                    pre
+                }
+            }
+            val preBookmarkIds = reconciledPreBookmarks.mapTo(HashSet(reconciledPreBookmarks.size)) { it.id }
+            val preBookmarkUrls = reconciledPreBookmarks.mapTo(HashSet(reconciledPreBookmarks.size)) { it.url }
+            val filteredPersistedBookmarks = persisted.bookmarks.filterNot {
+                it.id in removedBookmarkIdsBeforeHydration ||
+                    it.id in preBookmarkIds ||
+                    it.url in preBookmarkUrls
+            }
+            val mergedBookmarks = (reconciledPreBookmarks + filteredPersistedBookmarks)
+                .take(StreamLibraryCodec.MAX_BOOKMARKS)
+
+            _trackJournal.value = mergedJournal
+            _bookmarks.value = mergedBookmarks
+            libraryHydrated = true
+            journalClearedBeforeHydration = false
+            removedJournalEntryIdsBeforeHydration.clear()
+            removedBookmarkIdsBeforeHydration.clear()
+            if (libraryDirty) {
+                libraryDirty = false
+                StreamLibrarySnapshot(trackJournal = mergedJournal, bookmarks = mergedBookmarks)
+            } else {
+                null
+            }
+        }
+        if (snapshotToSave != null) {
+            val _ = streamLibraryStore.save(snapshotToSave)
+        }
+    }
+
+    private fun persistLibrarySnapshot() {
+        scope.launch(libraryIoDispatcher) {
+            val snapshot = synchronized(libraryLock) {
+                if (!libraryHydrated || !libraryDirty) return@synchronized null
+                libraryDirty = false
+                StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = _bookmarks.value)
+            } ?: return@launch
             val _ = streamLibraryStore.save(snapshot)
         }
     }

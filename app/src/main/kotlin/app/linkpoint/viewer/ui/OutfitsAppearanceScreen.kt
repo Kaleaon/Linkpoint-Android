@@ -4255,7 +4255,7 @@ internal fun AppearanceEditorTab(
                                         text = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = cs.onErrorContainer,
-                                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
+                                        modifier = Modifier.weight(1f).linkpointAssertiveAlert(),
                                     )
                                     ThemedButton(
                                         onClick = { loadRetryNonce++ },

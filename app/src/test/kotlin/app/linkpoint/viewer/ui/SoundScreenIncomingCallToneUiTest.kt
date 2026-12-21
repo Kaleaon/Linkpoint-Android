@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -38,11 +37,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class SoundScreenIncomingCallToneUiTest {
 
     @get:Rule
@@ -309,7 +308,7 @@ class SoundScreenIncomingCallToneUiTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+    @Config(qualifiers = "w360dp-h800dp")
     fun compact360dpNotificationChannelActionButtonsFitInsidePanelBoundsWithoutClipping() {
         assertActionRowsFitInPanel(
             prefsName = "sound_notif_compact_360dp_ui_test",
@@ -319,8 +318,8 @@ class SoundScreenIncomingCallToneUiTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w220dp-h800dp", application = TestLinkpointApp::class)
     fun narrowNotificationChannelActionButtonsWrapOntoSecondLineInsidePanelBounds() {
+        RuntimeEnvironment.setQualifiers("w220dp-h800dp")
         assertActionRowsFitInPanel(
             prefsName = "sound_notif_narrow_wrap_ui_test",
             maxPanelWidthDp = 188f,

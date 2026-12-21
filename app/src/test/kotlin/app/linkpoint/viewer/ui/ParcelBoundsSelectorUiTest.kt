@@ -77,7 +77,6 @@ import java.net.InetSocketAddress
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ParcelBoundsSelectorUiTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -601,7 +600,7 @@ class ParcelBoundsSelectorUiTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "de-w360dp-h891dp")
+    @Config(qualifiers = "+de")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapParcelZoomBarWithoutResetEllipsis() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val parcel = sampleParcel(owner = ownerId)

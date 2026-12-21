@@ -1148,7 +1148,7 @@ fun NotificationCenterDrawer(
                                     .clip(filterTabShape)
                                     .audioClickable(
                                         role = Role.Tab,
-                                        sound = if (selectedFilter != tab) UiInteractionSound.SELECTION_TICK else null,
+                                        sound = if (selectedFilter != tab) UiInteractionSound.TAB_SWITCH else null,
                                     ) {
                                         if (selectedFilter != tab) {
                                             selectedFilter = tab
@@ -1221,9 +1221,7 @@ fun NotificationCenterDrawer(
         }
         LinkpointSnackbarHost(
             hostState = snack,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .safeAreaChromePadding(),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

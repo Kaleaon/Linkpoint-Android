@@ -96,6 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -770,7 +771,7 @@ fun LindenPaymentModal(
                                     Text(
                                         text = err,
                                         modifier = Modifier
-                                            .semantics { liveRegion = LiveRegionMode.Polite }
+                                            .linkpointAssertiveAlert()
                                             .testTag("payment_validation_error"),
                                     )
                                 }
@@ -805,7 +806,7 @@ fun LindenPaymentModal(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
                             modifier = Modifier
-                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .linkpointAssertiveAlert()
                                 .testTag("payment_validation_error"),
                         )
                     }
@@ -1012,7 +1013,7 @@ fun LindenPaymentModal(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
                             modifier = Modifier
-                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .linkpointAssertiveAlert()
                                 .testTag("payment_confirm_error"),
                         )
                     }
@@ -1864,6 +1865,7 @@ private fun BalanceGuardrailSummaryCard(
                         text = stringResource(R.string.transactions_daily_budget_over, overBy),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.error,
+                        modifier = Modifier.linkpointAssertiveAlert(),
                     )
                 }
             } else {

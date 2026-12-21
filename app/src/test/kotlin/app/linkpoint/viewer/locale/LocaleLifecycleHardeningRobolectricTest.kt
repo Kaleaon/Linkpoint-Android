@@ -50,7 +50,6 @@ import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class LocaleLifecycleHardeningRobolectricTest {
 
     private lateinit var app: TestLinkpointApp

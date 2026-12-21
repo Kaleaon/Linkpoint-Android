@@ -57,12 +57,17 @@ class ViewportTouchController(
     private val onPassthroughDrag: (panDx: Float, panDy: Float, viewHeight: Int) -> Unit = { _, _, _ -> },
     private val onPassthroughPinch: (pinchRatio: Float) -> Unit = {},
     private val onPassthroughRecenterTap: () -> Unit = {},
+    private val shouldConsumePrimaryMouseClickForRecapture: (view: View) -> Boolean = { view ->
+        (view as? WorldSurfaceView)?.shouldConsumePrimaryMouseClickForRecapture?.invoke() == true
+    },
+    private val onPrimaryMouseRecapture: (view: View) -> Unit = {},
 ) : View.OnTouchListener {
     private enum class ActiveMouseGesture {
         NONE,
         SECONDARY_CLICK,
         TERTIARY_PAN,
         ALT_PRIMARY_FOCUS_ORBIT,
+        POINTER_RECAPTURE_CLICK,
     }
 
     private val touchSlopPx: Float = touchSlopPx.coerceAtLeast(1f)
@@ -187,7 +192,8 @@ class ViewportTouchController(
 
     /**
      * Pure JVM-testable mouse button gesture starter. Returns `true` if a desktop mouse-button
-     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, or `Alt + BUTTON_PRIMARY`) claimed the press.
+     * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `Alt + BUTTON_PRIMARY`, or a primary mouse
+     * click consumed for mouselook pointer recapture) claimed the press.
      */
     internal fun dispatchMouseDown(
         v: View,
@@ -197,7 +203,12 @@ class ViewportTouchController(
         buttonState: Int,
         metaState: Int,
     ): Boolean {
-        val gesture = resolveMouseGesture(buttonState, metaState) ?: return false
+        val gesture = resolveMouseGesture(buttonState, metaState)
+            ?: if (isPlainPrimaryMouseClick(buttonState, metaState) && shouldConsumePrimaryMouseClickForRecapture(v)) {
+                ActiveMouseGesture.POINTER_RECAPTURE_CLICK
+            } else {
+                return false
+            }
         cancelPendingSingleTap()
         tapDetector.clearDoubleTapHistory()
         activeMouseGesture = gesture
@@ -208,10 +219,21 @@ class ViewportTouchController(
         mouseLastY = y
         mouseMovedBeyondSlop = false
         (v as? WorldSurfaceView)?.onViewportTouchDown?.invoke()
-        if (gesture == ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT) {
-            if (!onAltPrimaryFocusDown(v, x, y) && cameraRig.mode != CameraMode.FOCUS) {
-                cameraRig.enterCameraOnlyOrbit()
+        when (gesture) {
+            ActiveMouseGesture.ALT_PRIMARY_FOCUS_ORBIT -> {
+                if (!onAltPrimaryFocusDown(v, x, y) && cameraRig.mode != CameraMode.FOCUS) {
+                    cameraRig.enterCameraOnlyOrbit()
+                }
             }
+
+            ActiveMouseGesture.POINTER_RECAPTURE_CLICK -> {
+                onPrimaryMouseRecapture(v)
+            }
+
+            ActiveMouseGesture.NONE,
+            ActiveMouseGesture.SECONDARY_CLICK,
+            ActiveMouseGesture.TERTIARY_PAN,
+            -> Unit
         }
         return true
     }
@@ -241,7 +263,7 @@ class ViewportTouchController(
                 cameraRig.handleTouchDrag(dx, dy)
             }
 
-            ActiveMouseGesture.NONE -> Unit
+            ActiveMouseGesture.POINTER_RECAPTURE_CLICK, ActiveMouseGesture.NONE -> Unit
         }
     }
 
@@ -272,6 +294,9 @@ class ViewportTouchController(
 
         else -> null
     }
+
+    private fun isPlainPrimaryMouseClick(buttonState: Int, metaState: Int): Boolean = (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 &&
+        (metaState and KeyEvent.META_ALT_ON) == 0
 
     private fun resetMouseGestureState() {
         activeMouseGesture = ActiveMouseGesture.NONE
