@@ -930,6 +930,205 @@ fun Modifier.bevel3DFrame(
 )
 
 /**
+ * Reusable Retro OS sunken input-well bevel modifier.
+ * Draws a sharp-cornered sunken 3D bevel (dark top/left edges, bright bottom/right edges)
+ * using the canonical bevel [thickness] (2dp by default, matching Retro OS `.input` spec).
+ */
+fun Modifier.sunkenWellBevel(
+    thickness: Dp = 2.dp,
+    lightEdge: Color? = null,
+    darkEdge: Color? = null,
+    innerLight: Color? = null,
+    innerDark: Color? = null,
+): Modifier = bevel3DFrame(
+    sunken = true,
+    lightEdge = lightEdge,
+    darkEdge = darkEdge,
+    innerLight = innerLight,
+    innerDark = innerDark,
+    doubleBevel = thickness >= 2.dp,
+    strokeWidth = thickness.coerceAtMost(1.5.dp),
+)
+
+/**
+ * Reusable circular 3D sunken-bevel modifier for Retro OS circular wells (such as Win95 radio
+ * indicators). Draws dark top-left arcs (135°..315°) and bright bottom-right arcs (-45°..135°)
+ * matching the inset depth and palette of [bevel3DFrame].
+ */
+fun Modifier.circularSunkenBevel(
+    thickness: Dp = 2.dp,
+    sunken: Boolean = true,
+    lightEdge: Color? = null,
+    darkEdge: Color? = null,
+    innerLight: Color? = null,
+    innerDark: Color? = null,
+): Modifier = this then CircularSunkenBevelElement(
+    sunken = sunken,
+    lightEdge = lightEdge,
+    darkEdge = darkEdge,
+    innerLight = innerLight,
+    innerDark = innerDark,
+    doubleBevel = thickness >= 2.dp,
+    strokeWidth = thickness.coerceAtMost(1.5.dp),
+)
+
+private data class CircularSunkenBevelElement(
+    val sunken: Boolean,
+    val lightEdge: Color?,
+    val darkEdge: Color?,
+    val innerLight: Color?,
+    val innerDark: Color?,
+    val doubleBevel: Boolean,
+    val strokeWidth: Dp,
+) : ModifierNodeElement<CircularSunkenBevelNode>() {
+
+    override fun create(): CircularSunkenBevelNode = CircularSunkenBevelNode(
+        sunken = sunken,
+        lightEdge = lightEdge,
+        darkEdge = darkEdge,
+        innerLight = innerLight,
+        innerDark = innerDark,
+        doubleBevel = doubleBevel,
+        strokeWidth = strokeWidth,
+    )
+
+    override fun update(node: CircularSunkenBevelNode) {
+        node.update(
+            sunken = sunken,
+            lightEdge = lightEdge,
+            darkEdge = darkEdge,
+            innerLight = innerLight,
+            innerDark = innerDark,
+            doubleBevel = doubleBevel,
+            strokeWidth = strokeWidth,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "circularSunkenBevel"
+        properties["sunken"] = sunken
+        properties["lightEdge"] = lightEdge
+        properties["darkEdge"] = darkEdge
+        properties["innerLight"] = innerLight
+        properties["innerDark"] = innerDark
+        properties["doubleBevel"] = doubleBevel
+        properties["strokeWidth"] = strokeWidth
+    }
+}
+
+private class CircularSunkenBevelNode(
+    private var sunken: Boolean,
+    private var lightEdge: Color?,
+    private var darkEdge: Color?,
+    private var innerLight: Color?,
+    private var innerDark: Color?,
+    private var doubleBevel: Boolean,
+    private var strokeWidth: Dp,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    fun update(
+        sunken: Boolean,
+        lightEdge: Color?,
+        darkEdge: Color?,
+        innerLight: Color?,
+        innerDark: Color?,
+        doubleBevel: Boolean,
+        strokeWidth: Dp,
+    ) {
+        val changed = this.sunken != sunken ||
+            this.lightEdge != lightEdge ||
+            this.darkEdge != darkEdge ||
+            this.innerLight != innerLight ||
+            this.innerDark != innerDark ||
+            this.doubleBevel != doubleBevel ||
+            this.strokeWidth != strokeWidth
+        this.sunken = sunken
+        this.lightEdge = lightEdge
+        this.darkEdge = darkEdge
+        this.innerLight = innerLight
+        this.innerDark = innerDark
+        this.doubleBevel = doubleBevel
+        this.strokeWidth = strokeWidth
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
+        val resolvedDarkEdge = darkEdge ?: cs.scrim.copy(alpha = 0.58f)
+        val resolvedInnerLight = innerLight ?: lp.specularHighlight.copy(alpha = 0.34f)
+        val resolvedInnerDark = innerDark ?: cs.scrim.copy(alpha = 0.28f)
+        val stroke = strokeWidth.toPx()
+        val topLeftOuter = if (sunken) resolvedDarkEdge else resolvedLightEdge
+        val bottomRightOuter = if (sunken) resolvedLightEdge else resolvedDarkEdge
+        val topLeftInner = if (sunken) resolvedInnerDark else resolvedInnerLight
+        val bottomRightInner = if (sunken) resolvedInnerLight else resolvedInnerDark
+
+        val diameter = minOf(size.width, size.height)
+        val outerInset = stroke / 2f
+        val outerSize = Size(
+            width = (size.width - stroke).coerceAtLeast(0f),
+            height = (size.height - stroke).coerceAtLeast(0f),
+        )
+        val outerTopLeft = Offset(outerInset, outerInset)
+        val arcStroke = Stroke(width = stroke)
+
+        drawArc(
+            color = topLeftOuter,
+            startAngle = 135f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = outerTopLeft,
+            size = outerSize,
+            style = arcStroke,
+        )
+        drawArc(
+            color = bottomRightOuter,
+            startAngle = -45f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = outerTopLeft,
+            size = outerSize,
+            style = arcStroke,
+        )
+
+        if (doubleBevel && diameter > stroke * 6f) {
+            val o = stroke * 1.15f
+            val innerInset = o + stroke / 2f
+            val innerSize = Size(
+                width = (size.width - innerInset * 2f).coerceAtLeast(0f),
+                height = (size.height - innerInset * 2f).coerceAtLeast(0f),
+            )
+            val innerTopLeft = Offset(innerInset, innerInset)
+            drawArc(
+                color = topLeftInner,
+                startAngle = 135f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = innerTopLeft,
+                size = innerSize,
+                style = arcStroke,
+            )
+            drawArc(
+                color = bottomRightInner,
+                startAngle = -45f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = innerTopLeft,
+                size = innerSize,
+                style = arcStroke,
+            )
+        }
+    }
+}
+
+/**
  * Authentic 45-degree chamfered corner [Shape] used by Stargate Command panels and chips.
  */
 @Immutable

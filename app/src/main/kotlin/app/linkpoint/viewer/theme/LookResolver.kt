@@ -249,6 +249,23 @@ data class ResolvedDensityTokens(
 }
 
 /**
+ * Canonical control bevel tokens for Retro OS (`NavChrome.WIN95_CLASSIC`) controls,
+ * matching `linkpoint-design/docs/retro-os.json` (2dp raised bevels for idle buttons/chips/tabs
+ * and 2dp sunken bevels for pressed/selected controls and inset input wells) and
+ * `linkpoint-design/docs/react/src/__tests__/pipboyRetroOs.test.jsx` (28dp × 28dp 0dp-radius
+ * floater close buttons).
+ */
+@Immutable
+data class RetroControlBevelTokens(
+    val enabled: Boolean,
+    val thickness: Dp,
+    val raisedPolarity: Boolean = true,
+    val sunkenPolarity: Boolean = false,
+    val closeButtonSize: Dp = 28.dp,
+    val closeButtonCornerRadius: Dp = 0.dp,
+)
+
+/**
  * Resolved, WCAG 2.2 AA contrast-verified visual tokens computed from a [LayoutPack]'s
  * [LayoutLook] and the active [ColorScheme] / [LinkpointColors].
  *
@@ -332,6 +349,7 @@ data class ResolvedLook(
     val radioShape: Shape,
     val sliderTrackStyle: SliderTrackStyle,
     val controlProfile: SkinControlProfile,
+    val retroControlBevel: RetroControlBevelTokens,
     // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
     val focusRingColor: Color,
     val focusRingHaloColor: Color,
@@ -399,6 +417,30 @@ object LookResolver {
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
         -> SurfaceTreatment.STANDARD
+    }
+
+    /**
+     * Resolves canonical Retro OS control bevel tokens for [NavChrome.WIN95_CLASSIC]
+     * (2dp bevel thickness, raised/sunken polarities, and 28dp × 28dp 0dp-radius close button).
+     */
+    fun retroControlBevelFor(layout: LayoutPack): RetroControlBevelTokens = if (layout.navChrome == NavChrome.WIN95_CLASSIC) {
+        RetroControlBevelTokens(
+            enabled = true,
+            thickness = 2.dp,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
+    } else {
+        RetroControlBevelTokens(
+            enabled = false,
+            thickness = 0.dp,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
     }
 
     /**
@@ -1458,6 +1500,7 @@ object LookResolver {
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
             controlProfile = controlProfileFor(layout),
+            retroControlBevel = retroControlBevelFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
             avatarClipShape = avatarClipShapeFor(layout),
