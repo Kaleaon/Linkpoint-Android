@@ -347,11 +347,7 @@ internal fun panelChromeStyle(
             letterSpacing = pack.headerLetterSpacing.sp,
         )
 
-        HeadStyle.PIVOT -> if (look.card == CardStyle.FLAT) {
-            typography.headlineSmall.copy(fontWeight = FontWeight.Light)
-        } else {
-            typography.titleMedium
-        }
+        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
 
         HeadStyle.EDITORIAL -> typography.titleLarge
 
