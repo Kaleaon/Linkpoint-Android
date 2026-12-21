@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">霧もや</string>
     <string name="enum_weather_preset_northern_lights">オーロラ</string>
     <string name="enum_weather_preset_thunderstorm">雷雨</string>
+    <string name="hud_layout_cluster_action_cluster_label">アクション群</string>
+    <string name="hud_layout_cluster_chat_bar_label">チャットバー</string>
+    <string name="hud_layout_cluster_minimap_label">ミニマップ</string>
+    <string name="hud_layout_cluster_movement_pad_label">移動パッド</string>
+    <string name="hud_layout_cluster_perf_overlay_label">パフォーマンス表示</string>
+    <string name="hud_layout_cluster_scales_label">2D HUDクラスター倍率</string>
+    <string name="hud_layout_cluster_top_essentials_label">上部バー</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
     <string name="hud_layout_padding_bottom_label">下の余白</string>
@@ -1514,6 +1521,7 @@
     <string name="world_eep_editor_confirm_parcel_title">小包に適用しますか?</string>
     <string name="world_eep_editor_confirm_region_body">地域「%1$s」のEEP環境を上書きしますか?この地域の全ての住民はすぐにこの変化を見ていきます。</string>
     <string name="world_eep_editor_confirm_region_title">地域に申し込む?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint 環境</string>
     <string name="world_eep_editor_eep_environment_studio">EEP環境スタジオ</string>
     <string name="world_eep_editor_fixed_sky_water">固定空+水</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP エディタで3Dシーンを検査</string>

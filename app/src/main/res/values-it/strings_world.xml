@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Nebbia leggera</string>
     <string name="enum_weather_preset_northern_lights">Aurora boreale</string>
     <string name="enum_weather_preset_thunderstorm">Temporale</string>
+    <string name="hud_layout_cluster_action_cluster_label">Gruppo azioni</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barra chat</string>
+    <string name="hud_layout_cluster_minimap_label">Minimappa</string>
+    <string name="hud_layout_cluster_movement_pad_label">Pad di movimento</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Overlay prestazioni</string>
+    <string name="hud_layout_cluster_scales_label">Scala gruppi HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barra superiore</string>
     <string name="hud_layout_global_scale_label">Scala HUD globale</string>
     <string name="hud_layout_global_scale_summary">Si applica a tutti gli overlay HUD indossati insieme a eventuali ridimensionamenti con pizzico per singolo HUD.</string>
     <string name="hud_layout_padding_bottom_label">Margine inferiore</string>
@@ -1622,6 +1629,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Applicare al lotto?</string>
     <string name="world_eep_editor_confirm_region_body">Sovrascrivere l\'ambiente EEP della regione \"%1$s\"? Tutti i residenti in questa regione vedranno subito la modifica.</string>
     <string name="world_eep_editor_confirm_region_title">Applicare alla regione?</string>
+    <string name="world_eep_editor_default_asset_name">Ambiente Linkpoint</string>
     <string name="world_eep_editor_eep_environment_studio">Studio ambiente EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fisso + Acqua</string>
     <string name="world_eep_editor_peek_collapse">Comprimi editor EEP per ispezionare la scena 3D</string>

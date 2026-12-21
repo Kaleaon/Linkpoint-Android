@@ -1491,14 +1491,20 @@ class SensitivePathClassificationTest(unittest.TestCase):
 
     def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
-        tracked_output = subprocess.check_output(
-            ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+        tracked_raw = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
             cwd=repo_root,
             text=True,
         )
-        gradle_scripts = [line.strip() for line in tracked_output.splitlines() if line.strip()]
-        self.assertIn("gradle/signing.gradle.kts", gradle_scripts)
-        for path in gradle_scripts:
+        tracked_gradle_scripts = sorted(
+            {
+                entry.strip()
+                for entry in tracked_raw.split("\0")
+                if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
+            }
+        )
+        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        for path in tracked_gradle_scripts:
             with self.subTest(gradle_script=path):
                 result = detector.classify_sensitive_paths([path])
                 self.assertTrue(result["sensitive"])
