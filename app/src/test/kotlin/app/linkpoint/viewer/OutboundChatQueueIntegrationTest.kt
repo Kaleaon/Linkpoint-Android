@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.cancel
@@ -330,9 +331,26 @@ class OutboundChatQueueReconnectBehaviorTest {
             setAgentId(host, agentId)
             sessionStateFlow(host).value = ConnectionState.CONNECTED
 
+            // Synchronize through flushOutboundChatQueueOnConnect (which acquires flushLock) so
+            // whether ViewerHost's CONNECTED collector or this direct call performs the flush first,
+            // the ended conference entry has deterministically transitioned to FAILED.
             val report = host.flushOutboundChatQueueOnConnect()
             assertTrue("Ended conference message must not report as sent", report.sentIds.isEmpty())
-            assertEquals(listOf(queued.clientId), report.failedIds)
+            assertEquals(0, report.deferredCount)
+            assertTrue("Ended conference message must not expire", report.expiredIds.isEmpty())
+            assertTrue("Ended conference message must not discard for scope mismatch", report.discardedScopeMismatchIds.isEmpty())
+            assertTrue("Ended conference message must not discard for region mismatch", report.discardedRegionMismatchIds.isEmpty())
+            assertTrue(
+                "Direct flush report must either record the failure or be empty if CONNECTED collector flushed first",
+                report.failedIds == listOf(queued.clientId) || report.failedIds.isEmpty(),
+            )
+            val failedEntry = host.outboundChatQueue.pendingMessages.value.singleOrNull { it.clientId == queued.clientId }
+            assertNotNull("Ended conference message must remain in queue with FAILED status", failedEntry)
+            assertEquals(QueuedChatStatus.FAILED, failedEntry!!.status)
+            assertEquals(
+                "Conference session $endedConfId is no longer active",
+                failedEntry.failureReason,
+            )
         } finally {
             host.scope.cancel()
         }
