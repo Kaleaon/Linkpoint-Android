@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReport
@@ -185,32 +186,32 @@ private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 private val LOGIN_COMPACT_MAX_WIDTH = 520.dp
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
-    val ui by host.loginUi.collectAsState()
-    val localGridStatus by LocalGridRuntime.status.collectAsState()
-    val disconnectNotice by host.lastDisconnectNotice.collectAsState()
-    val hasRetainedDisconnectChat by host.hasRetainedDisconnectChat.collectAsState()
+    val ui by host.loginUi.collectAsStateWithLifecycle()
+    val localGridStatus by LocalGridRuntime.status.collectAsStateWithLifecycle()
+    val disconnectNotice by host.lastDisconnectNotice.collectAsStateWithLifecycle()
+    val hasRetainedDisconnectChat by host.hasRetainedDisconnectChat.collectAsStateWithLifecycle()
     var showDisconnectChatSheet by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(disconnectNotice, hasRetainedDisconnectChat) {
         if (disconnectNotice == null || !hasRetainedDisconnectChat) {
             showDisconnectChatSheet = false
         }
     }
-    val autoReconnectState by host.autoReconnectState.collectAsState()
-    val paletteKey by host.palette.collectAsState()
-    val layoutKey by host.layout.collectAsState()
-    val appLanguageTag by host.appLanguageTag.collectAsState()
-    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
-    val savedReports by host.bugReporter.reports.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
-    val savedAccounts by host.savedAccounts.collectAsState()
-    val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsState()
-    val outfitThumbnailRevision by host.outfitThumbnailRevision.collectAsState()
-    val hostRecentTeleports by host.recentTeleportLocations.collectAsState()
-    val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val autoReconnectState by host.autoReconnectState.collectAsStateWithLifecycle()
+    val paletteKey by host.palette.collectAsStateWithLifecycle()
+    val layoutKey by host.layout.collectAsStateWithLifecycle()
+    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
+    val savedReports by host.bugReporter.reports.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsStateWithLifecycle()
+    val outfitThumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
+    val hostRecentTeleports by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val presetGrids = remember { Grid.ALL }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
@@ -284,11 +285,11 @@ fun LoginScreen(host: ViewerHost) {
             ),
         )
     }
-    val pendingLoginDest by host.pendingLoginDestination.collectAsState()
-    val pendingHandoff by host.pendingHandoffSession.collectAsState()
-    val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
-    val pendingInboundTextShare by host.pendingInboundTextShare.collectAsState()
-    val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
+    val pendingLoginDest by host.pendingLoginDestination.collectAsStateWithLifecycle()
+    val pendingHandoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
+    val pendingInboundUpload by host.pendingInboundUpload.collectAsStateWithLifecycle()
+    val pendingInboundTextShare by host.pendingInboundTextShare.collectAsStateWithLifecycle()
+    val pendingShortcutAction by host.pendingShortcutAction.collectAsStateWithLifecycle()
     var mfa by rememberSaveable { mutableStateOf("") }
     var lastAccountKey by rememberSaveable { mutableStateOf("$gridKey|$name") }
     // TPV compliance: the grid's Terms of Service must be presented and explicitly
@@ -803,7 +804,7 @@ private fun LoginStartupOverlayNavigationEffect(
     LaunchedEffect(startupOverlay) {
         host.reportStartupOverlay(startupOverlay.name)
     }
-    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsState()
+    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsStateWithLifecycle()
     LaunchedEffect(mcpOverlayReq) {
         val req = mcpOverlayReq ?: return@LaunchedEffect
         StartupOverlay.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let(onNavigateToOverlay)
@@ -2522,7 +2523,7 @@ private fun ColumnScope.LoginStartLocationSection(
         },
     )
 
-    val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsState()
+    val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
     if (activeLocalRegionConfirm != null) {
         val scanned = activeLocalRegionConfirm
@@ -2750,7 +2751,6 @@ private fun ColumnScope.LoginRememberAndTosSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.LoginSubmitAndFooterSection(
     host: ViewerHost,
@@ -2948,7 +2948,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginTopBar(
     host: ViewerHost,
@@ -2964,7 +2963,7 @@ private fun LoginTopBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val audioSettings by host.audioSettings.collectAsState()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val topBarModifier = Modifier
         .widthIn(max = maxWidth)
         .fillMaxWidth()
@@ -4317,8 +4316,8 @@ private fun rememberHasOfflineCompanionData(
             },
         )
     }
-    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
-    val journalRevision by host.snapshotJournalStore.revision.collectAsState()
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
+    val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -4523,8 +4522,8 @@ private fun computeAccountSyncUpdate(
 private fun LoginHandoffBanner(
     host: ViewerHost,
 ) {
-    val handoff by host.pendingHandoffSession.collectAsState()
-    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
+    val handoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsStateWithLifecycle()
     val active = handoff ?: return
     val cs = MaterialTheme.colorScheme
     val handoffText = when {
@@ -4568,7 +4567,6 @@ private fun LoginHandoffBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginFailedErrorCard(
     failed: LoginUi.Failed,
@@ -4582,7 +4580,7 @@ private fun LoginFailedErrorCard(
     onOpenUri: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val pendingHandoff by host.pendingHandoffSession.collectAsState()
+    val pendingHandoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
     val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
     val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)

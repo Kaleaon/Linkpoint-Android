@@ -68,7 +68,19 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
-    private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
+    private fun readAppSource(relPath: String): String {
+        val file = File(resolveAppDir(), relPath)
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
+    }
 
     private fun loadSkinContractsRoot(): JsonObject {
         val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
