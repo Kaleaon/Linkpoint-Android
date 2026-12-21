@@ -1497,7 +1497,7 @@
     <string name="world_build_studio_status_invalid_texture_uuid">UUID texture non valido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Spostato %1$s</string>
     <string name="world_build_studio_status_multi_select_off">Selezione multipla disattivata</string>
-    <string name="world_build_studio_status_multi_select_on">Selezione multipla attiva: tocca i prim nella vista (l'ultimo toccato è la radice)</string>
+    <string name="world_build_studio_status_multi_select_on">Selezione multipla attiva: tocca i prim nella vista (l\'ultimo toccato è la radice)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
