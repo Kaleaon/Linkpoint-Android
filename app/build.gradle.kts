@@ -1247,7 +1247,6 @@ internal object DesignTokenCodegen {
         mapOf(
             "POLISHED" to "BOTTOM_DOCK",
             "ORBITAL" to "ORBITAL_HUD",
-            "STARGATE" to "STARGATE_COMMAND",
             "WINAMP" to "WINAMP_CLASSIC",
         )
 
