@@ -10298,20 +10298,28 @@ class ViewerSession(
 
     /**
      * Activate multiple gestures in batched `ActivateGestures` packets (chunked at 255 entries),
-     * skipping trashed or unresolved targets, updating [_activeGestures], and loading their assets
-     * asynchronously. Returns the subset of [items] that were activated.
+     * skipping trashed or unresolved targets, updating [_activeGestures], loading their assets
+     * asynchronously, and optionally syncing non-library items to the Current Outfit Folder when
+     * [syncCof] is `true`. Returns the subset of [items] that were activated.
      */
-    fun activateGesturesBatch(items: Collection<InventoryItem>): List<InventoryItem> = gestureHandler.activateGesturesBatch(items)
+    fun activateGesturesBatch(
+        items: Collection<InventoryItem>,
+        syncCof: Boolean = true,
+    ): List<InventoryItem> = gestureHandler.activateGesturesBatch(items, syncCof = syncCof)
 
     private fun cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
 
     fun deactivateGesture(itemId: UUID) = gestureHandler.deactivateGesture(itemId)
 
     /**
-     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries)
-     * and remove them from [_activeGestures].
+     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries),
+     * resolving inventory link targets, removing them from [_activeGestures], and optionally
+     * removing matching Current Outfit Folder links when [syncCof] is `true`.
      */
-    fun deactivateGesturesBatch(itemIds: Collection<UUID>) = gestureHandler.deactivateGesturesBatch(itemIds)
+    fun deactivateGesturesBatch(
+        itemIds: Collection<UUID>,
+        syncCof: Boolean = true,
+    ) = gestureHandler.deactivateGesturesBatch(itemIds, syncCof = syncCof)
 
     fun playGesture(gesture: ActiveGesture) = gestureHandler.playGesture(gesture)
 
@@ -19746,7 +19754,7 @@ class ViewerSession(
                 }
             }
             if (gesturesToDeactivate.isNotEmpty()) {
-                deactivateGesturesBatch(gesturesToDeactivate)
+                deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
             }
         }
 
@@ -19798,7 +19806,7 @@ class ViewerSession(
                     }
 
                     appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
-                        activateGesturesBatch(effectiveGestureItems)
+                        activateGesturesBatch(effectiveGestureItems, syncCof = false)
                     } else {
                         emptyList()
                     }
@@ -20261,7 +20269,7 @@ class ViewerSession(
                 }
 
                 if (gesturesToDeactivate.isNotEmpty()) {
-                    deactivateGesturesBatch(gesturesToDeactivate)
+                    deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
                 }
             },
             shouldRunCofSync = { cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty()) },
