@@ -36,7 +36,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -44,7 +43,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w412dp-h915dp", application = TestLinkpointApp::class)
 class MicSoundRecorderDialogAudioPolicyTest {
 
     @get:Rule
@@ -78,6 +76,10 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val micCaptureAbandonCount = AtomicInteger(0)
         val tonePreviewRequestCount = AtomicInteger(0)
         val tonePreviewAbandonCount = AtomicInteger(0)
+        val isNoisyReceiverRegistered = AtomicBoolean(false)
+
+        @Volatile
+        private var onNoisyCallback: (() -> Unit)? = null
 
         @Volatile
         var nextMicCaptureResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -140,6 +142,16 @@ class MicSoundRecorderDialogAudioPolicyTest {
             val _ = activeMediaTokens.remove(token)
         }
 
+        override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+            onNoisyCallback = onNoisy
+            isNoisyReceiverRegistered.set(true)
+        }
+
+        override fun unregisterAudioBecomingNoisyReceiver() {
+            isNoisyReceiverRegistered.set(false)
+            onNoisyCallback = null
+        }
+
         fun dispatchMicCaptureFocusLoss(change: Int) {
             val listener = synchronized(this) { activeMicCaptureListeners.values.lastOrNull() }
             listener?.invoke(change)
@@ -148,6 +160,10 @@ class MicSoundRecorderDialogAudioPolicyTest {
         fun dispatchTonePreviewFocusLoss(change: Int) {
             val listener = synchronized(this) { activeTonePreviewListeners.values.lastOrNull() }
             listener?.invoke(change)
+        }
+
+        fun dispatchAudioBecomingNoisy() {
+            onNoisyCallback?.invoke()
         }
     }
 
@@ -786,5 +802,59 @@ class MicSoundRecorderDialogAudioPolicyTest {
             capturedSounds.contains(UiInteractionSound.BUTTON_TAP),
         )
         assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+    }
+
+    @Test
+    fun audioBecomingNoisyStopsMicRecorderPreviewPlaybackImmediatelyAndReleasesFocus() {
+        val policyBridge = FakePolicyBridge()
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val factory = FakeAudioFactory()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MicSoundRecorderDialog(
+                    host = app.host,
+                    onRecorded = { _, _ -> },
+                    onDismiss = {},
+                    audioFocusCoordinator = coordinator,
+                    systemAudioPolicyGate = policyGate,
+                    isVoiceOrRingingActive = { false },
+                    audioFactory = factory,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Record a clip and stop so the Play preview button appears.
+        val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
+        assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
+        val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("mic_record_play_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Start preview playback.
+        factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
+        val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size >= 1 }
+        val track = factory.createdTracks.first()
+        assertTrue(track.enteredPlayLatch.await(5, TimeUnit.SECONDS))
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertTrue(focusBridge.isNoisyReceiverRegistered.get())
+
+        // Simulate headphone unplug (ACTION_AUDIO_BECOMING_NOISY).
+        focusBridge.dispatchAudioBecomingNoisy()
+
+        assertTrue(track.releasedLatch.await(5, TimeUnit.SECONDS))
+        composeRule.waitUntil(timeoutMillis = 5_000L) { !coordinator.isTonePreviewFocusActive }
+        composeRule.waitForIdle()
+        assertTrue(track.stopped.get())
+        assertTrue(track.released.get())
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(focusBridge.isNoisyReceiverRegistered.get())
+        assertEquals(1, focusBridge.tonePreviewAbandonCount.get())
     }
 }

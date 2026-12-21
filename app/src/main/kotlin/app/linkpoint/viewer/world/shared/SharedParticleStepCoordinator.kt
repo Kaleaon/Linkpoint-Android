@@ -7,9 +7,9 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GriefGuardCoordinator
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
-import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
@@ -23,7 +23,7 @@ import java.util.UUID
  * [SharedParticleStepCoordinator] for both Filament and OpenGL ES backends.
  */
 data class ParticleStepResult(
-    val groups: Map<Pair<UUID, Boolean>, List<ParticleSprite>>,
+    val batches: ParticleBatchSet,
     val totalSprites: Int,
 )
 
@@ -54,9 +54,9 @@ class SharedParticleStepCoordinator(
     /**
      * Filter, step, and budget all scene particle emitters for the current frame.
      *
-     * Sprites are grouped by `(textureId, emissive)` into [outGroups] (cleared at the start of
-     * every call). Cached emitters not seen during the pass — including when particles are
-     * disabled or [maxParticles] is `<= 0` — are always pruned.
+     * Sprites are packed by `(textureId, emissive)` into [outBatches] (cleared at the start of
+     * every call while retaining pooled buffers). Cached emitters not seen during the pass —
+     * including when particles are disabled or [maxParticles] is `<= 0` — are always pruned.
      */
     fun step(
         dt: Float,
@@ -81,11 +81,11 @@ class SharedParticleStepCoordinator(
             attachRoot: SimObject,
             obj: SimObject,
         ) -> Pair<Vec3, Quat>? = { _, _, _, _, _ -> null },
-        outGroups: MutableMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>> = HashMap(),
+        outBatches: ParticleBatchSet = ParticleBatchSet(),
         onSpritesEmitted: ((textureId: UUID, distSq: Float) -> Unit)? = null,
         griefGuard: GriefGuardCoordinator? = null,
     ): ParticleStepResult {
-        outGroups.clear()
+        outBatches.clear()
         seen.clear()
         val maxParticleDist = minOf(PARTICLE_DISTANCE, drawDistanceMeters)
         val isolatedId = filter.isolatedLocalId
@@ -174,14 +174,14 @@ class SharedParticleStepCoordinator(
                 }
 
                 if (totalBudgeted >= maxParticles) continue
-                val sprites = cached.emitter.sprites()
-                if (sprites.isEmpty()) continue
+                val liveCount = cached.emitter.count
+                if (liveCount <= 0) continue
 
                 if (griefGuard != null && !isSelfAtt && o.fullId != selfUuid) {
                     val incident = griefGuard.recordParticleEmission(
                         objectId = o.fullId,
                         ownerId = ownerAvatar?.fullId ?: o.ownerId,
-                        spriteCount = sprites.size,
+                        spriteCount = liveCount,
                         maxParticles = maxParticles,
                         objectName = o.text?.lineSequence()?.firstOrNull()?.trim(),
                         position = wt.first,
@@ -194,23 +194,19 @@ class SharedParticleStepCoordinator(
                 }
 
                 val remaining = maxParticles - totalBudgeted
-                val batch = outGroups.getOrPut(p.textureId to p.emissive) {
-                    ArrayList(minOf(sprites.size, remaining))
+                val toPack = minOf(liveCount, remaining)
+                val batch = outBatches.getOrCreate(p.textureId, p.emissive, expectedAdditionalSprites = toPack)
+                val written = cached.emitter.packSprites(batch, toPack)
+                totalBudgeted += written
+                if (written > 0) {
+                    onSpritesEmitted?.invoke(p.textureId, d2)
                 }
-                if (sprites.size <= remaining) {
-                    batch += sprites
-                    totalBudgeted += sprites.size
-                } else {
-                    for (idx in 0 until remaining) batch += sprites[idx]
-                    totalBudgeted += remaining
-                }
-                onSpritesEmitted?.invoke(p.textureId, d2)
             }
         }
 
         emitters.keys.retainAll(seen)
         seen.clear()
-        return ParticleStepResult(groups = outGroups, totalSprites = totalBudgeted)
+        return ParticleStepResult(batches = outBatches, totalSprites = totalBudgeted)
     }
 
     /** Clear all cached [ParticleEmitter] state when a renderer tears down its resources. */

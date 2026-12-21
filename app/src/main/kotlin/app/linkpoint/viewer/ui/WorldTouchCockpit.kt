@@ -140,6 +140,7 @@ data class TouchCockpitDriveState(
     val rlvaCanSitGround: Boolean = true,
     val rlvaCanUnsit: Boolean = true,
     val scriptControls: ScriptControlState = ScriptControlState(),
+    val inputEnabled: Boolean = true,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -167,13 +168,6 @@ class TouchCockpitDriveInteractions(
     val up: MutableInteractionSource = MutableInteractionSource(),
     val down: MutableInteractionSource = MutableInteractionSource(),
 )
-
-internal fun isTheaterFlyEnabled(
-    isConnected: Boolean,
-    isFlying: Boolean,
-    rlvaCanFly: Boolean,
-    parcelAllowsFly: Boolean,
-): Boolean = isConnected && (isFlying || (rlvaCanFly && parcelAllowsFly))
 
 internal const val TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS = 4.5f
 internal const val TRACKPAD_ZOOM_STEP_METERS = 1.0f
@@ -1008,6 +1002,7 @@ private fun TouchCockpitDrivePadColumn(
                 horizontalMode = effectiveHorizontalMode,
                 onStateChanged = driveCallbacks.onTouchJoystickStateChange,
                 diameter = 136.dp,
+                inputEnabled = driveState.inputEnabled,
                 onDiscreteStep = { direction ->
                     when (
                         resolveTouchJoystickDiscreteStep(
@@ -1150,11 +1145,10 @@ private fun TouchCockpitPostureRow(
         }
 
         if (!driveState.isSeated) {
-            val flyEnabled = isTheaterFlyEnabled(
+            val flyEnabled = isFlyChipEnabled(
                 isConnected = driveState.isConnected,
                 isFlying = driveState.isFlying,
                 rlvaCanFly = driveState.rlvaCanFly,
-                parcelAllowsFly = driveState.parcelAllowsFly,
             )
             val flyRlvaLocked = isFlyChipRlvaLocked(
                 isFlying = driveState.isFlying,
