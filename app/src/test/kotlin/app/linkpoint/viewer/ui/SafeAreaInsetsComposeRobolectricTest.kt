@@ -21,6 +21,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,11 +32,16 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -44,6 +50,15 @@ import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.viewer.QuickReplySendResult
+import app.linkpoint.viewer.QuickReplyToastCandidate
+import app.linkpoint.viewer.QuickReplyToastContext
+import app.linkpoint.viewer.QuickReplyToastController
+import app.linkpoint.viewer.QuickReplyToastItem
+import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -55,6 +70,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1176,6 +1192,283 @@ class SafeAreaInsetsComposeRobolectricTest {
             "PrivacyShieldScreenshotBanner dismiss button right (${dismissBounds.right}) must clear end cutout (28.dp) + 16.dp horizontal padding from 400.dp",
             dismissBounds.right <= 357.dp,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w520dp-h360dp-land")
+    fun topOverlayStackClearsSafeAreaAndImeInsetsAndScrollsOverflowingQuickReplies() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDoNotDisturb = host.session.doNotDisturb.value
+        host.session.setDoNotDisturb(false)
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        val toastId = "safe-area-ime-alert-toast"
+        val peerOne = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val peerTwo = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val secondKey = "im:$peerTwo"
+        lateinit var hostView: View
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val privacyShield by host.privacyShieldState.collectAsState()
+                    Box(Modifier.size(width = 520.dp, height = 360.dp)) {
+                        TopOverlayStack(
+                            host = host,
+                            privacyShield = privacyShield,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val nowMs = System.currentTimeMillis()
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = toastId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.FRIEND_PRESENCE,
+                    title = "Alice Resident is online",
+                    subtitle = "Friend",
+                    body = "Alice Resident signed in",
+                    timestampMs = nowMs,
+                    modal = false,
+                ),
+            )
+            val _ = host.quickReplyToasts.offer(
+                candidate = QuickReplyToastCandidate(
+                    kind = QuickReplyToastKind.PRIVATE_IM,
+                    conversationKey = "im:$peerOne",
+                    senderId = peerOne.toString(),
+                    messageTimestampMs = nowMs,
+                ),
+                title = "Ada Resident",
+                text = "First quick reply message to push the stack height",
+                context = QuickReplyToastContext(
+                    nowMs = nowMs,
+                    appInForeground = true,
+                    doNotDisturb = false,
+                ),
+                replyTargetId = peerOne,
+            )
+            val _ = host.quickReplyToasts.offer(
+                candidate = QuickReplyToastCandidate(
+                    kind = QuickReplyToastKind.PRIVATE_IM,
+                    conversationKey = secondKey,
+                    senderId = peerTwo.toString(),
+                    messageTimestampMs = nowMs + 1L,
+                ),
+                title = "Grace Resident",
+                text = "Second quick reply message that overflows when the keyboard opens",
+                context = QuickReplyToastContext(
+                    nowMs = nowMs + 1L,
+                    appInForeground = true,
+                    doNotDisturb = false,
+                ),
+                replyTargetId = peerTwo,
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("top_overlay_stack").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (24f * density).toInt(),
+                    cutoutLeft = (36f * density).toInt(),
+                    cutoutRight = (28f * density).toInt(),
+                    imeBottom = (160f * density).toInt(),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val stackBounds = composeRule.onNodeWithTag("top_overlay_stack").getBoundsInRoot()
+            assertTrue(
+                "top_overlay_stack top (${stackBounds.top}) must clear statusBars (24.dp)",
+                stackBounds.top >= 23.dp,
+            )
+            assertTrue(
+                "top_overlay_stack left (${stackBounds.left}) must clear start cutout (36.dp)",
+                stackBounds.left >= 35.dp,
+            )
+            assertTrue(
+                "top_overlay_stack right (${stackBounds.right}) must clear end cutout (28.dp from 520.dp)",
+                stackBounds.right <= 493.dp,
+            )
+            assertTrue(
+                "top_overlay_stack bottom (${stackBounds.bottom}) must stay above IME (160.dp from 360.dp = 200.dp)",
+                stackBounds.bottom <= 201.dp,
+            )
+            // Verify navBottom (24.dp) was consumed before imePadding() and not double-counted (360 - 184 = 176.dp).
+            assertTrue(
+                "top_overlay_stack bottom (${stackBounds.bottom}) must not double-count navBottom + IME",
+                stackBounds.bottom >= 195.dp,
+            )
+
+            // Scroll to the second quick-reply card's input and Open action and verify reachability above IME.
+            val _ = composeRule.onNodeWithTag("quick_reply_field_$secondKey")
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("quick_reply_field_$secondKey").performTextInput("On my way")
+            composeRule.waitForIdle()
+
+            val fieldBounds = composeRule.onNodeWithTag("quick_reply_field_$secondKey").getBoundsInRoot()
+            assertTrue(
+                "Scrolled quick-reply field bottom (${fieldBounds.bottom}) must stay above IME (200.dp)",
+                fieldBounds.bottom <= 201.dp,
+            )
+
+            val _ = composeRule.onNodeWithTag("quick_reply_open_$secondKey")
+                .performScrollTo()
+                .assertIsDisplayed()
+            val openBounds = composeRule.onNodeWithTag("quick_reply_open_$secondKey").getBoundsInRoot()
+            assertTrue(
+                "Scrolled quick-reply Open button bottom (${openBounds.bottom}) must stay above IME (200.dp)",
+                openBounds.bottom <= 201.dp,
+            )
+        } finally {
+            host.quickReplyToasts.clear()
+            host.dismissAlertToast(toastId)
+            host.dismissPrivacyShieldScreenshotNotice()
+            host.session.setDoNotDisturb(wasDoNotDisturb)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w420dp-h360dp-land")
+    fun standaloneQuickReplyToastHostClearsImeInsetsAndScrollsStackedActions() {
+        val controller = QuickReplyToastController()
+        val peerOne = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val peerTwo = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val secondKey = "im:$peerTwo"
+        val nowMs = System.currentTimeMillis()
+        val _ = controller.offer(
+            candidate = QuickReplyToastCandidate(
+                kind = QuickReplyToastKind.PRIVATE_IM,
+                conversationKey = "im:$peerOne",
+                senderId = peerOne.toString(),
+                messageTimestampMs = nowMs,
+            ),
+            title = "Ada Resident",
+            text = "First standalone quick-reply toast",
+            context = QuickReplyToastContext(
+                nowMs = nowMs,
+                appInForeground = true,
+                doNotDisturb = false,
+            ),
+            replyTargetId = peerOne,
+        )
+        val _ = controller.offer(
+            candidate = QuickReplyToastCandidate(
+                kind = QuickReplyToastKind.PRIVATE_IM,
+                conversationKey = secondKey,
+                senderId = peerTwo.toString(),
+                messageTimestampMs = nowMs + 1L,
+            ),
+            title = "Grace Resident",
+            text = "Second standalone quick-reply toast with stacked actions below 360dp",
+            context = QuickReplyToastContext(
+                nowMs = nowMs + 1L,
+                appInForeground = true,
+                doNotDisturb = false,
+            ),
+            replyTargetId = peerTwo,
+        )
+
+        var sentMessage: Pair<QuickReplyToastItem, String>? = null
+        var openedItem: QuickReplyToastItem? = null
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                // Narrow width (< 360dp after cutouts) forces Open and Send buttons to stack vertically.
+                Box(Modifier.size(width = 420.dp, height = 360.dp)) {
+                    QuickReplyToastHost(
+                        controller = controller,
+                        onSend = { item, text ->
+                            sentMessage = item to text
+                            QuickReplySendResult.Sent
+                        },
+                        onOpen = { item -> openedItem = item },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .testTag("standalone_quick_reply_host"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (24f * density).toInt(),
+                cutoutLeft = (40f * density).toInt(),
+                cutoutRight = (40f * density).toInt(),
+                imeBottom = (160f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val firstKey = "im:$peerOne"
+        val firstCardBounds = composeRule.onNodeWithTag("quick_reply_toast_$firstKey").getBoundsInRoot()
+        assertTrue(
+            "Standalone QuickReplyToastHost card top (${firstCardBounds.top}) must clear statusBars (24.dp)",
+            firstCardBounds.top >= 23.dp,
+        )
+        assertTrue(
+            "Standalone QuickReplyToastHost card left (${firstCardBounds.left}) must clear start cutout (40.dp)",
+            firstCardBounds.left >= 39.dp,
+        )
+        assertTrue(
+            "Standalone QuickReplyToastHost card right (${firstCardBounds.right}) must clear end cutout (40.dp from 420.dp)",
+            firstCardBounds.right <= 381.dp,
+        )
+        assertTrue(
+            "Standalone QuickReplyToastHost card bottom (${firstCardBounds.bottom}) must stay clipped above IME (160.dp from 360.dp = 200.dp)",
+            firstCardBounds.bottom <= 201.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("quick_reply_field_$secondKey")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_reply_field_$secondKey").performTextInput("See you soon")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_reply_open_$secondKey")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val openBounds = composeRule.onNodeWithTag("quick_reply_open_$secondKey").getBoundsInRoot()
+        assertTrue(
+            "Standalone Open button bottom (${openBounds.bottom}) must stay above IME (200.dp)",
+            openBounds.bottom <= 201.dp,
+        )
+        val _ = composeRule.onNodeWithTag("quick_reply_open_$secondKey").performClick()
+        composeRule.waitForIdle()
+        assertEquals(peerTwo, openedItem?.replyTargetId)
+
+        val _ = composeRule.onNodeWithTag("quick_reply_send_$secondKey")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val sendBounds = composeRule.onNodeWithTag("quick_reply_send_$secondKey").getBoundsInRoot()
+        assertTrue(
+            "Standalone Send button bottom (${sendBounds.bottom}) must stay above IME (200.dp)",
+            sendBounds.bottom <= 201.dp,
+        )
+        val _ = composeRule.onNodeWithTag("quick_reply_send_$secondKey").performClick()
+        composeRule.waitForIdle()
+        assertEquals("See you soon", sentMessage?.second)
     }
 
     @Test

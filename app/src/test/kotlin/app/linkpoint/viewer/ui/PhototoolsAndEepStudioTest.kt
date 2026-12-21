@@ -181,7 +181,7 @@ class PhototoolsAndEepStudioTest {
             "PhototoolsDrawer saved look input must wire worldTextInputFocus(host.worldInput)",
             drawer.contains(".worldTextInputFocus(host.worldInput)"),
         )
-        assertTrue("PhototoolsDrawer must collect host.savedLookPresets", drawer.contains("host.savedLookPresets.collectAsState()"))
+        assertTrue("PhototoolsDrawer must collect host.savedLookPresets", drawer.contains("host.savedLookPresets.collectAsStateWithLifecycle()"))
         assertTrue("PhototoolsDrawer must call host.saveCurrentLookPreset", drawer.contains("host.saveCurrentLookPreset("))
         assertTrue("PhototoolsDrawer must call host.applySavedLookPreset", drawer.contains("host.applySavedLookPreset("))
         assertTrue("PhototoolsDrawer must call host.deleteSavedLookPreset", drawer.contains("host.deleteSavedLookPreset("))

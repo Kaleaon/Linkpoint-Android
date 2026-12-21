@@ -191,6 +191,7 @@ enum class SurfaceTreatment {
     BEVEL,
     GLOSS,
     FROSTED,
+    AQUA_PORCELAIN,
 }
 
 /**
@@ -378,8 +379,10 @@ object LookResolver {
         -> SurfaceTreatment.FROSTED
 
         NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
         -> SurfaceTreatment.GLOSS
+
+        NavChrome.MAC_AQUA,
+        -> SurfaceTreatment.AQUA_PORCELAIN
 
         NavChrome.SKEUOMORPH,
         NavChrome.WIN95_CLASSIC,
