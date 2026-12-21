@@ -677,7 +677,10 @@ class ThemeAndLayoutTest {
 
                 if (layout.navChrome == NavChrome.LIQUID_GLASS) {
                     val glassStyle = panelChromeStyle(layout, scheme.primary, scheme, Typography(), extra)
-                    assertTrue("$tag LIQUID_GLASS panel must carry a clamped border", glassStyle.border != null)
+                    assertTrue(
+                        "$tag LIQUID_GLASS panel must suppress outer Surface border so frosted rim owns border",
+                        glassStyle.border == null,
+                    )
                 }
 
                 // HUD pills and overlays on opaque hudScrim (>= 4.5:1 text, >= 3.0:1 borders)

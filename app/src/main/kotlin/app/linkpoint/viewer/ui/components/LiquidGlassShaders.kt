@@ -167,6 +167,7 @@ fun Modifier.liquidGlassSurface(
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
+    rimWidth: Dp = 1.dp,
 ): Modifier = drawWithCache {
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
@@ -203,6 +204,7 @@ fun Modifier.liquidGlassSurface(
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = borderColor,
+            rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
         )
@@ -263,10 +265,11 @@ private fun DrawScope.drawLiquidGlassSurface(
     isLight: Boolean,
     refractionStrength: Float,
     borderColor: Color,
+    rimWidth: Dp = 1.dp,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
 ) {
-    val rimStroke = Stroke(width = 1.dp.toPx())
+    val rimStroke = Stroke(width = rimWidth.toPx())
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1203,12 +1206,14 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    rimWidth: Dp = 1.dp,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    rimWidth = rimWidth,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -1217,6 +1222,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val rimWidth: Dp,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -1225,6 +1231,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        rimWidth = rimWidth,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -1234,6 +1241,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            rimWidth = rimWidth,
         )
     }
 
@@ -1244,6 +1252,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["rimWidth"] = rimWidth
     }
 }
 
@@ -1253,6 +1262,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var rimWidth: Dp,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1275,17 +1285,20 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        rimWidth: Dp,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.borderColor != borderColor
+            this.borderColor != borderColor ||
+            this.rimWidth != rimWidth
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.rimWidth = rimWidth
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1369,6 +1382,7 @@ private class ThemedLiquidGlassNode(
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = resolvedBorderColor,
+            rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
         )

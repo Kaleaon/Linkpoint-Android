@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -263,10 +264,8 @@ internal fun panelChromeStyle(
     )
     val border: BorderStroke? = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
-
-        pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
-            BorderStroke(1.dp, colorScheme.outlineVariant)
+            pack.navChrome == NavChrome.WIN95_CLASSIC ||
+            LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED -> null
 
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
@@ -722,6 +721,53 @@ internal fun resolveChromeSurfaceContainerColor(
     fallbackContainerColor
 }
 
+internal data class HudSurfaceBorderPolicy(
+    val surfaceBorder: BorderStroke?,
+    val rimBorderColor: Color?,
+    val rimBorderWidth: Dp,
+)
+
+internal fun resolveHudSurfaceBorderPolicy(
+    pack: LayoutPack,
+    styleBorder: BorderStroke?,
+    fallbackBorder: BorderStroke?,
+    borderOverride: BorderStroke? = null,
+    hasContainerColorOverride: Boolean = false,
+): HudSurfaceBorderPolicy {
+    val usesFrostedShader = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+    ) == ChromeSurfaceDecorationKind.FROSTED
+    if (usesFrostedShader) {
+        val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
+        return if (borderOverride != null && overrideSolidColor != null) {
+            HudSurfaceBorderPolicy(
+                surfaceBorder = null,
+                rimBorderColor = overrideSolidColor,
+                rimBorderWidth = borderOverride.width,
+            )
+        } else {
+            HudSurfaceBorderPolicy(
+                surfaceBorder = borderOverride,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
+        }
+    }
+    val resolvedSurfaceBorder = borderOverride
+        ?: styleBorder
+        ?: if (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && hasContainerColorOverride) {
+            fallbackBorder
+        } else {
+            null
+        }
+    return HudSurfaceBorderPolicy(
+        surfaceBorder = resolvedSurfaceBorder,
+        rimBorderColor = null,
+        rimBorderWidth = 1.dp,
+    )
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
@@ -729,6 +775,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
+    rimBorderColor: Color? = null,
+    rimBorderWidth: Dp = 1.dp,
 ): Modifier {
     val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
         SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
@@ -737,6 +785,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
                 bottomCornerRadius = bottomCornerRadius ?: pack.cornerLarge,
+                borderColor = rimBorderColor,
+                rimWidth = rimBorderWidth,
             )
         } else {
             this
@@ -914,13 +964,21 @@ fun ThemedHudSurface(
         fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
     )
-    val effectiveBorder = borderOverride ?: style.border
+    val borderPolicy = resolveHudSurfaceBorderPolicy(
+        pack = pack,
+        styleBorder = style.border,
+        fallbackBorder = resolvedLook.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        borderOverride = borderOverride,
+        hasContainerColorOverride = containerColorOverride != null,
+    )
     val surfaceModifier = modifier.themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
         containerColorOverride = containerColorOverride,
+        rimBorderColor = borderPolicy.rimBorderColor,
+        rimBorderWidth = borderPolicy.rimBorderWidth,
     )
 
     val elevation = chromeElevationFor(
@@ -935,7 +993,7 @@ fun ThemedHudSurface(
         shape = style.shape,
         color = effectiveContainerColor,
         contentColor = contentColor,
-        border = effectiveBorder,
+        border = borderPolicy.surfaceBorder,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
@@ -1424,6 +1482,34 @@ internal fun hudChipBorderColor(
     else -> if (active) accent else colorScheme.outlineVariant
 }
 
+internal data class HudChipBorderPolicy(
+    val modifierBorder: BorderStroke?,
+    val rimBorderColor: Color?,
+    val rimBorderWidth: Dp,
+)
+
+internal fun resolveHudChipBorderPolicy(
+    navChrome: NavChrome,
+    isActive: Boolean,
+    effectiveBorder: BorderStroke?,
+): HudChipBorderPolicy {
+    val usesFrostedChipRim = navChrome == NavChrome.LIQUID_GLASS && !isActive
+    val solidColor = (effectiveBorder?.brush as? SolidColor)?.value
+    return if (usesFrostedChipRim && (effectiveBorder == null || solidColor != null)) {
+        HudChipBorderPolicy(
+            modifierBorder = null,
+            rimBorderColor = solidColor,
+            rimBorderWidth = effectiveBorder?.width ?: 1.dp,
+        )
+    } else {
+        HudChipBorderPolicy(
+            modifierBorder = effectiveBorder,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
+    }
+}
+
 /**
  * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
  * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
@@ -1643,11 +1729,18 @@ fun ThemedHudChip(
         Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val chipBorderPolicy = resolveHudChipBorderPolicy(
+        navChrome = pack.navChrome,
+        isActive = isActive,
+        effectiveBorder = effectiveBorder,
+    )
     val skinSurfaceModifier = when {
         pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,
             alpha = 0.74f,
             refractionStrength = 0.8f,
+            borderColor = chipBorderPolicy.rimBorderColor,
+            rimWidth = chipBorderPolicy.rimBorderWidth,
         )
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
@@ -1684,7 +1777,13 @@ fun ThemedHudChip(
                         Modifier
                     },
                 )
-                .then(if (effectiveBorder != null) Modifier.border(effectiveBorder, shape) else Modifier)
+                .then(
+                    if (chipBorderPolicy.modifierBorder != null) {
+                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(topPivotBarModifier)
                 .padding(
                     horizontal = densityTokens.menuItemHorizontalPadding,

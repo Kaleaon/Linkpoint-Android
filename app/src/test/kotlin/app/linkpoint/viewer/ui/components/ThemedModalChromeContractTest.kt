@@ -18,6 +18,8 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -183,6 +185,16 @@ class ThemedModalChromeContractTest {
                     tokens.opaqueSurfaceRef,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+
+                val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED) {
+                    assertNull(
+                        "$tag ($treatment) modal must suppress outer Surface border so frosted rim or 3D bevel owns border",
+                        tokens.border,
+                    )
+                } else {
+                    assertNotNull("$tag ($treatment) modal must retain outer Surface border", tokens.border)
+                }
 
                 // WCAG 2.2 AA non-text UI component contrast >= 3.0:1
                 assertMinContrast(

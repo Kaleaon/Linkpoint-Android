@@ -8,12 +8,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
@@ -1521,7 +1524,14 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag shader card must zero shadowElevation", 0.dp, defaultPolicy.shadowElevation)
                     assertEquals("$tag shader card must zero tonalElevation", 0.dp, defaultPolicy.tonalElevation)
                     assertNull("$tag shader card with no caller border must not double-draw default border", defaultPolicy.surfaceBorder)
-                    assertEquals("$tag shader card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    assertEquals("$tag default frostedRimBorderWidth must be 1.dp", 1.dp, defaultPolicy.frostedRimBorderWidth)
+                    if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        assertNull("$tag frosted card must route solid caller border into rim instead of Surface", explicitBorderPolicy.surfaceBorder)
+                        assertEquals("$tag frosted card must route caller border color to rim", scheme.primary, explicitBorderPolicy.frostedRimBorderColor)
+                        assertEquals("$tag frosted card must route caller border width to rim", 2.dp, explicitBorderPolicy.frostedRimBorderWidth)
+                    } else {
+                        assertEquals("$tag gloss card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
                     val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
@@ -1543,9 +1553,11 @@ class LookTokenAndControlContractTest {
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
+                    border = callerBorder,
                     shadowElevation = 4.dp,
                 )
                 assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
+                assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && look.cardSurface != Color.Transparent) {
                     assertEquals("$tag frosted fallback must be opaque", 1f, fallbackPolicy.surfaceColor.alpha, 0.001f)
                 }
@@ -1591,7 +1603,13 @@ class LookTokenAndControlContractTest {
                         assertEquals("$tag ThemedSurface($role) tonalElevation must be 0.dp", 0.dp, surfacePolicy.tonalElevation)
                         assertEquals("$tag ThemedSurface($role) shadowElevation must be 0.dp", 0.dp, surfacePolicy.shadowElevation)
                         assertNull("$tag ThemedSurface($role) must omit default border on shader", surfacePolicy.surfaceBorder)
-                        assertEquals("$tag ThemedSurface($role) must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                            assertNull("$tag ThemedSurface($role) frosted must route solid caller border into rim", explicitSurfacePolicy.surfaceBorder)
+                            assertEquals("$tag ThemedSurface($role) frosted must route caller border color to rim", scheme.primary, explicitSurfacePolicy.frostedRimBorderColor)
+                            assertEquals("$tag ThemedSurface($role) frosted must route caller border width to rim", 2.dp, explicitSurfacePolicy.frostedRimBorderWidth)
+                        } else {
+                            assertEquals("$tag ThemedSurface($role) gloss must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                        }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
                         val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
@@ -1615,9 +1633,11 @@ class LookTokenAndControlContractTest {
                         colorScheme = scheme,
                         glassEnabled = false,
                         role = role,
+                        border = callerBorder,
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
+                    assertEquals("$tag ThemedSurface($role) glassEnabled=false restores caller border", callerBorder, fallbackSurfacePolicy.surfaceBorder)
                     if (look.surfaceTreatment == SurfaceTreatment.FROSTED &&
                         style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f
@@ -1661,7 +1681,13 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag Dropdown shader tonalElevation must be 0.dp", 0.dp, dropdownPolicy.tonalElevation)
                     assertEquals("$tag Dropdown shader shadowElevation must be 0.dp", 0.dp, dropdownPolicy.shadowElevation)
                     assertNull("$tag Dropdown shader must omit default M3 border", dropdownPolicy.surfaceBorder)
-                    assertEquals("$tag Dropdown shader must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                    if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        assertNull("$tag Dropdown frosted must route solid caller border into rim", explicitDropdownPolicy.surfaceBorder)
+                        assertEquals("$tag Dropdown frosted must route caller border color to rim", scheme.primary, explicitDropdownPolicy.frostedRimBorderColor)
+                        assertEquals("$tag Dropdown frosted must route caller border width to rim", 2.dp, explicitDropdownPolicy.frostedRimBorderWidth)
+                    } else {
+                        assertEquals("$tag Dropdown gloss must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                    }
                     assertEquals("$tag Dropdown shader with caller border must zero shadow", 0.dp, explicitDropdownPolicy.shadowElevation)
                 } else {
                     assertEquals("$tag Dropdown non-shader preserves shadow", 8.dp, dropdownPolicy.shadowElevation)
@@ -1692,6 +1718,72 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+
+        // Edge case: non-SolidColor caller brush on frosted ThemedSurface falls back cleanly without crashing
+        val glassPalette = Palettes.ALL.first()
+        val glassScheme = buildLinkpointColorScheme(glassPalette, LayoutPacks.LIQUID_GLASS)
+        val glassExtra = buildLinkpointExtraColors(glassPalette, LayoutPacks.LIQUID_GLASS)
+        val glassLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, glassScheme, glassExtra)
+        val gradientBorder = BorderStroke(2.dp, Brush.horizontalGradient(listOf(glassScheme.primary, glassScheme.secondary)))
+        val (_, gradientPolicy) = resolveThemedSurfacePolicy(
+            look = glassLook,
+            colorScheme = glassScheme,
+            glassEnabled = true,
+            border = gradientBorder,
+        )
+        assertTrue("Gradient caller border keeps frosted shader backdrop active", gradientPolicy.useShaderBackdrop)
+        assertEquals("Non-SolidColor caller border falls back to Surface border without crashing", gradientBorder, gradientPolicy.surfaceBorder)
+        assertEquals("Non-SolidColor caller border keeps default 1.dp frosted rim width", 1.dp, gradientPolicy.frostedRimBorderWidth)
+
+        // Edge case: ThemedButton(OUTLINED) single-rim routing and glassEnabled=false / disabled fallbacks
+        val glassStateTokens = ThemedControlStateTokens.resolve(glassLook, glassScheme)
+        val frostedOutlinedDefault = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = true,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = true,
+        )
+        assertTrue("Frosted enabled outlined button must route border to rim", frostedOutlinedDefault.useFrostedRimBorder)
+        assertNull("Frosted enabled outlined button must pass null border to OutlinedButton", frostedOutlinedDefault.buttonBorder)
+        assertEquals(glassLook.outlinedButtonBorder, frostedOutlinedDefault.frostedRimBorderColor)
+        assertEquals(glassLook.controlBorderWidth, frostedOutlinedDefault.frostedRimBorderWidth)
+
+        val customOutline = BorderStroke(2.dp, glassScheme.error)
+        val frostedOutlinedCustom = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = true,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = true,
+            callerBorder = customOutline,
+        )
+        assertTrue("Frosted enabled outlined button with caller border routes to rim", frostedOutlinedCustom.useFrostedRimBorder)
+        assertNull("Frosted enabled outlined button with caller border omits OutlinedButton border", frostedOutlinedCustom.buttonBorder)
+        assertEquals(glassScheme.error, frostedOutlinedCustom.frostedRimBorderColor)
+        assertEquals(2.dp, frostedOutlinedCustom.frostedRimBorderWidth)
+
+        val frostedOutlinedNoGlass = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = true,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = false,
+            callerBorder = customOutline,
+        )
+        assertFalse("glassEnabled=false must not route outlined button border to rim", frostedOutlinedNoGlass.useFrostedRimBorder)
+        assertEquals("glassEnabled=false must preserve OutlinedButton border", customOutline, frostedOutlinedNoGlass.buttonBorder)
+
+        val frostedOutlinedDisabled = resolveThemedOutlinedButtonBorderPolicy(
+            enabled = false,
+            isRetroBevel = false,
+            look = glassLook,
+            stateTokens = glassStateTokens,
+            glassEnabled = true,
+        )
+        assertFalse("Disabled outlined button skips frosted shader and keeps OutlinedButton border", frostedOutlinedDisabled.useFrostedRimBorder)
+        assertNotNull("Disabled outlined button must retain its BorderStroke", frostedOutlinedDisabled.buttonBorder)
+        assertEquals(glassStateTokens.buttonOutlinedDisabledBorderColor, frostedOutlinedDisabled.frostedRimBorderColor)
     }
 
     @Test
