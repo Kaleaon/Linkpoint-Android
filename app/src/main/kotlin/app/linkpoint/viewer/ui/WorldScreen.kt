@@ -9711,7 +9711,6 @@ internal fun HudAdjustModeBanner(
         containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.85f),
-        shadowElevation = 6.dp,
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -9978,8 +9977,8 @@ internal fun ContextualFireButton(
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
+        tonalElevation = look.cardElevation,
+        shadowElevation = look.cardElevation,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .testTag("world_fire_button"),
@@ -10371,7 +10370,6 @@ internal fun WorldFrozenBanner(
         containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.7f),
-        shadowElevation = 6.dp,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),

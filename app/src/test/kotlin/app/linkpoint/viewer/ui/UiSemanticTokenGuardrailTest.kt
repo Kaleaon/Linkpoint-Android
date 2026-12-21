@@ -219,6 +219,10 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val inlineCommentStripRegex = Regex("""//.*$""")
+    private val nonZeroLiteralElevationRegex = Regex(
+        """\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b""",
+    )
     private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
     private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
@@ -407,7 +411,6 @@ class UiSemanticTokenGuardrailTest {
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
         "ChatTranslationComponents.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
         "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 4,
@@ -463,7 +466,6 @@ class UiSemanticTokenGuardrailTest {
         "SharedMediaSheet.kt" to 2,
         "ShellChromePrimitives.kt" to 2,
         "SoundScreen.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
         "SystemDialogSheetHost.kt" to 4,
         "WardrobeLayerPickerSheet.kt" to 4,
         "WorldActionSheet.kt" to 2,
@@ -475,7 +477,6 @@ class UiSemanticTokenGuardrailTest {
         "components/KeywordAlertBadge.kt" to 1,
         "components/ParcelAudioBar.kt" to 2,
         "components/SafeListItem.kt" to 1,
-        "components/TeleportHistoryDropdown.kt" to 1,
         "components/ThemedSegmentedSubViewBar.kt" to 1,
         "components/ThemedToolChrome.kt" to 2,
         "components/TranscriptSearch.kt" to 1,
@@ -3077,6 +3078,61 @@ class UiSemanticTokenGuardrailTest {
                 "SampleScreen.kt:16: fontSize =",
             ),
             violations,
+        )
+    }
+
+    private fun findNonZeroLiteralElevationViolations(relPath: String, lines: List<String>): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+            if (nonZeroLiteralElevationRegex.find(code) != null) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noNonZeroLiteralElevationAssignmentsOutsideThemedControls() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/ThemedControls.kt") continue
+            violations += findNonZeroLiteralElevationViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found non-zero literal shadowElevation or tonalElevation assignment(s) outside components/ThemedControls.kt. " +
+                "Route surfaces through ThemedSurface, ThemedClickableSurface, or pack-driven look.cardElevation tokens " +
+                "so ShadowPolicy.NONE and flat/shader packs stay flat:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun literalElevationGuardrailHelperRejectsNonZeroAndAllowsZeroOrTokens() {
+        val sampleLines = listOf(
+            "Surface(shadowElevation = 6.dp) {}",
+            "Surface(tonalElevation = 2.dp) {}",
+            "Surface(tonalElevation = look.cardElevation.coerceAtLeast(4.dp)) {}",
+            "Surface(tonalElevation = if (elevated) 4.dp else 0.dp) {}",
+            "Surface(shadowElevation = 0.dp, tonalElevation = 0.0.dp) {}",
+            "Surface(shadowElevation = look.cardElevation, tonalElevation = look.cardElevation) {}",
+            "Surface(tonalElevation = look.cardElevation) {} // previously 4.dp",
+            "// Surface(shadowElevation = 8.dp) {}",
+            "* shadowElevation = 4.dp in KDoc",
+        )
+        val violations = findNonZeroLiteralElevationViolations("SampleOverlay.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 4 non-zero literal elevation violations, got: $violations",
+            4,
+            violations.size,
         )
     }
 }
