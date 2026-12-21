@@ -34,7 +34,7 @@ class ParcelObjectsAndLandingUiTest {
                 rootSrc.contains("ScreenSubViewRegistry.SCREEN_PARCEL -> \"parcel_tab_\${entry.id}\""),
         )
         assertTrue("Must request parcel object owners on Objects tab", src.contains("requestParcelObjectOwners()"))
-        assertTrue("Must collect parcelObjectOwners", src.contains("parcelObjectOwners.collectAsState()"))
+        assertTrue("Must collect parcelObjectOwners", src.contains("parcelObjectOwners.collectAsStateWithLifecycle()"))
         assertTrue("Must define modular ParcelObjectsSection", src.contains("private fun ParcelObjectsSection("))
         assertTrue("Must provide auto-return input and apply button", src.contains("parcel_auto_return_input") && src.contains("parcel_auto_return_apply"))
         assertTrue("Must call setParcelAutoReturn", src.contains("host.session.setParcelAutoReturn("))

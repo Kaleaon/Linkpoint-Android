@@ -130,7 +130,7 @@ class ProfileIntegrationTest {
     @Test
     fun myProfileAndResidentEntryPointsAreWiredAcrossShellsAndScreens() {
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue("Root must collect host.profileTarget", rootSrc.contains("host.profileTarget.collectAsState()"))
+        assertTrue("Root must collect host.profileTarget", rootSrc.contains("host.profileTarget.collectAsStateWithLifecycle()"))
         assertTrue("Root must mount ProfileDialog for profileTarget", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
         assertTrue(

@@ -43,16 +43,14 @@ class SettingsSearchAndRoutingTest {
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
         assertEquals(19, SETTINGS_PANEL_DESCRIPTORS.size)
 
-        val expectedCollapsed = setOf(
-            SETTINGS_LOVENSE_PANEL_KEY,
-            SETTINGS_ADVANCED_PANEL_KEY,
-            SETTINGS_LOCAL_REGION_PANEL_KEY,
-            SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
-            SETTINGS_DIAGNOSTICS_PANEL_KEY,
+        // Declutter slice 12 (#2444): only brand header + Appearance start expanded.
+        val expectedExpanded = setOf(
+            SETTINGS_BRAND_HEADER_KEY,
+            SETTINGS_APPEARANCE_PANEL_KEY,
         )
         val defaultExpanded = defaultSettingsPanelExpandedState()
         for (descriptor in SETTINGS_PANEL_DESCRIPTORS) {
-            val expected = descriptor.key !in expectedCollapsed
+            val expected = descriptor.key in expectedExpanded
             assertEquals(
                 "Unexpected defaultExpanded state for ${descriptor.key}",
                 expected,

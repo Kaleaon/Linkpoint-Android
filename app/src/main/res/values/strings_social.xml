@@ -872,6 +872,7 @@
     <string name="social_people_detail_section_moderation">Moderation</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilities</string>
+    <string name="social_people_follow">Follow</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -925,6 +926,7 @@
     <string name="social_people_save_contact">Save Contact</string>
     <string name="social_people_saved_contact">Saved</string>
     <string name="social_people_see_online">See Online</string>
+    <string name="social_people_status_unknown">Status unknown</string>
     <string name="social_people_stop">Stop</string>
     <string name="social_people_tap_radar_teleport">Tap Radar: Teleport</string>
     <string name="social_people_tap_radar_walk_to">Tap Radar: Walk To</string>
@@ -1003,6 +1005,7 @@
     <string name="social_profile_card_groups">Groups</string>
     <string name="social_profile_card_rezzed">Rezzed</string>
     <string name="social_profile_card_second_life">2nd Life</string>
+    <string name="social_profile_classified_ad_default_title">Classified Ad</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Auto-renew"</string>
     <string name="social_profile_classified_details">Classified Details</string>
     <string name="social_profile_classified_err_invalid_fee">Enter a whole-number listing fee of L$ 0 or more.</string>
@@ -1140,6 +1143,7 @@
     <string name="social_profile_request_tp_failed">Could not send teleport request.</string>
     <string name="social_profile_request_tp_sent">Sent teleport request to %1$s.</string>
     <string name="social_profile_resident_profile">Resident Profile</string>
+    <string name="social_profile_resident_uuid_clip_label">Resident UUID</string>
     <string name="social_profile_save_pick">Save Pick</string>
     <string name="social_profile_share_profile">Share Profile</string>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>

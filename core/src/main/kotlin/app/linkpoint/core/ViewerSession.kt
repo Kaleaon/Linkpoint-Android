@@ -7416,6 +7416,7 @@ class ViewerSession(
                 _rlvaRestrictions.value = rlva.activeRestrictions()
                 _rlvaVisionSphere.value = rlva.visionSphereState()
             }
+            clearFollowCamObjects(killed.allFullIds)
             reconcileAttachmentLifecycle()
             clearFollowCamObjects(killed.allFullIds)
             checkObjectMedia(killed.allFullIds)

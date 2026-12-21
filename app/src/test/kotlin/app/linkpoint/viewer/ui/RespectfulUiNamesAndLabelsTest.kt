@@ -107,7 +107,7 @@ class RespectfulUiNamesAndLabelsTest {
     @Test
     fun areaSearchPanelPrefetchesObjectNamesAndReactsToKnownNames() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
-        assertTrue("AreaSearchPanel must collect session.knownNames", src.contains("session.knownNames.collectAsState()"))
+        assertTrue("AreaSearchPanel must collect session.knownNames", src.contains("session.knownNames.collectAsStateWithLifecycle()"))
         assertTrue("AreaSearchPanel must trigger prefetchMissingObjectNames", src.contains("session.prefetchMissingObjectNames"))
         assertTrue("AreaSearchPanel must show resolving count", src.contains("Resolving "))
     }

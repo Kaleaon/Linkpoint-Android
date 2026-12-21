@@ -826,6 +826,7 @@
     <string name="social_people_detail_section_moderation">管理</string>
     <string name="social_people_detail_section_social">社交</string>
     <string name="social_people_detail_section_utilities">实用工具</string>
+    <string name="social_people_follow">跟随</string>
     <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
     <string name="social_people_friends_offline_empty">没有离线好友。</string>
     <string name="social_people_friends_online_empty">目前没有在线好友。</string>
@@ -877,6 +878,7 @@
     <string name="social_people_save_contact">保存联系人</string>
     <string name="social_people_saved_contact">已保存</string>
     <string name="social_people_see_online">见在线</string>
+    <string name="social_people_status_unknown">状态未知</string>
     <string name="social_people_stop">停下来</string>
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>
@@ -955,6 +957,7 @@
     <string name="social_profile_card_groups">群组</string>
     <string name="social_profile_card_rezzed">注册日期</string>
     <string name="social_profile_card_second_life">第二人生</string>
+    <string name="social_profile_classified_ad_default_title">分类广告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
     <string name="social_profile_classified_err_invalid_fee">请输入 L$ 0 或更高的整数刊登费。</string>
@@ -1090,6 +1093,7 @@
     <string name="social_profile_request_tp_failed">无法发送传送请求。</string>
     <string name="social_profile_request_tp_sent">已向 %1$s 发送传送请求。</string>
     <string name="social_profile_resident_profile">驻地简介</string>
+    <string name="social_profile_resident_uuid_clip_label">居民 UUID</string>
     <string name="social_profile_save_pick">保存精选地点</string>
     <string name="social_profile_share_profile">分享资料</string>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>

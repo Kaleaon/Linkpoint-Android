@@ -14,6 +14,8 @@ import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallsManager
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +80,25 @@ internal interface TelecomCallsBridge {
 }
 
 /**
+ * Localized fallback labels for [VoiceTelecomCoordinator] so pure JVM unit tests remain
+ * deterministic while Android resolves strings through [LocalizedContextProvider].
+ */
+data class VoiceTelecomStrings(
+    val defaultCallLabel: String = "",
+    val defaultSpatialLabel: String = "",
+) {
+    companion object {
+        fun fromContext(context: Context): VoiceTelecomStrings {
+            val localized = LocalizedContextProvider.wrap(context)
+            return VoiceTelecomStrings(
+                defaultCallLabel = localized.getString(R.string.voice_call_default_label),
+                defaultSpatialLabel = localized.getString(R.string.social_voice_chat_bar_channel_spatial),
+            )
+        }
+    }
+}
+
+/**
  * Coordinates all Second Life WebRTC voice calls (incoming/outgoing peer & group calls and
  * spatial region/parcel voice) with Jetpack `androidx.core:core-telecom`.
  *
@@ -101,6 +122,7 @@ class VoiceTelecomCoordinator internal constructor(
     private val onTelecomHoldChanged: (held: Boolean) -> Unit = {},
     private val onTelecomOwnershipChanged: (owned: Boolean) -> Unit = {},
     private val onTelecomRoutingChanged: (availableRoutes: List<VoiceAudioRoute>, activeRoute: VoiceAudioRoute?) -> Unit = { _, _ -> },
+    private val stringsProvider: () -> VoiceTelecomStrings = { VoiceTelecomStrings() },
 ) {
     constructor(
         context: Context,
@@ -114,7 +136,7 @@ class VoiceTelecomCoordinator internal constructor(
         onTelecomRoutingChanged: (availableRoutes: List<VoiceAudioRoute>, activeRoute: VoiceAudioRoute?) -> Unit = { _, _ -> },
     ) : this(
         scope = scope,
-        bridge = AndroidTelecomCallsBridge(context.applicationContext),
+        bridge = AndroidTelecomCallsBridge(context.applicationContext ?: context),
         onTelecomAnswerIncoming = onTelecomAnswerIncoming,
         onTelecomRejectIncoming = onTelecomRejectIncoming,
         onTelecomHangUp = onTelecomHangUp,
@@ -122,6 +144,7 @@ class VoiceTelecomCoordinator internal constructor(
         onTelecomHoldChanged = onTelecomHoldChanged,
         onTelecomOwnershipChanged = onTelecomOwnershipChanged,
         onTelecomRoutingChanged = onTelecomRoutingChanged,
+        stringsProvider = { VoiceTelecomStrings.fromContext(context.applicationContext ?: context) },
     )
 
     private class ActiveSession(
@@ -129,6 +152,8 @@ class VoiceTelecomCoordinator internal constructor(
         val isIncoming: Boolean,
         val isSpatial: Boolean,
         @Volatile var displayName: String,
+        @Volatile var rawCallLabel: String? = null,
+        @Volatile var rawRegionName: String? = null,
         @Volatile var answered: Boolean = !isIncoming,
         @Volatile var markedActive: Boolean = false,
         @Volatile var disconnectCauseCode: Int = DisconnectCause.LOCAL,
@@ -208,9 +233,13 @@ class VoiceTelecomCoordinator internal constructor(
         if (stalePendingToDisconnect != null) {
             disconnectSessionAsync(stalePendingToDisconnect, DisconnectCause.CANCELED)
         }
+        val strings = stringsProvider()
+        val rawCallLabel = call.label.trim().takeIf { it.isNotEmpty() }
         startTelecomCall(
             callId = call.callId,
-            displayName = call.label.ifBlank { DEFAULT_CALL_LABEL },
+            displayName = rawCallLabel ?: strings.defaultCallLabel.trim(),
+            rawCallLabel = rawCallLabel,
+            rawRegionName = null,
             direction = CallAttributesCompat.DIRECTION_INCOMING,
             isSpatial = false,
             asPendingIncoming = true,
@@ -263,6 +292,7 @@ class VoiceTelecomCoordinator internal constructor(
             isSpatial = isSpatialChannel,
             activeCallLabel = activeCallLabel,
             regionName = regionName,
+            strings = stringsProvider(),
         )
 
         val (current, pending) = synchronized(lock) { activeSession to pendingIncomingSession }
@@ -281,6 +311,8 @@ class VoiceTelecomCoordinator internal constructor(
             promotePendingIncomingSession(
                 pending = pending,
                 resolvedDisplayName = resolvedDisplayName,
+                rawCallLabel = activeCallLabel,
+                rawRegionName = regionName,
                 voiceState = voiceState,
             )
             return
@@ -295,6 +327,8 @@ class VoiceTelecomCoordinator internal constructor(
             val outgoingMultiagentReuse = !current.isSpatial && !current.isIncoming && !isSpatialChannel
 
             if (spatialReuse || incomingReuse || outgoingMultiagentReuse) {
+                current.rawCallLabel = activeCallLabel
+                current.rawRegionName = regionName
                 current.displayName = resolvedDisplayName
                 _activeCallDisplayName.value = resolvedDisplayName
                 if (incomingReuse && !current.answered) {
@@ -330,10 +364,48 @@ class VoiceTelecomCoordinator internal constructor(
         startTelecomCall(
             callId = callId,
             displayName = resolvedDisplayName,
+            rawCallLabel = activeCallLabel,
+            rawRegionName = regionName,
             direction = CallAttributesCompat.DIRECTION_OUTGOING,
             isSpatial = isSpatialChannel,
             markActiveImmediately = voiceState == VoiceSessionState.CONNECTED,
         )
+    }
+
+    /**
+     * Re-formats active and pending Telecom call display names for the updated app or system
+     * locale without disconnecting or re-registering any live audio session.
+     */
+    fun refreshLocale(refreshContext: Context? = null) {
+        val strings = if (refreshContext != null) {
+            VoiceTelecomStrings.fromContext(refreshContext)
+        } else {
+            stringsProvider()
+        }
+        val updatedPrimaryDisplayName: String? = synchronized(lock) {
+            val current = activeSession?.takeIf { !it.disconnected.get() }
+            val pending = pendingIncomingSession?.takeIf { !it.disconnected.get() }
+            if (current != null) {
+                current.displayName = formatDisplayName(
+                    isSpatial = current.isSpatial,
+                    activeCallLabel = current.rawCallLabel,
+                    regionName = current.rawRegionName,
+                    strings = strings,
+                )
+            }
+            if (pending != null) {
+                pending.displayName = formatDisplayName(
+                    isSpatial = pending.isSpatial,
+                    activeCallLabel = pending.rawCallLabel,
+                    regionName = pending.rawRegionName,
+                    strings = strings,
+                )
+            }
+            (current ?: pending)?.displayName
+        }
+        if (updatedPrimaryDisplayName != null) {
+            _activeCallDisplayName.value = updatedPrimaryDisplayName
+        }
     }
 
     /** Notifies Telecom that the user answered a ringing incoming call in-app or via notification. */
@@ -460,6 +532,8 @@ class VoiceTelecomCoordinator internal constructor(
     private fun promotePendingIncomingSession(
         pending: ActiveSession,
         resolvedDisplayName: String,
+        rawCallLabel: String?,
+        rawRegionName: String?,
         voiceState: VoiceSessionState,
     ) {
         val superseded: ActiveSession? = synchronized(lock) {
@@ -476,6 +550,8 @@ class VoiceTelecomCoordinator internal constructor(
             disconnectSessionAsync(superseded, DisconnectCause.LOCAL)
         }
 
+        pending.rawCallLabel = rawCallLabel
+        pending.rawRegionName = rawRegionName
         pending.displayName = resolvedDisplayName
         _activeCallDisplayName.value = resolvedDisplayName
         _hasActiveTelecomCall.value = true
@@ -520,6 +596,8 @@ class VoiceTelecomCoordinator internal constructor(
     private fun startTelecomCall(
         callId: String,
         displayName: String,
+        rawCallLabel: String?,
+        rawRegionName: String?,
         direction: Int,
         isSpatial: Boolean,
         markActiveImmediately: Boolean = false,
@@ -531,6 +609,8 @@ class VoiceTelecomCoordinator internal constructor(
             isIncoming = isIncoming,
             isSpatial = isSpatial,
             displayName = displayName,
+            rawCallLabel = rawCallLabel,
+            rawRegionName = rawRegionName,
             answered = !isIncoming,
             markedActive = markActiveImmediately,
         )
@@ -873,8 +953,6 @@ class VoiceTelecomCoordinator internal constructor(
     companion object {
         internal const val SPATIAL_CALL_ID: String = "spatial-voice"
         internal const val PRE_READY_DISCONNECT_TIMEOUT_MS: Long = 2_000L
-        private const val DEFAULT_CALL_LABEL: String = "Voice Call"
-        private const val DEFAULT_SPATIAL_LABEL: String = "Spatial Voice"
 
         internal fun buildTelecomAddressUri(callId: String): String {
             val sanitized = callId.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -886,16 +964,18 @@ class VoiceTelecomCoordinator internal constructor(
             isSpatial: Boolean,
             activeCallLabel: String?,
             regionName: String?,
+            strings: VoiceTelecomStrings = VoiceTelecomStrings(),
         ): String {
             if (isSpatial) {
                 val cleanRegion = regionName?.trim()?.takeIf { it.isNotEmpty() }
+                val spatialLabel = strings.defaultSpatialLabel.trim()
                 return if (cleanRegion != null) {
-                    "$DEFAULT_SPATIAL_LABEL · $cleanRegion"
+                    if (spatialLabel.isNotEmpty()) "$spatialLabel · $cleanRegion" else cleanRegion
                 } else {
-                    activeCallLabel?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_SPATIAL_LABEL
+                    activeCallLabel?.trim()?.takeIf { it.isNotEmpty() } ?: spatialLabel
                 }
             }
-            return activeCallLabel?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_CALL_LABEL
+            return activeCallLabel?.trim()?.takeIf { it.isNotEmpty() } ?: strings.defaultCallLabel.trim()
         }
 
         internal fun isHearingAidEndpoint(

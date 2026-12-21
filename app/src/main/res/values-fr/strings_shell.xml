@@ -1388,6 +1388,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_voice_menu_item">Voix (%1$s)</string>
     <string name="shell_root_voice_status_cd">Commandes vocales</string>
     <string name="shell_script_debug_clipboard_label">Débogage de script</string>
+    <string name="shell_side_pane_hide">Masquer le panneau latéral</string>
+    <string name="shell_side_pane_show">Afficher le panneau latéral</string>
     <string name="shell_skin_switch_metro_off">Non</string>
     <string name="shell_skin_switch_metro_on">Oui</string>
     <string name="shell_skin_switch_off">NON</string>

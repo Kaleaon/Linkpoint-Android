@@ -1544,6 +1544,13 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">设备上没有可用的文字转语音引擎。请在 Android 设置中安装或启用语音服务以使用通勤语音朗读。</string>
     <string name="sound_spoken_readout_unmute_chip">取消静音</string>
     <string name="sound_spoken_readout_volume_label">朗读音量</string>
+    <string name="spoken_readout_dialog_choices_inline">选项：%1$s。</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">共 %1$d 个选项，包括 %2$s。</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">脚本物体</string>
+    <string name="spoken_readout_dialog_header">来自 %1$s 的对话框。</string>
+    <string name="spoken_readout_dialog_text_reply_requested">需要文本回复。</string>
     <string name="system_dialog_anonymous_resident">一位居民</string>
     <string name="system_dialog_block_object">屏蔽物体</string>
     <string name="system_dialog_block_owner">屏蔽所有者</string>
@@ -1727,6 +1734,7 @@
     <string name="voice_active_channel">活动语音呼叫</string>
     <string name="voice_call_accept_failed">无法接听语音通话，请重试。</string>
     <string name="voice_call_decline_failed">无法拒接语音通话，请重试。</string>
+    <string name="voice_call_default_label">语音通话</string>
     <string name="voice_call_start_failed">无法发起语音通话，请重试。</string>
     <string name="voice_error_listen_only_fallback">麦克风采集不可用，语音保持在仅收听模式。请检查麦克风权限或音频应用后重试。</string>
     <string name="voice_error_missing_call_capability">当前区域不支持语音通话。请前往支持语音的区域后重试。</string>

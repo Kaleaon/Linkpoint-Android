@@ -1041,6 +1041,7 @@
     <string name="social_people_detail_section_moderation">الإشراف</string>
     <string name="social_people_detail_section_social">اجتماعي</string>
     <string name="social_people_detail_section_utilities">أدوات</string>
+    <string name="social_people_follow">متابعة</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
@@ -1102,6 +1103,7 @@
     <string name="social_people_save_contact">أنقذوا الإتصال</string>
     <string name="social_people_saved_contact">منقذة</string>
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
+    <string name="social_people_status_unknown">الحالة غير معروفة</string>
     <string name="social_people_stop">توقف</string>
     <string name="social_people_tap_radar_teleport">الضغط على الرادار: انتقال فوري</string>
     <string name="social_people_tap_radar_walk_to">الضغط على الرادار: المشي إليه</string>
@@ -1180,6 +1182,7 @@
     <string name="social_profile_card_groups">المجموعات</string>
     <string name="social_profile_card_rezzed">تاريخ الإنشاء</string>
     <string name="social_profile_card_second_life">الحياة الثانية</string>
+    <string name="social_profile_classified_ad_default_title">إعلان مبوب</string>
     <string name="social_profile_classified_auto_renew_suffix">" · تجديد تلقائي"</string>
     <string name="social_profile_classified_details">تفاصيل الإعلان المبوب</string>
     <string name="social_profile_classified_err_invalid_fee">أدخل رسوم إعلان برقم صحيح قيمته &#x2066;L$ 0&#x2069; أو أكثر.</string>
@@ -1325,6 +1328,7 @@
     <string name="social_profile_request_tp_failed">تعذر إرسال طلب الانتقال.</string>
     <string name="social_profile_request_tp_sent">تم إرسال طلب الانتقال إلى %1$s.</string>
     <string name="social_profile_resident_profile">الملامح المقيمة</string>
+    <string name="social_profile_resident_uuid_clip_label">معرّف UUID للمقيم</string>
     <string name="social_profile_save_pick">حفظ المكان المميز</string>
     <string name="social_profile_share_profile">مشاركة الملف الشخصي</string>
     <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>
