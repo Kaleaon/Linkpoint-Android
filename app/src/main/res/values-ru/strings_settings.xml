@@ -1172,7 +1172,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Впечатления, которым разрешено запускать скрипты в этом владении.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Впечатления, которым запрещено запускать скрипты в этом владении.</string>
     <string name="settings_land_experiences_estate_helper_key">Ключевые впечатления, включённые в этом владении.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID впечатления (например, 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Загрузка впечатлений…</string>
     <string name="settings_land_experiences_owner_only">Владелец: %1$s</string>

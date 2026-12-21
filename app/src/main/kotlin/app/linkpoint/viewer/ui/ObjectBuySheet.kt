@@ -580,16 +580,7 @@ fun ObjectBuySheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = "${item.typeLabel} · " +
-                                                ObjectBuySheetLogic.formatNextOwnerPerms(
-                                                    mask = item.nextOwnerMask,
-                                                    copyLabel = stringResource(R.string.upload_perm_copy),
-                                                    modifyLabel = stringResource(R.string.upload_perm_modify),
-                                                    transferLabel = stringResource(R.string.upload_perm_transfer),
-                                                    noTransferLabel = stringResource(
-                                                        R.string.commerce_object_buy_perm_no_transfer,
-                                                    ),
-                                                ),
+                                            text = "${item.typeLabel} · ${localizedNextOwnerPerms(item.nextOwnerMask)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
@@ -848,3 +839,12 @@ fun ObjectBuySheet(
         )
     }
 }
+
+@Composable
+private fun localizedNextOwnerPerms(mask: Long): String = ObjectBuySheetLogic.formatNextOwnerPerms(
+    mask = mask,
+    copyLabel = stringResource(R.string.upload_perm_copy),
+    modifyLabel = stringResource(R.string.upload_perm_modify),
+    transferLabel = stringResource(R.string.upload_perm_transfer),
+    noTransferLabel = stringResource(R.string.commerce_object_buy_perm_no_transfer),
+)

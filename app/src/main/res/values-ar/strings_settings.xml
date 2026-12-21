@@ -1222,7 +1222,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_key">التجارب الرئيسية المفعلة في هذا العقار.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">جارٍ تحميل التجارب…</string>
     <string name="settings_land_experiences_owner_only">المالك: %1$s</string>

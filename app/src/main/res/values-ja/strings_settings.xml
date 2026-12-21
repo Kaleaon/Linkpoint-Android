@@ -1097,7 +1097,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">このエステート全体でスクリプトの実行が許可されているエクスペリエンスです。</string>
     <string name="settings_land_experiences_estate_helper_blocked">このエステート全体でスクリプトの実行がブロックされているエクスペリエンスです。</string>
     <string name="settings_land_experiences_estate_helper_key">このエステート全体で有効になっているキーエクスペリエンスです。</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">有効なエクスペリエンスUUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_land_experiences_loading">エクスペリエンスを読み込み中…</string>
     <string name="settings_land_experiences_owner_only">所有者: %1$s</string>

@@ -1242,8 +1242,6 @@
     <string name="shell_root_by">%1$s号</string>
     <string name="shell_root_collapse_bottom_cockpit">收起底部面板</string>
     <string name="shell_root_collapse_side_cockpit">收起侧边面板</string>
-    <string name="shell_side_pane_hide">隐藏侧边面板</string>
-    <string name="shell_side_pane_show">显示侧边面板</string>
     <string name="shell_root_confirm_logout_message">断开当前 Second Life / OpenSim 会话, 返回登录屏幕 ?</string>
     <string name="shell_root_confirm_logout_title">登出吗?</string>
     <string name="shell_root_connecting">正在连接…</string>
@@ -1296,6 +1294,8 @@
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
+    <string name="shell_side_pane_hide">隐藏侧边面板</string>
+    <string name="shell_side_pane_show">显示侧边面板</string>
     <string name="shell_skin_switch_metro_off">关</string>
     <string name="shell_skin_switch_metro_on">开</string>
     <string name="shell_skin_switch_off">关</string>
