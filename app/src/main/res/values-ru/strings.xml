@@ -284,6 +284,7 @@
     <string name="core_notice_library_folder_read_only">Папки Библиотеки доступны только для чтения.</string>
     <string name="core_notice_library_folder_read_only_named">Папка Библиотеки «%1$s» доступна только для чтения.</string>
     <string name="core_notice_library_item_add_object">Нельзя добавить предметы Библиотеки напрямую в объект. Сначала скопируйте их в инвентарь.</string>
+    <string name="core_notice_library_item_create_link">Нельзя создавать ссылки на предметы из Библиотеки.</string>
     <string name="core_notice_library_item_delete">Нельзя удалять предметы из Библиотеки.</string>
     <string name="core_notice_library_item_modify">Нельзя изменять предметы в Библиотеке.</string>
     <string name="core_notice_library_item_move">Нельзя перемещать предметы из Библиотеки.</string>

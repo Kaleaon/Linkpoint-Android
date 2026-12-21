@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import java.util.UUID
 
@@ -275,5 +276,89 @@ class SnapshotJournalStoreTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, "content://media/external/images/media/999999999"))
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, ""))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun loadThumbnailBitmapBoundsOversizedOnDiskWebpToMaxThumbEdge() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_oversized"))
+        val scope = "agni_oversized_journal"
+        val entryId = UUID.randomUUID()
+        val oversized = testBitmap(width = 1024, height = 1024)
+        val webpBytes = try {
+            SnapshotJournalStore.encodeWebp(oversized, quality = 85)
+        } finally {
+            oversized.recycle()
+        }
+        assertTrue(webpBytes.isNotEmpty())
+
+        val targetFile = store.thumbnailFile(scope, entryId)
+        val _ = targetFile.parentFile?.mkdirs()
+        targetFile.writeBytes(webpBytes)
+
+        val decoded = store.loadThumbnailBitmap(scope, entryId)
+        assertNotNull(decoded)
+        try {
+            val bmp = decoded!!
+            assertFalse(bmp.isRecycled)
+            assertTrue(
+                "Decoded width ${bmp.width} must fit within ${SnapshotJournalStore.MAX_THUMB_EDGE_PX}",
+                bmp.width <= SnapshotJournalStore.MAX_THUMB_EDGE_PX,
+            )
+            assertTrue(
+                "Decoded height ${bmp.height} must fit within ${SnapshotJournalStore.MAX_THUMB_EDGE_PX}",
+                bmp.height <= SnapshotJournalStore.MAX_THUMB_EDGE_PX,
+            )
+            assertEquals(256, bmp.width)
+            assertEquals(256, bmp.height)
+        } finally {
+            decoded?.recycle()
+        }
+    }
+
+    @Test
+    fun updateLimitsImmediatelyTrimsExcessEntriesAndOldestThumbnails() {
+        val store = SnapshotJournalStore(
+            rootDir = tempFolder.newFolder("journal_update_limits"),
+            maxTotalBytes = 1024L * 1024L,
+            maxEntriesPerAccount = 10,
+        )
+        val scope = "agni_${"a".repeat(64)}"
+        val recorded = (1..5).map { idx ->
+            val entry = store.recordSnapshotWithThumbnailBytes(
+                accountScope = scope,
+                saved = SavedMediaStoreSnapshot("snap_$idx.jpg", Uri.parse("content://media/$idx")),
+                format = SnapshotFormat.JPEG,
+                is360Panorama = false,
+                metadata = SnapshotMetadata(
+                    regionName = "Ahern",
+                    includeLocation = true,
+                    capturedAt = Instant.ofEpochMilli(1_700_000_000_000L + idx * 1_000L),
+                ),
+                thumbnailWebpBytes = ByteArray(1_000) { idx.toByte() },
+            )
+            val _ = store.thumbnailFile(scope, entry.id).setLastModified(1_700_000_000_000L + idx * 1_000L)
+            entry
+        }
+        assertEquals(5, store.loadEntries(scope).size)
+        assertEquals(5, store.loadEntries(scope).count { it.hasThumbnail })
+
+        val revisionBefore = store.revision.value
+        // Tighten to max 3 entries per account and max 1,500 bytes of thumbnails total (fits only 1 newest thumbnail).
+        store.updateLimits(maxTotalBytes = 1_500L, maxEntriesPerAccount = 3)
+
+        assertEquals(1_500L, store.maxTotalBytes)
+        assertEquals(3, store.maxEntriesPerAccount)
+        assertTrue(store.revision.value > revisionBefore)
+
+        val afterEntries = store.loadEntries(scope)
+        assertEquals(3, afterEntries.size)
+        assertEquals(listOf(recorded[4].id, recorded[3].id, recorded[2].id), afterEntries.map { it.id })
+        // Only the newest thumbnail remains on disk after byte-budget trim.
+        assertTrue(afterEntries[0].hasThumbnail)
+        assertFalse(afterEntries[1].hasThumbnail)
+        assertFalse(afterEntries[2].hasThumbnail)
+        assertFalse(store.thumbnailFile(scope, recorded[0].id).exists())
+        assertFalse(store.thumbnailFile(scope, recorded[1].id).exists())
     }
 }
