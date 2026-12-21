@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1141,19 +1142,15 @@ private fun Main(
                 inventoryShareTarget = inventoryShareTarget,
             )
         }
-        val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
-        if (showNotificationDrawer) {
-            NotificationCenterDrawer(
-                host = host,
-                onDismiss = host::closeNotificationDrawer,
-                onOpenNotificationSettings = {
-                    host.closeNotificationDrawer()
-                    host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
-                    host.openSettingsRequested.value = true
-                    destination = NavDestination.MORE
-                },
-            )
-        }
+        RootNotificationDrawerHost(
+            host = host,
+            onOpenSettings = {
+                host.closeNotificationDrawer()
+                host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
+                host.openSettingsRequested.value = true
+                destination = NavDestination.MORE
+            },
+        )
         val showPlacesDrawer by host.placesDrawerOpen.collectAsStateWithLifecycle()
         if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
@@ -1161,6 +1158,25 @@ private fun Main(
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
+    }
+}
+
+@Composable
+private fun RootNotificationDrawerHost(
+    host: ViewerHost,
+    onOpenSettings: () -> Unit,
+) {
+    val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
+    if (showNotificationDrawer) {
+        NotificationCenterDrawer(
+            host = host,
+            onDismiss = host::closeNotificationDrawer,
+            onOpenFullScreen = {
+                host.notificationDrawerOpen.value = false
+                host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
+            },
+            onOpenNotificationSettings = onOpenSettings,
+        )
     }
 }
 
@@ -1219,10 +1235,10 @@ private fun RootAutoPilotChipOverlay(
     if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
     val session = host.session
     val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
-    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    val context = LocalContext.current
     AutoPilotFloatingChip(
         autoPilot = autoPilot,
-        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        onStop = { session.stopAutoPilot(context.getString(R.string.world_chat_status_autopilot_stopped)) },
         modifier = modifier,
     )
 }
@@ -3109,7 +3125,14 @@ internal fun ShellScaffoldFrame(
         modifier = modifier,
         containerColor = containerColor,
         contentWindowInsets = safeAreaChromeInsets(),
-        snackbarHost = { LinkpointSnackbarHost(state.snack) },
+        snackbarHost = {
+            LinkpointSnackbarHost(
+                hostState = state.snack,
+                windowInsets = WindowInsets.ime
+                    .exclude(safeAreaChromeInsets())
+                    .only(WindowInsetsSides.Bottom),
+            )
+        },
         topBar = topBar,
         bottomBar = {
             if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible) {
@@ -3684,9 +3707,88 @@ private fun LcarsSplitFrameShell(
             "12-SYS",
         )
 
+    val showCompactBottomBar = !state.isWide && !imeVisible
     Scaffold(
         containerColor = cs.background,
-        snackbarHost = { LinkpointSnackbarHost(state.snack) },
+        snackbarHost = {
+            LinkpointSnackbarHost(
+                hostState = state.snack,
+                windowInsets = if (showCompactBottomBar) {
+                    safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
+                } else {
+                    safeSnackbarInsets()
+                },
+            )
+        },
+        bottomBar = {
+            if (showCompactBottomBar) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    shape = RectangleShape,
+                    containerColor = cs.surface,
+                    border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
+                    useDefaultBorder = false,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .safeBottomBarPadding()
+                        .heightIn(min = dockBarHeight)
+                        .testTag("shell_lcars_bar"),
+                ) {
+                    AdaptiveCompactNavBar(
+                        items = NavDestination.COMPACT_ITEMS,
+                        selectedItem = state.selectedDestination.compactSelection(),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { dest, itemModifier, isScrollable ->
+                        val active = state.selectedDestination.compactSelection() == dest
+                        val badgeCount = state.badgeCount(dest)
+                        val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                        val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        Column(
+                            modifier =
+                            itemModifier
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(navShape)
+                                .background(pillBg)
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = navShape,
+                                    onClick = { state.onSelectDestination(dest) },
+                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
+                                .testTag("nav_tab_${dest.testTagKey}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            ShellBadgedTabIcon(
+                                destination = dest,
+                                badgeCount = badgeCount,
+                                tint = pillFg,
+                                iconSize = 18.dp,
+                                active = active,
+                            )
+                            Text(
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = pillFg,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
         val lcarsInsets = safeAreaChromeInsets()
@@ -4092,73 +4194,6 @@ private fun LcarsSplitFrameShell(
                     shadowElevation = chromeElevation,
                 ) {
                     content()
-                }
-            }
-
-            if (!state.isWide && !imeVisible) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
-                    shape = RectangleShape,
-                    containerColor = cs.surface,
-                    border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
-                    useDefaultBorder = false,
-                    tonalElevation = chromeElevation,
-                    shadowElevation = chromeElevation,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .testTag("shell_lcars_bar"),
-                ) {
-                    AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
-                        val badgeCount = state.badgeCount(dest)
-                        val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                        val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
-                        Column(
-                            modifier =
-                            itemModifier
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(navShape)
-                                .background(pillBg)
-                                .shellTabSelectable(
-                                    selected = active,
-                                    shape = navShape,
-                                    onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = pillFg,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = pillFg,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
                 }
             }
         }

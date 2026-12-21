@@ -420,8 +420,11 @@
         <item quantity="other">%1$d фото</item>
     </plurals>
     <string name="offline_hub_journal_remove">Удалить из дневника</string>
+    <string name="offline_hub_journal_remove_confirm_body">Удалить эту запись из дневника путешествий? Исходное фото в галерее устройства не будет удалено.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Удалить из дневника путешествий?</string>
     <string name="offline_hub_journal_search_label">Поиск в дневнике</string>
     <string name="offline_hub_journal_search_placeholder">Фильтр по региону или участку</string>
+    <string name="offline_hub_journal_share_failed">Не удалось поделиться SLURL на этом устройстве.</string>
     <string name="offline_hub_journal_share_slurl">Поделиться SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>
@@ -968,6 +971,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">Снимок (%1$dx%2$d) прикреплён к отчёту об ошибке.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Выберите изображение ниже или сделайте снимок в 3D-мире / Фотоинструментах.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Прикреплённое изображение</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Текущий 3D-вид</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Снимок 3D-вида</string>
     <string name="shell_bug_report_snapshot_suffix"> + снимок</string>
     <string name="shell_bug_report_status_error">Ошибка</string>
     <string name="shell_bug_report_status_flagged">Отмечено</string>
@@ -1369,6 +1375,7 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
     <string name="shell_notification_center_accept">Принять</string>
@@ -1400,6 +1407,24 @@
     <string name="shell_notification_center_show_all">Показать все</string>
     <string name="shell_notification_center_submit">Отправить</string>
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Открыть полный экран уведомлений</string>
+    <string name="shell_notification_hub_empty_im">Нет социальных или интерактивных уведомлений</string>
+    <string name="shell_notification_hub_empty_system">Нет системных оповещений</string>
+    <string name="shell_notification_hub_switch_to_im">Показать уведомления</string>
+    <string name="shell_notification_hub_switch_to_system">Показать системные оповещения</string>
+    <string name="shell_notification_hub_title">Центр уведомлений</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">Всего %1$d</item>
+        <item quantity="few">Всего %1$d</item>
+        <item quantity="many">Всего %1$d</item>
+        <item quantity="other">Всего %1$d</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Веб-ссылка</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>

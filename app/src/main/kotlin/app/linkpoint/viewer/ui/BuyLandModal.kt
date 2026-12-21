@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -593,7 +594,7 @@ fun BuyLandModal(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
                                     modifier = Modifier
-                                        .linkpointPoliteStatus()
+                                        .linkpointAssertiveAlert()
                                         .testTag("buy_land_shortfall_error"),
                                 )
                             }
@@ -604,7 +605,7 @@ fun BuyLandModal(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
                                     modifier = Modifier
-                                        .linkpointPoliteStatus()
+                                        .linkpointAssertiveAlert()
                                         .testTag("buy_land_balance_unavailable"),
                                 )
                             }

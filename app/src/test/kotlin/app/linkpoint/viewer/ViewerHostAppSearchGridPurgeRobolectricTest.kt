@@ -1,12 +1,22 @@
 package app.linkpoint.viewer
 
 import android.content.Context
+import android.net.Uri
 import androidx.appsearch.app.GenericDocument
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
+import app.linkpoint.viewer.data.LindenLedgerRecord
+import app.linkpoint.viewer.data.NotecardDraft
+import app.linkpoint.viewer.data.NotecardDraftKey
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
@@ -14,6 +24,8 @@ import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.search.FriendIndexEntry
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.search.OutfitIndexEntry
+import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
+import app.linkpoint.viewer.world.SnapshotFormat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,11 +40,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.LooperMode
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
@@ -393,6 +407,197 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         } finally {
             host.appSearchIndexManager = originalAppSearch
             host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @Test
+    fun deleteCustomGridWhenCacheKeyInUsePurgesExclusiveDiskStoresAndRefreshesCacheOverview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val originalOutbox = host.offlineOutboxStore
+        val searchBackend = InMemorySearchBackend()
+        val testManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { searchBackend },
+        )
+        val outboxKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val testOutbox = OfflineOutboxStore(
+            rootDir = File(app.filesDir, "offline_outbox"),
+            keyProvider = { outboxKey },
+        )
+        host.appSearchIndexManager = testManager
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.offlineOutboxStore = testOutbox
+
+        try {
+            val duplicateAgniGrid = Grid(
+                key = "custom_agni_alias",
+                label = "Custom Agni Alias",
+                loginUrl = Grid.AGNI.loginUrl,
+            )
+            val agniCacheKey = GridCacheKey.fromGrid(Grid.AGNI)
+            assertEquals(agniCacheKey, GridCacheKey.fromGrid(duplicateAgniGrid))
+
+            val updatedGrids = host.prefs.addCustomGrid(duplicateAgniGrid)
+            host.customGrids.value = updatedGrids
+            val _ = host.prefs.upsertSavedAccount(
+                SavedAccountProfile(gridKey = Grid.AGNI.key, gridLabel = Grid.AGNI.label, residentName = "Shared Resident"),
+            )
+            val _ = host.prefs.upsertSavedAccount(
+                SavedAccountProfile(gridKey = duplicateAgniGrid.key, gridLabel = duplicateAgniGrid.label, residentName = "Shared Resident"),
+            )
+            val _ = host.prefs.upsertSavedAccount(
+                SavedAccountProfile(gridKey = duplicateAgniGrid.key, gridLabel = duplicateAgniGrid.label, residentName = "Alias Only Resident"),
+            )
+            host.savedAccounts.value = host.prefs.loadSavedAccounts()
+
+            val sharedScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Shared Resident", updatedGrids)
+            val aliasOnlyScope = host.prefs.canonicalAccountScope(duplicateAgniGrid.key, "Alias Only Resident", updatedGrids)
+
+            // 1. Seed outfitLookbookStore thumbnails for both scopes.
+            val sharedOutfitId = UUID.randomUUID()
+            val aliasOutfitId = UUID.randomUUID()
+            val thumbBytes = ByteArray(2048) { 0x4A }
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(sharedScope, sharedOutfitId, thumbBytes))
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(aliasOnlyScope, aliasOutfitId, thumbBytes))
+
+            // 2. Seed snapshotJournalStore entries for both scopes.
+            val sharedSnapshot = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                accountScope = sharedScope,
+                saved = SavedMediaStoreSnapshot("shared.jpg", Uri.parse("content://media/external/images/media/101")),
+                format = SnapshotFormat.JPEG,
+                is360Panorama = false,
+                metadata = null,
+                thumbnailWebpBytes = ByteArray(256) { 0x11 },
+            )
+            val aliasSnapshot = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                accountScope = aliasOnlyScope,
+                saved = SavedMediaStoreSnapshot("alias.jpg", Uri.parse("content://media/external/images/media/102")),
+                format = SnapshotFormat.JPEG,
+                is360Panorama = false,
+                metadata = null,
+                thumbnailWebpBytes = ByteArray(256) { 0x22 },
+            )
+            assertEquals(1, host.snapshotJournalStore.loadEntries(sharedScope).size)
+            assertEquals(1, host.snapshotJournalStore.loadEntries(aliasOnlyScope).size)
+
+            // 3. Seed offlineOutboxStore items for both scopes.
+            assertTrue(
+                testOutbox.enqueueOutfitEquip(sharedScope, sharedOutfitId, "Shared Outfit") is OfflineOutboxResult.Ok,
+            )
+            assertTrue(
+                testOutbox.enqueueOutfitEquip(aliasOnlyScope, aliasOutfitId, "Alias Outfit") is OfflineOutboxResult.Ok,
+            )
+
+            // 4. Seed canonical and legacy chatLogStore transcripts for both scopes.
+            val sharedChatRecord = ChatLogRecord(
+                timestampMs = 1_700_000_000_000L,
+                channelKey = "local",
+                channelLabel = "Nearby",
+                senderName = "Shared",
+                message = "Shared resident transcript payload ".repeat(16).trim(),
+                outgoing = true,
+            )
+            val aliasChatRecord = ChatLogRecord(
+                timestampMs = 1_700_000_001_000L,
+                channelKey = "local",
+                channelLabel = "Nearby",
+                senderName = "Alias",
+                message = "Alias-only resident transcript payload ".repeat(16).trim(),
+                outgoing = true,
+            )
+            host.chatLogStore.append(sharedScope, sharedChatRecord)
+            host.chatLogStore.append(aliasOnlyScope, aliasChatRecord)
+            val chatLogsRoot = File(app.filesDir, "chat_logs")
+            val sharedLegacyChatDir = File(chatLogsRoot, ChatLogStore.sanitizeKey("${Grid.AGNI.key}_Shared Resident"))
+            val aliasLegacyChatDir = File(chatLogsRoot, ChatLogStore.sanitizeKey("${duplicateAgniGrid.key}_Alias Only Resident"))
+            val _ = sharedLegacyChatDir.mkdirs()
+            File(sharedLegacyChatDir, ChatLogStore.LEGACY_FILENAME).writeText("${ChatLogStore.encodeRecord(sharedChatRecord)}\n")
+            val _ = aliasLegacyChatDir.mkdirs()
+            File(aliasLegacyChatDir, ChatLogStore.LEGACY_FILENAME).writeText("${ChatLogStore.encodeRecord(aliasChatRecord)}\n")
+
+            // 5. Seed lindenLedger records for both scopes.
+            val sharedLedgerRecord = LindenLedgerRecord(
+                recordKey = "shared-pay-1",
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = UUID.randomUUID(),
+                targetName = "Shared Vendor",
+                isResident = true,
+                amount = 100,
+                timestampMs = 1_700_000_000_000L,
+            )
+            val aliasLedgerRecord = LindenLedgerRecord(
+                recordKey = "alias-pay-1",
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = UUID.randomUUID(),
+                targetName = "Alias Vendor",
+                isResident = true,
+                amount = 250,
+                timestampMs = 1_700_000_001_000L,
+            )
+            val _ = host.lindenLedgerStore.upsert(sharedScope, sharedLedgerRecord)
+            val _ = host.lindenLedgerStore.upsert(aliasOnlyScope, aliasLedgerRecord)
+
+            // 6. Seed notecardDraftStore drafts for both scopes.
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            val sharedDraft = NotecardDraft(draftKey, "Shared Draft", "Shared body ".repeat(32), 1L)
+            val aliasDraft = NotecardDraft(draftKey, "Alias Draft", "Alias body ".repeat(32), 2L)
+            assertTrue(host.notecardDraftStore.save(sharedScope, draftKey, sharedDraft))
+            assertTrue(host.notecardDraftStore.save(aliasOnlyScope, draftKey, aliasDraft))
+
+            // Capture baseline cacheOverview before deleting the aliased custom grid.
+            val beforeOverview = host.caches.overview()
+            host.cacheOverview.value = beforeOverview
+            val agniBytesBefore = beforeOverview.gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed
+            assertTrue("Expected seeded AGNI bytes before deletion", agniBytesBefore > 0L)
+
+            host.deleteCustomGrid(duplicateAgniGrid.key)
+            awaitGridCacheIdleBlocking(host)
+            awaitCacheOperationNotRunning(host)
+
+            // Exclusive alias-only scope must be purged across all six disk stores + legacy chat dir.
+            assertFalse(host.outfitLookbookStore.hasThumbnail(aliasOnlyScope, aliasOutfitId))
+            assertTrue(host.snapshotJournalStore.loadEntries(aliasOnlyScope).isEmpty())
+            assertTrue(testOutbox.loadItems(aliasOnlyScope).isEmpty())
+            assertTrue(host.chatLogStore.loadAll(aliasOnlyScope).isEmpty())
+            assertFalse("Legacy alias chat log directory must be deleted", aliasLegacyChatDir.exists())
+            assertTrue(host.lindenLedgerStore.loadAll(aliasOnlyScope).isEmpty())
+            assertFalse(host.notecardDraftStore.exists(aliasOnlyScope, draftKey))
+
+            // Surviving shared scope on AGNI must remain completely intact across all six disk stores.
+            assertTrue(host.outfitLookbookStore.hasThumbnail(sharedScope, sharedOutfitId))
+            assertEquals(listOf(sharedSnapshot), host.snapshotJournalStore.loadEntries(sharedScope))
+            assertEquals(1, testOutbox.loadItems(sharedScope).size)
+            assertEquals(listOf(sharedChatRecord), host.chatLogStore.loadAll(sharedScope))
+            assertTrue("Surviving shared legacy chat log dir must remain", sharedLegacyChatDir.exists())
+            assertEquals(listOf(sharedLedgerRecord), host.lindenLedgerStore.loadAll(sharedScope))
+            assertEquals(sharedDraft, host.notecardDraftStore.load(sharedScope, draftKey))
+
+            // cacheOverview must be refreshed and reflect reduced per-grid byte count on AGNI.
+            val afterOverview = host.cacheOverview.value
+            val agniBytesAfter = afterOverview.gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed
+            assertTrue(
+                "cacheOverview AGNI bytes must decrease after aliased grid deletion ($agniBytesBefore -> $agniBytesAfter)",
+                agniBytesAfter < agniBytesBefore,
+            )
+            assertEquals(
+                "Shared AGNI disk cache must remain preserved while surviving grid uses it",
+                host.caches.overview().gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed,
+                agniBytesAfter,
+            )
+            assertEquals(1, host.snapshotJournalStore.loadEntries(sharedScope).count { it.id == sharedSnapshot.id })
+            assertTrue(host.snapshotJournalStore.loadEntries(aliasOnlyScope).none { it.id == aliasSnapshot.id })
+        } finally {
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+            host.offlineOutboxStore = originalOutbox
         }
     }
 }

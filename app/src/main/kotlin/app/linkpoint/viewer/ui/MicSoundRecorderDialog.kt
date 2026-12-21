@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -425,7 +424,7 @@ internal fun MicSoundRecorderDialog(
         stopPlayback()
         abandonRecordFocus()
         if (captureRunner == null &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) {
             recorderError = ctx.getString(R.string.upload_mic_permission_denied)
             return
@@ -482,7 +481,7 @@ internal fun MicSoundRecorderDialog(
                     withContext(ioDispatcher) {
                         if (captureRunner != null) {
                             try {
-                                val mainExecutor = ContextCompat.getMainExecutor(ctx)
+                                val mainExecutor = ctx.mainExecutor
                                 captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
                                     // Never block the capture loop on the main
                                     // thread: a stalled UI (or a test thread
@@ -513,7 +512,7 @@ internal fun MicSoundRecorderDialog(
                                 if (!recordingFlag.get()) {
                                     return@withContext Result.success(captureBuffer.toPcm16Array())
                                 }
-                                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                                     throw SecurityException("RECORD_AUDIO permission denied")
                                 }
                                 val created = audioFactory.createRecorder(WavPcmParser.SL_SAMPLE_RATE_HZ)
@@ -531,7 +530,7 @@ internal fun MicSoundRecorderDialog(
                                         // Post progress without suspending the
                                         // capture loop on Dispatchers.Main, as
                                         // playback already does via mainExecutor.
-                                        ContextCompat.getMainExecutor(ctx).execute {
+                                        ctx.mainExecutor.execute {
                                             if (recordingFlag.get()) {
                                                 liveLevel = level
                                                 elapsedSec = dur
@@ -610,7 +609,17 @@ internal fun MicSoundRecorderDialog(
         val focusTransientLoss = AtomicBoolean(false)
         if (audioFocusCoordinator != null) {
             activePlaybackFocusOwner.set(focusOwner)
-            val focusResult = audioFocusCoordinator.requestTonePreviewFocus(focusOwner) { change ->
+            val focusResult = audioFocusCoordinator.requestTonePreviewFocus(
+                owner = focusOwner,
+                onAudioBecomingNoisy = {
+                    stopPlayback(
+                        owner = focusOwner,
+                        externalLoss = false,
+                        transientExternalLoss = false,
+                        updateUiState = false,
+                    )
+                },
+            ) { change ->
                 when (change) {
                     AudioManager.AUDIOFOCUS_LOSS -> {
                         focusExternalLoss.set(true)
@@ -651,7 +660,7 @@ internal fun MicSoundRecorderDialog(
                         if (playbackRunner != null) {
                             try {
                                 playbackRunner(pcm, { playingFlag.get() }) { progress ->
-                                    ContextCompat.getMainExecutor(ctx).execute {
+                                    ctx.mainExecutor.execute {
                                         if (playingFlag.get()) {
                                             playbackProgress = progress
                                         }
@@ -680,7 +689,7 @@ internal fun MicSoundRecorderDialog(
                                 }
                                 activePlayer.set(created)
                                 var lastReportedProgress = -1f
-                                val mainExecutor = ContextCompat.getMainExecutor(ctx)
+                                val mainExecutor = ctx.mainExecutor
                                 playMicPcmLoop(
                                     pcm = pcm,
                                     trackState = AudioTrack.STATE_INITIALIZED,

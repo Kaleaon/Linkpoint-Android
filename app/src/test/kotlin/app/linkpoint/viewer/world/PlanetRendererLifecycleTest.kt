@@ -181,6 +181,117 @@ class PlanetRendererLifecycleTest {
         )
     }
 
+    @Test
+    fun `planetRenderer bounded teardown contract handles healthy flush, initial timeout, and post-swapchain timeout`() {
+        data class FakeSwapChain(val id: String)
+
+        fun runPlanetTeardownScenario(
+            flushResults: ArrayDeque<Boolean>,
+        ): Triple<Boolean, Boolean, List<String>> {
+            val events = mutableListOf<String>()
+            val entities = mutableListOf(1, 2)
+            var teardownAbandoned = false
+            var coreHandlesCleared = false
+            val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+                flushAndWait = { false },
+                destroySwapChain = { events += "destroySwapChain:${it.id}" },
+            )
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("planet-pending") }
+            val _ = coordinator.onSurfaceDestroyed()
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("planet-window") }
+
+            val completed = destroyFilamentRendererBounded(
+                timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                flushAndWait = {
+                    val ok = flushResults.removeFirst()
+                    events += "flush:$ok"
+                    ok
+                },
+                hasAnySwapChain = { coordinator.hasAnySwapChain },
+                onInitialFlushTimeout = { events += "initialTimeout" },
+                onPostSwapChainFlushTimeout = { events += "postTimeout" },
+                destroySceneResources = {
+                    entities.clear()
+                    events += "destroySceneResources"
+                },
+                abandonResourcesCpuOnly = {
+                    entities.clear()
+                    coreHandlesCleared = true
+                    events += "abandonPlanetResourcesCpuOnly"
+                },
+                destroyAllSwapChains = { coordinator.destroyAll() },
+                abandonAllSwapChains = { coordinator.abandonAll() },
+                releaseScratchBuffers = { events += "releaseScratchBuffers" },
+                destroyEngineAndCoreHandles = {
+                    coreHandlesCleared = true
+                    events += "engine.destroy"
+                },
+                onAbandonStalledBackend = { stage ->
+                    teardownAbandoned = true
+                    coreHandlesCleared = true
+                    events += "abandon:$stage"
+                },
+            )
+            assertTrue("Planet entities must always be cleared on teardown", entities.isEmpty())
+            assertTrue("Core handle references must always be cleared on teardown", coreHandlesCleared)
+            assertFalse("SwapChain coordinator must have no retained handles after teardown", coordinator.hasAnySwapChain)
+            return Triple(completed, teardownAbandoned, events)
+        }
+
+        // 1. Healthy backend: destroys scene resources, both swapchains, flushes, and destroys engine.
+        val (healthyCompleted, healthyAbandoned, healthyEvents) =
+            runPlanetTeardownScenario(ArrayDeque(listOf(true, true)))
+        assertTrue(healthyCompleted)
+        assertFalse(healthyAbandoned)
+        assertEquals(
+            listOf(
+                "flush:true",
+                "destroySceneResources",
+                "destroySwapChain:planet-window",
+                "destroySwapChain:planet-pending",
+                "flush:true",
+                "releaseScratchBuffers",
+                "engine.destroy",
+            ),
+            healthyEvents,
+        )
+
+        // 2. Initial flush timeout: abandons CPU-only and SwapChains, skips native destroy and engine.destroy().
+        val (initialTimeoutCompleted, initialTimeoutAbandoned, initialTimeoutEvents) =
+            runPlanetTeardownScenario(ArrayDeque(listOf(false)))
+        assertFalse(initialTimeoutCompleted)
+        assertTrue(initialTimeoutAbandoned)
+        assertEquals(
+            listOf(
+                "flush:false",
+                "initialTimeout",
+                "abandonPlanetResourcesCpuOnly",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            initialTimeoutEvents,
+        )
+
+        // 3. Post-swapchain flush timeout: skips engine.destroy() and logs swapchain-flush-timeout.
+        val (postTimeoutCompleted, postTimeoutAbandoned, postTimeoutEvents) =
+            runPlanetTeardownScenario(ArrayDeque(listOf(true, false)))
+        assertFalse(postTimeoutCompleted)
+        assertTrue(postTimeoutAbandoned)
+        assertEquals(
+            listOf(
+                "flush:true",
+                "destroySceneResources",
+                "destroySwapChain:planet-window",
+                "destroySwapChain:planet-pending",
+                "flush:false",
+                "postTimeout",
+                "releaseScratchBuffers",
+                "abandon:swapchain-flush-timeout",
+            ),
+            postTimeoutEvents,
+        )
+    }
+
     private fun resolveMaterialsDir(): File {
         val prop = System.getProperty("linkpoint.materials.dir")
         val candidates = listOfNotNull(
