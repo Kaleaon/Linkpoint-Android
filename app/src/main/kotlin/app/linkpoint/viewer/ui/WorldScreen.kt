@@ -11051,24 +11051,28 @@ internal fun WorldToolsMenuSheetContent(
                         modifier = Modifier.testTag("world_avatar_health_chip"),
                     ),
                 )
-                add(
-                    WorldToolChipSpec(
-                        label = stringResource(R.string.world_tools_animation_explorer),
-                        icon = Icons.Filled.Animation,
-                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
-                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
-                        modifier = Modifier.testTag("world_animation_explorer_chip"),
-                    ),
-                )
-                add(
-                    WorldToolChipSpec(
-                        label = stringResource(R.string.world_script_debug_hud_chip),
-                        icon = Icons.Filled.BugReport,
-                        selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
-                        onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
-                        modifier = Modifier.testTag("world_script_debug_tools_chip"),
-                    ),
-                )
+                // Declutter slice 8 (#2444): developer diagnostics stay behind developerMode;
+                // user-facing lag/stats/cache/avatar-health chips above remain ungated.
+                if (developerMode) {
+                    add(
+                        WorldToolChipSpec(
+                            label = stringResource(R.string.world_tools_animation_explorer),
+                            icon = Icons.Filled.Animation,
+                            selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                            onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                            modifier = Modifier.testTag("world_animation_explorer_chip"),
+                        ),
+                    )
+                    add(
+                        WorldToolChipSpec(
+                            label = stringResource(R.string.world_script_debug_hud_chip),
+                            icon = Icons.Filled.BugReport,
+                            selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
+                            onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
+                            modifier = Modifier.testTag("world_script_debug_tools_chip"),
+                        ),
+                    )
+                }
                 if (developerMode) {
                     add(
                         WorldToolChipSpec(
