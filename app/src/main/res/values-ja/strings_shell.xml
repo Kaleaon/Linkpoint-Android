@@ -378,8 +378,11 @@
         <item quantity="other">%1$d枚</item>
     </plurals>
     <string name="offline_hub_journal_remove">ジャーナルから削除</string>
+    <string name="offline_hub_journal_remove_confirm_body">この項目をトラベルジャーナルから削除しますか？端末のギャラリーにある元の写真は削除されません。</string>
+    <string name="offline_hub_journal_remove_confirm_title">トラベルジャーナルから削除しますか？</string>
     <string name="offline_hub_journal_search_label">ジャーナルを検索</string>
     <string name="offline_hub_journal_search_placeholder">リージョンまたは区画で絞り込み</string>
+    <string name="offline_hub_journal_share_failed">この端末では SLURL を共有できません。</string>
     <string name="offline_hub_journal_share_slurl">SLURLを共有</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">ランドマーク検索をクリア</string>
@@ -1376,6 +1379,11 @@
     <string name="shell_update_check_for_updates">アップデートをチェックする</string>
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
+    <string name="shell_update_download_detail_checksum">ダウンロードは SHA-256 チェックサム確認に失敗しました</string>
+    <string name="shell_update_download_detail_exceeded">ダウンロードが最大許容サイズ %1$d バイトを超えました</string>
+    <string name="shell_update_download_detail_exceeds">ダウンロードが最大許容サイズ %1$d バイトを超えています</string>
+    <string name="shell_update_download_detail_http">ダウンロードに失敗しました (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>

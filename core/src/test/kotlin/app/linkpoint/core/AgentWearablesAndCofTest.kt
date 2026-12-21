@@ -162,6 +162,31 @@ class AgentWearablesAndCofTest {
                         detachedAttachments += r.uuid()
                     }
 
+                    Msg.TransferRequest -> {
+                        val r = WireReader(p.body)
+                        val transferId = r.uuid()
+                        val _ = r.s32() // channel
+                        val _ = r.s32() // source
+                        val _ = r.f32() // priority
+                        val params = r.bin2()
+                        val assetType = if (params.size >= 20) {
+                            val pr = WireReader(params)
+                            val _ = pr.uuid()
+                            pr.s32()
+                        } else {
+                            -1
+                        }
+                        if (assetType == 13) {
+                            val payload = app.linkpoint.core.scene.LLWearable
+                                .createDefault(WearableType.SHAPE, "Base Shape")
+                                .serializeBytes()
+                            send(Messages.transferInfo(transferId, size = payload.size, status = Messages.TRANSFER_STATUS_OK))
+                            send(Messages.transferPacket(transferId, packet = 0, status = Messages.TRANSFER_STATUS_DONE, data = payload))
+                        } else {
+                            send(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
+                        }
+                    }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
                         r.uuid()

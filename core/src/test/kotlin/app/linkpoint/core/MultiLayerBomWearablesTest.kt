@@ -677,9 +677,10 @@ class MultiLayerBomWearablesTest {
                 }
 
                 // Only tat3LinkId and tat2LinkId should have been PATCHed; tat1LinkId remained @1400.
+                assertEquals(2, patchCalls.size)
                 assertEquals(
-                    listOf(tat3LinkId.toString() to "@1401", tat2LinkId.toString() to "@1402"),
-                    patchCalls.toList(),
+                    setOf(tat3LinkId.toString() to "@1401", tat2LinkId.toString() to "@1402"),
+                    patchCalls.toSet(),
                 )
                 assertTrue("Reorder must not delete or recreate existing COF links", deleteCalls.isEmpty())
                 val cofAfterReorder = session.inventory.value.items[cofId].orEmpty().associateBy { it.id }

@@ -378,8 +378,11 @@
         <item quantity="other">%1$d장</item>
     </plurals>
     <string name="offline_hub_journal_remove">일지에서 삭제</string>
+    <string name="offline_hub_journal_remove_confirm_body">이 항목을 여행 일지에서 삭제할까요? 기기 갤러리의 원본 사진은 삭제되지 않습니다.</string>
+    <string name="offline_hub_journal_remove_confirm_title">여행 일지에서 삭제할까요?</string>
     <string name="offline_hub_journal_search_label">일지 검색</string>
     <string name="offline_hub_journal_search_placeholder">지역 또는 구획으로 필터링</string>
+    <string name="offline_hub_journal_share_failed">이 기기에서 SLURL을 공유할 수 없습니다.</string>
     <string name="offline_hub_journal_share_slurl">SLURL 공유</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
@@ -1376,6 +1379,11 @@
     <string name="shell_update_check_for_updates">자주 묻는 질문</string>
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
+    <string name="shell_update_download_detail_checksum">다운로드가 SHA-256 체크섬 검사에 실패했습니다</string>
+    <string name="shell_update_download_detail_exceeded">다운로드가 최대 허용 크기 %1$d바이트를 초과했습니다</string>
+    <string name="shell_update_download_detail_exceeds">다운로드가 최대 허용 크기 %1$d바이트를 초과합니다</string>
+    <string name="shell_update_download_detail_http">다운로드 실패 (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">다운로드 불완전: %2$d바이트 중 %1$d바이트 수신</string>
     <string name="shell_update_downloading_indeterminate">다운로드 Linkpoint %1$s …</string>
     <string name="shell_update_downloading_progress">%1$d%%의 Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">다운로드 업데이트</string>

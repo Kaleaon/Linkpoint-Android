@@ -325,7 +325,7 @@ class DrawerMuteAndControlCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), captured)
 
         // Ensure ALL filter is active, then verify re-tapping active tab emits nothing
-        // and switching tabs emits SELECTION_TICK.
+        // and switching tabs emits TAB_SWITCH.
         val _ = composeRule.onNodeWithTag("notification_filter_all")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -339,17 +339,17 @@ class DrawerMuteAndControlCuesComposeTest {
         val _ = composeRule.onNodeWithTag("notification_filter_actionable")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
 
         val _ = composeRule.onNodeWithTag("notification_filter_actionable")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
 
         val _ = composeRule.onNodeWithTag("notification_filter_alerts")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH, UiInteractionSound.TAB_SWITCH), captured)
     }
 
     @Test
