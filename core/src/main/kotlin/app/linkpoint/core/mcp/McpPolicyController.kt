@@ -108,6 +108,17 @@ class McpPolicyController(
     private val _killSwitchEngaged = MutableStateFlow(false)
     val killSwitchEngaged: StateFlow<Boolean> = _killSwitchEngaged.asStateFlow()
 
+    /**
+     * True only while the user-selected [McpPermissionProfile.FULL_CONTROL] profile is active.
+     * This is the sole state that lets confirmation-floor (world-building) tools auto-allow;
+     * it is set exclusively by [applyPermissionProfile] with FULL_CONTROL and cleared by any
+     * other profile, any manual [setPermission] change, persisted-permission (re)loads,
+     * [resetSessionState], and the Emergency Kill Switch. It is never persisted, so a restart
+     * or settings import can never silently restore Full Control.
+     */
+    private val _fullControlActive = MutableStateFlow(false)
+    val fullControlActive: StateFlow<Boolean> = _fullControlActive.asStateFlow()
+
     fun currentSessionEpoch(): Long = sessionEpochCounter.get()
 
     /**
@@ -117,14 +128,19 @@ class McpPolicyController(
      * - Clears session-level tool approvals ([sessionApprovedTools])
      * - Cancels all pending approval prompts immediately with a non-execution error
      * - Clears the in-memory audit log when [clearAuditLog] is true
+     * - Ends Full Control ([fullControlActive] = false, confirmation-floor tools clamped back
+     *   to ASK): fail closed across an account/grid switch, so blanket auto-approval granted
+     *   for one session never carries into another. The user re-selects the profile to re-arm it.
      *
-     * Preserves persistent user configuration: [permissions], [approvalTimeoutMs], and [killSwitchEngaged].
+     * Preserves persistent user configuration: [permissions] (subject to the floor clamp above),
+     * [approvalTimeoutMs], and [killSwitchEngaged].
      */
     fun resetSessionState(reason: String, clearAuditLog: Boolean = true) {
         synchronized(sessionResetLock) {
             val nextEpoch = sessionEpochCounter.incrementAndGet()
             _sessionEpoch.value = nextEpoch
             sessionApprovedTools.clear()
+            clearFullControl()
         }
 
         val pendingIds = pendingEntries.keys.toList()
@@ -145,13 +161,46 @@ class McpPolicyController(
         }
     }
 
-    fun permissionFor(toolName: String): McpToolPermission = permissionsMap[toolName] ?: McpToolPermission.OFF
+    /**
+     * Effective permission for [toolName]. While Full Control is active every catalog tool
+     * reads [McpToolPermission.ALLOW], including confirmation-floor tools; unknown tools stay
+     * OFF. Outside Full Control a stored ALLOW on a confirmation-floor tool is clamped to ASK,
+     * so the floor can never auto-allow from persisted or stale state alone.
+     */
+    fun permissionFor(toolName: String): McpToolPermission {
+        val def = McpCatalog.TOOLS_BY_NAME[toolName] ?: return McpToolPermission.OFF
+        if (_fullControlActive.value) return McpToolPermission.ALLOW
+        val stored = permissionsMap[toolName] ?: McpToolPermission.OFF
+        return if (def.requireConfirmationFloor && stored == McpToolPermission.ALLOW) {
+            McpToolPermission.ASK
+        } else {
+            stored
+        }
+    }
 
     /**
-     * Update a tool's permission level. Tools with [McpToolDefinition.requireConfirmationFloor]
-     * can never be elevated above [McpToolPermission.ASK].
+     * End Full Control and clamp any confirmation-floor tool stored as ALLOW back to ASK,
+     * publishing the clamped [permissions] snapshot. No-op when Full Control is not active.
+     */
+    private fun clearFullControl() {
+        if (!_fullControlActive.value) return
+        _fullControlActive.value = false
+        for (tool in McpCatalog.TOOLS) {
+            if (tool.requireConfirmationFloor && permissionsMap[tool.name] == McpToolPermission.ALLOW) {
+                permissionsMap[tool.name] = McpToolPermission.ASK
+            }
+        }
+        _permissions.value = permissionsMap.toMap()
+    }
+
+    /**
+     * Update a tool's permission level. Any manual change ends Full Control first (the user is
+     * taking back per-tool governance), and tools with
+     * [McpToolDefinition.requireConfirmationFloor] can never be elevated above
+     * [McpToolPermission.ASK] by a manual change.
      */
     fun setPermission(toolName: String, requested: McpToolPermission) {
+        clearFullControl()
         val def = McpCatalog.TOOLS_BY_NAME[toolName] ?: return
         val effective = if (def.requireConfirmationFloor && requested == McpToolPermission.ALLOW) {
             McpToolPermission.ASK
@@ -165,9 +214,21 @@ class McpPolicyController(
         _permissions.value = permissionsMap.toMap()
     }
 
-    /** Apply a curated one-tap governance preset (honoring all confirmation floors). */
+    /**
+     * Apply a curated one-tap governance preset. Every profile honors confirmation floors
+     * except [McpPermissionProfile.FULL_CONTROL], which the user explicitly selects to allow
+     * every tool (including world-building) without per-action confirmation; it is also the
+     * only path that sets [fullControlActive]. Applying any other profile ends Full Control.
+     * Token authentication, the Emergency Kill Switch, and audit logging still apply under
+     * Full Control, and the application itself is audited below.
+     */
     fun applyPermissionProfile(profile: McpPermissionProfile) {
         sessionApprovedTools.clear()
+        if (profile != McpPermissionProfile.FULL_CONTROL) {
+            // End Full Control before rewriting the map so no instant pairs the new
+            // permissions with the old blanket auto-approval.
+            _fullControlActive.value = false
+        }
         for (tool in McpCatalog.TOOLS) {
             val next = when (profile) {
                 McpPermissionProfile.SAFE_DEFAULT -> tool.defaultPermission
@@ -182,28 +243,45 @@ class McpPolicyController(
                     tool.requireConfirmationFloor -> McpToolPermission.ASK
                     else -> McpToolPermission.ALLOW
                 }
+
+                McpPermissionProfile.FULL_CONTROL -> McpToolPermission.ALLOW
             }
             permissionsMap[tool.name] = next
         }
+        _fullControlActive.value = profile == McpPermissionProfile.FULL_CONTROL
         _permissions.value = permissionsMap.toMap()
         recordAudit(
             clientName = "User",
             action = "PROFILE_${profile.name}",
             summary = "Applied permission profile: ${profile.label}",
             decision = McpAuditDecision.ALLOWED,
+            note = if (profile == McpPermissionProfile.FULL_CONTROL) {
+                "All tools auto-allowed incl. confirmation-floor tools until profile/manual/session change"
+            } else {
+                ""
+            },
         )
     }
 
-    /** Load persisted permission overrides safely (enforcing confirmation floors). */
+    /**
+     * Load persisted permission overrides safely (enforcing confirmation floors). Persisted
+     * state can never restore Full Control: loading ends it, and a persisted ALLOW on a
+     * confirmation-floor tool (e.g. exported while Full Control was active) clamps to ASK.
+     */
     fun applyPersistedPermissions(saved: Map<String, String>) {
+        clearFullControl()
         for ((name, value) in saved) {
             val parsed = runCatching { McpToolPermission.valueOf(value) }.getOrNull() ?: continue
             setPermission(name, parsed)
         }
     }
 
-    /** Reset permissions to catalog defaults and apply [saved] overrides (used after settings import/reset). */
+    /**
+     * Reset permissions to catalog defaults and apply [saved] overrides (used after settings
+     * import/reset). Always ends Full Control, even when [saved] is empty.
+     */
     fun reloadPersistedPermissions(saved: Map<String, String>) {
+        clearFullControl()
         sessionApprovedTools.clear()
         for (tool in McpCatalog.TOOLS) {
             permissionsMap[tool.name] = tool.defaultPermission
@@ -287,10 +365,13 @@ class McpPolicyController(
      * - Engages global kill latch blocking all subsequent tool & resource actions
      * - Cancels every pending approval prompt immediately
      * - Clears session-level approvals and disarms mutating tools back to ASK/OFF
+     * - Ends Full Control, so re-arming the Kill Switch never silently restores blanket
+     *   auto-approval; the user must re-select the Full Control profile
      * - Invokes [onStopAvatar] to halt active autopilot and avatar movement
      */
     fun triggerKillSwitch(source: String = "User", onStopAvatar: (() -> Unit)? = null) {
         _killSwitchEngaged.value = true
+        _fullControlActive.value = false
         sessionApprovedTools.clear()
 
         // Cancel all pending confirmations immediately
@@ -393,7 +474,13 @@ class McpPolicyController(
             )
         }
 
-        val effectiveAutoAllow = (perm == McpToolPermission.ALLOW && !def.requireConfirmationFloor) ||
+        // Confirmation-floor tools auto-allow ONLY while Full Control is active (the Kill
+        // Switch check above runs first and blocks even then). Session approvals and
+        // user-initiated routines never bypass the floor.
+        val effectiveAutoAllow = (
+            perm == McpToolPermission.ALLOW &&
+                (!def.requireConfirmationFloor || _fullControlActive.value)
+            ) ||
             (!def.requireConfirmationFloor && toolName in sessionApprovedTools)
 
         val decisionForAudit: McpAuditDecision
@@ -543,6 +630,28 @@ class McpPolicyController(
             return McpExecutionResult(
                 isError = true,
                 text = "Cancelled: session changed; action was not executed.",
+            )
+        }
+
+        // Fail closed if governance changed between authorization and execution: a Kill
+        // Switch engagement blocks everything, and a confirmation-floor tool that was
+        // auto-allowed solely by Full Control must not run if Full Control just ended
+        // (an explicitly approved floor tool still runs on its approval).
+        if (_killSwitchEngaged.value) {
+            recordAudit(clientName, toolName, summary, McpAuditDecision.KILLED, "Kill Switch active")
+            return McpExecutionResult(
+                isError = true,
+                text = "Blocked: Linkpoint Emergency Kill Switch is engaged. Ask the user to re-arm MCP in the Agent Control Center.",
+            )
+        }
+        if (def.requireConfirmationFloor &&
+            decisionForAudit == McpAuditDecision.ALLOWED &&
+            !_fullControlActive.value
+        ) {
+            recordAudit(clientName, toolName, summary, McpAuditDecision.DENIED_BY_POLICY, "Full Control ended")
+            return McpExecutionResult(
+                isError = true,
+                text = "Cancelled: Full Control ended before execution; action was not executed.",
             )
         }
 
