@@ -40,6 +40,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -58,6 +59,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w400dp-h600dp", application = TestLinkpointApp::class)
@@ -1161,6 +1163,90 @@ class SafeAreaInsetsComposeRobolectricTest {
         assertTrue(
             "PrivacyShieldScreenshotBanner dismiss button right (${dismissBounds.right}) must clear end cutout (28.dp) + 16.dp horizontal padding from 400.dp",
             dismissBounds.right <= 357.dp,
+        )
+    }
+
+    @Test
+    fun offlineDressingRoomSheetClearsAllSafeAreaInsets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val account = OfflineHubAccountOption(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Alice Resident",
+            canonicalScope = "agni:alice resident",
+            legacyAccountKey = "alice resident",
+        )
+        val entry = OfflineOutfitEntry(
+            folderId = UUID.fromString("00000000-0000-0000-0000-000000000042"),
+            name = "Midnight Couture",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineDressingRoomSheet(
+                    host = app.host,
+                    account = account,
+                    entry = entry,
+                    fallbackTitle = "Outfit",
+                    isQueuedForNextLogin = false,
+                    onQueueForNextLogin = {},
+                    onThumbnailSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = dialogDecorView.resources.displayMetrics.density
+        val dialogWidthDp = dialogDecorView.width / density
+        val dialogHeightDp = dialogDecorView.height / density
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                navBottom = (28f * density).toInt(),
+                cutoutLeft = (40f * density).toInt(),
+                cutoutRight = (36f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("offline_dressing_room_sheet").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("offline_dressing_room_close").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "OfflineDressingRoomSheet top (${sheetBounds.top}) must clear captionBar (44.dp) + 16.dp outer padding",
+            sheetBounds.top >= 59.dp,
+        )
+        assertTrue(
+            "OfflineDressingRoomSheet bottom (${sheetBounds.bottom}) must clear navBar (28.dp) + 16.dp outer padding from ${dialogHeightDp}dp",
+            sheetBounds.bottom <= (dialogHeightDp - 43f).dp,
+        )
+        assertTrue(
+            "OfflineDressingRoomSheet left (${sheetBounds.left}) must clear start cutout (40.dp) + 12.dp outer padding",
+            sheetBounds.left >= 51.dp,
+        )
+        assertTrue(
+            "OfflineDressingRoomSheet right (${sheetBounds.right}) must clear end cutout (36.dp) + 12.dp outer padding from ${dialogWidthDp}dp",
+            sheetBounds.right <= (dialogWidthDp - 47f).dp,
+        )
+        assertTrue(
+            "OfflineDressingRoomSheet close button top (${closeBounds.top}) must clear captionBar (44.dp) + 16.dp outer padding",
+            closeBounds.top >= 59.dp,
+        )
+        assertTrue(
+            "OfflineDressingRoomSheet close button right (${closeBounds.right}) must clear end cutout (36.dp) + 12.dp outer padding from ${dialogWidthDp}dp",
+            closeBounds.right <= (dialogWidthDp - 47f).dp,
         )
     }
 }
