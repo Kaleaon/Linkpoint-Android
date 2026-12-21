@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -86,6 +87,7 @@ import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -1941,10 +1943,48 @@ private fun LayoutWireframePreview(
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {
-                drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(11f, h * 0.48f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = cs.tertiary, topLeft = Offset(2f, h * 0.56f), size = Size(11f, h * 0.40f), cornerRadius = CornerRadius(4f, 4f))
-                drawRect(color = surface, topLeft = Offset(16f, 11f), size = Size(w - 18f, h - 13f))
+                val pad = 2f
+                val elbowW = (w - pad * 2f).coerceAtLeast(0f)
+                val elbowH = (h * 0.48f).coerceAtLeast(0f)
+                val spineW = (w * 0.22f).coerceAtLeast(8f)
+                val barH = (h * 0.16f).coerceAtLeast(4f)
+                val outerR = (barH * 1.1f).coerceAtMost(elbowH * 0.5f)
+                val innerR = (barH * 0.7f).coerceAtMost((elbowH - barH).coerceAtLeast(0f))
+                val topElbow = buildLcarsElbowPath(
+                    widthPx = elbowW,
+                    heightPx = elbowH,
+                    spineWidthPx = spineW,
+                    barHeightPx = barH,
+                    outerRadiusPx = outerR,
+                    innerRadiusPx = innerR,
+                )
+                translate(left = pad, top = pad) {
+                    drawPath(topElbow, color = accent)
+                }
+                val lowerTop = pad + elbowH + 2f
+                val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
+                if (lowerH > 0f) {
+                    val lowerElbow = buildLcarsElbowPath(
+                        widthPx = spineW + innerR,
+                        heightPx = lowerH,
+                        spineWidthPx = spineW,
+                        barHeightPx = barH * 0.65f,
+                        outerRadiusPx = outerR * 0.7f,
+                        innerRadiusPx = innerR * 0.6f,
+                        flipVertical = true,
+                    )
+                    translate(left = pad, top = lowerTop) {
+                        drawPath(lowerElbow, color = cs.tertiary)
+                    }
+                }
+                drawRect(
+                    color = surface,
+                    topLeft = Offset(pad + spineW + 3f, pad + barH + 3f),
+                    size = Size(
+                        (w - pad * 2f - spineW - 3f).coerceAtLeast(0f),
+                        (h - pad * 2f - barH - 3f).coerceAtLeast(0f),
+                    ),
+                )
             }
 
             NavChrome.TOP_PIVOT -> {

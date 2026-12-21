@@ -137,6 +137,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -1002,26 +1003,23 @@ private fun ColumnScope.LoginBrandHeader(
     val look = LocalLinkpointLook.current
     when (look.loginHeaderStyle) {
         LoginHeaderStyle.LCARS_ELBOW -> {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    Modifier
-                        .width(56.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium / 3))
-                        .background(cs.primary),
-                )
-                Box(Modifier.weight(1f).fillMaxHeight().background(cs.secondary))
-                Box(
-                    Modifier
-                        .width(30.dp)
-                        .fillMaxHeight()
-                        .clip(look.navIndicatorShape)
-                        .background(cs.tertiary),
-                )
-            }
+            val lcars = look.lcars
+            LcarsElbowHeader(
+                spineWidth = lcars.compactSpineWidth,
+                barHeight = lcars.loginSweepBarHeight,
+                outerRadius = lcars.compactElbowOuterRadius,
+                innerRadius = lcars.compactElbowInnerRadius,
+                gap = lcars.dragHandleGap,
+                elbowOverhang = lcars.compactElbowInnerRadius,
+                minHeight = lcars.loginHeaderHeight,
+                elbowColor = cs.primary,
+                sweepPrimaryColor = cs.secondary,
+                sweepSecondaryColor = cs.secondary,
+                sweepTertiaryColor = cs.tertiary,
+                accentBlockWidth = 0.dp,
+                endCapWidth = lcars.loginEndCapWidth,
+                endCapShape = look.navIndicatorShape,
+            )
             Spacer(Modifier.height(8.dp))
         }
 

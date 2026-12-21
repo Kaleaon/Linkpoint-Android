@@ -159,7 +159,7 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.LCARS_PILL -> {
             // LCARS pill ON/OFF toggle matching approved Stitch design
-            val pillShape = RoundedCornerShape(999.dp)
+            val pillShape = resolved.controlTrackShape
             val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
             val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
             Row(
@@ -187,14 +187,14 @@ fun SkinSwitchIndicator(
                     Box(
                         modifier = Modifier
                             .size(18.dp)
-                            .clip(CircleShape)
+                            .clip(resolved.controlThumbShape)
                             .background(trackFg),
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(18.dp)
-                            .clip(CircleShape)
+                            .clip(resolved.controlThumbShape)
                             .background(trackFg),
                     )
                     Text(
@@ -657,13 +657,14 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.LCARS_PILL -> {
+            val pillShape = resolved.controlTrackShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(pillShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, RoundedCornerShape(999.dp))
+                    .border(1.5.dp, cs.primary, pillShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1035,13 +1036,14 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.LCARS_PILL -> {
+            val pillShape = resolved.controlTrackShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 14.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(pillShape)
                     .background(if (selected) cs.primary else cs.surfaceContainerHigh)
-                    .border(1.dp, cs.primary, RoundedCornerShape(999.dp))
+                    .border(1.dp, cs.primary, pillShape)
                     .testTag("skin_radio_lcars"),
             )
         }
@@ -1465,7 +1467,7 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.LCARS_PILL -> {
-                            val shape = RoundedCornerShape(999.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 16.dp, height = 20.dp)

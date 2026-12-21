@@ -562,34 +562,11 @@ internal fun PanelSpineDecoration(
     when (spine) {
         PanelSpineStyle.NONE -> Unit
 
-        PanelSpineStyle.LCARS_ELBOW -> Column(
-            modifier = Modifier
-                .width(14.dp)
-                .fillMaxHeight()
-                .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1.4f)
-                    .clip(RoundedCornerShape(topStart = 20.dp))
-                    .background(accentColor),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(0.6f)
-                    .background(cs.secondary),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(0.8f)
-                    .clip(RoundedCornerShape(bottomStart = 20.dp))
-                    .background(cs.tertiary),
-            )
-        }
+        PanelSpineStyle.LCARS_ELBOW -> LcarsPanelSpine(
+            accentColor = accentColor,
+            secondaryColor = cs.secondary,
+            tertiaryColor = cs.tertiary,
+        )
 
         PanelSpineStyle.ART_DECO_RULE -> Box(
             Modifier
@@ -1490,7 +1467,7 @@ internal fun hudChipBackgroundColor(
     if (hudChipUsesShaderBackdrop(navChrome, isActive)) return Color.Transparent
     val bg = when {
         isActive -> activeBaseBg
-        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = 0.85f)
+        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
@@ -1810,12 +1787,15 @@ fun ThemedSectionTitle(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (pack.navChrome) {
-                NavChrome.LCARS_SPLIT_FRAME -> Box(
-                    Modifier
-                        .size(width = 18.dp, height = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(cs.secondary),
-                )
+                NavChrome.LCARS_SPLIT_FRAME -> {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    LcarsPillCap(
+                        color = cs.secondary,
+                        width = lcars.sectionCapWidth,
+                        height = lcars.sectionCapHeight,
+                        shape = lcars.pillShape,
+                    )
+                }
 
                 NavChrome.ORBITAL_HUD, NavChrome.PSP_XMB -> Box(
                     Modifier
