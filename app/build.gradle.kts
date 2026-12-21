@@ -20,6 +20,7 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -1092,6 +1093,9 @@ dependencies {
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.junit.rule)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
@@ -1138,6 +1142,10 @@ composeCompiler {
         reportsDestination.set(composeCompilerOut)
         metricsDestination.set(composeCompilerOut)
     }
+}
+
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
 }
 
 internal object DesignTokenCodegen {
