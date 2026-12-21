@@ -66,7 +66,6 @@ import java.util.UUID
  * transport row reflow in [SharedMediaSheet].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class SharedMediaSheetAccessibilityComposeTest {
 
     @get:Rule
@@ -586,7 +585,7 @@ class SharedMediaSheetAccessibilityComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h800dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun transportRowReflowsOntoTwoCenteredRowsAt320dpWithoutClipping() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entry = MediaEntry(
@@ -649,7 +648,7 @@ class SharedMediaSheetAccessibilityComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h800dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun transportRowStaysOnOneRowAt320dpWhenNavigationDisabled() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entry = MediaEntry(

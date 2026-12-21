@@ -5,7 +5,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -17,10 +16,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class AutoBugReporterIntentTest {
 
     @Test

@@ -30,13 +30,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w420dp-h900dp")
 class LocalGridNsdTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

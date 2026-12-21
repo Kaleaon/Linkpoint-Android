@@ -50,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.net.InetSocketAddress
@@ -57,7 +58,6 @@ import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class SellLandAndAbandonUiTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -495,8 +495,8 @@ class SellLandAndAbandonUiTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w320dp-h800dp", application = TestLinkpointApp::class)
     fun sellLandModalWrapsLabelsWithoutClippingAt200PercentFontScale() {
+        RuntimeEnvironment.setQualifiers("w320dp-h800dp")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         configureSession(app.host.session, ConnectionState.CONNECTED, ownerId)
         val longName = "Alexandria Bartholomew-Wellington III"

@@ -67,7 +67,6 @@ import org.robolectric.annotation.Config
  *    other destinations.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ResponsiveLayoutsComposeRobolectricTest {
 
     @get:Rule
@@ -176,7 +175,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun notecardReaderRendersAsBottomSheetAt412dp() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -253,7 +251,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun appearancePickerRendersAsBottomSheetAt412dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -547,7 +544,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun m3ExpressiveShellNavigationBarClearsDisplayCutoutInsets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         lateinit var hostView: View
@@ -757,7 +753,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun privacyShieldScreenshotBannerClearsTopAndHorizontalDisplayCutouts() {
         lateinit var hostView: View
         composeRule.setContent {
