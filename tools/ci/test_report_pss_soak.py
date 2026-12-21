@@ -31,7 +31,37 @@ def _sample_soak_report(
     plateau_passed: bool = True,
     bg_trim_passed: bool = True,
     low_mem_trim_passed: bool = True,
+    include_bg_trim: bool = True,
+    include_low_mem_trim: bool = True,
 ) -> dict:
+    trim_evals = [
+        {
+            "stageName": "TRIM_MEMORY_UI_HIDDEN",
+            "passed": True,
+            "cacheResidencyDeltaBytes": 100_000,
+            "nativeAndGraphicsPssDeltaKb": 0,
+            "totalPssDeltaKb": 0,
+            "violations": [],
+        },
+    ]
+    if include_bg_trim:
+        trim_evals.append({
+            "stageName": "TRIM_MEMORY_BACKGROUND",
+            "passed": bg_trim_passed,
+            "cacheResidencyDeltaBytes": bg_trim_delta_bytes,
+            "nativeAndGraphicsPssDeltaKb": 1_000,
+            "totalPssDeltaKb": 1_000,
+            "violations": [] if bg_trim_passed else ["TRIM_MEMORY_BACKGROUND PSS did not drop"],
+        })
+    if include_low_mem_trim:
+        trim_evals.append({
+            "stageName": "onLowMemory",
+            "passed": low_mem_trim_passed,
+            "cacheResidencyDeltaBytes": low_mem_trim_delta_bytes,
+            "nativeAndGraphicsPssDeltaKb": 4_000,
+            "totalPssDeltaKb": 5_000,
+            "violations": [] if low_mem_trim_passed else ["onLowMemory PSS did not drop"],
+        })
     return {
         "suiteName": "MultiTeleportPssSoakInstrumentationTest",
         "backend": backend,
@@ -56,73 +86,7 @@ def _sample_soak_report(
             "violations": [] if plateau_passed else ["slope exceeded ceiling"],
         },
         "teleportSamples": [],
-        "trimEvaluations": [
-            {
-                "stageName": "TRIM_MEMORY_UI_HIDDEN",
-                "passed": True,
-                "cacheResidencyDeltaBytes": 100_000,
-                "nativeAndGraphicsPssDeltaKb": 0,
-                "totalPssDeltaKb": 0,
-                "violations": [],
-            },
-            {
-                "stageName": "TRIM_MEMORY_BACKGROUND",
-                "passed": bg_trim_passed,
-                "cacheResidencyDeltaBytes": bg_trim_delta_bytes,
-                "nativeAndGraphicsPssDeltaKb": 1_000,
-                "totalPssDeltaKb": 1_000,
-                "violations": [] if bg_trim_passed else ["TRIM_MEMORY_BACKGROUND PSS did not drop"],
-            },
-            {
-                "stageName": "onLowMemory",
-                "passed": low_mem_trim_passed,
-                "cacheResidencyDeltaBytes": low_mem_trim_delta_bytes,
-                "nativeAndGraphicsPssDeltaKb": 4_000,
-                "totalPssDeltaKb": 5_000,
-                "violations": [] if low_mem_trim_passed else ["onLowMemory PSS did not drop"],
-            },
-        ],
-    }
-
-
-def _sample_teleport_soak_summary(
-    backend: str,
-    *,
-    passed: bool = True,
-    plateau_passed: bool = True,
-    trim_passed: bool = True,
-    peak_total_pss_kb: int = 300_000,
-    slope_kb_per_teleport: float = 200.0,
-    window_median_growth_kb: int = 2_000,
-    cache_bytes_delta: int = -2_500_000,
-) -> dict:
-    return {
-        "backend": backend,
-        "passed": passed,
-        "totalTeleports": 12,
-        "warmupTeleports": 2,
-        "ceilings": {
-            "maxTotalPssKb": 550_000,
-            "maxPostWarmupSlopeKbPerTeleport": 1024.0,
-            "maxWindowMedianGrowthKb": 12288,
-        },
-        "plateau": {
-            "passed": plateau_passed,
-            "postWarmupSampleCount": 10,
-            "postWarmupSlopeKbPerTeleport": slope_kb_per_teleport,
-            "firstHalfMedianTotalPssKb": 290_000,
-            "secondHalfMedianTotalPssKb": 290_000 + window_median_growth_kb,
-            "windowMedianGrowthKb": window_median_growth_kb,
-            "peakTotalPssKb": peak_total_pss_kb,
-            "failureReasons": [] if plateau_passed else ["peak exceeded ceiling"],
-        },
-        "samples": [],
-        "trim": {
-            "passed": trim_passed,
-            "levelsDispatched": ["TRIM_MEMORY_UI_HIDDEN", "TRIM_MEMORY_BACKGROUND", "onLowMemory"],
-            "cacheBytesDelta": cache_bytes_delta,
-            "failureReasons": [] if trim_passed else ["trim bypassed"],
-        },
+        "trimEvaluations": trim_evals,
     }
 
 
@@ -225,11 +189,8 @@ class ReportPssSoakTest(unittest.TestCase):
                     peak_native_graphics_pss_kb=182_000,
                 ),
             )
-            _write_json(
-                os.path.join(report_dir, "teleport_pss_soak_filament.json"),
-                _sample_teleport_soak_summary("filament"),
-            )
-            # Unrelated JSON in the same directory must be ignored during directory scan.
+            # Legacy secondary schema and unrelated JSON in the same directory must be ignored.
+            _write_json(os.path.join(report_dir, "teleport_pss_soak_filament.json"), {"legacy": True})
             _write_json(os.path.join(report_dir, "other-test-output.json"), {"unrelated": True})
 
             stdout_buf = io.StringIO()
@@ -248,7 +209,7 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertIn("**Status:** `PASSED`", summary)
             self.assertIn("`filament`", summary)
             self.assertIn("`gles`", summary)
-            self.assertIn("`TeleportPssSoakInstrumentationTest::filament`", summary)
+            self.assertNotIn("TeleportPssSoakInstrumentationTest", summary)
             self.assertIn("`peakTotalPssKb`", summary)
             self.assertIn("`backgroundTrimCacheResidencyDeltaBytes`", summary)
 
@@ -266,6 +227,14 @@ class ReportPssSoakTest(unittest.TestCase):
                     "filament",
                     peak_total_pss_kb=400_000,
                     bg_trim_delta_bytes=1_400_000,
+                ),
+            )
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report(
+                    "gles",
+                    peak_total_pss_kb=285_000,
+                    peak_native_graphics_pss_kb=182_000,
                 ),
             )
 
@@ -301,6 +270,14 @@ class ReportPssSoakTest(unittest.TestCase):
                     peak_total_pss_kb=480_000,
                 ),
             )
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report(
+                    "gles",
+                    peak_total_pss_kb=285_000,
+                    peak_native_graphics_pss_kb=182_000,
+                ),
+            )
 
             stdout_buf = io.StringIO()
             with mock.patch.object(sys, "stdout", stdout_buf):
@@ -329,8 +306,8 @@ class ReportPssSoakTest(unittest.TestCase):
                 _sample_soak_report("filament", bg_trim_passed=False),
             )
             _write_json(
-                os.path.join(report_dir, "teleport_pss_soak_gles.json"),
-                _sample_teleport_soak_summary("gles", passed=False, trim_passed=False),
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report("gles", low_mem_trim_passed=False),
             )
 
             stdout_buf = io.StringIO()
@@ -344,7 +321,104 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             out = stdout_buf.getvalue()
             self.assertIn("::error title=MultiTeleportPssSoakInstrumentationTest%3A%3Afilament::", out)
-            self.assertIn("::error title=TeleportPssSoakInstrumentationTest%3A%3Agles::", out)
+            self.assertIn("::error title=MultiTeleportPssSoakInstrumentationTest%3A%3Agles::", out)
+
+    def test_missing_baseline_backend_emits_missing_status_and_exits_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            baseline_path = os.path.join(tmp, "baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, _sample_baseline())
+            # Only filament is emitted; gles is declared in baseline but missing from the run.
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 1)
+            out = stdout_buf.getvalue()
+            self.assertIn("::error title=gles::", out)
+            self.assertIn("missing from this run", out)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("**MISSING**", summary)
+            self.assertIn("`gles`", summary)
+
+    def test_missing_baseline_metric_emits_missing_status_and_blocking_failure(self) -> None:
+        baseline = _sample_baseline()
+        filament_report = report_pss_soak._normalize_memory_soak_report(
+            _sample_soak_report("filament"),
+            "multi-teleport-pss-soak-report-filament.json",
+            "filament",
+        )
+        gles_report = report_pss_soak._normalize_memory_soak_report(
+            _sample_soak_report("gles", peak_total_pss_kb=285_000, peak_native_graphics_pss_kb=182_000),
+            "multi-teleport-pss-soak-report-gles.json",
+            "gles",
+        )
+        del filament_report["metrics"]["peakNativeAndGraphicsPssKb"]
+
+        comparison = report_pss_soak.compare_against_baseline(
+            {"filament": filament_report, "gles": gles_report},
+            baseline,
+        )
+        missing_rows = [r for r in comparison["rows"] if r["status"] == report_pss_soak.STATUS_MISSING]
+        self.assertEqual(len(missing_rows), 1)
+        self.assertEqual(missing_rows[0]["key"], "filament::peakNativeAndGraphicsPssKb")
+        self.assertIsNone(missing_rows[0]["actual"])
+        self.assertTrue(
+            any(
+                f["kind"] == "missing" and f["key"] == "filament::peakNativeAndGraphicsPssKb"
+                for f in comparison["failures"]
+            )
+        )
+
+    def test_omitted_required_trim_stage_fails_evaluation_and_exits_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            baseline_path = os.path.join(tmp, "baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, _sample_baseline())
+            # Omit TRIM_MEMORY_BACKGROUND from filament and onLowMemory from gles.
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament", include_bg_trim=False),
+            )
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report(
+                    "gles",
+                    peak_total_pss_kb=285_000,
+                    peak_native_graphics_pss_kb=182_000,
+                    include_low_mem_trim=False,
+                ),
+            )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 1)
+            out = stdout_buf.getvalue()
+            self.assertIn("required trim stage TRIM_MEMORY_BACKGROUND is missing", out)
+            self.assertIn("required trim stage onLowMemory is missing", out)
+            self.assertIn("::error title=filament%3A%3AbackgroundTrimCacheResidencyDeltaBytes::", out)
+            self.assertIn("::error title=gles%3A%3AlowMemoryTrimCacheResidencyDeltaBytes::", out)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("**MISSING**", summary)
 
     def test_malformed_report_emits_error_and_exits_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

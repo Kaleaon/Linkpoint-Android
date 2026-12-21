@@ -5,8 +5,9 @@
 resulting tree stays within the 999-file import-build limit.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`core/src/testFixtures/`, `test-vectors/`, `tools/opensim/`, and `tools/j2k/`, plus a
-deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA.
+`:macrobenchmark`, `app/src/benchmark/`, `core/src/testFixtures/`, `test-vectors/`,
+`tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
+the exact source `main` commit SHA.
 """
 
 from __future__ import annotations
@@ -73,6 +74,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
 TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/test/",
     "app/src/androidTest/",
+    "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "core/src/test/",
     "core/src/testFixtures/",
@@ -81,6 +83,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/settingsTest/",
     "wear/src/test/",
     "wear/src/androidTest/",
+    "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
