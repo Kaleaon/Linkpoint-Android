@@ -2082,6 +2082,8 @@
     <string name="world_lag_meter_age_minutes">%1$d min fa</string>
     <string name="world_lag_meter_age_seconds">%1$d s fa</string>
     <string name="world_lag_meter_age_unknown">età sconosciuta</string>
+    <string name="world_lag_meter_bottleneck_badge">Collo</string>
+    <string name="world_lag_meter_bottleneck_state">Principale collo di bottiglia del lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag client: uso elevato di memoria grafica; riduci qualità grafica o complessità avatar.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag client: caricamento texture e mesh; attendi o riduci la distanza visiva.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag client: frame rate basso; prova a ridurre la distanza visiva o le ombre.</string>
@@ -2120,6 +2122,10 @@
     <string name="world_lag_meter_section_network">Rete</string>
     <string name="world_lag_meter_section_simulator">Simulatore</string>
     <string name="world_lag_meter_server_chip">Regione %1$s</string>
+    <string name="world_lag_meter_severity_critical">Critico</string>
+    <string name="world_lag_meter_severity_normal">Normale</string>
+    <string name="world_lag_meter_severity_unknown">Sconosciuto</string>
+    <string name="world_lag_meter_severity_warning">Avviso</string>
     <string name="world_lag_meter_sim_counts">Agenti %1$s · Script attivi %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim fot/s %1$s · Dilatazione %2$s · Fisica %3$s</string>
     <string name="world_lag_meter_status_healthy">Tutti i sistemi sono normali.</string>
