@@ -603,7 +603,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
 }
 
 @Composable
-private fun sharedContributorLabel(contributorId: String): String = when (contributorId) {
+internal fun sharedContributorLabel(contributorId: String): String = when (contributorId) {
     AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS ->
         stringResource(R.string.settings_cache_shared_translation_models_label)
 
@@ -627,6 +627,18 @@ private fun sharedContributorLabel(contributorId: String): String = when (contri
 
     AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS ->
         stringResource(R.string.settings_cache_shared_notecard_drafts_label)
+
+    AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS ->
+        stringResource(R.string.settings_cache_shared_snapshot_journal_thumbnails_label)
+
+    AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX ->
+        stringResource(R.string.settings_cache_shared_snapshot_journal_index_label)
+
+    AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER ->
+        stringResource(R.string.settings_cache_shared_linden_ledger_label)
+
+    AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX ->
+        stringResource(R.string.settings_cache_shared_offline_outbox_label)
 
     else ->
         contributorId
