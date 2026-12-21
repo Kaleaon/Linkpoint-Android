@@ -1033,6 +1033,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">HUD de rendu et mémoire en direct activé sur la vue Monde</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Activé — affiche les FPS en temps réel, le temps d\'image (ms), les objets rendus/éliminés, l\'usage VRAM, le skinning GPU et les mipmaps.</string>
     <string name="shell_dev_perf_overlay_title">Superposition du moniteur de performances</string>
+    <string name="shell_dialog_pane_title">Dialogue</string>
     <string name="shell_error_recovery_connection_recovery">Récupération de connexion</string>
     <string name="shell_error_recovery_issue">Numéro: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Réessayer</string>

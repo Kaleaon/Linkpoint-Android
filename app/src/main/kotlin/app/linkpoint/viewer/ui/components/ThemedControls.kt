@@ -94,6 +94,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.heading
@@ -114,6 +115,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -684,7 +686,7 @@ fun ThemedAlertDialog(
     playTransitionSound: Boolean = true,
     scrollableBody: Boolean = true,
     canDismiss: Boolean = true,
-    paneTitleText: String = "Dialog",
+    paneTitleText: String = stringResource(R.string.shell_dialog_pane_title),
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,

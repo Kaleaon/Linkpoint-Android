@@ -991,6 +991,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">Live-Renderer- &amp; Speicher-HUD in der Weltansicht aktiv</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Aktiviert — zeigt Echtzeit-FPS, Frame-Zeit (ms), gezeichnete/gecullte Objekte, VRAM-Nutzung, GPU-Skinning und Mipmap-Vorladen.</string>
     <string name="shell_dev_perf_overlay_title">Leistungsmonitor-Overlay</string>
+    <string name="shell_dialog_pane_title">Dialog</string>
     <string name="shell_error_recovery_connection_recovery">Verbindungswiederherstellung</string>
     <string name="shell_error_recovery_issue">Ausgabe: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Erneut versuchen</string>

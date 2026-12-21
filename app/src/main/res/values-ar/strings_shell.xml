@@ -1159,6 +1159,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">عرض مباشر للرسوميات والذاكرة مفعّل في شاشة العالم</string>
     <string name="shell_dev_perf_overlay_enabled_summary">مفعّل — يعرض FPS المباشر وزمن الإطار (مللي ثانية) والأجسام المرسومة واستهلاك VRAM وتحريك GPU وتحميل Mipmap.</string>
     <string name="shell_dev_perf_overlay_title">طبقة مراقبة الأداء</string>
+    <string name="shell_dialog_pane_title">مربع حوار</string>
     <string name="shell_error_recovery_connection_recovery">استعادة الثقة</string>
     <string name="shell_error_recovery_issue">المسألة: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">إعادة المحاولة</string>

@@ -1033,6 +1033,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">HUD de renderizador y memoria en vivo activado en la vista Mundo</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Activado — muestra FPS en tiempo real, tiempo de fotograma (ms), objetos dibujados/descartados, uso de VRAM, skinning GPU y precarga de mipmaps en la vista Mundo.</string>
     <string name="shell_dev_perf_overlay_title">Superposición de monitor de rendimiento</string>
+    <string name="shell_dialog_pane_title">Diálogo</string>
     <string name="shell_error_recovery_connection_recovery">Recuperación de conexión</string>
     <string name="shell_error_recovery_issue">Edición: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Reintentar</string>

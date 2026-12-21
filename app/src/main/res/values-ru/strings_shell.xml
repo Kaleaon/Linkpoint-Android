@@ -1075,6 +1075,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">Живой HUD рендера и памяти включён в окне Мира</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Включено — показывает FPS в реальном времени, время кадра (мс), отрисованные/отсечённые объекты, VRAM, скиннинг GPU и мипмапы.</string>
     <string name="shell_dev_perf_overlay_title">Оверлей монитора производительности</string>
+    <string name="shell_dialog_pane_title">Диалоговое окно</string>
     <string name="shell_error_recovery_connection_recovery">Восстановление соединения</string>
     <string name="shell_error_recovery_issue">Проблема: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Повторить</string>

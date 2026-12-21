@@ -949,6 +949,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">ワールド画面に描画とメモリのライブHUDを表示中</string>
     <string name="shell_dev_perf_overlay_enabled_summary">有効 — リアルタイムFPS、フレーム時間(ms)、描画/カリング数、VRAM使用量、GPUスキニング、ミップ先読みを表示します。</string>
     <string name="shell_dev_perf_overlay_title">パフォーマンスモニターオーバーレイ</string>
+    <string name="shell_dialog_pane_title">ダイアログ</string>
     <string name="shell_error_recovery_connection_recovery">接続の回復</string>
     <string name="shell_error_recovery_issue">発行: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">再試行</string>

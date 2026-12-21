@@ -949,6 +949,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">世界视图已启用实时渲染与内存 HUD</string>
     <string name="shell_dev_perf_overlay_enabled_summary">已开启 — 在世界视图叠加显示实时 FPS、帧耗时 (ms)、绘制/剔除物体数、VRAM 占用、GPU 蒙皮与 Mipmap 预加载。</string>
     <string name="shell_dev_perf_overlay_title">性能监控浮层</string>
+    <string name="shell_dialog_pane_title">对话框</string>
     <string name="shell_error_recovery_connection_recovery">连接恢复</string>
     <string name="shell_error_recovery_issue">问题:%1$s(%2$s)</string>
     <string name="shell_error_recovery_retry">重试</string>
