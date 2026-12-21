@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -96,6 +97,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )
         app.host.setLayout(packToTag.first().first)
 
@@ -196,6 +198,8 @@ class SkinControlProfileComposeRobolectricTest {
         val palette = Palettes.ALL.first()
         val chamferPacks = listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)
         val widths = listOf(12.dp, 24.dp, 48.dp, 120.dp)
+        var sliderValue by mutableFloatStateOf(0.5f)
+        var sliderEnabled by mutableStateOf(true)
 
         for (pack in chamferPacks) {
             assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.controlProfileFor(pack).sliderTrackStyle)
@@ -208,8 +212,9 @@ class SkinControlProfileComposeRobolectricTest {
                         for (width in widths) {
                             Box(modifier = Modifier.width(width)) {
                                 SkinSlider(
-                                    value = 0.5f,
-                                    onValueChange = {},
+                                    value = sliderValue,
+                                    onValueChange = { sliderValue = it },
+                                    enabled = sliderEnabled,
                                     modifier = Modifier.testTag("chamfer_slider_${pack.key}_${width.value.toInt()}"),
                                 )
                             }
@@ -219,14 +224,68 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        composeRule.waitForIdle()
-        for (pack in chamferPacks) {
-            for (width in widths) {
-                val _ = composeRule
-                    .onNodeWithTag("chamfer_slider_${pack.key}_${width.value.toInt()}")
-                    .assertExists()
+        val states = listOf(
+            0f to true,
+            0.5f to true,
+            1f to true,
+            0.5f to false,
+            0f to false,
+        )
+        for ((targetValue, targetEnabled) in states) {
+            composeRule.runOnUiThread {
+                sliderValue = targetValue
+                sliderEnabled = targetEnabled
+            }
+            composeRule.waitForIdle()
+            for (pack in chamferPacks) {
+                for (width in widths) {
+                    val node = composeRule
+                        .onNodeWithTag("chamfer_slider_${pack.key}_${width.value.toInt()}")
+                    val _ = node.assertExists()
+                    val bounds = node.getBoundsInRoot()
+                    assertTrue(
+                        "Expected non-zero width for ${pack.key} at $width (value=$targetValue, enabled=$targetEnabled)",
+                        (bounds.right - bounds.left) > 0.dp,
+                    )
+                    assertTrue(
+                        "Expected non-zero height for ${pack.key} at $width (value=$targetValue, enabled=$targetEnabled)",
+                        (bounds.bottom - bounds.top) > 0.dp,
+                    )
+                }
             }
         }
+    }
+
+    @Test
+    fun m3ExpressiveSliderRendersVerticalBarThumb() {
+        assertEquals(
+            SliderThumbStyle.M3_EXPRESSIVE_BAR,
+            LookResolver.controlProfileFor(LayoutPacks.M3_EXPRESSIVE).sliderThumbStyle,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                Box(modifier = Modifier.width(200.dp)) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        modifier = Modifier.testTag("m3_expressive_slider"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("m3_expressive_slider").assertExists()
+        val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_m3_expressive", useUnmergedTree = true)
+        val _ = thumbNode.assertExists()
+        val thumbBounds = thumbNode.getBoundsInRoot()
+        val thumbWidth = thumbBounds.right - thumbBounds.left
+        val thumbHeight = thumbBounds.bottom - thumbBounds.top
+        assertTrue(
+            "Expected M3 Expressive vertical bar thumb (height > width), got $thumbWidth x $thumbHeight",
+            thumbHeight > thumbWidth,
+        )
     }
 
     @Test

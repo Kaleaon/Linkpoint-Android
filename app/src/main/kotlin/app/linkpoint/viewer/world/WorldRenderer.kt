@@ -4503,7 +4503,7 @@ class WorldRenderer(
                                 probeObj.scale.z * 0.5f,
                             ),
                             maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
-                            iblIntensity = ibl.currentIntensity,
+                            iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale),
                             weight = ibl.specularCrossFadeWeight,
                         )
                         materials.bindLocalBoxProbe(activeBoxTexture, boxUniforms)
