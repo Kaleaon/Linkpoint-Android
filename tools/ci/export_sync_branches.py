@@ -50,7 +50,9 @@ TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
 DEFAULT_MAX_IMPORT_FILES = 999
 IMPORT_BUILD_GRADLE_XMX = "-Xmx2560m"
+IMPORT_BUILD_GRADLE_WORKERS_MAX = "2"
 _GRADLE_JVMARGS_LINE_RE = re.compile(r"^(org\.gradle\.jvmargs\s*=\s*)(.*)$")
+_GRADLE_WORKERS_MAX_LINE_RE = re.compile(r"^\s*org\.gradle\.workers\.max\s*=")
 _XMX_FLAG_RE = re.compile(r"-Xmx\d+[kKmMgG]\b")
 EXTERNAL_TESTS_REPO_ENV = "LINKPOINT_TESTS_REPO"
 EXTERNAL_TESTS_TOKEN_ENV = "TESTS_REPO_TOKEN"
@@ -69,6 +71,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "app/build.gradle.kts",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
+    "tools/ci/setup_filament_matc.sh",
 )
 
 TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
@@ -308,15 +311,16 @@ def _copy_selected_files(source_dir: Path, dest_dir: Path, rel_paths: Sequence[s
 
 
 def tune_import_build_gradle_properties(text: str) -> str:
-    """Tune `org.gradle.jvmargs` down to `-Xmx2560m` for 12 GB `import-build` containers.
+    """Tune `org.gradle.jvmargs` down to `-Xmx2560m` and cap workers for 12 GB `import-build` containers.
 
     `main` keeps `-Xmx5120m` so Android Lint (`lintAnalyzeDebug` / `lintVitalAnalyzeRelease`)
     does not OOM in CI. Because `import-build` skips Android Lint, lowering the Gradle daemon
-    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx4g`) leaves headroom for parallel
-    native CMake/clang and AAPT2 builds.
+    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx4g`) and capping concurrent workers
+    leaves headroom for parallel native CMake/clang and AAPT2 builds.
     """
     updated_lines: list[str] = []
     found_gradle_jvmargs = False
+    found_workers_max = False
     for raw_line in text.splitlines(keepends=True):
         line_ending = ""
         if raw_line.endswith("\r\n"):
@@ -325,6 +329,9 @@ def tune_import_build_gradle_properties(text: str) -> str:
             line_body, line_ending = raw_line[:-1], "\n"
         else:
             line_body = raw_line
+
+        if _GRADLE_WORKERS_MAX_LINE_RE.match(line_body):
+            found_workers_max = True
 
         match = _GRADLE_JVMARGS_LINE_RE.match(line_body)
         if match:
@@ -344,6 +351,11 @@ def tune_import_build_gradle_properties(text: str) -> str:
         if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
             updated_lines.append("\n")
         updated_lines.append(f"org.gradle.jvmargs={IMPORT_BUILD_GRADLE_XMX}\n")
+
+    if not found_workers_max:
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
+            updated_lines.append("\n")
+        updated_lines.append(f"org.gradle.workers.max={IMPORT_BUILD_GRADLE_WORKERS_MAX}\n")
 
     return "".join(updated_lines)
 

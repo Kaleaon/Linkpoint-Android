@@ -173,6 +173,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/report_pss_soak\.py$"
+    r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
