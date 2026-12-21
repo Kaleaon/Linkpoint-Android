@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -252,7 +251,6 @@ internal fun GroupInlineLoaderStateView(
  * Populates the `Roles` tab inside [GroupsScreen]'s `LazyColumn`.
  * Gates creation, editing, and deletion on the resident's `effectivePowers`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.groupRolesTabContent(
     roles: List<GroupRoleData>,
     ownerRoleId: UUID,
@@ -326,7 +324,6 @@ internal fun LazyListScope.groupRolesTabContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GroupRoleAbilityChips(
     powers: Long,
@@ -365,7 +362,6 @@ internal fun GroupRoleAbilityChips(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupRoleCard(
     role: GroupRoleData,

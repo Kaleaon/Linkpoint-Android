@@ -34,7 +34,24 @@ class SharedMediaSheetLogicTest {
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -412,11 +429,9 @@ class SharedMediaSheetLogicTest {
             bottomCenterBlock.contains("sharedMediaTarget?.let"),
         )
 
-        val minimapIdx = worldScreenSrc.indexOf("WorldMinimapHud(", afterBottomCenterIdx)
-        assertTrue("WorldMinimapHud must follow the bottom-center container", minimapIdx > afterBottomCenterIdx)
-        val betweenContainerAndMinimap = worldScreenSrc.substring(afterBottomCenterIdx, minimapIdx)
+        val afterBottomCenter = worldScreenSrc.substring(afterBottomCenterIdx)
 
-        val (zenGatedMediaBlock, _) = extractBracedBlock(betweenContainerAndMinimap, "if (!zenMode)")
+        val (zenGatedMediaBlock, _) = extractBracedBlock(afterBottomCenter, "if (!zenMode)")
         assertTrue(
             "SharedMediaSheet must be gated on !zenMode outside the bottom-center container",
             zenGatedMediaBlock.contains("sharedMediaTarget?.let") && zenGatedMediaBlock.contains("SharedMediaSheet("),

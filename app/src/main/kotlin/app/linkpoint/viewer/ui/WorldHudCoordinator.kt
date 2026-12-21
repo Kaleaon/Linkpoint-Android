@@ -506,6 +506,131 @@ internal fun computeMinimapTopClearance(
 }
 
 /**
+ * Computes the combined measured height of persistent bottom HUD chrome (live captions + chat
+ * input bar), including inter-item spacing and extra bottom padding.
+ */
+internal fun computeMeasuredBottomHudHeight(
+    liveCaptionHeightDp: Dp,
+    chatInputBarHeightDp: Dp,
+    extraBottomPadding: Dp,
+): Dp {
+    val persistentBottomChromeVisible = liveCaptionHeightDp > 0.dp || chatInputBarHeightDp > 0.dp
+    if (!persistentBottomChromeVisible) return 0.dp
+    val interItemSpacing = if (liveCaptionHeightDp > 0.dp && chatInputBarHeightDp > 0.dp) 4.dp else 0.dp
+    return liveCaptionHeightDp + chatInputBarHeightDp + interItemSpacing + 12.dp + extraBottomPadding
+}
+
+/**
+ * Computes the protected top-end HUD bounds (Zen toggle / notification bell / MCP kill switch)
+ * used by 2D HUD cluster drag-and-drop collision avoidance.
+ */
+internal fun computeProtectedTopEndBounds(
+    viewportWidthDp: Dp,
+    measuredTopEndWidthDp: Dp,
+    measuredTopEndHeightDp: Dp,
+    extraHorizontalPadding: Dp,
+    extraTopPadding: Dp,
+): HudRect {
+    val topEndWidthDp = measuredTopEndWidthDp.value.coerceAtLeast(HUD_MIN_TOP_END_WIDTH.value)
+    val topEndHeightDp = measuredTopEndHeightDp.value.coerceAtLeast(48f)
+    val topEndMargin = 8f + extraHorizontalPadding.value
+    val topEndTop = 8f + extraTopPadding.value
+    return HudRect(
+        left = (viewportWidthDp.value - topEndMargin - topEndWidthDp).coerceAtLeast(0f),
+        top = topEndTop,
+        right = viewportWidthDp.value - topEndMargin,
+        bottom = topEndTop + topEndHeightDp,
+    )
+}
+
+/** Combined minimap clearance, budget, and top-center banner layout computed by [WorldHudCoordinator]. */
+internal data class WorldMinimapAndBannerClearance(
+    val minimapTopClearance: Dp,
+    val bottomReservedForMinimap: Dp,
+    val minimapBudget: WorldMinimapBudget,
+    val topBannerLayout: TopBannerSlotLayout,
+)
+
+/**
+ * Computes minimap top/bottom clearances, 2D minimap size budget, and top-center priority banner
+ * clear-span layout in one pure-Kotlin pass so [WorldScreen] does not duplicate clearance math.
+ */
+internal fun computeMinimapAndBannerClearance(
+    viewportWidthDp: Dp,
+    viewportMaxHeightDp: Dp,
+    hudTopClearance: Dp,
+    hudBottomClearance: Dp,
+    measuredBannerHeight: Dp,
+    isCompactPhone: Boolean,
+    bannerActive: Boolean,
+    camFlyOnTrailingEdge: Boolean,
+    measuredActionClusterHeight: Dp,
+    measuredMovementPadHeight: Dp,
+    isNarrowActionStack: Boolean,
+    useDpad: Boolean,
+    autoHideWhenIdle: Boolean,
+    movementPadRevealed: Boolean,
+    joystickDiameterDp: Dp,
+    zenMode: Boolean,
+    imeVisible: Boolean,
+    minimapScale: Float,
+    extraHorizontalInsetDp: Dp,
+    minimapVisible: Boolean,
+    minimapPanned: Boolean,
+    anyBottomSheetExpanded: Boolean,
+    trailingDrawerClearance: Dp,
+): WorldMinimapAndBannerClearance {
+    val minimapTopClearance = computeMinimapTopClearance(
+        hudTopClearance = hudTopClearance,
+        measuredBannerHeight = if (bannerActive) measuredBannerHeight else 0.dp,
+        isCompactPhone = isCompactPhone,
+        bannerActive = bannerActive,
+    )
+    val measuredRightBottomClusterHeight = if (camFlyOnTrailingEdge) {
+        measuredActionClusterHeight
+    } else {
+        measuredMovementPadHeight
+    }
+    val (_, fallbackMovementPadHeight) = computeMovementPadFallbackSizeDp(
+        isNarrowToolbar = isNarrowActionStack,
+        useDpad = useDpad,
+        autoHideWhenIdle = autoHideWhenIdle,
+        movementPadRevealed = movementPadRevealed,
+        joystickDiameterDp = joystickDiameterDp,
+        isTabletViewport = viewportWidthDp >= HUD_TABLET_MIN_WIDTH,
+    )
+    val fallbackRightBottomHeight = if (camFlyOnTrailingEdge) {
+        48.dp
+    } else {
+        fallbackMovementPadHeight
+    }
+    val bottomReservedForMinimap = if (!zenMode && !imeVisible) {
+        hudBottomClearance + maxOf(measuredRightBottomClusterHeight, fallbackRightBottomHeight) + HUD_SLOT_VERTICAL_GUTTER
+    } else {
+        hudBottomClearance + HUD_SLOT_VERTICAL_GUTTER
+    }
+    val minimapBudget = computeMinimapBudget(
+        viewportWidthDp = viewportWidthDp,
+        availableHeightDp = (viewportMaxHeightDp - minimapTopClearance - bottomReservedForMinimap).coerceAtLeast(0.dp),
+        scale = minimapScale,
+        extraHorizontalInsetDp = extraHorizontalInsetDp,
+        isPanned = minimapPanned,
+    )
+    val topBannerLayout = computeTopBannerSlotLayout(
+        viewportWidthDp = viewportWidthDp,
+        minimapVisible = !zenMode && minimapVisible && !anyBottomSheetExpanded,
+        minimapWidthDp = minimapBudget.widthDp,
+        trailingOcclusionWidthDp = trailingDrawerClearance,
+    )
+    return WorldMinimapAndBannerClearance(
+        minimapTopClearance = minimapTopClearance,
+        bottomReservedForMinimap = bottomReservedForMinimap,
+        minimapBudget = minimapBudget,
+        topBannerLayout = topBannerLayout,
+    )
+}
+
+/**
  * Computes the bottom padding for the bottom-center band (seated Stand button / quick-touch toast)
  * so on compact phones — or any viewport where the centered [centerBandWidth] button lacks a
  * [horizontalGutter] (8dp) margin from the opposing bottom clusters — it sits in a dedicated band
