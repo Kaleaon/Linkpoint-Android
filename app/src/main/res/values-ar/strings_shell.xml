@@ -1638,6 +1638,8 @@
     <string name="shell_update_retry">إعادة المحاولة</string>
     <string name="shell_update_skip_version">دق هذه النسخة</string>
     <string name="shell_update_up_to_date">أنت تستخدم أحدث إصدار — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">تعذّر حفظ اللقطة على الهاتف</string>
+    <string name="shell_wear_snapshot_viewport_inactive">افتح العرض ثلاثي الأبعاد على هاتفك لالتقاط لقطة</string>
     <string name="state_block_loading_progress_cd">تقدم التحميل</string>
     <string name="system_dialog_experience_allow">سماح</string>
     <string name="system_dialog_experience_allow_cd">السماح للتجربة %1$s (المالك: %2$s)</string>

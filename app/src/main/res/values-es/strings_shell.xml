@@ -1485,6 +1485,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Reintentar</string>
     <string name="shell_update_skip_version">Saltar esta versión</string>
     <string name="shell_update_up_to_date">Estás en la última versión - v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">No se pudo guardar la captura en el teléfono</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Abre la vista 3D en tu teléfono para capturar una imagen</string>
     <string name="state_block_loading_progress_cd">Progreso de carga</string>
     <string name="system_dialog_experience_allow">Permitir</string>
     <string name="system_dialog_experience_allow_cd">Permitir la experiencia %1$s (Propietario: %2$s)</string>

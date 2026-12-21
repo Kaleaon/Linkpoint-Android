@@ -1485,6 +1485,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Riprova</string>
     <string name="shell_update_skip_version">Salta questa versione</string>
     <string name="shell_update_up_to_date">Hai l\'ultima versione — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Impossibile salvare l’istantanea sul telefono</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Apri la vista 3D sul telefono per acquisire un’istantanea</string>
     <string name="state_block_loading_progress_cd">Avanzamento caricamento</string>
     <string name="system_dialog_experience_allow">Consenti</string>
     <string name="system_dialog_experience_allow_cd">Consenti l\'esperienza %1$s (Proprietario: %2$s)</string>

@@ -1485,6 +1485,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>
     <string name="shell_update_up_to_date">Vous êtes sur la dernière version — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Impossible d’enregistrer la capture sur le téléphone</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Ouvrez la vue 3D sur votre téléphone pour capturer une image</string>
     <string name="state_block_loading_progress_cd">Progression du chargement</string>
     <string name="system_dialog_experience_allow">Autoriser</string>
     <string name="system_dialog_experience_allow_cd">Autoriser l\'expérience %1$s (Propriétaire : %2$s)</string>

@@ -8,6 +8,7 @@ import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerHost
@@ -240,13 +241,17 @@ class LinkpointWearableListenerService : WearableListenerService() {
 
     private fun triggerRemoteSnapshotCapture(host: ViewerHost, countdownSeconds: Int) {
         val appContext = applicationContext ?: this
+        val viewportInactiveError =
+            appContext.getString(R.string.shell_wear_snapshot_viewport_inactive)
+        val snapshotSaveFailedError =
+            appContext.getString(R.string.shell_wear_snapshot_save_failed)
         val _ = host.scope.launch {
             if (!host.hasActiveWorldViewport()) {
                 val _ = WearCompanionPublisher.publishCameraStatus(
                     context = appContext,
                     snapshot = WearCameraStatusSnapshot(
                         state = WearCameraCaptureState.ERROR,
-                        errorMessage = VIEWPORT_INACTIVE_ERROR,
+                        errorMessage = viewportInactiveError,
                     ),
                     forceImmediate = true,
                 )
@@ -266,7 +271,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                         context = appContext,
                         snapshot = WearCameraStatusSnapshot(
                             state = WearCameraCaptureState.ERROR,
-                            errorMessage = VIEWPORT_INACTIVE_ERROR,
+                            errorMessage = viewportInactiveError,
                         ),
                         forceImmediate = true,
                     )
@@ -283,7 +288,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                         context = appContext,
                         snapshot = WearCameraStatusSnapshot(
                             state = WearCameraCaptureState.ERROR,
-                            errorMessage = VIEWPORT_INACTIVE_ERROR,
+                            errorMessage = viewportInactiveError,
                         ),
                         forceImmediate = true,
                     )
@@ -307,7 +312,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                         context = appContext,
                         snapshot = WearCameraStatusSnapshot(
                             state = WearCameraCaptureState.ERROR,
-                            errorMessage = SNAPSHOT_SAVE_FAILED_ERROR,
+                            errorMessage = snapshotSaveFailedError,
                         ),
                         forceImmediate = true,
                     )
@@ -319,7 +324,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                     context = appContext,
                     snapshot = WearCameraStatusSnapshot(
                         state = WearCameraCaptureState.ERROR,
-                        errorMessage = error.message ?: SNAPSHOT_SAVE_FAILED_ERROR,
+                        errorMessage = error.message ?: snapshotSaveFailedError,
                     ),
                     forceImmediate = true,
                 )
@@ -329,8 +334,4 @@ class LinkpointWearableListenerService : WearableListenerService() {
 
     private fun resolveViewerHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
 
-    private companion object {
-        const val VIEWPORT_INACTIVE_ERROR = "Open the 3D view on your phone to capture a snapshot"
-        const val SNAPSHOT_SAVE_FAILED_ERROR = "Could not save snapshot on phone"
-    }
 }

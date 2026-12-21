@@ -1383,6 +1383,8 @@
     <string name="shell_update_retry">再試行</string>
     <string name="shell_update_skip_version">このバージョンをスキップする</string>
     <string name="shell_update_up_to_date">最新バージョン - v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">電話にスナップショットを保存できませんでした</string>
+    <string name="shell_wear_snapshot_viewport_inactive">スナップショットを撮影するには電話で3Dビューを開いてください</string>
     <string name="state_block_loading_progress_cd">読み込みの進行状況</string>
     <string name="system_dialog_experience_allow">許可</string>
     <string name="system_dialog_experience_allow_cd">エクスペリエンス %1$s を許可（オーナー: %2$s）</string>
