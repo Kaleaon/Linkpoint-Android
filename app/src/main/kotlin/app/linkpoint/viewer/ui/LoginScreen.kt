@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -95,7 +94,6 @@ import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.Prefs
@@ -152,7 +150,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -183,86 +180,6 @@ import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
-
-private const val LOGIN_MODE_GRID = "grid"
-private const val LOGIN_MODE_OFFLINE = "offline"
-
-private fun resolveLoginModeTargetGridKey(
-    modeId: String,
-    currentGrid: Grid,
-    lastOnlineGridKey: String,
-    lastOfflineWorldKey: String,
-    customGrids: List<Grid>,
-): String = if (modeId == LOGIN_MODE_OFFLINE) {
-    if (currentGrid.kind == DestinationKind.LINKPOINT_WORLD) {
-        currentGrid.key
-    } else {
-        Grid.byKey(lastOfflineWorldKey, customGrids)
-            .takeIf { it.kind == DestinationKind.LINKPOINT_WORLD }
-            ?.key ?: Grid.MY_WORLD.key
-    }
-} else {
-    if (currentGrid.kind == DestinationKind.LINDEN_GRID) {
-        currentGrid.key
-    } else {
-        Grid.byKey(lastOnlineGridKey, customGrids)
-            .takeIf { it.kind == DestinationKind.LINDEN_GRID }
-            ?.key ?: Grid.AGNI.key
-    }
-}
-
-private class LoginGridSelectionState(
-    initialLastOnlineGridKey: String,
-    initialLastOfflineWorldKey: String,
-) {
-    var lastOnlineGridKey by mutableStateOf(initialLastOnlineGridKey)
-    var lastOfflineWorldKey by mutableStateOf(initialLastOfflineWorldKey)
-
-    fun recordCurrentGrid(grid: Grid) {
-        if (grid.kind == DestinationKind.LINDEN_GRID) {
-            lastOnlineGridKey = grid.key
-        } else {
-            lastOfflineWorldKey = grid.key
-        }
-    }
-
-    fun resolveTargetForMode(modeId: String, currentGrid: Grid, customGrids: List<Grid>): String = resolveLoginModeTargetGridKey(modeId, currentGrid, lastOnlineGridKey, lastOfflineWorldKey, customGrids)
-
-    fun resetDeletedGridReferences(deletedKey: String) {
-        if (lastOnlineGridKey.equals(deletedKey, ignoreCase = true)) lastOnlineGridKey = Grid.AGNI.key
-        if (lastOfflineWorldKey.equals(deletedKey, ignoreCase = true)) lastOfflineWorldKey = Grid.MY_WORLD.key
-    }
-}
-
-@Composable
-private fun rememberLoginGridSelectionState(
-    prefs: Prefs,
-    customGrids: List<Grid>,
-): LoginGridSelectionState {
-    val initialKind = remember { Grid.byKey(prefs.gridKey, customGrids).kind }
-    return rememberSaveable(
-        saver = androidx.compose.runtime.saveable.listSaver(
-            save = { listOf(it.lastOnlineGridKey, it.lastOfflineWorldKey) },
-            restore = { LoginGridSelectionState(it[0], it[1]) },
-        ),
-    ) {
-        LoginGridSelectionState(
-            initialLastOnlineGridKey = if (initialKind == DestinationKind.LINDEN_GRID) prefs.gridKey else Grid.AGNI.key,
-            initialLastOfflineWorldKey = if (initialKind == DestinationKind.LINKPOINT_WORLD) prefs.gridKey else Grid.MY_WORLD.key,
-        )
-    }
-}
-
-private fun resolveCustomGridDeletionFallback(
-    customGrids: List<Grid>,
-    deletedKey: String,
-): Pair<Boolean, String> {
-    val deletedWasOfflineWorld = customGrids.firstOrNull {
-        it.key.equals(deletedKey, ignoreCase = true)
-    }?.kind == DestinationKind.LINKPOINT_WORLD
-    val fallbackKey = if (deletedWasOfflineWorld) Grid.MY_WORLD.key else Grid.AGNI.key
-    return deletedWasOfflineWorld to fallbackKey
-}
 
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 private val LOGIN_COMPACT_MAX_WIDTH = 520.dp
@@ -1913,122 +1830,6 @@ private fun ColumnScope.LoginStatusBanners(
                     )
                 },
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ColumnScope.LoginSavedAccountsSection(
-    savedAccounts: List<SavedAccountProfile>,
-    customGrids: List<Grid>,
-    gridKey: String,
-    name: String,
-    working: Boolean,
-    onSelectAccount: (SavedAccountProfile, Boolean) -> Unit,
-    onSelectCustomProfile: () -> Unit,
-    onRequestRemoveAccount: (SavedAccountProfile, String) -> Unit,
-) {
-    if (savedAccounts.isEmpty()) return
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    var expanded by remember { mutableStateOf(false) }
-    val activeAccount = savedAccounts.firstOrNull { account ->
-        LoginSavedAccountRemovalLogic.matchesAccount(
-            gridKey = gridKey,
-            residentName = name,
-            profile = account,
-        )
-    }
-    val customProfileLabel = stringResource(R.string.shell_login_custom_profile)
-    val activeGridLabel = activeAccount?.let { Grid.byKey(it.gridKey, customGrids).label }
-    val displayValue = if (activeAccount != null && activeGridLabel != null) {
-        "${activeAccount.residentName} · $activeGridLabel"
-    } else {
-        customProfileLabel
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { if (!working) expanded = it },
-            modifier = Modifier.weight(1f),
-        ) {
-            ThemedTextField(
-                value = displayValue,
-                onValueChange = {},
-                readOnly = true,
-                enabled = !working,
-                singleLine = true,
-                label = { Text(stringResource(R.string.shell_login_saved_accounts)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                modifier = Modifier
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth()
-                    .testTag("login_saved_accounts_selector"),
-            )
-            ThemedExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                ThemedDropdownMenuItem(
-                    text = { Text(customProfileLabel) },
-                    onClick = {
-                        expanded = false
-                        onSelectCustomProfile()
-                    },
-                    modifier = Modifier.testTag("login_saved_account_custom"),
-                )
-                ThemedHorizontalDivider()
-                for (account in savedAccounts) {
-                    val selected = LoginSavedAccountRemovalLogic.matchesAccount(
-                        gridKey = gridKey,
-                        residentName = name,
-                        profile = account,
-                    )
-                    val accGridLabel = Grid.byKey(account.gridKey, customGrids).label
-                    ThemedDropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.SwitchAccount,
-                                contentDescription = null,
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = "${account.residentName} · $accGridLabel",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            onSelectAccount(account, selected)
-                        },
-                        modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
-                    )
-                }
-            }
-        }
-        if (activeAccount != null && activeGridLabel != null) {
-            val removeAccountCd = stringResource(
-                R.string.shell_login_remove_account_cd,
-                activeAccount.residentName,
-            )
-            ThemedButton(
-                onClick = { onRequestRemoveAccount(activeAccount, activeGridLabel) },
-                enabled = !working,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = removeAccountCd }
-                    .testTag("login_remove_account_${activeAccount.gridKey}_${activeAccount.residentName}"),
-            ) {
-                Text(stringResource(R.string.shell_login_remove_profile))
-            }
         }
     }
 }
@@ -4252,21 +4053,9 @@ private fun LoginFormCard(
         val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
         LoginBrandHeader(brandHeader = brandHeader)
 
-        val gridModeLabel = stringResource(R.string.shell_login_mode_grid)
-        val offlineModeLabel = stringResource(R.string.shell_login_mode_offline)
-        val modeEntries = remember(gridModeLabel, offlineModeLabel) {
-            listOf(
-                SubViewEntry(id = LOGIN_MODE_GRID, label = gridModeLabel),
-                SubViewEntry(id = LOGIN_MODE_OFFLINE, label = offlineModeLabel),
-            )
-        }
-        ThemedSegmentedSubViewBar(
-            entries = modeEntries,
-            selectedId = if (state.grid.kind == DestinationKind.LINKPOINT_WORLD) LOGIN_MODE_OFFLINE else LOGIN_MODE_GRID,
-            onSelect = callbacks.onSelectLoginMode,
-            hideOnLcars = false,
-            scrollable = false,
-            testTagProvider = { "login_mode_${it.id}" },
+        LoginModeToggleBar(
+            isOfflineMode = state.grid.kind == DestinationKind.LINKPOINT_WORLD,
+            onSelectLoginMode = callbacks.onSelectLoginMode,
         )
 
         val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(state.grid.key)
@@ -4299,56 +4088,13 @@ private fun LoginFormCard(
             // Manifold world: display name + Enter. No password, MFA,
             // splash or ToS — those are SL-login-only, and federated
             // identity/cache stay segregated from SL credentials/cache.
-            if (state.offlineCustomWorlds.isNotEmpty()) {
-                val densityTokens = LocalLinkpointLook.current.densityTokens
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = densityTokens.listSpacing,
-                    verticalSpacing = densityTokens.listSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (world in Grid.OFFLINE_PRESETS) {
-                        ThemedHudChip(
-                            label = world.label,
-                            stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
-                            selected = world.key.equals(grid.key, ignoreCase = true),
-                            role = Role.Tab,
-                            enabled = !state.working,
-                            onClick = { callbacks.onSelectGrid(world.key) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("login_preset_grid_${world.key}"),
-                        )
-                    }
-                    for (world in state.offlineCustomWorlds) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ThemedHudChip(
-                                label = world.label,
-                                stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
-                                selected = world.key.equals(grid.key, ignoreCase = true),
-                                role = Role.Tab,
-                                enabled = !state.working,
-                                onClick = { callbacks.onSelectGrid(world.key) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("login_custom_grid_${world.key}"),
-                            )
-                            ThemedIconButton(
-                                onClick = { callbacks.onDeleteCustomGrid(world.key) },
-                                enabled = !state.working,
-                                modifier = Modifier.size(48.dp).testTag("login_delete_grid_${world.key}"),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = stringResource(R.string.shell_login_delete_grid_cd, world.label),
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            LoginOfflineWorldsSelector(
+                grid = grid,
+                offlineCustomWorlds = state.offlineCustomWorlds,
+                working = state.working,
+                onSelectGrid = callbacks.onSelectGrid,
+                onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
+            )
             ThemedTextField(
                 value = state.name,
                 onValueChange = callbacks.onNameChange,
@@ -4370,25 +4116,11 @@ private fun LoginFormCard(
             ) {
                 Text(stringResource(R.string.shell_login_world_enter))
             }
-            if (state.hasOfflineData) {
-                ThemedButton(
-                    onClick = callbacks.onOpenOfflineHub,
-                    enabled = !state.working,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_browse_offline_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudOff,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
-                    Text(stringResource(R.string.shell_login_browse_offline))
-                }
-            }
+            LoginOfflineBrowseButton(
+                hasOfflineData = state.hasOfflineData,
+                working = state.working,
+                onOpenOfflineHub = callbacks.onOpenOfflineHub,
+            )
         } else {
             LoginGridSelectorField(
                 grid = state.grid,
