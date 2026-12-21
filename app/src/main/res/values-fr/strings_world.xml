@@ -405,6 +405,16 @@
     <string name="planet_viewport_content_description_named">Vue de la planète 3D : %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Message masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_chat_sender">Discussion privée</string>
+    <string name="quick_routine_status_blocked_tool">Bloqué : les routines rapides ne peuvent pas exécuter l\'outil de construction ou restreint \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s terminé (%2$d étape)</item>
+        <item quantity="many">%1$s terminé (%2$d étapes)</item>
+        <item quantity="other">%1$s terminé (%2$d étapes)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Arrêté par le coupe-circuit d\'urgence</string>
+    <string name="quick_routine_status_stopped_by_user">Arrêté par l\'utilisateur</string>
+    <string name="quick_routine_trigger_source_nfc">Étiquette NFC</string>
+    <string name="quick_routine_trigger_source_uri">Lien URI</string>
     <string name="quick_routines_cancelled_banner">%1$s arrêtée (%2$s)</string>
     <string name="quick_routines_dismiss_button">Fermer</string>
     <string name="quick_routines_failed_banner">%1$s a échoué à l\'étape %2$d (%3$s) : %4$s</string>

@@ -405,6 +405,15 @@
     <string name="planet_viewport_content_description_named">3D-Planetenansicht: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Nachricht bei aktivem Datenschutzschild ausgeblendet</string>
     <string name="privacy_shield_redacted_chat_sender">Privater Chat</string>
+    <string name="quick_routine_status_blocked_tool">Blockiert: Schnellroutinen können das Weltbau- oder eingeschränkte Werkzeug \'%1$s\' nicht ausführen.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s abgeschlossen (%2$d Schritt)</item>
+        <item quantity="other">%1$s abgeschlossen (%2$d Schritte)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Durch Notfall-Kill-Switch angehalten</string>
+    <string name="quick_routine_status_stopped_by_user">Vom Benutzer gestoppt</string>
+    <string name="quick_routine_trigger_source_nfc">NFC-Tag</string>
+    <string name="quick_routine_trigger_source_uri">URI-Link</string>
     <string name="quick_routines_cancelled_banner">%1$s gestoppt (%2$s)</string>
     <string name="quick_routines_dismiss_button">Schließen</string>
     <string name="quick_routines_failed_banner">%1$s bei Schritt %2$d (%3$s) fehlgeschlagen: %4$s</string>

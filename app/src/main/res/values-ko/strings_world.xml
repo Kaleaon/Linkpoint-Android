@@ -405,6 +405,14 @@
     <string name="planet_viewport_content_description_named">3D 행성 뷰포트: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">개인정보 보호 실드가 켜져 있는 동안 메시지가 숨겨집니다</string>
     <string name="privacy_shield_redacted_chat_sender">비공개 채팅</string>
+    <string name="quick_routine_status_blocked_tool">차단됨: 빠른 루틴은 월드 제작 또는 제한된 도구 \'%1$s\'을(를) 실행할 수 없습니다.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 완료(%2$d단계)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">긴급 킬 스위치에 의해 중지됨</string>
+    <string name="quick_routine_status_stopped_by_user">사용자가 중지함</string>
+    <string name="quick_routine_trigger_source_nfc">NFC 태그</string>
+    <string name="quick_routine_trigger_source_uri">URI 링크</string>
     <string name="quick_routines_cancelled_banner">%1$s 중지됨 (%2$s)</string>
     <string name="quick_routines_dismiss_button">닫기</string>
     <string name="quick_routines_failed_banner">%1$s이(가) %2$d단계(%3$s)에서 실패함: %4$s</string>
