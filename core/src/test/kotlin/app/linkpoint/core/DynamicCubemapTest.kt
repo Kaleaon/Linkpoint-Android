@@ -408,4 +408,41 @@ class DynamicCubemapTest {
         }
         assertTrue("sRGB LUT max error $maxErr must be < 1e-5", maxErr < 1e-5)
     }
+
+    @Test fun scratch32AndLevel0OnlyReduceFloatArrayMemory() {
+        val full64 = DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE)
+        val level064 = DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE, level0Only = true)
+        val full32 = DynamicCubemap.Scratch(32)
+        val level032 = DynamicCubemap.Scratch(32, level0Only = true)
+
+        assertEquals(491_472, full64.allocatedFloatBytes)
+        assertEquals(294_912, level064.allocatedFloatBytes)
+        assertEquals(122_832, full32.allocatedFloatBytes)
+        assertEquals(73_728, level032.allocatedFloatBytes)
+        assertTrue("level0Only Scratch(64) must allocate fewer bytes than full Scratch(64)", level064.allocatedFloatBytes < full64.allocatedFloatBytes)
+        assertTrue("Scratch(32) must allocate ~4x fewer bytes than full Scratch(64)", full32.allocatedFloatBytes * 4 <= full64.allocatedFloatBytes)
+        assertTrue("level0Only Scratch(32) must allocate fewer bytes than full Scratch(32)", level032.allocatedFloatBytes < full32.allocatedFloatBytes)
+
+        val noon = noonSample()
+        val cube32 = DynamicCubemap.generate(noon.sky, noon.state, full32)
+        assertEquals(32, cube32.size)
+        assertEquals(6, cube32.levels)
+        val fresh32 = DynamicCubemap.generate(noon.sky, noon.state, 32)
+        for (level in 0 until fresh32.levels) {
+            assertEquals("32x32 mismatch at level=$level", fresh32.levelBuffer(level), cube32.levelBuffer(level))
+        }
+
+        val l0Cube = DynamicCubemap.generateLevel0(noon.sky, noon.state, level064)
+        assertEquals(DynamicCubemap.BASE_SIZE, l0Cube.size)
+        assertEquals(1, l0Cube.levels)
+        val fullNoon = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        assertEquals(fullNoon.levelBuffer(0), l0Cube.levelBuffer(0))
+
+        try {
+            val _ = DynamicCubemap.generate(noon.sky, noon.state, level064)
+            fail("DynamicCubemap.generate must reject level0Only Scratch")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
 }
