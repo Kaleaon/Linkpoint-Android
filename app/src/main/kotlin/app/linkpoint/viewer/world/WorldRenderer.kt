@@ -1994,7 +1994,9 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val particleStepCoordinator = SharedParticleStepCoordinator()
-    private val particleStepGroups = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
+    private val particleStepBatches = ParticleBatchSet()
+    private val particleLeftScratch = FloatArray(3)
+    private val particleUpScratch = FloatArray(3)
     private val tm get() = engine.transformManager
     private val rm get() = engine.renderableManager
     internal val batchScope = FilamentBatchScope { tm }
@@ -2355,12 +2357,28 @@ class WorldRenderer(
     } else {
         minOf(textureFetcherRef.maxDimension, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED)
     }
-    private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
-    private val particleTextureApplied = HashSet<Pair<UUID, Boolean>>()
-    private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
-    private val particleBatchDepthTextures = HashMap<Pair<UUID, Boolean>, Texture?>()
+    private class FilamentParticleBatchSlot(
+        val textureId: UUID,
+        val emissive: Boolean,
+        val batch: ParticleBatch,
+        val materialInstance: MaterialInstance,
+        var textureApplied: Boolean = false,
+        var boundTexture: Texture? = null,
+        var depthBound: Boolean = false,
+        var boundDepthTexture: Texture? = null,
+    )
+
+    private val particleBatches = ArrayList<FilamentParticleBatchSlot>()
     private val particleSceneIrradiance = FloatArray(3) { 1f }
     private var activeParticleSceneDepthTexture: Texture? = null
+
+    private fun findParticleBatchSlot(textureId: UUID, emissive: Boolean): FilamentParticleBatchSlot? {
+        for (i in 0 until particleBatches.size) {
+            val slot = particleBatches[i]
+            if (slot.emissive == emissive && slot.textureId == textureId) return slot
+        }
+        return null
+    }
 
     /** Unified CameraRig driving Orbit, Mouselook, Focus, Free Pan, Bookmarks, and OpenXR Stereo. */
     override val cameraRig = CameraRig()
@@ -12175,14 +12193,14 @@ class WorldRenderer(
     }
 
     private fun applyParticleDepthBinding(
-        key: Pair<UUID, Boolean>,
-        mi: MaterialInstance,
+        slot: FilamentParticleBatchSlot,
         depthTexture: Texture?,
         force: Boolean = false,
     ) {
-        if (!force && key in particleBatchDepthTextures && particleBatchDepthTextures[key] === depthTexture) {
+        if (!force && slot.depthBound && slot.boundDepthTexture === depthTexture) {
             return
         }
+        val mi = slot.materialInstance
         if (depthTexture != null) {
             mi.setParameter("uSceneDepthMap", depthTexture, materials.shadowMapSampler)
             mi.setParameter("uUseSceneDepth", 1f)
@@ -12190,14 +12208,15 @@ class WorldRenderer(
             mi.setParameter("uSceneDepthMap", materials.white, materials.shadowMapSampler)
             mi.setParameter("uUseSceneDepth", 0f)
         }
-        particleBatchDepthTextures[key] = depthTexture
+        slot.depthBound = true
+        slot.boundDepthTexture = depthTexture
     }
 
     private fun bindParticleSceneDepthMap(depthTexture: Texture?) {
         activeParticleSceneDepthTexture = depthTexture
         val effective = resolveEffectiveParticleDepthTexture(depthTexture)
-        for ((key, pair) in particleBatches) {
-            applyParticleDepthBinding(key, pair.second, effective)
+        for (i in 0 until particleBatches.size) {
+            applyParticleDepthBinding(particleBatches[i], effective)
         }
     }
 
@@ -13275,13 +13294,15 @@ class WorldRenderer(
         val effectsBudget = resolveEffectsBudget()
         val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
         val activeCubemap = activeFrameCubemapToken.pose
-        val particleEye = activeCubemap?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
-        val groups = particleStepCoordinator.step(
+        val eyeX = activeCubemap?.eye?.x ?: camPos[0]
+        val eyeY = activeCubemap?.eye?.y ?: camPos[1]
+        val eyeZ = activeCubemap?.eye?.z ?: camPos[2]
+        val batches = particleStepCoordinator.step(
             dt = dt,
             scene = session.scene,
-            camX = particleEye.x,
-            camY = particleEye.y,
-            camZ = particleEye.z,
+            camX = eyeX,
+            camY = eyeY,
+            camZ = eyeZ,
             drawDistanceMeters = drawDistanceMeters,
             filter = renderDebugFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
@@ -13303,11 +13324,11 @@ class WorldRenderer(
                     isRigged = drawn[o.localId]?.isRiggedAttachment == true,
                 )?.let { it.first to it.second }
             },
-            outGroups = particleStepGroups,
+            outBatches = particleStepBatches,
             griefGuard = griefGuard,
-        ).groups
-        val l = FloatArray(3)
-        val u = FloatArray(3)
+        ).batches
+        val l = particleLeftScratch
+        val u = particleUpScratch
         if (activeCubemap != null) {
             CubemapCaptureCoordinator.computeBillboardBasis(activeCubemap, l, u)
         } else {
@@ -13322,64 +13343,78 @@ class WorldRenderer(
         val irrG = particleSceneIrradiance[1]
         val irrB = particleSceneIrradiance[2]
         // One batch per (texture, additive) pair; evict inactive empty batches if capacity is reached.
-        for (key in groups.keys) {
-            if (key in particleBatches) continue
+        for (b in 0 until batches.batchCount) {
+            val texId = batches.textureIdAt(b)
+            val emissive = batches.emissiveAt(b)
+            if (findParticleBatchSlot(texId, emissive) != null) continue
             if (particleBatches.size >= particleLimits.maxBatches) {
-                val inactiveKey = particleBatches.keys.firstOrNull { it !in groups.keys } ?: break
-                particleBatches.remove(inactiveKey)?.let { (batch, mi) ->
-                    batch.destroy()
-                    engine.destroyMaterialInstance(mi)
+                var inactiveIdx = -1
+                for (i in 0 until particleBatches.size) {
+                    val candidate = particleBatches[i]
+                    if (!batches.contains(candidate.textureId, candidate.emissive)) {
+                        inactiveIdx = i
+                        break
+                    }
                 }
-                particleTextureApplied.remove(inactiveKey)
-                particleBatchDepthTextures.remove(inactiveKey)
-                if (particleBatchTextures.remove(inactiveKey) != null) {
-                    gpuTextures.touch(inactiveKey.first)
+                if (inactiveIdx < 0) break
+                val evicted = particleBatches.removeAt(inactiveIdx)
+                evicted.batch.destroy()
+                engine.destroyMaterialInstance(evicted.materialInstance)
+                if (evicted.boundTexture != null) {
+                    gpuTextures.touch(evicted.textureId)
                 }
             }
-            val mi = (if (key.second) materials.particleAdd else materials.particle).createInstance()
+            val mi = (if (emissive) materials.particleAdd else materials.particle).createInstance()
             mi.setParameter("uUseTexture", 0f)
             mi.setParameter("uTexture", materials.white, materials.sampler)
             mi.setParameter("uDepthNear", CAMERA_NEAR)
             mi.setParameter("uDepthFar", CAMERA_FAR)
             mi.setParameter("uSoftFadeDistance", ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS)
-            applyParticleDepthBinding(key, mi, effectiveParticleDepth, force = true)
-            particleBatches[key] = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity) to mi
+            val slot = FilamentParticleBatchSlot(
+                textureId = texId,
+                emissive = emissive,
+                batch = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity),
+                materialInstance = mi,
+            )
+            applyParticleDepthBinding(slot, effectiveParticleDepth, force = true)
+            particleBatches.add(slot)
         }
-        if (groups.isNotEmpty()) {
+        if (batches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcherRef)
             gpuTextures.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         }
-        for ((key, pair) in particleBatches) {
-            applyParticleDepthBinding(key, pair.second, effectiveParticleDepth)
-            val sprites = groups[key].orEmpty()
-            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(key.first)
+        for (i in 0 until particleBatches.size) {
+            val slot = particleBatches[i]
+            applyParticleDepthBinding(slot, effectiveParticleDepth)
+            val sprites = batches.find(slot.textureId, slot.emissive)
+            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(slot.textureId)
             if (isInvisibleTex) {
-                pair.first.update(emptyList(), -l[0], -l[1], -l[2], u[0], u[1], u[2], particleEye.x, particleEye.y, particleEye.z)
+                val _ = slot.batch.update(null, -l[0], -l[1], -l[2], u[0], u[1], u[2], eyeX, eyeY, eyeZ)
                 continue
             }
-            val needsTexture = key.first != FaceAppearance.NULL_ID && key.first != FaceAppearance.BLANK_ID
+            val needsTexture = slot.textureId != FaceAppearance.NULL_ID && slot.textureId != FaceAppearance.BLANK_ID
             // Use the particle's texture once it is available; suppress rendering while downloading
             // so pending particle emitters never draw as opaque white placeholder squares.
-            if (needsTexture && key !in particleTextureApplied) {
+            if (needsTexture && !slot.textureApplied) {
                 val tex = gpuTextures.get(
-                    key.first,
+                    slot.textureId,
                     targetMaxDimension = 256,
                     colorSpace = TextureColorSpace.SRGB,
                 )
                 if (tex != null) {
-                    pair.second.setParameter(
+                    slot.materialInstance.setParameter(
                         "uUseTexture",
                         TextureRebindLogic.resolveLitColorUseFlag(
                             hasTexture = true,
                             requiresShaderSrgbDecode = tex.requiresShaderSrgbDecode,
                         ),
                     )
-                    pair.second.setParameter("uTexture", tex.texture, materials.sampler)
-                    particleTextureApplied += key
-                    particleBatchTextures[key] = tex.texture
-                } else if (sprites.isNotEmpty()) {
+                    slot.materialInstance.setParameter("uTexture", tex.texture, materials.sampler)
+                    slot.textureApplied = true
+                    slot.boundTexture = tex.texture
+                } else if (sprites != null && sprites.isNotEmpty) {
                     gpuTextures.enqueuePriority(
-                        key.first,
+                        slot.textureId,
                         PriorityTextureLoadQueue.TIER_WORLD_NEAR,
                         0f,
                         targetMaxDimension = 256,
@@ -13390,10 +13425,10 @@ class WorldRenderer(
             }
             val readyToDraw = FilamentRenderPolicy.shouldRenderParticleBatch(
                 hasRequestedTexture = needsTexture,
-                textureResident = key in particleTextureApplied,
+                textureResident = slot.textureApplied,
             )
-            val drawnSprites = if (readyToDraw) sprites else emptyList()
-            total += pair.first.update(
+            val drawnSprites = if (readyToDraw) sprites else null
+            total += slot.batch.update(
                 drawnSprites,
                 -l[0],
                 -l[1],
@@ -13401,9 +13436,9 @@ class WorldRenderer(
                 u[0],
                 u[1],
                 u[2],
-                particleEye.x,
-                particleEye.y,
-                particleEye.z,
+                eyeX,
+                eyeY,
+                eyeZ,
                 irradianceR = irrR,
                 irradianceG = irrG,
                 irradianceB = irrB,
@@ -13413,19 +13448,15 @@ class WorldRenderer(
     }
 
     private fun destroyParticleBatches(touchTextures: Boolean = true) {
-        if (touchTextures) {
-            for (key in particleBatchTextures.keys) {
-                gpuTextures.touch(key.first)
+        for (i in 0 until particleBatches.size) {
+            val slot = particleBatches[i]
+            if (touchTextures && slot.boundTexture != null) {
+                gpuTextures.touch(slot.textureId)
             }
-        }
-        for ((batch, mi) in particleBatches.values) {
-            batch.destroy()
-            engine.destroyMaterialInstance(mi)
+            slot.batch.destroy()
+            engine.destroyMaterialInstance(slot.materialInstance)
         }
         particleBatches.clear()
-        particleTextureApplied.clear()
-        particleBatchTextures.clear()
-        particleBatchDepthTextures.clear()
     }
 
     private fun rebindParticleBatchTexture(
@@ -13433,30 +13464,24 @@ class WorldRenderer(
         replacement: Texture?,
         replacementRequiresShaderSrgbDecode: Boolean = false,
     ) {
-        val it = particleBatchTextures.entries.iterator()
-        while (it.hasNext()) {
-            val entry = it.next()
-            if (entry.value !== oldTexture) continue
-            val pair = particleBatches[entry.key]
-            if (pair != null) {
-                if (replacement != null) {
-                    pair.second.setParameter(
-                        "uUseTexture",
-                        TextureRebindLogic.resolveLitColorUseFlag(
-                            hasTexture = true,
-                            requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
-                        ),
-                    )
-                    pair.second.setParameter("uTexture", replacement, materials.sampler)
-                    entry.setValue(replacement)
-                } else {
-                    pair.second.setParameter("uUseTexture", 0f)
-                    pair.second.setParameter("uTexture", materials.white, materials.sampler)
-                    particleTextureApplied.remove(entry.key)
-                    it.remove()
-                }
+        for (i in 0 until particleBatches.size) {
+            val slot = particleBatches[i]
+            if (slot.boundTexture !== oldTexture) continue
+            if (replacement != null) {
+                slot.materialInstance.setParameter(
+                    "uUseTexture",
+                    TextureRebindLogic.resolveLitColorUseFlag(
+                        hasTexture = true,
+                        requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                    ),
+                )
+                slot.materialInstance.setParameter("uTexture", replacement, materials.sampler)
+                slot.boundTexture = replacement
             } else {
-                it.remove()
+                slot.materialInstance.setParameter("uUseTexture", 0f)
+                slot.materialInstance.setParameter("uTexture", materials.white, materials.sampler)
+                slot.textureApplied = false
+                slot.boundTexture = null
             }
         }
     }
@@ -14007,8 +14032,11 @@ class WorldRenderer(
         terrain.collectActiveTextures(active)
         environmentRenderer.collectActiveTextures(active)
         waterPrimRenderer.collectActiveTextures(active)
-        for (key in particleBatchTextures.keys) {
-            active += key.first
+        for (i in 0 until particleBatches.size) {
+            val slot = particleBatches[i]
+            if (slot.boundTexture != null) {
+                active += slot.textureId
+            }
         }
         activeBoundProjector?.texture?.let { active += it }
         return active
@@ -14446,7 +14474,7 @@ class WorldRenderer(
         sculptCache.destroyAll { it.destroy(engine) }
         destroyParticleBatches(touchTextures = false)
         particleStepCoordinator.clear()
-        particleStepGroups.clear()
+        particleStepBatches.clear()
         predictivePreloadCoordinator.clearWarmQueue()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
@@ -14576,10 +14604,8 @@ class WorldRenderer(
         lightSyncGate.invalidate()
         clearLightSyncScratch()
         particleBatches.clear()
-        particleTextureApplied.clear()
-        particleBatchTextures.clear()
         particleStepCoordinator.clear()
-        particleStepGroups.clear()
+        particleStepBatches.clear()
         predictivePreloadCoordinator.clearWarmQueue()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null

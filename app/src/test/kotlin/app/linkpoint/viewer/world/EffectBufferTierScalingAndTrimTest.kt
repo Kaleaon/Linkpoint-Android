@@ -8,7 +8,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.CategoryBeacon
-import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -151,17 +151,19 @@ class EffectBufferTierScalingAndTrimTest {
         assertEquals(3_276, packer.indexBufferCapacityBytes)
 
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
-        val excessSprites = List(400) { i ->
-            ParticleSprite(
+        val excessBatches = ParticleBatchSet(1)
+        val excessBuf = excessBatches.getOrCreate(UUID(0L, 1L), emissive = false, expectedAdditionalSprites = 400)
+        for (i in 0 until 400) {
+            excessBuf.add(
                 x = i.toFloat(),
                 y = 2f,
                 z = 3f,
-                sizeX = 1f,
-                sizeY = 1f,
                 r = 1f,
                 g = 1f,
                 b = 1f,
                 a = 1f,
+                sizeX = 1f,
+                sizeY = 1f,
             )
         }
         val excessBeacons = List(32) { i ->
@@ -175,7 +177,7 @@ class EffectBufferTierScalingAndTrimTest {
 
         val totalQuads = packer.packFrame(
             outBuffer = buffer,
-            particleBatches = mapOf((UUID(0L, 1L) to false) to excessSprites),
+            particleBatches = excessBatches,
             beacon = WorldBeacon(label = "Goal", position = Vec3(0f, 0f, 0f)),
             categoryBeacons = excessBeacons,
             rx = 1f,
@@ -219,7 +221,7 @@ class EffectBufferTierScalingAndTrimTest {
             env.drawParticlesAndBeacon(
                 program = dummyProgram,
                 viewProj = FloatArray(16),
-                particleBatches = emptyMap(),
+                particleBatches = ParticleBatchSet.EMPTY,
                 beacon = null,
                 rx = 1f,
                 ry = 0f,

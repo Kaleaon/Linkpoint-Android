@@ -75,7 +75,7 @@ import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
-import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PlanarUvProjector
@@ -4002,20 +4002,23 @@ class GlesWorldRenderer(
         }
     }
 
-    private val particleBatches = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
+    private val particleBatches = ParticleBatchSet()
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
         val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
-        val particleEye = activeFrameCubemapToken.pose?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
+        val activeCubemapEye = activeFrameCubemapToken.pose?.eye
+        val eyeX = activeCubemapEye?.x ?: camPos[0]
+        val eyeY = activeCubemapEye?.y ?: camPos[1]
+        val eyeZ = activeCubemapEye?.z ?: camPos[2]
         val result = particleStepCoordinator.step(
             dt = dt,
             scene = session.scene,
-            camX = particleEye.x,
-            camY = particleEye.y,
-            camZ = particleEye.z,
+            camX = eyeX,
+            camY = eyeY,
+            camZ = eyeZ,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             filter = effectiveFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
@@ -4037,7 +4040,7 @@ class GlesWorldRenderer(
                     isRigged = drawn[o.localId]?.isRiggedAttachment == true,
                 )?.let { it.first to it.second }
             },
-            outGroups = particleBatches,
+            outBatches = particleBatches,
             onSpritesEmitted = { textureId, d2 ->
                 if (textureId != FaceAppearance.NULL_ID &&
                     textureId != FaceAppearance.BLANK_ID &&
@@ -4054,7 +4057,7 @@ class GlesWorldRenderer(
             },
             griefGuard = griefGuard,
         )
-        if (particleBatches.isNotEmpty()) {
+        if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)
             textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
         }
@@ -4720,7 +4723,7 @@ class GlesWorldRenderer(
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
-        if (particleBatches.isNotEmpty() || activeBeacon != null || categoryBeacons.isNotEmpty()) {
+        if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty()) {
             val rx = viewMat[0]
             val ry = viewMat[4]
             val rz = viewMat[8]
@@ -6907,8 +6910,8 @@ class GlesWorldRenderer(
         }
         envPasses?.collectActiveTextures(active)
         hudPass?.collectActiveTextures(active)
-        for (key in particleBatches.keys) {
-            active += key.first
+        for (i in 0 until particleBatches.batchCount) {
+            active += particleBatches.textureIdAt(i)
         }
         return active
     }
