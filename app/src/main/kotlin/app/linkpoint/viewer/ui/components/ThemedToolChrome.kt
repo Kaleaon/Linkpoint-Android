@@ -658,6 +658,7 @@ internal fun PanelSpineContainer(
 internal enum class ChromeSurfaceDecorationKind {
     FROSTED,
     GLOSS,
+    AQUA_PORCELAIN,
     BEVEL,
     STANDARD,
 }
@@ -673,6 +674,8 @@ internal fun resolveChromeSurfaceDecorationKind(
     }
 
     SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+
+    SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
 
     SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
 
@@ -702,6 +705,7 @@ internal fun chromeSurfaceUsesShaderBackdrop(
     ChromeSurfaceDecorationKind.GLOSS,
     -> true
 
+    ChromeSurfaceDecorationKind.AQUA_PORCELAIN,
     ChromeSurfaceDecorationKind.BEVEL,
     ChromeSurfaceDecorationKind.STANDARD,
     -> false
@@ -748,6 +752,14 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = glossCornerRadius,
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
+            )
+        }
+
+        SurfaceTreatment.AQUA_PORCELAIN -> {
+            val porcelainCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            macAquaPorcelainSurface(
+                cornerRadius = porcelainCornerRadius,
+                bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
             )
         }
 

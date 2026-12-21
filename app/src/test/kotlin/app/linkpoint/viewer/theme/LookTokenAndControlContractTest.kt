@@ -385,7 +385,8 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.ORBITAL))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.PSP_XMB))
-        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.FRUTIGER_AERO))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
     }
@@ -1284,6 +1285,7 @@ class LookTokenAndControlContractTest {
             val expected = when (LookResolver.surfaceTreatmentFor(pack)) {
                 SurfaceTreatment.FROSTED -> ChromeSurfaceDecorationKind.FROSTED
                 SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+                SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
                 SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
                 SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
             }
@@ -1305,7 +1307,7 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
@@ -1712,17 +1714,15 @@ class LookTokenAndControlContractTest {
         val shaderPacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.MAC_AQUA,
             LayoutPacks.ORBITAL,
             LayoutPacks.PSP_XMB,
             LayoutPacks.FRUTIGER_AERO,
         )
         assertEquals(
-            "Expected all six FROSTED and GLOSS packs",
+            "Expected all five FROSTED and GLOSS shader-backed packs",
             setOf(
                 NavChrome.BOTTOM_DOCK,
                 NavChrome.LIQUID_GLASS,
-                NavChrome.MAC_AQUA,
                 NavChrome.ORBITAL_HUD,
                 NavChrome.PSP_XMB,
                 NavChrome.FRUTIGER_AERO,

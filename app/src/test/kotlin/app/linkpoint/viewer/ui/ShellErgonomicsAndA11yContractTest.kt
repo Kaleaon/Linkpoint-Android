@@ -162,6 +162,24 @@ class ShellErgonomicsAndA11yContractTest {
             resolveShellChromeElevation(
                 shadowPolicy = ShadowPolicy.ELEVATED,
                 cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
                 surfaceTreatment = SurfaceTreatment.STANDARD,
                 glassEnabled = true,
             ),
