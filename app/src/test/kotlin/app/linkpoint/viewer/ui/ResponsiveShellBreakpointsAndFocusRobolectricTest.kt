@@ -592,6 +592,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
                 val _ = composeRule.onNodeWithTag(compactTag).assertExists()
                 composeRule.onNodeWithTag(wideTag).assertDoesNotExist()
+                if (chrome == NavChrome.ORBITAL_HUD) {
+                    val dockBounds = composeRule.onNodeWithTag(compactTag).getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Orbital compact dock left ${dockBounds.left} must be >= 0.dp (glass=$effectsEnabled)",
+                        dockBounds.left >= -0.5.dp,
+                    )
+                    assertTrue(
+                        "Orbital compact dock right ${dockBounds.right} must fit within 360.dp (glass=$effectsEnabled)",
+                        dockBounds.right <= 360.5.dp,
+                    )
+                    for (dest in NavDestination.COMPACT_ITEMS) {
+                        val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                        val _ = tabNode.assertExists()
+                        val tabBounds = tabNode.getUnclippedBoundsInRoot()
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp (glass=$effectsEnabled)",
+                            tabBounds.height >= 47.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} width ${tabBounds.width} must be >= 48.dp (glass=$effectsEnabled)",
+                            tabBounds.width >= 47.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} top ${tabBounds.top} must not clip above dock ${dockBounds.top} (glass=$effectsEnabled)",
+                            tabBounds.top >= dockBounds.top - 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} bottom ${tabBounds.bottom} must not clip below dock ${dockBounds.bottom} (glass=$effectsEnabled)",
+                            tabBounds.bottom <= dockBounds.bottom + 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} left ${tabBounds.left} must not clip left of dock ${dockBounds.left} (glass=$effectsEnabled)",
+                            tabBounds.left >= dockBounds.left - 0.5.dp,
+                        )
+                        assertTrue(
+                            "Orbital compact tab ${dest.testTagKey} right ${tabBounds.right} must not clip right of dock ${dockBounds.right} (glass=$effectsEnabled)",
+                            tabBounds.right <= dockBounds.right + 0.5.dp,
+                        )
+                    }
+                }
                 val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
                 composeRule.waitForIdle()
                 assertEquals("$chrome compact tab click (glass=$effectsEnabled)", NavDestination.FRIENDS, selected)

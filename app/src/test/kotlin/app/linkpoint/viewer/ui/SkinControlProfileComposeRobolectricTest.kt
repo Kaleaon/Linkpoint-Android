@@ -96,6 +96,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.ORBITAL.key to "login_header_orbital",
         )
         app.host.setLayout(packToTag.first().first)
 
