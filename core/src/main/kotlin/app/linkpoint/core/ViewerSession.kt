@@ -5827,6 +5827,9 @@ class ViewerSession(
             emptyList()
         }
         replaceCircuitJobs(restoredJobs).forEach { it.cancel() }
+        if (previous != null && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+        }
     }
 
     /**
@@ -36102,6 +36105,8 @@ class ViewerSession(
                 presenceInactivityJob = null
                 drainPresenceInactivityWake()
             }
+        } else if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+            syncPresenceInactivityMonitor()
         }
         return cancelledJob
     }
