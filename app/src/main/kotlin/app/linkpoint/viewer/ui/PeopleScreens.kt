@@ -972,7 +972,7 @@ fun PeopleHubScreen(host: ViewerHost) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
@@ -1624,7 +1624,6 @@ private fun PendingFriendRequestsBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FriendListCard(
     friend: Friend,
@@ -1868,7 +1867,6 @@ private fun FriendListCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FriendDetailSheetContent(
     host: ViewerHost,
@@ -3729,7 +3727,6 @@ private fun RadarPlotCanvas(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarNearbyFilterHeader(
     host: ViewerHost,
@@ -4189,7 +4186,6 @@ private fun RadarNearbyFilterHeader(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.RadarObjectListSection(
     host: ViewerHost,
@@ -4707,7 +4703,6 @@ private fun ColumnScope.RadarAvatarListSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarAvatarCard(
     host: ViewerHost,
@@ -4851,7 +4846,6 @@ private fun RadarAvatarCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (isFriend || blocked || resolvedSet.sets.isNotEmpty()) {
-                                @OptIn(ExperimentalLayoutApi::class)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -5229,7 +5223,6 @@ private fun RadarAvatarCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarAvatarModerationPanel(
     host: ViewerHost,
@@ -5745,7 +5738,6 @@ private fun RadarMarkerIcon(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RadarShapeLegend(
     friendColor: Color,
