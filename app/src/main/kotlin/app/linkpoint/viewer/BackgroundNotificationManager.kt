@@ -47,6 +47,7 @@ import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.notifications.MarkAsReadRequest
+import app.linkpoint.viewer.ui.NotecardReaderLogic
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -198,6 +199,9 @@ data class BackgroundNotificationStrings(
     val offerTeleportRequest: (fromName: String, text: String) -> String = { from, text -> "Teleport request from $from: $text" },
     val offerFriend: (fromName: String) -> String = { from -> "Friend request from $from" },
     val offerInventoryItemFallback: String = "Item",
+    val offerInventoryAssetType: (assetType: Int) -> String = { assetType ->
+        PendingOffer.assetTypeLabelFor(assetType)
+    },
     val offerInventory: (assetType: String, fromName: String, text: String) -> String = { type, from, text -> "$type from $from: $text" },
     val offerGroupInvite: (groupName: String, fromName: String) -> String = { group, from -> "Group invite to $group from $from" },
     val offerConferenceInvite: (sessionName: String, fromName: String) -> String = { session, from -> "Conference invite to $session from $from" },
@@ -249,6 +253,9 @@ data class BackgroundNotificationStrings(
                     localized.getString(R.string.notif_offer_friend, LocaleFormatters.isolateBidi(from))
                 },
                 offerInventoryItemFallback = localized.getString(R.string.notif_offer_inventory_item_fallback),
+                offerInventoryAssetType = { assetType ->
+                    localized.getString(NotecardReaderLogic.typeLabelResForAssetType(assetType))
+                },
                 offerInventory = { type, from, text ->
                     localized.getString(
                         R.string.notif_offer_inventory,
@@ -3456,7 +3463,7 @@ class BackgroundNotificationManager internal constructor(
 
                 is PendingOffer.InventoryOffer ->
                     strings.offerInventory(
-                        offer.assetTypeLabel,
+                        strings.offerInventoryAssetType(offer.assetType),
                         senderLabel(offer.fromName),
                         offer.text.ifBlank { strings.offerInventoryItemFallback },
                     )
