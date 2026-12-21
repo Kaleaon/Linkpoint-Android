@@ -2157,14 +2157,17 @@
         <item quantity="other">사진 %1$d장</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
-    <string name="world_map_photo_memory_item_label">사진 %1$d</string>
+    <string name="world_map_photo_memory_item_label">사진 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s, 사진 추억 %2$d개</item>
     </plurals>
     <string name="world_map_photo_memory_remove">일지에서 삭제</string>
+    <string name="world_map_photo_memory_remove_confirm_body">이 항목을 여행 일지에서 삭제할까요? 기기 갤러리의 원본 사진은 삭제되지 않습니다.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">사진 추억을 삭제할까요?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">텔레포트</string>
+    <string name="world_map_photo_memory_teleport_rejected">지금은 이 위치로 텔레포트를 시작할 수 없습니다.</string>
     <string name="world_map_photo_memory_title">사진 추억</string>
     <string name="world_map_places">팟캐스트</string>
     <string name="world_map_recenter_cd">지도 다시 중앙 맞춤</string>

@@ -2382,7 +2382,7 @@
         <item quantity="other">%1$d фото</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">Исходное фото удалено из галереи устройства. Показано кэшированное превью.</string>
-    <string name="world_map_photo_memory_item_label">Фото %1$d</string>
+    <string name="world_map_photo_memory_item_label">Фото %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Открыть фотовоспоминание</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d фотовоспоминание</item>
@@ -2391,8 +2391,11 @@
         <item quantity="other">%1$s, %2$d фотовоспоминаний</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Удалить из дневника</string>
+    <string name="world_map_photo_memory_remove_confirm_body">Удалить эту запись из дневника путешествий? Исходное фото в галерее устройства не будет удалено.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">Удалить фотовоспоминание?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Телепорт</string>
+    <string name="world_map_photo_memory_teleport_rejected">Сейчас не удалось начать телепортацию в это место.</string>
     <string name="world_map_photo_memory_title">Фотовоспоминание</string>
     <string name="world_map_places">Места</string>
     <string name="world_map_recenter_cd">Центрировать карту</string>

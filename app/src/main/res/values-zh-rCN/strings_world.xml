@@ -2157,14 +2157,17 @@
         <item quantity="other">%1$d 张照片</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
-    <string name="world_map_photo_memory_item_label">照片 %1$d</string>
+    <string name="world_map_photo_memory_item_label">照片 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">打开照片回忆</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s，%2$d 条照片回忆</item>
     </plurals>
     <string name="world_map_photo_memory_remove">从日志移除</string>
+    <string name="world_map_photo_memory_remove_confirm_body">要从旅行日志中移除此条目吗？设备相册中的原始照片不会被删除。</string>
+    <string name="world_map_photo_memory_remove_confirm_title">移除照片记忆？</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">传送</string>
+    <string name="world_map_photo_memory_teleport_rejected">目前无法启动前往此位置的传送。</string>
     <string name="world_map_photo_memory_title">照片回忆</string>
     <string name="world_map_places">地点</string>
     <string name="world_map_recenter_cd">地图居中</string>

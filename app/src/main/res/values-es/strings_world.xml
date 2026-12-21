@@ -2307,7 +2307,7 @@
         <item quantity="other">%1$d fotos</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">La foto original se eliminó de la galería del dispositivo. Mostrando vista previa en caché.</string>
-    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Abrir recuerdo fotográfico</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d recuerdo fotográfico</item>
@@ -2315,8 +2315,11 @@
         <item quantity="other">%1$s, %2$d recuerdos fotográficos</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Quitar del diario</string>
+    <string name="world_map_photo_memory_remove_confirm_body">¿Quitar esta entrada de tu diario de viajes? La foto original en la galería de tu dispositivo no se eliminará.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">¿Quitar recuerdo fotográfico?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Teletransportar</string>
+    <string name="world_map_photo_memory_teleport_rejected">No se puede iniciar el teletransporte a esta ubicación ahora mismo.</string>
     <string name="world_map_photo_memory_title">Recuerdo fotográfico</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_recenter_cd">Centrar mapa</string>

@@ -2307,7 +2307,7 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">La photo d\'origine a été supprimée de la galerie. Aperçu en cache affiché.</string>
-    <string name="world_map_photo_memory_item_label">Photo %1$d</string>
+    <string name="world_map_photo_memory_item_label">Photo %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Ouvrir le souvenir photo</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d souvenir photo</item>
@@ -2315,8 +2315,11 @@
         <item quantity="other">%1$s, %2$d souvenirs photo</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Retirer du journal</string>
+    <string name="world_map_photo_memory_remove_confirm_body">Retirer cette entrée de votre journal de voyage ? La photo d\'origine dans la galerie de votre appareil ne sera pas supprimée.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">Retirer le souvenir photo ?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Téléporter</string>
+    <string name="world_map_photo_memory_teleport_rejected">Impossible de lancer la téléportation vers cet emplacement pour le moment.</string>
     <string name="world_map_photo_memory_title">Souvenir photo</string>
     <string name="world_map_places">Lieux</string>
     <string name="world_map_recenter_cd">Recentrer la carte</string>

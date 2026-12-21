@@ -2532,7 +2532,7 @@
         <item quantity="other">%1$d صورة</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">تمت إزالة الصورة الأصلية من معرض الجهاز. يتم عرض المعاينة المخزنة.</string>
-    <string name="world_map_photo_memory_item_label">صورة %1$d</string>
+    <string name="world_map_photo_memory_item_label">صورة %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">فتح ذكرى الصورة</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="zero">%1$s، %2$d ذكرى صورة</item>
@@ -2543,8 +2543,11 @@
         <item quantity="other">%1$s، %2$d ذكرى صورة</item>
     </plurals>
     <string name="world_map_photo_memory_remove">إزالة من السجل</string>
+    <string name="world_map_photo_memory_remove_confirm_body">هل تريد إزالة هذا الإدخال من سجل الرحلات؟ لن يتم حذف الصورة الأصلية في معرض جهازك.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">إزالة ذكرى الصورة؟</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">انتقال فوري</string>
+    <string name="world_map_photo_memory_teleport_rejected">يتعذر بدء الانتقال الفوري إلى هذا الموقع حاليًا.</string>
     <string name="world_map_photo_memory_title">ذكرى صورة</string>
     <string name="world_map_places">الأماكن</string>
     <string name="world_map_recenter_cd">إعادة توسيط الخريطة</string>
