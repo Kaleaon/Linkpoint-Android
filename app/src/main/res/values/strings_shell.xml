@@ -933,6 +933,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Sent %1$d report; %2$d remain queued.</item>
         <item quantity="other">Sent %1$d reports; %2$d remain queued.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Remote bug report upload disabled in test environment.</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_cancel_action">Cancel</string>

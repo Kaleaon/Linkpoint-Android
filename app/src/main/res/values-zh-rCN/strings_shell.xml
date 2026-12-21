@@ -890,6 +890,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">已发送 %1$d 份报告；%2$d 份仍在队列中。</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">测试环境中已禁用远程错误报告上传。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
     <string name="shell_cancel_action">取消</string>

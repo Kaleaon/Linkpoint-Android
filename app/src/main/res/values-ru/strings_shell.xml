@@ -1007,6 +1007,7 @@
         <item quantity="many">Отправлено %1$d отчётов; в очереди осталось: %2$d.</item>
         <item quantity="other">Отправлено %1$d отчёта; в очереди осталось: %2$d.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Удалённая загрузка отчётов об ошибках отключена в тестовой среде.</string>
     <string name="shell_bug_report_viewer">Вьювер: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Что вы делали? (необязательно)</string>
     <string name="shell_cancel_action">Отмена</string>

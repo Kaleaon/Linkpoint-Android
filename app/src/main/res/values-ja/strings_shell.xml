@@ -890,6 +890,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">%1$d 件のレポートを送信しました。%2$d 件がキューに残っています。</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">テスト環境ではリモートのバグレポートアップロードが無効です。</string>
     <string name="shell_bug_report_viewer">ビューア: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">何をしたの?(オプション)</string>
     <string name="shell_cancel_action">キャンセル</string>

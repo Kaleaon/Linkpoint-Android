@@ -890,6 +890,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">보고서 %1$d개를 전송했습니다. %2$d개가 대기열에 남아 있습니다.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">테스트 환경에서는 원격 버그 보고서 업로드가 비활성화되어 있습니다.</string>
     <string name="shell_bug_report_viewer">구경꾼: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">무엇을 하고 계신가요? (선택 사항)</string>
     <string name="shell_cancel_action">취소</string>

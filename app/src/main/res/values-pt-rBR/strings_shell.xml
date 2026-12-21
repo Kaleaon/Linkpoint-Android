@@ -968,6 +968,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d relatórios enviados; %2$d continuam na fila.</item>
         <item quantity="other">%1$d relatórios enviados; %2$d continuam na fila.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Upload remoto de relatórios de bug desativado no ambiente de teste.</string>
     <string name="shell_bug_report_viewer">Visualizador: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">O que você estava fazendo?</string>
     <string name="shell_cancel_action">Cancelar</string>

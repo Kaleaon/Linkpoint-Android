@@ -968,6 +968,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Inviati %1$d rapporti; %2$d restano in coda.</item>
         <item quantity="other">Inviati %1$d rapporti; %2$d restano in coda.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Caricamento remoto delle segnalazioni di bug disattivato nell’ambiente di test.</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Cosa stavi facendo? (facoltativo)</string>
     <string name="shell_cancel_action">Annulla</string>
