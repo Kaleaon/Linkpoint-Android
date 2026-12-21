@@ -690,5 +690,30 @@ class ShellErgonomicsAndA11yContractTest {
             "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
                 "glassEnabled = glassEnabled" in audioBarSrc,
         )
+
+        // 10. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
+        //     keeps its single top editorial rule derived from chromeRuleWidth/borderWidth, and
+        //     tints active compact tab icons and labels with cs.primary.
+        val pressBody = sliceFunction(rootSrc, "private fun PressEditorialShell(")
+        assertNull(
+            "PressEditorialShell ShellBottomBarContainer must omit border = so only the top editorial divider renders",
+            Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(pressBody),
+        )
+        assertTrue(
+            "PressEditorialShell must keep borderWidth, chromeRuleWidth, and top ThemedHorizontalDivider",
+            "borderWidth" in pressBody &&
+                "chromeRuleWidth" in pressBody &&
+                "ThemedHorizontalDivider(thickness = chromeRuleWidth)" in pressBody,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab icon must use cs.primary tint",
+            Regex("""ShellBadgedTabIcon\([\s\S]*?tint\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab label must use cs.primary color",
+            Regex("""localizedTabLabel\(dest\)[\s\S]*?color\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
     }
 }
