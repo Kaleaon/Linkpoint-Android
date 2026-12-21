@@ -317,7 +317,7 @@ class ThemedToolPanelStyleTest {
                     )
                 }
 
-                SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                SurfaceTreatment.AQUA_PORCELAIN, SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
                     assertFalse("${pack.key} must not use shader backdrop", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} must keep resolved.panelSurface", resolved.panelSurface, style.containerColor)
                     assertEquals(
@@ -325,6 +325,15 @@ class ThemedToolPanelStyleTest {
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
                     )
+                    if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        val elevated = chromeElevationFor(
+                            shadowPolicy = style.shadowPolicy,
+                            elevatedShadow = 8.dp,
+                            bevelShadow = 2.dp,
+                            isTransparentSurface = style.containerColor == Color.Transparent,
+                        )
+                        assertEquals("${pack.key} AQUA_PORCELAIN must preserve elevated shadow", 8.dp, elevated.shadow)
+                    }
                 }
             }
         }
