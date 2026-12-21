@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -228,7 +227,6 @@ internal object BuildStudioFeaturesLogic {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioFeaturesTab(
     host: ViewerHost,

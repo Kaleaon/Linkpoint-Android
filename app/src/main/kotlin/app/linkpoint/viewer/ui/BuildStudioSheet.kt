@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -33,11 +32,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
@@ -62,7 +59,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -1028,7 +1024,7 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -1058,20 +1054,20 @@ fun BuildStudioSheet(
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
-    val propsMap by session.objectProperties.collectAsState()
-    val groups by session.groups.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val taskInventories by session.taskInventories.collectAsState()
-    val taskInventoryStates by session.taskInventoryStates.collectAsState()
-    val scriptStatusMap by session.scriptRunningStates.collectAsState()
-    val inventoryState by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
-    val capabilities by session.capabilities.collectAsState()
-    val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val taskInventories by session.taskInventories.collectAsStateWithLifecycle()
+    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
+    val scriptStatusMap by session.scriptRunningStates.collectAsStateWithLifecycle()
+    val inventoryState by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val sceneStructuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
@@ -1114,7 +1110,7 @@ fun BuildStudioSheet(
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
     val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
-    val activeGroupId by session.activeGroupId.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val canModifyObject =
         remember(inspectInfo, session.selfId, activeGroupId) {
             ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
@@ -1149,7 +1145,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.ALIGN,
             )
         }
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val hasSelectedObject = selectedObject != null
     var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
     var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
@@ -1189,7 +1185,7 @@ fun BuildStudioSheet(
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
-    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
     }
@@ -1244,10 +1240,14 @@ fun BuildStudioSheet(
         }
     }
 
-    LaunchedEffect(selectedObjectId, activeTab, isConnected) {
+    val selectedTaskInventoryMissing = objId != null && taskInventories[objId] == null && taskInventoryStates[objId] == null
+    LaunchedEffect(selectedObjectId, activeTab, isConnected, selectedTaskInventoryMissing) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            val _ = runConnectedSessionAction(session) {
-                session.requestTaskInventory(selectedObject.localId)
+            val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
+            if (selectedTaskInventoryMissing || !alreadyLoading) {
+                val _ = runConnectedSessionAction(session) {
+                    session.requestTaskInventory(selectedObject.localId)
+                }
             }
         }
     }
@@ -1289,7 +1289,7 @@ fun BuildStudioSheet(
     val initialEuler = remember(selectedObjectId, baselineRotation) {
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
-    val gridSettings by host.buildGridSettings.collectAsState()
+    val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
     val posSizeDecimals = gridSettings.decimalPrecision
     val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
         1
@@ -2382,7 +2382,6 @@ private class BuildStudioTransformFields(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioCreateTab(
     session: ViewerSession,
@@ -2569,7 +2568,6 @@ internal fun BuildStudioCreateTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioObjectTab(
     host: ViewerHost,
@@ -2644,7 +2642,7 @@ private fun BuildStudioObjectTab(
         onStatus = onStatus,
     )
 
-    val transformClipboard by host.buildTransformClipboard.collectAsState()
+    val transformClipboard by host.buildTransformClipboard.collectAsStateWithLifecycle()
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
     val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
     val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
@@ -3710,7 +3708,6 @@ private fun BuildStudioLockedFlagToggle(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioClickActionSection(
     session: ViewerSession,
@@ -3822,7 +3819,6 @@ private fun BuildStudioGroupDeedDialogs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioGroupDeedSection(
     inspectInfo: ObjectInspectInfo?,
@@ -4533,7 +4529,6 @@ private enum class BulkScriptAction {
     STOP_ALL,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioContentsTab(
     host: ViewerHost,
@@ -4560,7 +4555,7 @@ internal fun BuildStudioContentsTab(
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
-    val activeGroupId by session.activeGroupId.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val canModify =
         remember(inspectInfo, session.selfId, activeGroupId) {
             ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
@@ -4773,7 +4768,6 @@ internal fun BuildStudioContentsTab(
             }
         val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
         val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
-        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4841,25 +4835,26 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_and_wear))
             }
         }
-        if (copyWearFeedback is AsyncActionFeedback.Running) {
-            val runningLabel = copyWearFeedback.label
-                ?.takeIf { it.isNotBlank() }
-                ?: copyingContentsLabel
-            LinkpointLoadingState(
-                layout = LinkpointLoadingLayout.Inline,
-                label = runningLabel,
-                modifier = Modifier.testTag("contents_copying_indicator"),
-            )
-        } else {
-            LinkpointInlineStatusBanner(
-                feedback = copyWearFeedback,
-                onDismiss = {
-                    onClearCopyWearError()
-                    host.dismissUnpackProgress()
-                },
-                testTag = "contents_copy_wear_feedback",
-            )
-        }
+    }
+    if (copyWearFeedback is AsyncActionFeedback.Running) {
+        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
+        val runningLabel = copyWearFeedback.label
+            ?.takeIf { it.isNotBlank() }
+            ?: copyingContentsLabel
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = runningLabel,
+            modifier = Modifier.testTag("contents_copying_indicator"),
+        )
+    } else {
+        LinkpointInlineStatusBanner(
+            feedback = copyWearFeedback,
+            onDismiss = {
+                onClearCopyWearError()
+                host.dismissUnpackProgress()
+            },
+            testTag = "contents_copy_wear_feedback",
+        )
     }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
@@ -4919,7 +4914,7 @@ internal fun BuildStudioContentsTab(
             }
         }
 
-        loadState is TaskInventoryLoadState.Loading || items == null -> {
+        items == null -> {
             Text(
                 stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
                 style = MaterialTheme.typography.bodySmall,
@@ -5177,7 +5172,13 @@ internal fun BuildStudioContentsTab(
                             ) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
-                                    contentDescription = stringResource(R.string.world_build_copy_to_inventory_cd),
+                                    contentDescription = stringResource(
+                                        if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
+                                            R.string.world_build_move_to_inventory_cd
+                                        } else {
+                                            R.string.world_build_copy_to_inventory_cd
+                                        },
+                                    ),
                                     tint = cs.primary,
                                 )
                             }
@@ -5309,7 +5310,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
     }
 }
 
-private fun handleTaskItemCopyOutcome(
+internal fun handleTaskItemCopyOutcome(
     outcome: TaskItemCopyResult,
     itemName: String,
     context: Context,
@@ -5317,7 +5318,12 @@ private fun handleTaskItemCopyOutcome(
 ) {
     when (outcome) {
         is TaskItemCopyResult.Verified -> {
-            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+            val statusRes = if (outcome.wasMoved) {
+                R.string.world_build_studio_status_moved_to_inventory
+            } else {
+                R.string.world_build_studio_status_copied_to_inventory
+            }
+            onStatus(context.getString(statusRes, itemName), false)
         }
 
         is TaskItemCopyResult.PermissionDenied -> {
@@ -5379,7 +5385,6 @@ private fun BuildStudioStatusBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioTargetFaceSelector(
     faceIdx: Int,
@@ -5431,7 +5436,6 @@ private fun BuildStudioTargetFaceSelector(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioTextureTab(
     host: ViewerHost,
@@ -5458,7 +5462,7 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsState()
+    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -7119,287 +7123,6 @@ private fun BuildStudioPbrSection(
 }
 
 @Composable
-private fun BuildStudioPbrColorCards(
-    baseR: Float,
-    baseG: Float,
-    baseB: Float,
-    emissiveR: Float,
-    emissiveG: Float,
-    emissiveB: Float,
-    controlsEnabled: Boolean,
-    colorSampler: BuildStudioColorSamplerState?,
-    onBaseChange: (Float, Float, Float) -> Unit,
-    onEmissiveChange: (Float, Float, Float) -> Unit,
-    onCommitBase: (FloatArray) -> Unit,
-    onCommitEmissive: (FloatArray) -> Unit,
-) {
-    PbrColorCard(
-        title = stringResource(R.string.world_build_studio_pbr_base_color),
-        r = baseR,
-        g = baseG,
-        b = baseB,
-        enabled = controlsEnabled,
-        onRChange = { onBaseChange(it, baseG, baseB) },
-        onGChange = { onBaseChange(baseR, it, baseB) },
-        onBChange = { onBaseChange(baseR, baseG, it) },
-        onCommit = { onCommitBase(floatArrayOf(baseR, baseG, baseB)) },
-        testTagPrefix = "build_pbr_base_color",
-        colorTarget = ColorSamplingTarget.LINEAR_PBR,
-        colorSampler = colorSampler,
-        onApplySampledColor = { rgb ->
-            onBaseChange(rgb[0], rgb[1], rgb[2])
-            onCommitBase(rgb)
-        },
-    )
-    PbrColorCard(
-        title = stringResource(R.string.world_build_studio_pbr_emissive_color),
-        r = emissiveR,
-        g = emissiveG,
-        b = emissiveB,
-        enabled = controlsEnabled,
-        onRChange = { onEmissiveChange(it, emissiveG, emissiveB) },
-        onGChange = { onEmissiveChange(emissiveR, it, emissiveB) },
-        onBChange = { onEmissiveChange(emissiveR, emissiveG, it) },
-        onCommit = { onCommitEmissive(floatArrayOf(emissiveR, emissiveG, emissiveB)) },
-        testTagPrefix = "build_pbr_emissive_color",
-        colorTarget = ColorSamplingTarget.LINEAR_PBR,
-        colorSampler = colorSampler,
-        onApplySampledColor = { rgb ->
-            onEmissiveChange(rgb[0], rgb[1], rgb[2])
-            onCommitEmissive(rgb)
-        },
-    )
-}
-
-@Composable
-internal fun PbrColorCard(
-    title: String,
-    r: Float,
-    g: Float,
-    b: Float,
-    enabled: Boolean,
-    onRChange: (Float) -> Unit,
-    onGChange: (Float) -> Unit,
-    onBChange: (Float) -> Unit,
-    onCommit: () -> Unit,
-    testTagPrefix: String,
-    colorTarget: ColorSamplingTarget = ColorSamplingTarget.DISPLAY_SRGB,
-    colorSampler: BuildStudioColorSamplerState? = null,
-    onApplySampledColor: ((FloatArray) -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
-    val swatchColor = Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
-
-    fun applySampledSrgb(srgb: SampledSrgbColor) {
-        val converted = BuildStudioColorSamplerLogic.convertForTarget(srgb, colorTarget)
-        if (onApplySampledColor != null) {
-            onApplySampledColor(converted)
-        } else {
-            onRChange(converted[0])
-            onGChange(converted[1])
-            onBChange(converted[2])
-            onCommit()
-        }
-    }
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
-        modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    val swatchShape = MaterialTheme.shapes.extraSmall
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(26.dp)
-                            .clip(swatchShape)
-                            .background(swatchColor)
-                            .border(1.dp, cs.outlineVariant, swatchShape),
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.world_build_studio_rgb_channels,
-                            BuildStudioTextureLogic.channelTo255(r),
-                            BuildStudioTextureLogic.channelTo255(g),
-                            BuildStudioTextureLogic.channelTo255(b),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
-            if (colorSampler != null) {
-                PbrColorEyedropperActionRow(
-                    enabled = enabled,
-                    colorTarget = colorTarget,
-                    colorSampler = colorSampler,
-                    testTagPrefix = testTagPrefix,
-                    onApplySrgb = ::applySampledSrgb,
-                )
-            }
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_pbr_red),
-                value = r.coerceIn(0f, 1f),
-                onValueChange = onRChange,
-                valueRange = 0f..1f,
-                enabled = enabled,
-                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
-                onValueChangeFinished = onCommit,
-                modifier = Modifier.testTag("${testTagPrefix}_r"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_pbr_green),
-                value = g.coerceIn(0f, 1f),
-                onValueChange = onGChange,
-                valueRange = 0f..1f,
-                enabled = enabled,
-                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
-                onValueChangeFinished = onCommit,
-                modifier = Modifier.testTag("${testTagPrefix}_g"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_build_studio_pbr_blue),
-                value = b.coerceIn(0f, 1f),
-                onValueChange = onBChange,
-                valueRange = 0f..1f,
-                enabled = enabled,
-                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
-                onValueChangeFinished = onCommit,
-                modifier = Modifier.testTag("${testTagPrefix}_b"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PbrColorEyedropperActionRow(
-    enabled: Boolean,
-    colorTarget: ColorSamplingTarget,
-    colorSampler: BuildStudioColorSamplerState,
-    testTagPrefix: String,
-    onApplySrgb: (SampledSrgbColor) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
-    val viewportDesc = stringResource(R.string.world_build_studio_viewport_eyedropper_cd)
-    val cameraDesc = stringResource(R.string.world_build_studio_camera_eyedropper_cd)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_eyedropper_controls"),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                enabled = enabled,
-                onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = viewportDesc }
-                    .testTag("${testTagPrefix}_viewport_eyedropper"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Colorize,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_build_studio_viewport_eyedropper_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                enabled = enabled,
-                onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = cameraDesc }
-                    .testTag("${testTagPrefix}_camera_eyedropper"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CameraAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_build_studio_camera_eyedropper_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (colorSampler.recentSwatches.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("${testTagPrefix}_recent_swatches"),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                colorSampler.recentSwatches.forEachIndexed { index, swatch ->
-                    val swatchDesc = stringResource(
-                        R.string.world_build_studio_eyedropper_swatch_cd,
-                        swatch.toHexString(),
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .audioClickable(enabled = enabled, role = Role.Button) {
-                                onApplySrgb(swatch)
-                            }
-                            .semantics { contentDescription = swatchDesc }
-                            .testTag("${testTagPrefix}_recent_swatch_$index"),
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
-                            shape = LocalLinkpointLook.current.badgeShape,
-                            borderColor = cs.outline,
-                            modifier = Modifier.size(30.dp),
-                        ) {}
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PbrTextureSlotRow(
     slotName: String,
     label: String,
@@ -7702,7 +7425,6 @@ private fun BuildStudioObjectNameDescSection(
     ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioQuickPermissionsSection(
     host: ViewerHost,
