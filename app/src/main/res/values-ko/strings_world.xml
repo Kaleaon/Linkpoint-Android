@@ -2027,6 +2027,17 @@
     <string name="world_map_home_set_success">현재 위치가 홈으로 설정되었습니다</string>
     <string name="world_map_hud_coords">그리드 %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">잘못된 숫자</string>
+    <string name="world_map_item_type_adult_event">성인 이벤트</string>
+    <string name="world_map_item_type_adult_land_for_sale">판매 중인 성인 토지</string>
+    <string name="world_map_item_type_classified">분류 광고</string>
+    <string name="world_map_item_type_general_event">일반 이벤트</string>
+    <string name="world_map_item_type_infohub">인포허브</string>
+    <string name="world_map_item_type_land_for_sale">판매 중인 토지</string>
+    <string name="world_map_item_type_moderate_event">중간 등급 이벤트</string>
+    <string name="world_map_item_type_popular_place">인기 장소</string>
+    <string name="world_map_item_type_residents">주민</string>
+    <string name="world_map_item_type_telehub">텔레허브</string>
+    <string name="world_map_item_type_unknown">지도 항목</string>
     <string name="world_map_jump_dialog_title">그리드 좌표로 이동</string>
     <string name="world_map_jump_go">이동</string>
     <string name="world_map_jump_grid_x">그리드 X (0–65535)</string>
