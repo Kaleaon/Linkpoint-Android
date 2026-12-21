@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """CI ratchet guardrail preventing new .kt source-scraping tests.
 
-Scans every module test source set (app, core, wear, mockgrid; test,
-androidTest, benchmarkTest, liveTest, settingsTest) for files that read
+Scans every module test source set (app, core, wear, mockgrid,
+macrobenchmark; test, androidTest, benchmarkTest, liveTest, settingsTest,
+and macrobenchmark/src/main/kotlin) for files that read
 production .kt source paths via readText(), readLines(), useLines, forEachLine, or Java NIO
 Files.readAllLines()/Files.readString()/Files.lines()/Files.readAllBytes(),
 enforces per-file scraping-check ceilings from
@@ -35,6 +36,7 @@ TEST_ROOT_REL_PATHS = (
     Path("core/src/liveTest/kotlin"),
     Path("mockgrid/src/test/kotlin"),
     Path("wear/src/test/kotlin"),
+    Path("macrobenchmark/src/main/kotlin"),
 )
 ROBOLECTRIC_EXAMPLE_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt"
