@@ -841,4 +841,24 @@ class McpInternetAndBridgeTest {
             )
         }
     }
+
+    @Test
+    fun `incompleteTransformGroups flags only partially provided axis groups`() {
+        // Omitted groups (0 axes) are preserved; complete groups (3 axes) are fine,
+        // including a single complete group such as position-only.
+        assertEquals(emptyList<String>(), incompleteTransformGroups(0, 0, 0))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(3, 0, 0))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(0, 3, 3))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(3, 3, 3))
+
+        // Partial groups need current values from the scene snapshot.
+        assertEquals(listOf("position (x/y/z)"), incompleteTransformGroups(1, 0, 0))
+        assertEquals(listOf("position (x/y/z)"), incompleteTransformGroups(2, 3, 3))
+        assertEquals(listOf("rotation (rotationX/Y/Z)"), incompleteTransformGroups(3, 2, 0))
+        assertEquals(listOf("scale (scaleX/Y/Z)"), incompleteTransformGroups(0, 0, 1))
+        assertEquals(
+            listOf("position (x/y/z)", "rotation (rotationX/Y/Z)", "scale (scaleX/Y/Z)"),
+            incompleteTransformGroups(1, 2, 1),
+        )
+    }
 }
