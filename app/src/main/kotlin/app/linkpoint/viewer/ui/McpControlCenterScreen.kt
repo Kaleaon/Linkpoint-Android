@@ -39,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
@@ -111,20 +111,20 @@ fun McpControlCenterScreen(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val context = LocalContext.current
-    val status by host.mcpStatus.collectAsState()
-    val accessScope by host.mcpAccessScope.collectAsState()
-    val relayState by host.mcpRelayState.collectAsState()
-    val publicUrlStored by host.mcpPublicEndpointUrl.collectAsState()
-    val relayUrlStored by host.mcpRelayUrl.collectAsState()
-    val port by host.mcpPort.collectAsState()
-    val token by host.mcpBearerToken.collectAsState()
-    val relayToken by host.mcpRelayToken.collectAsState()
-    val permissions by host.mcpPermissions.collectAsState()
-    val pending by host.mcpPendingApprovals.collectAsState()
-    val auditLog by host.mcpAuditLog.collectAsState()
-    val killEngaged by host.mcpKillSwitchEngaged.collectAsState()
-    val approvalTimeoutMs by host.mcpApprovalTimeoutMs.collectAsState()
-    val appFunctionsSync by host.appFunctionsSyncState.collectAsState()
+    val status by host.mcpStatus.collectAsStateWithLifecycle()
+    val accessScope by host.mcpAccessScope.collectAsStateWithLifecycle()
+    val relayState by host.mcpRelayState.collectAsStateWithLifecycle()
+    val publicUrlStored by host.mcpPublicEndpointUrl.collectAsStateWithLifecycle()
+    val relayUrlStored by host.mcpRelayUrl.collectAsStateWithLifecycle()
+    val port by host.mcpPort.collectAsStateWithLifecycle()
+    val token by host.mcpBearerToken.collectAsStateWithLifecycle()
+    val relayToken by host.mcpRelayToken.collectAsStateWithLifecycle()
+    val permissions by host.mcpPermissions.collectAsStateWithLifecycle()
+    val pending by host.mcpPendingApprovals.collectAsStateWithLifecycle()
+    val auditLog by host.mcpAuditLog.collectAsStateWithLifecycle()
+    val killEngaged by host.mcpKillSwitchEngaged.collectAsStateWithLifecycle()
+    val approvalTimeoutMs by host.mcpApprovalTimeoutMs.collectAsStateWithLifecycle()
+    val appFunctionsSync by host.appFunctionsSyncState.collectAsStateWithLifecycle()
 
     var showToken by remember { mutableStateOf(false) }
     var showRotateTokenConfirm by remember { mutableStateOf(false) }
@@ -1246,8 +1246,8 @@ private fun ExternalRoutineIntentSection(
     onCopyToken: (label: String, token: String) -> Unit,
 ) {
     val context = LocalContext.current
-    val enabled by host.externalRoutineIntentEnabled.collectAsState()
-    val triggerToken by host.externalRoutineTriggerToken.collectAsState()
+    val enabled by host.externalRoutineIntentEnabled.collectAsStateWithLifecycle()
+    val triggerToken by host.externalRoutineTriggerToken.collectAsStateWithLifecycle()
     ExternalRoutineIntentCard(
         enabled = enabled,
         triggerToken = triggerToken,
