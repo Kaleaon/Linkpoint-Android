@@ -96,6 +96,8 @@ internal object NativeGlesGpuTimer : GlesGpuTimerBackend {
 internal class GlesGpuTimerRing(
     maxSlots: Int = DEFAULT_MAX_SLOTS,
     private val backend: GlesGpuTimerBackend = NativeGlesGpuTimer,
+    private val maxSampleAgeNanos: Long = DEFAULT_MAX_SAMPLE_AGE_NANOS,
+    private val maxStalePolls: Int = DEFAULT_MAX_STALE_POLLS,
 ) {
     private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
     private val pendingQueryIds = IntArray(slotCount)
@@ -104,11 +106,16 @@ internal class GlesGpuTimerRing(
     private var pendingCount: Int = 0
     private var freeCount: Int = 0
     private var activeQueryId: Int = 0
+    private var lastMeasuredAtNanos: Long = 0L
+    private var pollsSinceLastCompletion: Int = 0
 
     var enabled: Boolean = false
         private set
 
     var lastMeasuredGpuNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        private set
+
+    var lastCompletedGpuNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         private set
 
     val activePendingCount: Int
@@ -137,22 +144,27 @@ internal class GlesGpuTimerRing(
     /**
      * Polls completed in-flight timer queries without blocking.
      *
-     * If `GL_GPU_DISJOINT_EXT` was raised by the GPU driver, discards all pending samples and
-     * returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]. Otherwise returns
-     * the most recent valid GPU execution duration in nanoseconds, or
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported or before
-     * any query completes. Performs zero heap allocations.
+     * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if disjoint is
+     * signaled at either point, discards all pending samples and cached state and returns
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]. Otherwise returns the
+     * bounded-age cached GPU execution duration for ADPF/pacing while recording newly completed
+     * samples separately in [lastCompletedGpuNanos] / [consumeFreshGpuExecutionNanos] so telemetry
+     * never double-counts stale samples across frames. Performs zero heap allocations.
      */
-    fun pollCompleted(): Long {
-        if (!enabled) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        if (pendingCount <= 0) return lastMeasuredGpuNanos
-
-        if (backend.checkAndClearDisjoint()) {
-            discardPendingQueries(deleteFromGl = true)
-            lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+    fun pollCompleted(nowNanos: Long = 0L): Long {
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        if (!enabled) {
+            clearMeasuredState()
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
 
+        if (backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+
+        val hadPending = pendingCount > 0
         var newestDurationNs = -1L
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
@@ -168,10 +180,46 @@ internal class GlesGpuTimerRing(
                 newestDurationNs = elapsedNs
             }
         }
+
+        if (hadPending && backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+
         if (newestDurationNs > 0L) {
+            lastCompletedGpuNanos = newestDurationNs
             lastMeasuredGpuNanos = newestDurationNs
+            lastMeasuredAtNanos = nowNanos
+            pollsSinceLastCompletion = 0
+            return newestDurationNs
+        }
+
+        if (lastMeasuredGpuNanos > 0L) {
+            pollsSinceLastCompletion++
+            val expiredByAge = maxSampleAgeNanos > 0L &&
+                nowNanos > 0L &&
+                lastMeasuredAtNanos > 0L &&
+                nowNanos > lastMeasuredAtNanos &&
+                (nowNanos - lastMeasuredAtNanos) > maxSampleAgeNanos
+            val expiredByPolls = maxStalePolls > 0 && pollsSinceLastCompletion > maxStalePolls
+            if (expiredByAge || expiredByPolls) {
+                clearMeasuredState()
+            }
         }
         return lastMeasuredGpuNanos
+    }
+
+    /**
+     * Consumes and returns the newly completed GPU duration from the most recent [pollCompleted]
+     * call for telemetry, or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no
+     * new query completed. Guarantees each completion is recorded in telemetry at most once.
+     * Performs zero heap allocations.
+     */
+    fun consumeFreshGpuExecutionNanos(): Long {
+        val fresh = lastCompletedGpuNanos
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        return if (fresh > 0L) fresh else SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
     }
 
     /**
@@ -237,7 +285,14 @@ internal class GlesGpuTimerRing(
             }
         }
         freeCount = 0
+        clearMeasuredState()
+    }
+
+    private fun clearMeasuredState() {
         lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        lastMeasuredAtNanos = 0L
+        pollsSinceLastCompletion = 0
     }
 
     private fun acquireQueryId(): Int {
@@ -275,6 +330,8 @@ internal class GlesGpuTimerRing(
 
     companion object {
         const val DEFAULT_MAX_SLOTS: Int = 4
+        const val DEFAULT_MAX_SAMPLE_AGE_NANOS: Long = 500_000_000L
+        const val DEFAULT_MAX_STALE_POLLS: Int = 4
         private const val MAX_SLOTS: Int = 8
     }
 }
