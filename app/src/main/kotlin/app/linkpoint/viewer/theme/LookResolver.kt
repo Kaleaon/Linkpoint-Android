@@ -270,9 +270,11 @@ data class ResolvedLook(
     val tileSurface: Color,
     val sectionSurface: Color,
     val panelSurface: Color,
+    val viewportOverlaySurface: Color,
     val cardContentColor: Color,
     val cardBorder: BorderStroke?,
     val panelBorder: BorderStroke?,
+    val viewportOverlayBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
     val cardTopRuleWidth: Dp,
@@ -1232,6 +1234,22 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
         }
+        val viewportOverlaySurface = if (look.card == CardStyle.FLAT) {
+            colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        } else {
+            panelSurface
+        }
+        val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
+            val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorderColor,
+                bg1 = Color.Black,
+                bg2 = viewportOverlaySurface.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(1.dp, overlayBorderColor)
+        } else {
+            panelBorder
+        }
 
         val cardAccentBarWidth = when (look.card) {
             CardStyle.CAP -> 10.dp
@@ -1403,9 +1421,11 @@ object LookResolver {
             tileSurface = tileSurface,
             sectionSurface = sectionSurface,
             panelSurface = panelSurface,
+            viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
+            viewportOverlayBorder = viewportOverlayBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
             cardTopRuleWidth = cardTopRuleWidth,
