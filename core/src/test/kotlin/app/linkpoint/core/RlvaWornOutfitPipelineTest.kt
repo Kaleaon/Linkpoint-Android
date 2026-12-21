@@ -318,6 +318,9 @@ class RlvaWornOutfitPipelineTest {
 
         val grid = MockGrid().apply {
             suppressAgentWearablesUpdate = true
+            extraWearableAssets[UUID(90, 1)] = app.linkpoint.core.scene.LLWearable
+                .createDefault(WearableType.SHAPE, "Shape")
+                .serializeBytes()
             extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
             extraFolderItems[cofId] = listOf(
                 MockGrid.MockInventoryItemSpec(UUID(80, 1), cofId, "Shape", assetType = 24, invType = 18, assetId = shapeId),
