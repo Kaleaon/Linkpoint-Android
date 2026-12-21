@@ -20,7 +20,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.InventoryMediaPreviewKind
@@ -34,7 +33,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -42,7 +40,6 @@ import java.util.UUID
  * reflow of [WorldCaptureStatusBanner] and [WorldQuickTouchBanner] (WCAG 2.2 SC 2.2.1 & SC 1.4.10).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AccessibleAutoDismissComposeRobolectricTest {
 
     @get:Rule

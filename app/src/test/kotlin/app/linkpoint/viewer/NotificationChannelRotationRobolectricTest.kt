@@ -40,7 +40,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class NotificationChannelRotationRobolectricTest {
 
     @Test
@@ -702,7 +701,7 @@ class NotificationChannelRotationRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(application = Application::class)
 class RadarImportanceMigrationRobolectricTest {
 
     @Test
@@ -801,7 +800,7 @@ class RadarImportanceMigrationRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(application = Application::class)
 class ChatDirectReplyReceiverFallbackRobolectricTest {
 
     @Test

@@ -7,7 +7,6 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import app.linkpoint.core.tools.Ics
-import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -23,11 +22,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ShareIntentsAndCalendarExportTest {
 
     @Before

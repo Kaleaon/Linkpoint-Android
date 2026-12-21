@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_live_face_title">ライブ表情トラッキング用のカメラアクセス</string>
+    <string name="camera_permission_recovery_passthrough_body">カメラの権限がオフになっています。フォトツールでカメラパススルーを使用するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_passthrough_title">カメラパススルー用のカメラアクセス</string>
     <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_pose_title">ポーズキャプチャ用のカメラアクセス</string>
     <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>

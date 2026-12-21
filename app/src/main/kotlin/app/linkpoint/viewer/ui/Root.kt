@@ -491,6 +491,25 @@ private fun SyncPersistedZenMode(
     }
 }
 
+@Composable
+private fun DeepLinkNavigationEffect(
+    target: Any?,
+    currentDestination: NavDestination,
+    splitCockpitAvailable: Boolean,
+    onNavigate: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit,
+) {
+    LaunchedEffect(target) {
+        if (target != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = currentDestination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
+                )
+            onNavigate(nav.destination, nav.enableSplitCockpit, nav.splitPane, nav.exitZenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -528,54 +547,36 @@ private fun Main(
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val applyDeepLinkNavigation: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit =
+        { targetDestination, enableSplitCockpit, splitPane, exitZenMode ->
+            destination = targetDestination
+            if (enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (exitZenMode && targetDestination == NavDestination.WORLD) zenMode = false
+        }
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(imTarget) {
-        if (imTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = imTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(groupTarget) {
-        if (groupTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = groupTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(conferenceTarget) {
-        if (conferenceTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = conferenceTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
@@ -777,7 +778,6 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -969,15 +969,12 @@ private fun Main(
                             destination = NavDestination.MORE
                         },
                     )
-                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        val autoPilotStoppedMessage =
-                            stringResource(R.string.world_chat_status_autopilot_stopped)
-                        AutoPilotFloatingChip(
-                            autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
+                    RootAutoPilotChipOverlay(
+                        isZen = isZen,
+                        destination = currentDestination,
+                        host = host,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                     SystemDialogSheetHost(
                         host = host,
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -996,7 +993,28 @@ private fun Main(
 
     val zenBackPreviewState = rememberPredictiveBackPreviewState()
     val zenReducedMotion = rememberReducedMotionEnabled()
-    AutomationBannerSnackbarEffect(host = host, snack = snack)
+    val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
+    val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
+    val automationUndoLabel = stringResource(R.string.automation_undo_button)
+
+    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
+        val current = automationBanner ?: return@LaunchedEffect
+        if (current.isRunning) {
+            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
+                hostState = snack,
+                message = current.message,
+                undoLabel = automationStopLabel,
+                onUndo = { host.stopQuickRoutine() },
+            )
+        } else if (current.canUndo) {
+            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
+                hostState = snack,
+                message = current.message,
+                undoLabel = automationUndoLabel,
+                onUndo = { host.undoLastAutomationExecution() },
+            )
+        }
+    }
 
     CompositionLocalProvider(LocalSnackbarHostState provides snack) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
@@ -1172,6 +1190,24 @@ private fun Main(
 }
 
 @Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun RootModalDialogs(
     host: ViewerHost,
     profileTarget: Pair<java.util.UUID, String>?,
@@ -1207,35 +1243,6 @@ private fun RootModalDialogs(
     UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
     UriParcelInspectorDialog(host)
-}
-
-@Composable
-private fun AutomationBannerSnackbarEffect(
-    host: ViewerHost,
-    snack: SnackbarHostState,
-) {
-    val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
-    val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
-    val automationUndoLabel = stringResource(R.string.automation_undo_button)
-
-    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
-        val current = automationBanner ?: return@LaunchedEffect
-        if (current.isRunning) {
-            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
-                hostState = snack,
-                message = current.message,
-                undoLabel = automationStopLabel,
-                onUndo = { host.stopQuickRoutine() },
-            )
-        } else if (current.canUndo) {
-            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
-                hostState = snack,
-                message = current.message,
-                undoLabel = automationUndoLabel,
-                onUndo = { host.undoLastAutomationExecution() },
-            )
-        }
-    }
 }
 
 @Composable
