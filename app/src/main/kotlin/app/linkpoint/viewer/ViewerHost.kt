@@ -1026,10 +1026,15 @@ class ViewerHost(
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
     private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
 
-    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy = if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
-        EndpointPolicy.ALLOW_LOCAL
-    } else {
-        EndpointPolicy.PUBLIC_ONLY
+    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
+        if (grid.key == Grid.LOCAL.key) return EndpointPolicy.ALLOW_LOCAL
+        if (grid.isCustom &&
+            EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+            runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+        ) {
+            return EndpointPolicy.ALLOW_LOCAL
+        }
+        return EndpointPolicy.PUBLIC_ONLY
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRootPath(external: Boolean): File {
@@ -11418,6 +11423,7 @@ class ViewerHost(
 
     suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
         val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
         val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
             EndpointPolicy.ALLOW_LOCAL
         } else {
