@@ -1334,7 +1334,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
-    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
+    <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>

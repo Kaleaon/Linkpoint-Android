@@ -32,7 +32,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranslationSettingsSection.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactsScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt 16
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt 2
