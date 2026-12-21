@@ -115,6 +115,62 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     @Test
+    fun resolveTextOnlyPackRailBaseWidth_resolvesMetroAndScalesWithinTextRailCaps() {
+        val metroGeometry = LpLayoutModel.geometryFor("metro")
+        val metroBaseWidth = resolveTextOnlyPackRailBaseWidth(metroGeometry)
+        assertEquals(160.dp, metroBaseWidth)
+
+        // Smaller contracts clamp to SHELL_TEXT_RAIL_MIN_WIDTH; oversized desktop docks clamp to SHELL_TEXT_RAIL_MAX_BASE_WIDTH.
+        assertEquals(
+            SHELL_TEXT_RAIL_MIN_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 120)),
+        )
+        assertEquals(
+            SHELL_TEXT_RAIL_MIN_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 280)),
+        )
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_BASE_WIDTH,
+            resolveTextOnlyPackRailBaseWidth(metroGeometry.copy(dockRailWidthDp = 400)),
+        )
+
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+            for (viewportWidth in listOf(680.dp, 840.dp, 1280.dp)) {
+                val adaptive =
+                    computeAdaptiveRailWidth(
+                        baseWidth = metroBaseWidth,
+                        fontScale = fontScale,
+                        windowWidthDp = viewportWidth,
+                        maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+                    )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be >= $metroBaseWidth",
+                    adaptive >= metroBaseWidth,
+                )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be <= $SHELL_TEXT_RAIL_MAX_WIDTH",
+                    adaptive <= SHELL_TEXT_RAIL_MAX_WIDTH,
+                )
+                assertTrue(
+                    "Metro text-only adaptive rail width $adaptive must be <= 35% of $viewportWidth",
+                    adaptive <= viewportWidth * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION + 0.5.dp,
+                )
+            }
+        }
+
+        // At 200% font scale on a 680dp tablet, Metro caps at 220dp leaving 460dp for main content.
+        assertEquals(
+            SHELL_TEXT_RAIL_MAX_WIDTH,
+            computeAdaptiveRailWidth(
+                baseWidth = metroBaseWidth,
+                fontScale = 2.0f,
+                windowWidthDp = 680.dp,
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
+            ),
+        )
+    }
+
+    @Test
     fun resolveShellChromeElevation_andRuleWidth_respectShadowPolicyAndBorderTokens() {
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.NONE, 6.dp))
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.BEVEL, 6.dp))

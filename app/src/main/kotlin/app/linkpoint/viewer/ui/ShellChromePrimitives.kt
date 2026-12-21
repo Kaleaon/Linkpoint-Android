@@ -125,6 +125,9 @@ internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+internal val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
+internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
+internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
@@ -219,6 +222,23 @@ internal fun resolvePackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
     return (declared / 3f).roundToInt().dp.coerceIn(
         SHELL_PACK_RAIL_MIN_WIDTH,
         SHELL_PACK_RAIL_MAX_BASE_WIDTH,
+    )
+}
+
+/**
+ * Maps a layout pack's declared [LpPackGeometry.dockRailWidthDp] into a wider text-only
+ * navigation rail band (`[SHELL_TEXT_RAIL_MIN_WIDTH, SHELL_TEXT_RAIL_MAX_BASE_WIDTH]`) for
+ * shells that render text-only labels without icons (such as Metro's `320dp` dock width, which
+ * resolves to `160.dp`).
+ */
+internal fun resolveTextOnlyPackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
+    val declared = packGeometry.dockRailWidthDp
+    if (declared <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH.value.toInt()) {
+        return declared.dp.coerceIn(SHELL_TEXT_RAIL_MIN_WIDTH, SHELL_TEXT_RAIL_MAX_BASE_WIDTH)
+    }
+    return (declared / 2f).roundToInt().dp.coerceIn(
+        SHELL_TEXT_RAIL_MIN_WIDTH,
+        SHELL_TEXT_RAIL_MAX_BASE_WIDTH,
     )
 }
 
@@ -986,6 +1006,7 @@ internal fun DecoratedScrollableShellRail(
 internal fun ScrollableShellRail(
     modifier: Modifier = Modifier,
     baseWidth: Dp? = null,
+    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     packGeometry: LpPackGeometry? = null,
     applySystemBarPadding: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(
@@ -999,7 +1020,7 @@ internal fun ScrollableShellRail(
 ) {
     val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
     val adaptiveWidthModifier = if (resolvedBaseWidth != null) {
-        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth))
+        Modifier.width(rememberAdaptiveRailWidth(resolvedBaseWidth, maxWidth = maxWidth))
     } else {
         Modifier
     }

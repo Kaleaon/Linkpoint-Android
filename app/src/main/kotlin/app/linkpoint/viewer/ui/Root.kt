@@ -4131,7 +4131,8 @@ private fun MetroPivotShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -4177,8 +4178,8 @@ private fun MetroPivotShell(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = if (active) FontWeight.Normal else FontWeight.Light,
                             color = if (active) cs.onBackground else lp.mutedTabOnBackground,
-                            maxLines = 2,
-                            softWrap = true,
+                            maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
