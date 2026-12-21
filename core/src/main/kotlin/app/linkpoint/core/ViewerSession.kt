@@ -35541,7 +35541,12 @@ class ViewerSession(
         if (standTpEffect != null) {
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
-            if (_state.value == ConnectionState.CONNECTED && rlva.canSit() && rlva.canSitGround()) {
+            if (
+                _state.value == ConnectionState.CONNECTED &&
+                rlva.canSit() &&
+                rlva.canSitGround() &&
+                !isAirborneForGroundSit()
+            ) {
                 beginGroundSitLatch(queuedForArrival = true)
             }
         }
