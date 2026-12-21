@@ -1334,58 +1334,6 @@ internal class FilamentGpuCompletionTracker(
 }
 
 /**
- * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
- */
-internal data class FilamentEngineInitResult<E>(
-    val engine: E,
-    val activeApi: FilamentBackendApi,
-    val fallbackReason: RenderFallbackReason? = null,
-    val asynchronousModeEnabled: Boolean = false,
-)
-
-/**
- * Pure-Kotlin guarded factory that attempts [FilamentBackendApi.VULKAN] when requested and falls
- * back cleanly to [FilamentBackendApi.OPENGL_ES] with a structured [RenderFallbackReason.VulkanInitFailed]
- * if native Vulkan initialization throws.
- */
-internal fun <E> createFilamentEngineWithFallback(
-    requestedApi: FilamentBackendApi,
-    createEngine: (FilamentBackendApi) -> E,
-    onVulkanInitFailed: (Throwable) -> Unit = {},
-    isAsynchronousModeEnabled: (E) -> Boolean = { false },
-): FilamentEngineInitResult<E> {
-    if (requestedApi == FilamentBackendApi.VULKAN) {
-        return try {
-            val engine = createEngine(FilamentBackendApi.VULKAN)
-            FilamentEngineInitResult(
-                engine = engine,
-                activeApi = FilamentBackendApi.VULKAN,
-                fallbackReason = null,
-                asynchronousModeEnabled = isAsynchronousModeEnabled(engine),
-            )
-        } catch (t: Throwable) {
-            onVulkanInitFailed(t)
-            val detail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
-                ?: t::class.java.simpleName
-            val fallbackEngine = createEngine(FilamentBackendApi.OPENGL_ES)
-            FilamentEngineInitResult(
-                engine = fallbackEngine,
-                activeApi = FilamentBackendApi.OPENGL_ES,
-                fallbackReason = RenderFallbackReason.VulkanInitFailed(detail),
-                asynchronousModeEnabled = isAsynchronousModeEnabled(fallbackEngine),
-            )
-        }
-    }
-    val engine = createEngine(FilamentBackendApi.OPENGL_ES)
-    return FilamentEngineInitResult(
-        engine = engine,
-        activeApi = FilamentBackendApi.OPENGL_ES,
-        fallbackReason = null,
-        asynchronousModeEnabled = isAsynchronousModeEnabled(engine),
-    )
-}
-
-/**
  * Draws the region with Filament: prims and meshes from the scene store, full avatars
  * (skinned system bodies, Bakes on Mesh, `.anim` keyframe blending, VisualParams morphs,
  * Animesh, and rigged/rigid body attachments), particles, 3D beacons, terrain and water.
