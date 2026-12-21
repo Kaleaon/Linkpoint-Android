@@ -1,24 +1,34 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.MemoryTrimTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Verifies that [SharedTextureCacheCoordinator] (which backs both Filament [app.linkpoint.viewer.world.GpuTextures]
@@ -34,16 +44,19 @@ class LocalTextureRendererResolutionTest {
         val height: Int,
     )
 
-    private class RecordingBackend : TextureCacheBackend<FakeGpuHandle> {
+    private class RecordingBackend(
+        private val supportedFormats: Set<TexturePixelFormat> = setOf(TexturePixelFormat.RGBA8),
+    ) : TextureCacheBackend<FakeGpuHandle> {
         private val nextId = AtomicInteger(1)
         val uploadedIds = mutableListOf<UUID>()
+        val uploadedFormats = mutableListOf<TexturePixelFormat>()
         val evictedIds = mutableListOf<UUID>()
 
         override fun isPreviewMip(texture: FakeGpuHandle): Boolean = false
 
         override fun targetMaxDimension(texture: FakeGpuHandle): Int = maxOf(texture.width, texture.height)
 
-        override fun supportsFormat(format: TexturePixelFormat): Boolean = format == TexturePixelFormat.RGBA8
+        override fun supportsFormat(format: TexturePixelFormat): Boolean = format in supportedFormats
 
         override fun isValid(texture: FakeGpuHandle): Boolean = texture.id != 0
 
@@ -54,7 +67,8 @@ class LocalTextureRendererResolutionTest {
             data: TextureData,
             entry: SharedTextureEntry?,
         ): FakeGpuHandle {
-            uploadedIds += id
+            val _ = uploadedIds.add(id)
+            val _ = uploadedFormats.add(data.pixelFormat)
             return FakeGpuHandle(nextId.getAndIncrement(), data.width, data.height)
         }
 
@@ -180,6 +194,163 @@ class LocalTextureRendererResolutionTest {
             coordinator.beginFrameBudget()
             assertNull(coordinator.get(localEntry.id))
             assertEquals(0, httpCalls.get())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun preparesCompressedLocalTextureAsynchronouslyRespectsUploadBudgetAndReuploadsWithoutRecompressing() = runBlocking {
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+        val compressCalls = AtomicInteger(0)
+        val compressThread = AtomicReference<Thread?>(null)
+        val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
+            val _ = compressCalls.incrementAndGet()
+            compressThread.set(Thread.currentThread())
+            listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
+        }
+        val callerThread = Thread.currentThread()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        val registry = LocalTextureRegistry()
+        try {
+            val (localEntry, _) = registry.register(
+                displayName = "Compressed Brick",
+                width = 512,
+                height = 512,
+                rgbaBottomUp = ByteArray(512 * 512 * 4) { 0x55 },
+                hasAlpha = false,
+            )
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/get_texture" },
+                maxDimension = 256,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+                    alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+                ),
+                blockCompressor = fakeCompressor,
+                localTextureResolver = registry::resolveTextureData,
+            )
+            val backend = RecordingBackend(
+                supportedFormats = setOf(TexturePixelFormat.RGBA8, TexturePixelFormat.ETC2_RGB8),
+            )
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 1,
+                maxUploadBytesPerFrame = 4L * 1024L * 1024L,
+                clockNs = { 1_000_000L },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            // Frame 1: get() queues background prep and returns null without synchronous compression on render thread.
+            coordinator.beginFrameBudget()
+            assertNull(
+                coordinator.get(
+                    id = localEntry.id,
+                    colorSpace = TextureColorSpace.SRGB,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertTrue(backend.uploadedIds.isEmpty())
+
+            // Wait for background preparation to finish on Dispatchers.Default.
+            withTimeout(5_000L) {
+                while (fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR) == null) {
+                    delay(5L)
+                }
+            }
+            assertEquals(1, compressCalls.get())
+            assertNotEquals("Local compression must run off the render thread", callerThread, compressThread.get())
+            assertEquals(0, httpCalls.get())
+
+            // Frame 2: exhaust the 1-upload frame budget with a pooled texture, then verify local upload is deferred.
+            val fillerTextureId = UUID.randomUUID()
+            val _ = pool.putTexture(
+                fillerTextureId,
+                TextureData(
+                    width = 16,
+                    height = 16,
+                    hasAlpha = false,
+                    levels = listOf(ByteArray(16 * 16 * 4) { 0x33 }),
+                    isFullyTransparent = false,
+                ),
+            )
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(fillerTextureId, targetMaxDimension = 16))
+            assertNull(
+                coordinator.get(
+                    id = localEntry.id,
+                    colorSpace = TextureColorSpace.SRGB,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertTrue(coordinator.uploadsDeferredThisFrame)
+            assertTrue(localEntry.id !in backend.uploadedIds)
+
+            // Frame 3: normal upload budget uploads the prepared ETC2 texture and retains prepared entry after release.
+            coordinator.beginFrameBudget()
+            val handle1 = coordinator.get(
+                id = localEntry.id,
+                colorSpace = TextureColorSpace.SRGB,
+                usage = TextureUsage.SRGB_COLOR,
+            )
+            assertNotNull(handle1)
+            assertEquals(256, handle1!!.width)
+            assertEquals(256, handle1.height)
+            assertEquals(TexturePixelFormat.ETC2_RGB8, backend.uploadedFormats.last())
+            assertNotNull(
+                "Prepared local texture must remain cached across post-upload release",
+                fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR),
+            )
+
+            // Simulate GPU VRAM LRU eviction (not explicit removal).
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertTrue(localEntry.id in backend.evictedIds)
+
+            // Frame 4: re-upload succeeds immediately from retained prepared cache without repeating compression.
+            coordinator.beginFrameBudget()
+            val handle2 = coordinator.get(
+                id = localEntry.id,
+                colorSpace = TextureColorSpace.SRGB,
+                usage = TextureUsage.SRGB_COLOR,
+            )
+            assertNotNull(handle2)
+            assertEquals(2, backend.uploadedIds.count { it == localEntry.id })
+            assertEquals(1, compressCalls.get())
+            assertEquals(0, httpCalls.get())
+
+            // Explicit evictTexture removes both GPU handle and prepared local entry.
+            assertTrue(coordinator.evictTexture(localEntry.id))
+            assertNull(fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR))
+            assertFalse(coordinator.evictTexture(localEntry.id))
         } finally {
             pool.shutdown()
             scope.cancel()

@@ -28,7 +28,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ParcelVideoPlayerDialog],
@@ -36,7 +35,6 @@ import org.robolectric.annotation.Config
  * and [LocalLifecycleOwner] `ON_PAUSE` through the shared overlay audio binder.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class OverlayMediaAudioLifecycleRobolectricTest {
 
     @get:Rule
