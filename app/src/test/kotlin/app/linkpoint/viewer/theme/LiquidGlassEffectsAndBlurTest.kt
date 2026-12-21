@@ -274,7 +274,7 @@ class LiquidGlassEffectsAndBlurTest {
         assertEquals(CardStyle.SOFT, LayoutPacks.POLISHED.look.card)
         assertEquals(NavChrome.BOTTOM_DOCK, LayoutPacks.POLISHED.navChrome)
 
-        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
         assertEquals(CardStyle.SOFT, LayoutPacks.MAC_AQUA.look.card)
         assertEquals(NavChrome.MAC_AQUA, LayoutPacks.MAC_AQUA.navChrome)
 

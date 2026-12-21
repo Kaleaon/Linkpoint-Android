@@ -14,7 +14,7 @@ on:
       hard_threshold_pct:
         description: 'Hard regression failure threshold (%) to record in candidate macrobenchmark baseline defaults'
         required: false
-        default: '100'
+        default: '90'
         type: string
       p95_soft_threshold_pct:
         description: 'Soft p95 regression warning threshold (%) to record in candidate macrobenchmark baseline defaults'
@@ -24,7 +24,7 @@ on:
       p95_hard_threshold_pct:
         description: 'Hard p95 regression failure threshold (%) to record in candidate macrobenchmark baseline defaults'
         required: false
-        default: '150'
+        default: '140'
         type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate macrobenchmark baseline artifact
@@ -116,6 +116,7 @@ jobs:
             ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
       - name: Run full-suite Gradle Managed Device macrobenchmarks
+        id: macrobenchmark-refresh-tests
         timeout-minutes: 80
         run: >-
           ./gradlew
@@ -136,9 +137,9 @@ jobs:
       - name: Generate and validate candidate macrobenchmark baseline JSON
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
-          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '100' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '90' }}
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '60' }}
-          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '150' }}
+          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '140' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -166,3 +167,24 @@ jobs:
             macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*.json
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (macrobenchmark-refresh)
+        if: always() && !cancelled() && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (macrobenchmark-refresh)
+        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Save ccache (macrobenchmark-refresh)
+        if: success() && steps.macrobenchmark-refresh-tests.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}

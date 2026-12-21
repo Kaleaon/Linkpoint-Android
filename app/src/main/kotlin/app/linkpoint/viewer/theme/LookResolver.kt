@@ -191,6 +191,7 @@ enum class SurfaceTreatment {
     BEVEL,
     GLOSS,
     FROSTED,
+    AQUA_PORCELAIN,
 }
 
 /**
@@ -247,6 +248,48 @@ data class ResolvedDensityTokens(
         val MIN_TOUCH_TARGET: Dp = 48.dp
     }
 }
+
+/**
+ * Immutable geometry, shape, and alpha tokens for LCARS split-frame chrome, concave elbows,
+ * sweep bars, panel spines, pill caps, and bottom-sheet handles.
+ */
+@Immutable
+data class LcarsChromeTokens(
+    val elbowOuterRadius: Dp = 26.dp,
+    val elbowInnerRadius: Dp = 16.dp,
+    val compactElbowOuterRadius: Dp = 16.dp,
+    val compactElbowInnerRadius: Dp = 10.dp,
+    val sweepBarHeight: Dp = 16.dp,
+    val compactSweepBarHeight: Dp = 14.dp,
+    val elbowOverhang: Dp = 20.dp,
+    val wideHeaderMinHeight: Dp = 58.dp,
+    val compactHeaderMinHeight: Dp = 44.dp,
+    val wideSpineWidth: Dp = 14.dp,
+    val compactSpineWidth: Dp = 56.dp,
+    val sweepAccentBlockWidth: Dp = 44.dp,
+    val sweepEndCapWidth: Dp = 24.dp,
+    val sectionCapWidth: Dp = 18.dp,
+    val sectionCapHeight: Dp = 8.dp,
+    val settingsCapWidth: Dp = 22.dp,
+    val settingsCapHeight: Dp = 10.dp,
+    val dragHandlePrimaryWidth: Dp = 28.dp,
+    val dragHandleSecondaryWidth: Dp = 12.dp,
+    val dragHandleHeight: Dp = 5.dp,
+    val dragHandleGap: Dp = 4.dp,
+    val loginHeaderHeight: Dp = 24.dp,
+    val loginSweepBarHeight: Dp = 10.dp,
+    val loginEndCapWidth: Dp = 30.dp,
+    val panelSpineGap: Dp = 3.dp,
+    val panelSpineElbowHeight: Dp = 28.dp,
+    val panelSpineSweepBarHeight: Dp = 8.dp,
+    val hudChipInactiveAlpha: Float = 0.85f,
+    val pillShape: Shape = RoundedCornerShape(999.dp),
+    val lowerSpineCapShape: Shape = RoundedCornerShape(
+        bottomStart = 16.dp,
+        topEnd = 5.dp,
+        bottomEnd = 5.dp,
+    ),
+)
 
 /**
  * Resolved, WCAG 2.2 AA contrast-verified visual tokens computed from a [LayoutPack]'s
@@ -358,6 +401,7 @@ data class ResolvedLook(
     val paletteOverlayColor: Color = Color.Unspecified,
     val paletteOverlayOpacity: Float = 0f,
     val paletteOverlayBlendMode: String? = null,
+    val lcars: LcarsChromeTokens = LcarsChromeTokens(),
 ) {
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
@@ -385,8 +429,10 @@ object LookResolver {
         -> SurfaceTreatment.FROSTED
 
         NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
         -> SurfaceTreatment.GLOSS
+
+        NavChrome.MAC_AQUA,
+        -> SurfaceTreatment.AQUA_PORCELAIN
 
         NavChrome.SKEUOMORPH,
         NavChrome.WIN95_CLASSIC,
@@ -447,6 +493,19 @@ object LookResolver {
         }
 
         CardStyle.SOFT -> if (layout.look.chips) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
+    }
+
+    /** Resolves immutable LCARS geometry, shape, and alpha tokens for [layout]. */
+    fun lcarsTokensFor(layout: LayoutPack): LcarsChromeTokens {
+        val medium = layout.cornerMedium.coerceAtLeast(0.dp)
+        val lowerEnd = (medium / 3f).coerceAtLeast(0.dp)
+        return LcarsChromeTokens(
+            lowerSpineCapShape = RoundedCornerShape(
+                bottomStart = medium,
+                topEnd = lowerEnd,
+                bottomEnd = lowerEnd,
+            ),
+        )
     }
 
     /** Resolves semantic list spacing from [densityTokensFor] so it scales monotonically with [DensityProfile]. */
@@ -1193,7 +1252,7 @@ object LookResolver {
             else -> colorScheme.surfaceContainerLow
         }
         val panelSurface = when (look.card) {
-            CardStyle.CAP -> Color.Black.copy(alpha = 0.94f)
+            CardStyle.CAP -> colorScheme.background.copy(alpha = 0.94f)
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer.copy(alpha = 0.97f) else colorScheme.background.copy(alpha = 0.95f)
             CardStyle.CRT -> colorScheme.background.copy(alpha = 0.95f)
             CardStyle.FLAT -> colorScheme.surface.copy(alpha = 0.97f)
@@ -1501,6 +1560,7 @@ object LookResolver {
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
+            lcars = lcarsTokensFor(layout),
         )
     }
 

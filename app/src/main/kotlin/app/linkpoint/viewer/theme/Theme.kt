@@ -669,6 +669,7 @@ fun buildLinkpointColorScheme(
 fun buildLinkpointExtraColors(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
+    scheme: ColorScheme = buildLinkpointColorScheme(palette, layout),
 ): LinkpointColors {
     val surfaces = resolveThemeSurfaces(palette, layout)
     val forceVoid = surfaces.forceVoid
@@ -755,9 +756,16 @@ fun buildLinkpointExtraColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
+    val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
+        val tint = scheme.subtleContainerTint(tone)
+        listOf(
+            ColorContrast.compositeOver(tint, scheme.surface),
+            ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh),
+        )
+    }
     val mutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
         fg = palette.optionalColor("muted") ?: ColorContrast.blend(ink2, surf, 0.20f),
-        backgrounds = surfaces.mutedSurfaces,
+        backgrounds = surfaces.mutedSurfaces + subtleTintedSurfaces,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
@@ -881,7 +889,7 @@ fun LinkpointTheme(
         buildLinkpointColorScheme(effectivePalette, layout)
     }
     val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
-        buildLinkpointExtraColors(effectivePalette, layout)
+        buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
     val resolvedLook = remember(effectivePalette.key, effectivePalette.c, effectivePalette.effects, customTheme, layout.key) {
         LookResolver.resolve(layout, scheme, extra, effectivePalette.effects)
