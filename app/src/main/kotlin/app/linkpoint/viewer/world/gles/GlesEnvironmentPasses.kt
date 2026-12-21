@@ -275,6 +275,8 @@ internal class GlesEnvironmentPasses(
     private val supportsSrgb8A8: Boolean = isEs3,
     private val terrainArrayGlOps: GlesTerrainArrayGlOps = DefaultGlesTerrainArrayGlOps,
     terrainSliceCacheOverride: TerrainPbrSliceCache? = null,
+    private val allowGpuMipmapGeneration: Boolean = true,
+    maxTerrainArrayDimension: Int = textures.maxTextureSize,
 ) {
     // ---- Sky dome ----
     private var skyVbo = 0
@@ -356,8 +358,10 @@ internal class GlesEnvironmentPasses(
     internal val es2EmissiveFactors: Array<FloatArray> = Array(4) { floatArrayOf(0f, 0f, 0f) }
 
     // ---- Terrain PBR 2D-Array Pipeline (ES 3.0) ----
+    private val terrainArrayMaxDimensionCap: Int =
+        minOf(textures.maxTextureSize, maxTerrainArrayDimension.coerceAtLeast(1))
     internal var terrainPbrArrayDimension: Int =
-        resolveTerrainPbrArrayDimension(deviceTier, textures.maxTextureSize)
+        resolveTerrainPbrArrayDimension(deviceTier, terrainArrayMaxDimensionCap)
         private set
     internal val terrainPbrState: TerrainPbrLayerState = TerrainPbrLayerState()
     internal val terrainSliceCache: TerrainPbrSliceCache =
@@ -368,8 +372,8 @@ internal class GlesEnvironmentPasses(
     internal val terrainPbrUploader: TerrainPbrArrayUploader<Int> =
         TerrainPbrArrayUploader(
             dim = terrainPbrArrayDimension,
-            supportsRgba8Mipmaps = isEs3,
-            supportsSrgb8A8Mipmaps = isEs3,
+            supportsRgba8Mipmaps = isEs3 && allowGpuMipmapGeneration,
+            supportsSrgb8A8Mipmaps = isEs3 && allowGpuMipmapGeneration,
             stagingPool = createTerrainPbrStagingPool(deviceTier),
             createTexture = { dim, mipPlan ->
                 terrainArrayGlOps.createArrayTexture(dim, mipPlan.levels, srgb = false)
@@ -525,7 +529,7 @@ internal class GlesEnvironmentPasses(
         releaseParticleBuffers()
         releaseWeatherBuffers()
         if (isEs3) {
-            val nextDim = resolveTerrainPbrArrayDimension(tier, textures.maxTextureSize)
+            val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
             val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
             val dimChanged = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
             terrainPbrArrayDimension = nextDim
