@@ -313,6 +313,31 @@
     <string name="enum_weather_preset_misty_fog">Leichter Nebel</string>
     <string name="enum_weather_preset_northern_lights">Nordlichter</string>
     <string name="enum_weather_preset_thunderstorm">Gewitter</string>
+    <string name="hud_layout_cluster_action_cluster">Aktionsgruppe</string>
+    <string name="hud_layout_cluster_action_cluster_label">Aktionsgruppe</string>
+    <string name="hud_layout_cluster_chat_bar">Chat-Leiste</string>
+    <string name="hud_layout_cluster_chat_bar_label">Chat-Leiste</string>
+    <string name="hud_layout_cluster_hidden_placeholder">%1$s (ausgeblendet)</string>
+    <string name="hud_layout_cluster_minimap">Minikarte</string>
+    <string name="hud_layout_cluster_minimap_label">Minikarte</string>
+    <string name="hud_layout_cluster_movement_pad">Steuerungsfeld</string>
+    <string name="hud_layout_cluster_movement_pad_label">Steuerungsfeld</string>
+    <string name="hud_layout_cluster_perf_lag">Leistung &amp; Lag</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Leistungs-Overlay</string>
+    <string name="hud_layout_cluster_scales_label">2D-HUD-Cluster-Skalierung</string>
+    <string name="hud_layout_cluster_top_essentials">Obere Leiste</string>
+    <string name="hud_layout_cluster_top_essentials_label">Obere Leiste</string>
+    <string name="hud_layout_edit_2d_banner_announce">2D-HUD-Layout wird bearbeitet. Ziehe einen Gruppen-Griff zum Einrasten am Sicherheitsraster oder nutze Bedienungshilfen zum schrittweisen Verschieben.</string>
+    <string name="hud_layout_edit_2d_banner_hint">Ziehe einen Griff zum Einrasten am Raster</string>
+    <string name="hud_layout_edit_2d_banner_title">2D-HUD-Layout bearbeiten</string>
+    <string name="hud_layout_edit_2d_button">2D-HUD-Layout bearbeiten</string>
+    <string name="hud_layout_edit_2d_handle_cd">Ziehgriff für %1$s in Rasterspalte %2$d, Zeile %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_down">%1$s eine Rasterzelle nach unten verschieben</string>
+    <string name="hud_layout_edit_2d_nudge_left">%1$s eine Rasterzelle nach links verschieben</string>
+    <string name="hud_layout_edit_2d_nudge_right">%1$s eine Rasterzelle nach rechts verschieben</string>
+    <string name="hud_layout_edit_2d_nudge_up">%1$s eine Rasterzelle nach oben verschieben</string>
+    <string name="hud_layout_edit_2d_reset_button">Layout zurücksetzen</string>
+    <string name="hud_layout_edit_2d_reset_cluster">%1$s auf Standardposition zurücksetzen</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
     <string name="hud_layout_padding_bottom_label">Unterer Abstand</string>
@@ -329,6 +354,20 @@
     <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% und Abstand horizontal %2$d%%, oben %3$d%%, unten %4$d%%</string>
     <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
     <string name="hud_layout_section_title">HUD-Overlays &amp; Randabstand</string>
+    <string name="hud_visibility_action_cluster_summary">Flug-, Kamera- und getragene HUD-Steuerung</string>
+    <string name="hud_visibility_action_cluster_title">Aktionsgruppe</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Lokaler Chat-Eingabebereich und Schnellverlauf</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Untere Chatleiste</string>
+    <string name="hud_visibility_minimap_summary">Schwebendes 3D-Regions-Minikarten-Overlay</string>
+    <string name="hud_visibility_minimap_title">Minikarte</string>
+    <string name="hud_visibility_movement_pad_summary">Bildschirm-Joystick oder Richtungstasten</string>
+    <string name="hud_visibility_movement_pad_title">Bewegungsfeld</string>
+    <string name="hud_visibility_performance_summary">Render-Statistiken, FPS-Monitor und Lag-Anzeige</string>
+    <string name="hud_visibility_performance_title">Leistungs-Overlays</string>
+    <string name="hud_visibility_section_title">2D-HUD-Sichtbarkeit</string>
+    <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
+    <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
+    <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
@@ -370,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s bei Schritt %2$d (%3$s) fehlgeschlagen: %4$s</string>
     <string name="quick_routines_kill_switch_notice">Schnellroutinen sind pausiert, solange der Not-Aus-Schalter aktiv ist.</string>
     <string name="quick_routines_mcp_card_summary">Mehrstufige Ein-Tipp-Automatisierung lokal ohne Start des MCP-Servers.</string>
+    <string name="quick_routines_preview_cancel_button">Abbrechen</string>
+    <string name="quick_routines_preview_run_button">Ausführen</string>
+    <string name="quick_routines_preview_steps_heading">Schritte</string>
+    <string name="quick_routines_preview_undo_note">Einstellungsänderungen können über das Statusbanner rückgängig gemacht werden. Vorübergehende Aktionen wie Posen oder das Stoppen der Bewegung werden nicht zurückgesetzt.</string>
+    <string name="quick_routines_reset_kill_switch_button">Zurücksetzen</string>
+    <string name="quick_routines_retry_button">Erneut versuchen</string>
     <string name="quick_routines_running_banner">%1$s läuft · Schritt %2$d von %3$d: %4$s</string>
     <string name="quick_routines_section_title">Schnellroutinen</string>
     <plurals name="quick_routines_step_count">
@@ -381,6 +426,7 @@
         <item quantity="other">%1$d Schritte · Läuft</item>
     </plurals>
     <string name="quick_routines_stop_button">Stoppen</string>
+    <string name="quick_routines_undo_button">Rückgängig</string>
     <string name="render_auto_reason_driver_denylisted">Der Automatikmodus hat OpenGL ES gewählt, da dieser GPU-Treiber (%1$s) auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treiber dieses Geräts auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_gpu_unverified">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treibername noch nicht überprüft werden konnte.</string>
@@ -1000,6 +1046,7 @@
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
     <string name="world_build_studio_blank">Rohling</string>
+    <string name="world_build_studio_blank_texture_name">Leere Textur</string>
     <string name="world_build_studio_blue">Blau</string>
     <string name="world_build_studio_browse">Browsen</string>
     <string name="world_build_studio_bumpiness">Holprigkeit</string>
@@ -1435,6 +1482,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Ungültige Normal-Textur-UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Ungültige Textur-UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s verschoben</string>
+    <string name="world_build_studio_status_multi_select_off">Mehrfachauswahl aus</string>
+    <string name="world_build_studio_status_multi_select_on">Mehrfachauswahl an: Tippe Prims im Ansichtsfenster an (das zuletzt angetippte ist die Wurzel)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
     <string name="world_build_studio_status_removed_item">%1$s entfernt</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s 2 m voraus gerezzt</string>
@@ -1568,6 +1617,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Bewerben Sie sich für Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Überschreiben Sie die EEP-Umgebung für die Region \"%1$s\"? Alle Bewohner dieser Region werden diese Änderung sofort sehen.</string>
     <string name="world_eep_editor_confirm_region_title">Bewerben Sie sich für die Region?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint-Umgebung</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Umgebungsstudio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Wasser</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor zur Inspektion der 3D-Szene</string>
@@ -1821,8 +1871,11 @@
     <string name="world_hud_panel_close_cd">Angelegte HUDs schließen</string>
     <string name="world_hud_panel_title">Angelegte HUDs</string>
     <string name="world_hud_quick_chip">Schnell</string>
+    <string name="world_hud_quick_prefs_restore_cd">Schnelleinstellungen und HUD-Sichtbarkeit öffnen</string>
     <string name="world_hud_reattach_unavailable">Erneut anlegen nicht verfügbar (nicht im Inventar)</string>
     <string name="world_hud_recenter_xr_chip">XR zentrieren</string>
+    <string name="world_hud_restore_chip">HUD zeigen</string>
+    <string name="world_hud_restore_chip_cd">Alle ausgeblendeten HUD-Elemente wiederherstellen</string>
     <string name="world_hud_rlva_hidden_notice">RLVa-Einschränkung aktiv: Getragene HUDs sind ausgeblendet (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa-Einschränkung aktiv: HUD-Interaktion ist gesperrt (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD-Skalierung verkleinern</string>
@@ -2818,6 +2871,7 @@
     <string name="world_sound_track_share_chooser">Titel teilen</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
+    <string name="world_sound_uuid_clip_label">Sound-UUID</string>
     <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Videostream nicht verfügbar (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">In-App ansehen</string>

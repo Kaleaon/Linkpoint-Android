@@ -6,6 +6,24 @@
     <string name="chat_action_back_cd">Back</string>
     <string name="chat_action_block">Block</string>
     <string name="chat_action_unblock">Unblock</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="one">%1$d question</item>
+        <item quantity="other">%1$d questions</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="one">%1$d speaker</item>
+        <item quantity="other">%1$d speakers</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="one">%1$d unread (%2$s)</item>
+        <item quantity="other">%1$d unread (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">Mention from %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">Question from %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">TP/Location from %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">Location/TP from %1$s (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">Collapse catch-up summary</string>
     <string name="chat_ai_digest_dismiss_cd">Dismiss catch-up summary</string>
     <string name="chat_ai_digest_expand_cd">Expand catch-up summary</string>
@@ -25,6 +43,31 @@
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">Shared SLURLs</string>
+    <string name="chat_ai_resident_fallback">Resident</string>
+    <string name="chat_ai_smart_reply_anytime">Anytime!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">Be there in a min</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">Got it, thanks!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">Happy to help</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">Hey! Good to see you</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">Hey! How\'s it going?</string>
+    <string name="chat_ai_smart_reply_hi_there">Hi there!</string>
+    <string name="chat_ai_smart_reply_just_landed">Just landed</string>
+    <string name="chat_ai_smart_reply_let_me_check">Let me check</string>
+    <string name="chat_ai_smart_reply_no_rush">No rush!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">Not right now, sorry</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">Okay, take your time</string>
+    <string name="chat_ai_smart_reply_on_my_way">On my way</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">On my way!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">One sec, checking</string>
+    <string name="chat_ai_smart_reply_ready">Ready!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">See you soon!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">Send TP please</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">Sending TP now</string>
+    <string name="chat_ai_smart_reply_sounds_good">Sounds good</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">Sounds good!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">Sounds good, see you soon</string>
+    <string name="chat_ai_smart_reply_yes_im_here">Yes, I\'m here!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">You\'re welcome!</string>
     <string name="chat_ai_thread_opt_out">Pause AI assistance in this chat</string>
     <string name="chat_ai_thread_resume">Resume AI assistance in this chat</string>
     <string name="chat_ai_tier_aicore">On-device AI summary</string>
@@ -192,6 +235,15 @@
     <string name="inventory_create_new_script">New Script</string>
     <string name="inventory_create_upload_local_asset">Upload Local Asset</string>
     <string name="inventory_create_wearable_notice">Created \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">Demos</string>
+    <string name="inventory_demo_filter_toggle">Demos only</string>
+    <string name="inventory_demo_trash_action">Trash demos (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Move %1$d demo entry to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
+        <item quantity="other">Move %1$d demo entries to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Move to Trash</string>
+    <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
@@ -405,6 +457,7 @@
     <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use the form 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Enter an event title.</string>
+    <string name="social_calendar_save_event_chooser_title">Save event</string>
     <string name="social_chat_accept">Accept</string>
     <string name="social_chat_announce_incoming_conference_message_from">Incoming conference message from %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Incoming from %1$s: %2$s</string>
@@ -871,6 +924,7 @@
     <string name="social_people_detail_section_moderation">Moderation</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilities</string>
+    <string name="social_people_follow">Follow</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -924,6 +978,7 @@
     <string name="social_people_save_contact">Save Contact</string>
     <string name="social_people_saved_contact">Saved</string>
     <string name="social_people_see_online">See Online</string>
+    <string name="social_people_status_unknown">Status unknown</string>
     <string name="social_people_stop">Stop</string>
     <string name="social_people_tap_radar_teleport">Tap Radar: Teleport</string>
     <string name="social_people_tap_radar_walk_to">Tap Radar: Walk To</string>
@@ -1002,6 +1057,7 @@
     <string name="social_profile_card_groups">Groups</string>
     <string name="social_profile_card_rezzed">Rezzed</string>
     <string name="social_profile_card_second_life">2nd Life</string>
+    <string name="social_profile_classified_ad_default_title">Classified Ad</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Auto-renew"</string>
     <string name="social_profile_classified_details">Classified Details</string>
     <string name="social_profile_classified_err_invalid_fee">Enter a whole-number listing fee of L$ 0 or more.</string>
@@ -1139,6 +1195,7 @@
     <string name="social_profile_request_tp_failed">Could not send teleport request.</string>
     <string name="social_profile_request_tp_sent">Sent teleport request to %1$s.</string>
     <string name="social_profile_resident_profile">Resident Profile</string>
+    <string name="social_profile_resident_uuid_clip_label">Resident UUID</string>
     <string name="social_profile_save_pick">Save Pick</string>
     <string name="social_profile_share_profile">Share Profile</string>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>
@@ -1282,6 +1339,7 @@
     <string name="social_rlva_guard_touch_max">Touch ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Object</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa Restriction Active</string>
+    <string name="social_script_caution_announcement">%1$s from %2$s, owner %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Granting Debit lets this script withdraw L$ directly from your account without asking again. Only allow objects from owners you completely trust.</string>
     <string name="social_script_caution_debit_title">Allow script to take your L$?</string>
     <string name="social_script_caution_elevated_body">This script is requesting elevated permissions (%1$s). Only allow if you trust this object and its owner.</string>

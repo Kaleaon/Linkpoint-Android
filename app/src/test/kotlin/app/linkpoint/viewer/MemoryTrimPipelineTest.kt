@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
+import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -232,6 +233,40 @@ class MemoryTrimPipelineTest {
 
         host.trimMemory(MemoryTrimTier.AGGRESSIVE)
         assertEquals("AGGRESSIVE trim must empty BoundedTranslationCache", 0, cache.size())
+    }
+
+    @Test
+    fun viewerHostTrimMemoryNormalAndAggressiveReleaseBugReportsAndReloadFromDiskOnNextAccess() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        kotlinx.coroutines.runBlocking { host.bugReporter.awaitPendingDiskWork() }
+
+        val captured = host.bugReporter.captureException(
+            throwable = IllegalStateException("Memory trim test crash"),
+            severity = BugReportSeverity.FATAL_CRASH,
+            title = "Memory trim test crash",
+            syncToDisk = true,
+        )
+        assertNotNull(captured)
+        assertTrue(host.bugReporter.reports.value.any { it.id == captured!!.id })
+        assertFalse(host.bugReporter.isUploadHttpClientInitialized)
+
+        host.trimMemory(MemoryTrimTier.NORMAL)
+        assertTrue("ViewerHost.trimMemory(NORMAL) must release hydrated _reports in RAM", host.bugReporter.reports.value.isEmpty())
+        assertEquals(captured!!.id, host.bugReporter.pendingCrashPrompt.value?.id)
+        assertFalse(host.bugReporter.isUploadHttpClientInitialized)
+
+        host.bugReporter.ensureReportsHydratedAsync()
+        kotlinx.coroutines.runBlocking { host.bugReporter.awaitPendingDiskWork() }
+        assertTrue("Reports must reload cleanly from disk after NORMAL trim", host.bugReporter.reports.value.any { it.id == captured.id })
+
+        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertTrue("ViewerHost.trimMemory(AGGRESSIVE) must release hydrated _reports in RAM", host.bugReporter.reports.value.isEmpty())
+        assertEquals(captured.id, host.bugReporter.pendingCrashPrompt.value?.id)
+
+        val snapshot = host.bugReporter.snapshotReports()
+        assertTrue("Reports must reload cleanly from disk after AGGRESSIVE trim", snapshot.reports.any { it.id == captured.id })
+        assertTrue(host.bugReporter.reports.value.any { it.id == captured.id })
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

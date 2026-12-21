@@ -96,7 +96,7 @@ class WorldScreenVerticalAndGroundSitTest {
         // Requirement 7: Sit chip when !isGroundSitting && !isFlying, SIT_ON_GROUND handler guarded on !isGroundSitting, and seated sit actions unblocked.
         assertTrue(
             "WorldScreen must collect host.session.isGroundSitting",
-            src.contains("val isGroundSitting by host.session.isGroundSitting.collectAsState()"),
+            src.contains("val isGroundSitting by host.session.isGroundSitting.collectAsStateWithLifecycle()"),
         )
         assertTrue("Sit chip must be gated on !isGroundSitting && !isFlying", src.contains("if (!isGroundSitting && !isFlying) {"))
         assertTrue("Narrow Sit chip must be gated on !isGroundSitting && !isFlying", src.contains("val showSitChip = !isGroundSitting && !isFlying"))
@@ -183,5 +183,12 @@ class WorldScreenVerticalAndGroundSitTest {
         assertFalse(isSitChipEnabled(isConnected = false, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = false))
         assertFalse(isSitChipEnabled(isConnected = false, isSeated = true, rlvaCanSitGround = true, rlvaCanUnsit = false))
         assertFalse(isSitChipEnabled(isConnected = false, isSeated = false, rlvaCanSitGround = false, rlvaCanUnsit = true))
+
+        // Airborne (flying, falling, or jumping) -> disabled, without RLVa lock state when RLVa allows ground sit
+        assertFalse(isSitChipEnabled(isConnected = true, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true, isFlying = true))
+        assertFalse(isSitChipEnabled(isConnected = true, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true, isFalling = true))
+        assertFalse(isSitChipEnabled(isConnected = true, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true, isJumping = true))
+        assertFalse(isSitChipRlvaLocked(isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true))
+        assertTrue(isSitChipRlvaLocked(isSeated = false, rlvaCanSitGround = false, rlvaCanUnsit = true))
     }
 }

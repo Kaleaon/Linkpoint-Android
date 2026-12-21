@@ -27,12 +27,14 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -306,6 +308,176 @@ object TextureOps {
         return out
     }
 
+    /** Pack RGBA8 texels into tightly-packed native-order 16-bit RGB565 (2 bytes/pixel). */
+    fun packRgb565NativeOrder(rgba: ByteArray, pixelCount: Int): ByteArray {
+        val count = minOf(pixelCount, rgba.size / 4).coerceAtLeast(0)
+        val out = ByteArray(count * 2)
+        val bigEndian = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN
+        var s = 0
+        var d = 0
+        for (i in 0 until count) {
+            val r = (rgba[s].toInt() and 0xFF) ushr 3
+            val g = (rgba[s + 1].toInt() and 0xFF) ushr 2
+            val b = (rgba[s + 2].toInt() and 0xFF) ushr 3
+            val packed = (r shl 11) or (g shl 5) or b
+            if (bigEndian) {
+                out[d] = ((packed ushr 8) and 0xFF).toByte()
+                out[d + 1] = (packed and 0xFF).toByte()
+            } else {
+                out[d] = (packed and 0xFF).toByte()
+                out[d + 1] = ((packed ushr 8) and 0xFF).toByte()
+            }
+            s += 4
+            d += 2
+        }
+        return out
+    }
+
+    /** Copy RGBA8 rows in reverse vertical order (e.g. bottom-up SL layout to top-down Filament layout). */
+    fun flipRgbaVertical(rgba: ByteArray, w: Int, h: Int): ByteArray {
+        if (w <= 0 || h <= 0) return ByteArray(0)
+        val expectedBytesLong = w.toLong() * h.toLong() * 4L
+        if (expectedBytesLong > Int.MAX_VALUE.toLong()) return ByteArray(0)
+        val expectedBytes = expectedBytesLong.toInt()
+        if (rgba.size < expectedBytes) return rgba.copyOf()
+        if (h == 1) return rgba.copyOf(expectedBytes)
+        val rowBytes = w * 4
+        val out = ByteArray(expectedBytes)
+        for (y in 0 until h) {
+            val srcOffset = (h - 1 - y) * rowBytes
+            val dstOffset = y * rowBytes
+            System.arraycopy(rgba, srcOffset, out, dstOffset, rowBytes)
+        }
+        return out
+    }
+
+    /** Pack bottom-up RGBA8 texels into top-down native-order 16-bit RGB565 (2 bytes/pixel) in one pass. */
+    fun flipAndPackRgb565NativeOrder(rgba: ByteArray, w: Int, h: Int): ByteArray {
+        if (w <= 0 || h <= 0) return ByteArray(0)
+        val rowBytes = w * 4
+        if (rgba.size < rowBytes * h) return ByteArray(0)
+        val out = ByteArray(w * h * 2)
+        val bigEndian = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN
+        var d = 0
+        for (y in h - 1 downTo 0) {
+            var s = y * rowBytes
+            for (x in 0 until w) {
+                val r = (rgba[s].toInt() and 0xFF) ushr 3
+                val g = (rgba[s + 1].toInt() and 0xFF) ushr 2
+                val b = (rgba[s + 2].toInt() and 0xFF) ushr 3
+                val packed = (r shl 11) or (g shl 5) or b
+                if (bigEndian) {
+                    out[d] = ((packed ushr 8) and 0xFF).toByte()
+                    out[d + 1] = (packed and 0xFF).toByte()
+                } else {
+                    out[d] = (packed and 0xFF).toByte()
+                    out[d + 1] = ((packed ushr 8) and 0xFF).toByte()
+                }
+                s += 4
+                d += 2
+            }
+        }
+        return out
+    }
+
+    private const val LINEAR_TO_SRGB_LUT_STEPS = 4096
+
+    /** Precomputed IEC 61966-2-1 sRGB byte -> linear float lookup table. */
+    private val SRGB_TO_LINEAR_LUT: FloatArray = FloatArray(256) { i ->
+        val s = i / 255.0
+        val linear = if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+        linear.toFloat()
+    }
+
+    /** Precomputed IEC 61966-2-1 linear [0, 1] -> sRGB byte lookup table (4096 steps). */
+    private val LINEAR_TO_SRGB_LUT: ByteArray = ByteArray(LINEAR_TO_SRGB_LUT_STEPS + 1) { i ->
+        val c = i.toDouble() / LINEAR_TO_SRGB_LUT_STEPS.toDouble()
+        val s = if (c <= 0.0031308) 12.92 * c else 1.055 * c.pow(1.0 / 2.4) - 0.055
+        (s * 255.0).roundToInt().coerceIn(0, 255).toByte()
+    }
+
+    private fun linearToSrgbByte(linear: Float): Byte {
+        val clamped = linear.coerceIn(0f, 1f)
+        val idx = (clamped * LINEAR_TO_SRGB_LUT_STEPS + 0.5f).toInt().coerceIn(0, LINEAR_TO_SRGB_LUT_STEPS)
+        return LINEAR_TO_SRGB_LUT[idx]
+    }
+
+    /**
+     * Build a full top-down sRGB-aware CPU mipmap chain down to 1x1.
+     *
+     * Decodes RGB bytes from sRGB to linear float via lookup tables, averages 2x2 texels in linear
+     * space, re-encodes RGB back to sRGB (averaging alpha linearly), and optionally packs every
+     * top-down level to native-order 16-bit `RGB565` from the full-precision 8-bit sRGB level so
+     * 5-6-5 quantization never compounds across mip levels.
+     */
+    fun buildSrgbMipChain(
+        rgba: ByteArray,
+        w: Int,
+        h: Int,
+        flipSourceVertically: Boolean = false,
+        packRgb565: Boolean = false,
+    ): List<ByteArray> {
+        if (w <= 0 || h <= 0 || rgba.size < w * h * 4) return emptyList()
+        val out = ArrayList<ByteArray>()
+        var cw = w
+        var ch = h
+        var cur = if (flipSourceVertically) flipRgbaVertical(rgba, w, h) else rgba
+        val srgbToLin = SRGB_TO_LINEAR_LUT
+        while (true) {
+            out += if (packRgb565) packRgb565NativeOrder(cur, cw * ch) else cur
+            if (cw <= 1 && ch <= 1) break
+            val nw = max(1, cw / 2)
+            val nh = max(1, ch / 2)
+            val next = ByteArray(nw * nh * 4)
+            for (y in 0 until nh) {
+                val y0 = minOf(2 * y, ch - 1)
+                val y1 = minOf(2 * y + 1, ch - 1)
+                val row0 = y0 * cw
+                val row1 = y1 * cw
+                val dstRow = y * nw
+                for (x in 0 until nw) {
+                    val x0 = minOf(2 * x, cw - 1)
+                    val x1 = minOf(2 * x + 1, cw - 1)
+                    val i00 = (row0 + x0) * 4
+                    val i10 = (row0 + x1) * 4
+                    val i01 = (row1 + x0) * 4
+                    val i11 = (row1 + x1) * 4
+                    val rLin = (
+                        srgbToLin[cur[i00].toInt() and 0xFF] +
+                            srgbToLin[cur[i10].toInt() and 0xFF] +
+                            srgbToLin[cur[i01].toInt() and 0xFF] +
+                            srgbToLin[cur[i11].toInt() and 0xFF]
+                        ) * 0.25f
+                    val gLin = (
+                        srgbToLin[cur[i00 + 1].toInt() and 0xFF] +
+                            srgbToLin[cur[i10 + 1].toInt() and 0xFF] +
+                            srgbToLin[cur[i01 + 1].toInt() and 0xFF] +
+                            srgbToLin[cur[i11 + 1].toInt() and 0xFF]
+                        ) * 0.25f
+                    val bLin = (
+                        srgbToLin[cur[i00 + 2].toInt() and 0xFF] +
+                            srgbToLin[cur[i10 + 2].toInt() and 0xFF] +
+                            srgbToLin[cur[i01 + 2].toInt() and 0xFF] +
+                            srgbToLin[cur[i11 + 2].toInt() and 0xFF]
+                        ) * 0.25f
+                    val aSum = (cur[i00 + 3].toInt() and 0xFF) +
+                        (cur[i10 + 3].toInt() and 0xFF) +
+                        (cur[i01 + 3].toInt() and 0xFF) +
+                        (cur[i11 + 3].toInt() and 0xFF)
+                    val d = (dstRow + x) * 4
+                    next[d] = linearToSrgbByte(rLin)
+                    next[d + 1] = linearToSrgbByte(gLin)
+                    next[d + 2] = linearToSrgbByte(bLin)
+                    next[d + 3] = ((aSum + 2) ushr 2).toByte()
+                }
+            }
+            cur = next
+            cw = nw
+            ch = nh
+        }
+        return out
+    }
+
     /** Box-filtered mip chain down to 1x1. */
     fun mipChain(base: ByteArray, w: Int, h: Int): List<ByteArray> {
         val out = ArrayList<ByteArray>()
@@ -499,6 +671,30 @@ class TextureFetcher(
 
     /** Active GPU hardware texture dimension ceiling (e.g. `GL_MAX_TEXTURE_SIZE`). */
     val hardwareMaxDimension: Int get() = _hardwareMaxDimension
+
+    private val textureCacheHits = AtomicLong(0L)
+    private val textureCacheMisses = AtomicLong(0L)
+
+    /** Total texture RAM/disk cache hits recorded by this fetcher. */
+    val cacheHitCount: Long get() = textureCacheHits.get()
+
+    /** Total texture cache misses requiring an HTTP fetch recorded by this fetcher. */
+    val cacheMissCount: Long get() = textureCacheMisses.get()
+
+    /** Ratio of texture cache hits to total lookups in `[0f, 1f]`, or `null` when unmeasured. */
+    val cacheHitRate: Float?
+        get() {
+            val hits = textureCacheHits.get()
+            val misses = textureCacheMisses.get()
+            val total = hits + misses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    /** Resets texture cache hit and miss telemetry counters (primarily for tests). */
+    fun resetCacheTelemetry() {
+        textureCacheHits.set(0L)
+        textureCacheMisses.set(0L)
+    }
 
     /**
      * Update the user/preset texture resolution cap safely across threads.
@@ -1204,19 +1400,23 @@ class TextureFetcher(
                 if (prevTarget == null || clampedTarget > prevTarget) {
                     putRequestedTarget(usageKey, clampedTarget)
                 }
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             if (prevTarget != null && prevTarget >= clampedTarget) {
                 existing.start()
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             // Only replace an existing decode when significantly higher detail is needed (e.g. >= 2x).
             if (prevTarget != null && clampedTarget < prevTarget * 2 && clampedTarget < usageMax) {
                 existing.start()
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             if (prevTarget != null && prevTarget == usageMax) {
                 existing.start()
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
         } else {
@@ -1262,6 +1462,7 @@ class TextureFetcher(
                 var isPartialTarget = false
                 var retainedForMemPromotion: ByteArray? = null
                 val data = if (cachedCompressed != null) {
+                    val _ = textureCacheHits.incrementAndGet()
                     telemetry.recordDiskHit()
                     isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
@@ -1446,7 +1647,10 @@ class TextureFetcher(
     ): TextureData? {
         if (AvatarTextureSlots.isBomSentinel(id)) return null
         val activeMax = targetMaxDimension.coerceIn(1, maxDimension.coerceAtLeast(1))
-        peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let { return it }
+        peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let {
+            val _ = textureCacheHits.incrementAndGet()
+            return it
+        }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
             val cap = capability()
@@ -2219,10 +2423,12 @@ class TextureFetcher(
     ): ByteArray {
         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
         synchronized(rawMemLock) { rawMemLru[id] }?.let {
+            val _ = textureCacheHits.incrementAndGet()
             telemetry.recordRamHit()
             return it
         }
         readDiskCachedRaw(cacheKey)?.let {
+            val _ = textureCacheHits.incrementAndGet()
             telemetry.recordDiskHit()
             return it
         }
@@ -2251,6 +2457,7 @@ class TextureFetcher(
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
+                val _ = textureCacheMisses.incrementAndGet()
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 if (diskCache != null && diskCache.enabled) {

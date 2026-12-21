@@ -450,8 +450,14 @@ object AvatarAppearanceResolver {
      * to the attachment's `TextureEntry`.
      *
      * When [hasPbrOverrides] is supplied and returns `false` for an attachment that also has an
-     * empty `materialIds` list, the 8-face PBR scan is skipped and only `TextureEntry.explicitFaces`
-     * are inspected.
+     * empty `materialIds` list, the PBR scan is skipped and only `TextureEntry.explicitFaces`
+     * within the attachment's real face count (plus `TextureEntry.default` if any real face
+     * inherits it) are inspected.
+     *
+     * When [faceCountLookup] is supplied and returns a positive face count `n`, only faces
+     * `0 until n` are inspected. When omitted or returning `null`, parametric prims and sculpts
+     * use [SimObject.resolvedFaceCount] while undecoded meshes fall back to at least
+     * [SimObject.DEFAULT_MAX_FACES] so material overrides on higher faces are still discovered.
      */
     fun hiddenClassicSlots(
         attachments: List<SimObject>,
@@ -459,6 +465,7 @@ object AvatarAppearanceResolver {
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         hasPbrOverrides: ((SimObject) -> Boolean)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): Set<Int> {
         if (attachments.isEmpty()) return emptySet()
         val usePbr = baseColorResolver != null || pbrResolver != null
@@ -467,18 +474,22 @@ object AvatarAppearanceResolver {
             if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
             if (readyAttachmentIds != null && obj.localId !in readyAttachmentIds) continue
             val te = obj.textures
-            if (te != null) {
-                AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
-            }
             val needsPbrScan = usePbr && (obj.materialIds.isNotEmpty() || (hasPbrOverrides?.invoke(obj) ?: true))
             if (!needsPbrScan) {
                 if (te == null) continue
+                val faceCount = resolveAttachmentFaceCount(obj, te, faceCountLookup)
+                var coveredFaces = 0
                 for (faceIdx in te.explicitFaces) {
-                    AvatarTextureSlots.BOM_UUID_TO_SLOT[te.face(faceIdx).textureId]?.let { hidden += it }
+                    if (faceIdx in 0 until faceCount) {
+                        coveredFaces++
+                        AvatarTextureSlots.BOM_UUID_TO_SLOT[te.face(faceIdx).textureId]?.let { hidden += it }
+                    }
+                }
+                if (coveredFaces < faceCount) {
+                    AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
                 }
             } else {
-                val maxExplicit = te?.explicitFaces?.maxOrNull() ?: -1
-                val faceCount = maxOf(8, obj.materialIds.size, maxExplicit + 1)
+                val faceCount = resolveAttachmentFaceCount(obj, te, faceCountLookup)
                 for (faceIdx in 0 until faceCount) {
                     val faceTexId = te?.face(faceIdx)?.let { if (it.hasTexture) it.textureId else null }
                     val effectiveId = if (baseColorResolver != null) {
@@ -492,6 +503,20 @@ object AvatarAppearanceResolver {
             }
         }
         return hidden
+    }
+
+    private fun resolveAttachmentFaceCount(
+        obj: SimObject,
+        te: TextureEntry?,
+        faceCountLookup: ((SimObject) -> Int?)?,
+    ): Int {
+        val lookedUp = faceCountLookup?.invoke(obj)
+        if (lookedUp != null && lookedUp > 0) return lookedUp
+        if (obj.sculpt?.kind == SculptKind.MESH) {
+            val maxExplicit = te?.explicitFaces?.maxOrNull() ?: -1
+            return maxOf(SimObject.DEFAULT_MAX_FACES, obj.materialIds.size, maxExplicit + 1)
+        }
+        return obj.resolvedFaceCount()
     }
 
     /**

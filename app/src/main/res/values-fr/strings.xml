@@ -1255,6 +1255,7 @@
     <string name="offline_grid_reset_password_btn">Réinitialiser le mot de passe</string>
     <string name="outfits_action_add_count">Ajouter (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Action restreinte par RLVa.</string>
+    <string name="outfits_action_edit_tags">Modifier les étiquettes</string>
     <string name="outfits_action_failed">Échec de l\'action de tenue.</string>
     <string name="outfits_action_mandatory_body_part">Impossible de retirer %1$s obligatoire sans remplacement.</string>
     <string name="outfits_action_mandatory_body_part_generic">Impossible de retirer une partie du corps obligatoire sans remplacement.</string>
@@ -1310,6 +1311,17 @@
     <string name="outfits_save_in_place_cd">Enregistrer les modifications dans la tenue active</string>
     <string name="outfits_search_clear_cd">Effacer la recherche de tenues</string>
     <string name="outfits_search_placeholder">Rechercher des tenues et objets portés…</string>
+    <string name="outfits_tag_editor_add_cd">Ajouter une étiquette</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d étiquettes</string>
+    <string name="outfits_tag_editor_empty">Aucune étiquette pour le moment. Choisissez une catégorie et ajoutez-en une ci-dessus.</string>
+    <string name="outfits_tag_editor_placeholder">ex. Maitreya, EvoX, Addams, Décontracté</string>
+    <string name="outfits_tag_editor_remove_cd">Supprimer l\'étiquette %1$s</string>
+    <string name="outfits_tag_editor_title">Étiquettes pour %1$s</string>
+    <string name="outfits_tag_facet_body">Corps</string>
+    <string name="outfits_tag_facet_brand">Marque</string>
+    <string name="outfits_tag_facet_head">Tête</string>
+    <string name="outfits_tag_facet_style">Thème</string>
+    <string name="outfits_tag_filter_all">Toutes les étiquettes</string>
     <string name="outfits_update_in_place_fallback_success">Tenue active mise à jour</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
@@ -1654,6 +1666,15 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Aucun moteur de synthèse vocale n\'est disponible sur cet appareil. Installez ou activez les services vocaux dans les paramètres Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Rétablir la lecture</string>
     <string name="sound_spoken_readout_volume_label">Volume vocal</string>
+    <string name="spoken_readout_dialog_choices_inline">Choix : %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d choix, dont %2$s.</item>
+        <item quantity="many">%1$d choix, dont %2$s.</item>
+        <item quantity="other">%1$d choix, dont %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">Objet scripté</string>
+    <string name="spoken_readout_dialog_header">Dialogue de %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">Réponse textuelle demandée.</string>
     <string name="system_dialog_anonymous_resident">Un résident</string>
     <string name="system_dialog_block_object">Bloquer l\'objet</string>
     <string name="system_dialog_block_owner">Bloquer le propriétaire</string>
@@ -1825,6 +1846,12 @@
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
+    <string name="uri_routine_confirm_body">Confirmez avant d\'exécuter cette routine déclenchée depuis %1$s :</string>
+    <string name="uri_routine_confirm_run">Exécuter la routine</string>
+    <string name="uri_routine_confirm_steps_header">Étapes (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origine : %1$s</string>
+    <string name="uri_routine_confirm_title">Exécuter la routine ?</string>
+    <string name="uri_routine_confirm_unknown_body">Aucune routine enregistrée ne correspond à \"%1$s\" (source : %2$s).</string>
     <string name="voice_action_busy_calling">Connexion de l’appel vocal…</string>
     <string name="voice_action_busy_moderating">Mise à jour de la modération vocale…</string>
     <string name="voice_action_busy_switching">Mise à jour du canal vocal…</string>
@@ -1837,6 +1864,7 @@
     <string name="voice_active_channel">Appels vocaux actifs</string>
     <string name="voice_call_accept_failed">Impossible d’accepter l’appel vocal. Veuillez réessayer.</string>
     <string name="voice_call_decline_failed">Impossible de refuser l’appel vocal. Veuillez réessayer.</string>
+    <string name="voice_call_default_label">Appel vocal</string>
     <string name="voice_call_start_failed">Impossible de démarrer l\'appel vocal. Veuillez réessayer.</string>
     <string name="voice_error_listen_only_fallback">La capture du microphone est indisponible ; la voix reste en mode écoute seule. Vérifiez l’autorisation du microphone ou les applications audio et réessayez.</string>
     <string name="voice_error_missing_call_capability">Les appels vocaux ne sont pas pris en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>

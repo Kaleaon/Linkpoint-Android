@@ -392,7 +392,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "ChatScreen must collect host.session.state",
-            chat.contains("val sessionState by host.session.state.collectAsState()"),
+            chat.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "ChatScreen must derive isConnected",
@@ -590,7 +590,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "MapScreen must collect host.session.state",
-            map.contains("val sessionState by host.session.state.collectAsState()"),
+            map.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "MapScreen must derive isConnected",

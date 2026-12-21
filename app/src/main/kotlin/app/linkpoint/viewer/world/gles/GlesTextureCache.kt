@@ -392,7 +392,13 @@ internal class GlesTextureCache(
                 maxOf(it.width, it.height) > this.maxTextureSize ||
                 (effectiveCap < prevCap && (maxOf(it.width, it.height) > effectiveCap || it.targetMaxDimension > effectiveCap))
         }
+        sharedPool?.textureStreamer?.updateFilamentPreparationConfig(enabled = false)
     }
+
+    internal val textureFetcher: TextureFetcher
+        get() = fetcher
+
+    internal fun peekUncompressedPoolTexture(id: UUID): TextureData? = sharedPool?.peekTexture(id)?.data?.takeIf { !it.pixelFormat.isCompressed }
 
     internal fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
 
@@ -575,6 +581,7 @@ internal class GlesTextureCache(
 
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
+        sharedPool?.textureStreamer?.updateFilamentPreparationConfig(enabled = false)
         coordinator.beginFrameBudget(budget)
         sharedPool?.pumpAsyncStreams(fetcher)
     }

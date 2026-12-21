@@ -100,6 +100,9 @@ class Circuit @JvmOverloads constructor(
     /** Total UDP payload bytes received from the remote simulator on this circuit. */
     val bytesReceived: Long get() = bytesReceivedCount.get()
 
+    /** Total UDP packets transmitted on this circuit. */
+    val packetsSent: Long get() = packetsSentCount.get()
+
     /** Estimated packet loss ratio in `[0f, 1f]` computed from resent and dropped reliable packets. */
     val packetLossRatio: Float
         get() {

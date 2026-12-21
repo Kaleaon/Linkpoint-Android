@@ -4,10 +4,15 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.chat.ChatAiCapabilityStatus
+import app.linkpoint.core.chat.ChatDigestBullet
 import app.linkpoint.core.chat.ChatDigestMessage
 import app.linkpoint.core.chat.ChatDigestRequest
 import app.linkpoint.core.chat.ChatDigestTier
 import app.linkpoint.core.chat.DeterministicChatIntelligenceEngine
+import app.linkpoint.core.chat.SmartReplyKey
+import app.linkpoint.core.chat.SmartReplySuggestion
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.summarization.SummarizerOptions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -132,7 +137,7 @@ class ChatIntelligenceControllerTest {
         assertTrue(result.timedOut)
         assertFalse(result.usedMlKit)
         assertEquals(3, result.suggestions.size)
-        assertEquals("On my way!", result.suggestions.first())
+        assertEquals(SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL), result.suggestions.first())
     }
 
     @Test
@@ -393,7 +398,7 @@ class ChatIntelligenceControllerTest {
         assertFalse(replies.usedMlKit)
         assertFalse(replies.timedOut)
         assertEquals(3, replies.suggestions.size)
-        assertEquals("On my way!", replies.suggestions.first())
+        assertEquals(SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL), replies.suggestions.first())
 
         // Also verify direct nativeMlKitAllowedProvider = { false } without governance.
         val providerGatedEngine = MlKitChatIntelligenceEngine(
@@ -594,5 +599,104 @@ class ChatIntelligenceControllerTest {
         advanceUntilIdle()
         assertEquals(callsBeforeDowngrade, smartReplyCalls)
         assertFalse(controller.smartReplies.value["im_after_downgrade"].isNullOrEmpty())
+    }
+
+    @Test
+    fun `AndroidGenAiSummarizerBackend maps supported locales and returns null for unsupported locales`() {
+        assertEquals(
+            SummarizerOptions.Language.ENGLISH,
+            AndroidGenAiSummarizerBackend.resolveSummarizerLanguage("en"),
+        )
+        assertEquals(
+            SummarizerOptions.Language.ENGLISH,
+            AndroidGenAiSummarizerBackend.resolveSummarizerLanguage("en-US,de-DE"),
+        )
+        assertEquals(
+            SummarizerOptions.Language.JAPANESE,
+            AndroidGenAiSummarizerBackend.resolveSummarizerLanguage("ja-JP"),
+        )
+        assertEquals(
+            SummarizerOptions.Language.KOREAN,
+            AndroidGenAiSummarizerBackend.resolveSummarizerLanguage("ko_KR"),
+        )
+        for (unsupported in listOf("ar", "de", "es", "fr", "it", "pt-BR", "ru", "zh-CN", "", "und")) {
+            assertNull(
+                "Expected $unsupported to return null so Tier 2 localized highlights run",
+                AndroidGenAiSummarizerBackend.resolveSummarizerLanguage(unsupported),
+            )
+        }
+    }
+
+    @Test
+    fun `AndroidGenAiSummarizerBackend recreates client on locale switch and falls back to Tier 2 on unsupported locale`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var activeLocale = "en-US"
+        val createdLanguages = mutableListOf<Int>()
+        var closedCount = 0
+
+        fun fakeSummarizer(summaryText: String): GenAiSummarizerClient = object : GenAiSummarizerClient {
+            override suspend fun checkFeatureStatus(): Int = FeatureStatus.AVAILABLE
+
+            override suspend fun downloadFeature() = Unit
+
+            override suspend fun summarize(transcript: String): String = summaryText
+
+            override fun close() {
+                closedCount += 1
+            }
+        }
+
+        val backend = AndroidGenAiSummarizerBackend(
+            activeLocaleTagProvider = { activeLocale },
+            clientFactory = { language ->
+                createdLanguages += language
+                when (language) {
+                    SummarizerOptions.Language.JAPANESE -> fakeSummarizer("- 日本語の要約")
+                    else -> fakeSummarizer("- English summary")
+                }
+            },
+        )
+        val engine = MlKitChatIntelligenceEngine(
+            summarizerBackend = backend,
+            smartReplyBackend = object : MlKitSmartReplyBackend {
+                override suspend fun suggestReplies(messages: List<ChatDigestMessage>): List<String> = emptyList()
+            },
+            computeDispatcher = dispatcher,
+        )
+
+        val request = ChatDigestRequest(
+            threadKey = "group_locale",
+            threadTitle = "Crew",
+            messages = sampleUnreadMessages(6),
+            selfDisplayName = "Kalea Resident",
+        )
+
+        // English -> Tier 1 ENGLISH client created once and reused.
+        val enResult = engine.summarize(request)
+        assertEquals(ChatDigestTier.AICORE_GENAI, enResult.tier)
+        assertEquals(listOf(ChatDigestBullet.RawText("English summary")), enResult.bullets)
+        assertEquals(listOf(SummarizerOptions.Language.ENGLISH), createdLanguages)
+        assertEquals(0, closedCount)
+
+        // Switch to Japanese -> closes English client and creates JAPANESE client.
+        activeLocale = "ja-JP"
+        val jaResult = engine.summarize(request)
+        assertEquals(ChatDigestTier.AICORE_GENAI, jaResult.tier)
+        assertEquals(listOf(ChatDigestBullet.RawText("日本語の要約")), jaResult.bullets)
+        assertEquals(
+            listOf(SummarizerOptions.Language.ENGLISH, SummarizerOptions.Language.JAPANESE),
+            createdLanguages,
+        )
+        assertEquals(1, closedCount)
+
+        // Switch to German (unsupported by ML Kit GenAI Summarization) -> closes Japanese client,
+        // reports UNAVAILABLE, and falls back to localized Tier 2 extractive highlights.
+        activeLocale = "de-DE"
+        assertEquals(ChatAiCapabilityStatus.UNAVAILABLE, backend.checkFeatureStatus())
+        assertEquals(2, closedCount)
+        val deResult = engine.summarize(request)
+        assertEquals(ChatDigestTier.EXTRACTIVE_FALLBACK, deResult.tier)
+        assertTrue(deResult.bullets.none { it is ChatDigestBullet.RawText })
+        assertEquals(2, createdLanguages.size)
     }
 }

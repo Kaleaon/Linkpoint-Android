@@ -295,6 +295,7 @@
     <string name="commerce_object_buy_loading_contents">Inhalt des Objekts laden…</string>
     <string name="commerce_object_buy_no_contained_items">Keine enthaltenen Elemente, die für dieses Objekt gemeldet wurden.</string>
     <string name="commerce_object_buy_no_extra_items">Keine zusätzlichen Gegenstände im Inneren; kauft das Objekt selbst.</string>
+    <string name="commerce_object_buy_perm_no_transfer">Keine Übertragung</string>
     <string name="commerce_object_buy_processing">Verarbeitung …</string>
     <string name="commerce_object_buy_purchased">%1$s (%2$s) gekauft</string>
     <string name="commerce_object_buy_purchased_contents_folder">Gekaufte Inhalte</string>
@@ -460,6 +461,7 @@
     <string name="transactions_window_session">Sitzung</string>
     <string name="transactions_window_today">Heute</string>
     <string name="upload_camera_capturing">Aufnahme läuft…</string>
+    <string name="upload_camera_decode_failed">Aufgenommenes Bild konnte nicht dekodiert werden</string>
     <string name="upload_camera_dialog_title">Texturfoto aufnehmen</string>
     <string name="upload_camera_encoding">Wird vorbereitet…</string>
     <string name="upload_camera_flip">Kamera wechseln</string>

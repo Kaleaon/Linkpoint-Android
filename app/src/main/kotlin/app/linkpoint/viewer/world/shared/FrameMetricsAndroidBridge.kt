@@ -8,9 +8,11 @@ import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.FrameMetrics
+import android.view.Surface
 import android.view.View
 import android.view.Window
 import app.linkpoint.viewer.world.AdaptiveVSyncController
+import app.linkpoint.viewer.world.VSyncDecision
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong
  */
 internal class WindowFrameMetricsBridge(
     private val telemetry: FramePacingTelemetry,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
     private val targetFpsProvider: () -> Float,
 ) {
     private val lock = Any()
@@ -34,38 +37,68 @@ internal class WindowFrameMetricsBridge(
     private var handler: Handler? = null
 
     private val listener = Window.OnFrameMetricsAvailableListener { _, frameMetrics, _ ->
-        val totalDurationNs = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
-        if (totalDurationNs <= 0L) return@OnFrameMetricsAvailableListener
-
-        val uiToSwapNs =
-            safeMetric(frameMetrics, FrameMetrics.INPUT_HANDLING_DURATION) +
-                safeMetric(frameMetrics, FrameMetrics.ANIMATION_DURATION) +
-                safeMetric(frameMetrics, FrameMetrics.LAYOUT_MEASURE_DURATION) +
-                safeMetric(frameMetrics, FrameMetrics.DRAW_DURATION) +
-                safeMetric(frameMetrics, FrameMetrics.SYNC_DURATION) +
-                safeMetric(frameMetrics, FrameMetrics.COMMAND_ISSUE_DURATION) +
-                safeMetric(frameMetrics, FrameMetrics.SWAP_BUFFERS_DURATION)
-
-        val rawGpuDurationNs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val gpuDurationNs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             frameMetrics.getMetric(FrameMetrics.GPU_DURATION)
         } else {
             FramePacingTelemetry.UNMEASURED_DURATION_NS
         }
-        val gpuDurationNs = sanitizeGpuDurationNanos(rawGpuDurationNs)
+        val osDeadlineNs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            frameMetrics.getMetric(FrameMetrics.DEADLINE)
+        } else {
+            0L
+        }
+        handleFrameMetrics(
+            getMetric = frameMetrics::getMetric,
+            gpuDurationNanos = gpuDurationNs,
+            osDeadlineNanos = osDeadlineNs,
+            sampleTimestampNanos = System.nanoTime(),
+        )
+    }
+
+    internal fun handleFrameMetrics(
+        getMetric: (Int) -> Long,
+        sampleTimestampNanos: Long = System.nanoTime(),
+        gpuDurationNanos: Long = if (sdkInt >= Build.VERSION_CODES.S) {
+            getMetric(GPU_DURATION_METRIC_ID)
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        },
+        osDeadlineNanos: Long = if (sdkInt >= Build.VERSION_CODES.S) {
+            getMetric(DEADLINE_METRIC_ID)
+        } else {
+            0L
+        },
+    ) {
+        val totalDurationNs = getMetric(FrameMetrics.TOTAL_DURATION)
+        if (totalDurationNs <= 0L) return
+
+        val uiToSwapNs =
+            safeMetric(getMetric, FrameMetrics.INPUT_HANDLING_DURATION) +
+                safeMetric(getMetric, FrameMetrics.ANIMATION_DURATION) +
+                safeMetric(getMetric, FrameMetrics.LAYOUT_MEASURE_DURATION) +
+                safeMetric(getMetric, FrameMetrics.DRAW_DURATION) +
+                safeMetric(getMetric, FrameMetrics.SYNC_DURATION) +
+                safeMetric(getMetric, FrameMetrics.COMMAND_ISSUE_DURATION) +
+                safeMetric(getMetric, FrameMetrics.SWAP_BUFFERS_DURATION)
+
+        val validGpuDurationNs = if (sdkInt >= Build.VERSION_CODES.S) {
+            sanitizeGpuDurationNanos(gpuDurationNanos)
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        }
         val cpuDurationNs = deriveCpuDurationNanos(
             totalDurationNanos = totalDurationNs,
-            gpuDurationNanos = gpuDurationNs,
+            gpuDurationNanos = validGpuDurationNs,
         )
-
-        val deadlineNs = resolveDeadlineNanos(frameMetrics)
+        val deadlineNs = resolveDeadlineNanos(osDeadlineNanos)
         val isJank = totalDurationNs > deadlineNs
         telemetry.recordFrameMetricsSample(
             totalDurationNanos = totalDurationNs,
             uiToSwapNanos = uiToSwapNs,
             jank = isJank,
-            sampleTimestampNanos = System.nanoTime(),
+            sampleTimestampNanos = sampleTimestampNanos,
             cpuDurationNanos = cpuDurationNs,
-            gpuDurationNanos = gpuDurationNs,
+            gpuDurationNanos = validGpuDurationNs,
         )
     }
 
@@ -120,12 +153,9 @@ internal class WindowFrameMetricsBridge(
         }
     }
 
-    private fun resolveDeadlineNanos(frameMetrics: FrameMetrics): Long {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val osDeadline = frameMetrics.getMetric(FrameMetrics.DEADLINE)
-            if (osDeadline > 0L) {
-                return osDeadline
-            }
+    private fun resolveDeadlineNanos(osDeadlineNanos: Long): Long {
+        if (sdkInt >= Build.VERSION_CODES.S && osDeadlineNanos > 0L) {
+            return osDeadlineNanos
         }
         val targetFps = targetFpsProvider().coerceIn(24f, 144f)
         val targetIntervalNs = (1_000_000_000.0 / targetFps).toLong()
@@ -133,7 +163,13 @@ internal class WindowFrameMetricsBridge(
     }
 
     companion object {
-        private fun safeMetric(frameMetrics: FrameMetrics, id: Int): Long = frameMetrics.getMetric(id).coerceAtLeast(0L)
+        /** Value of `FrameMetrics.GPU_DURATION` (API 31+). */
+        internal const val GPU_DURATION_METRIC_ID: Int = 12
+
+        /** Value of `FrameMetrics.DEADLINE` (API 31+). */
+        internal const val DEADLINE_METRIC_ID: Int = 13
+
+        private fun safeMetric(getMetric: (Int) -> Long, id: Int): Long = getMetric(id).coerceAtLeast(0L)
 
         internal fun sanitizeGpuDurationNanos(rawGpuDurationNanos: Long): Long = if (rawGpuDurationNanos >= 0L) {
             rawGpuDurationNanos
@@ -241,5 +277,56 @@ internal class ThrottledPssSampler(
     companion object {
         /** At most one `Debug.MemoryInfo` poll every 2 seconds. */
         const val MIN_SAMPLE_INTERVAL_NS: Long = 2_000_000_000L
+    }
+}
+
+/** Shared Android `Surface.setFrameRate` applier with cached hint guards and API 30/31+ dispatch. */
+class SharedSurfaceFrameRateApplier {
+    private var appliedRate: Float = -1f
+    private var appliedFixedCompat: Boolean = false
+
+    fun reset() {
+        appliedRate = -1f
+        appliedFixedCompat = false
+    }
+
+    fun apply(surface: Surface?, decision: VSyncDecision) {
+        if (surface == null || !surface.isValid || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val compat = if (decision.fixedSourceCompatibility) {
+            Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+        } else {
+            Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+        }
+        applyInternal(
+            surfaceValid = true,
+            sdkInt = Build.VERSION.SDK_INT,
+            decision = decision,
+            onApi30 = { rate, _ -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) surface.setFrameRate(rate, compat) },
+            onApi31 = { rate, _ ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    surface.setFrameRate(rate, compat, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+                }
+            },
+        )
+    }
+
+    internal fun applyInternal(
+        surfaceValid: Boolean,
+        sdkInt: Int,
+        decision: VSyncDecision,
+        onApi30: (Float, Boolean) -> Unit,
+        onApi31: (Float, Boolean) -> Unit,
+    ) {
+        if (!surfaceValid || sdkInt < Build.VERSION_CODES.R) return
+        if (appliedRate == decision.surfaceFrameRateHint && appliedFixedCompat == decision.fixedSourceCompatibility) return
+        val _ = runCatching {
+            if (sdkInt >= Build.VERSION_CODES.S) {
+                onApi31(decision.surfaceFrameRateHint, decision.fixedSourceCompatibility)
+            } else {
+                onApi30(decision.surfaceFrameRateHint, decision.fixedSourceCompatibility)
+            }
+            appliedRate = decision.surfaceFrameRateHint
+            appliedFixedCompat = decision.fixedSourceCompatibility
+        }
     }
 }

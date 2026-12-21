@@ -393,13 +393,57 @@ data class FramePerformanceTelemetry(
     val graphicsPssMb: Int = UNMEASURED_PSS_MB,
     /** Total process PSS in MB, or `-1` when unmeasured. */
     val totalPssMb: Int = UNMEASURED_PSS_MB,
+    /** Rolling mean GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationMeanMs: Float? = null,
+    /** Rolling median (p50) GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationP50Ms: Float? = null,
+    /** Rolling 95th-percentile (p95) GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationP95Ms: Float? = null,
+    /** Number of GPU duration samples in the active rolling telemetry window. */
+    val gpuDurationSampleCount: Int = 0,
+    /** Explicit measurement source distinguishing Activity Window `FrameMetrics` from 3D `SurfaceView` render-loop GPU wait. */
+    val gpuDurationSource: String? = null,
 ) {
     companion object {
         const val UNMEASURED_PSS_MB: Int = -1
         const val SOURCE_FRAME_METRICS: String = "frame_metrics"
         const val SOURCE_RENDER_LOOP_FALLBACK: String = "render_loop_fallback"
+        const val GPU_SOURCE_WINDOW_FRAME_METRICS: String = "activity_window_frame_metrics"
+        const val GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP: String = "surface_view_render_loop_gpu_wait"
     }
 }
+
+/**
+ * Second Life simulator, UDP circuit, and EventQueueGet telemetry for reproducible performance
+ * baselines. All fields default to `null` when unmeasured and omit PII or raw IP addresses.
+ */
+data class NetworkDiagnosticsTelemetry(
+    val simFps: Float? = null,
+    val timeDilation: Float? = null,
+    val physicsFps: Float? = null,
+    val pingRttMs: Long? = null,
+    val packetLossRatio: Float? = null,
+    val packetsSentCount: Long? = null,
+    val packetsResentCount: Long? = null,
+    val packetsLostCount: Long? = null,
+    val activeAgents: Int? = null,
+    val activeScripts: Int? = null,
+    val eventQueueLatencyMs: Long? = null,
+)
+
+/**
+ * Rolling JPEG 2000 decode latency and texture cache hit/miss counters for asset pipeline diagnostics.
+ */
+data class TextureDecodeTelemetry(
+    val j2kDecodeCount: Long = 0L,
+    val j2kMeanDecodeMs: Float? = null,
+    val j2kP95DecodeMs: Float? = null,
+    val j2kLastDecodeMs: Float? = null,
+    val j2kNativeDecodeCount: Long = 0L,
+    val textureCacheHits: Long = 0L,
+    val textureCacheMisses: Long = 0L,
+    val textureCacheHitRate: Float? = null,
+)
 
 /**
  * Immutable snapshot of cache, HTTP, and decode latency metrics for a single asset fetcher
@@ -564,6 +608,8 @@ data class SceneDiagnosticsSnapshot(
     val frameTelemetry: FramePerformanceTelemetry? = null,
     val assetTelemetry: AssetPipelineTelemetry? = null,
     val networkTelemetry: NetworkTelemetry? = null,
+    val networkDiagnosticsTelemetry: NetworkDiagnosticsTelemetry? = null,
+    val textureDecodeTelemetry: TextureDecodeTelemetry? = null,
     val streamerStats: TextureStreamerTelemetry? = null,
     val simTelemetry: SimTelemetry? = null,
     val thermalGovernor: ThermalGovernorTelemetry? = null,
@@ -942,6 +988,7 @@ object SceneDiagnosticsFormatter {
     private fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
     private fun f3(v: Float): String = String.format(Locale.US, "%.3f", v)
     private fun cleanFloat(v: Float): Float = if (v.isFinite()) v else 0f
+    private fun cleanNullableFloat(v: Float?): Float? = v?.takeIf { it.isFinite() }
     private fun cleanStr(s: String): String = BugReportSanitizer.sanitize(s)
     private fun cleanNullableStr(s: String?): String? = s?.let(BugReportSanitizer::sanitize)
 
@@ -1061,6 +1108,40 @@ object SceneDiagnosticsFormatter {
                         graphicsPssMb = ft.graphicsPssMb.takeIf { it >= 0 },
                         totalPssMb = ft.totalPssMb.takeIf { it >= 0 },
                     ),
+                    gpu = JsonGpuDurationTelemetry(
+                        meanMs = cleanNullableFloat(ft.gpuDurationMeanMs),
+                        p50Ms = cleanNullableFloat(ft.gpuDurationP50Ms),
+                        p95Ms = cleanNullableFloat(ft.gpuDurationP95Ms),
+                        sampleCount = ft.gpuDurationSampleCount,
+                        source = cleanNullableStr(ft.gpuDurationSource),
+                    ),
+                )
+            },
+            networkDiagnosticsTelemetry = snapshot.networkDiagnosticsTelemetry?.let { nt ->
+                JsonNetworkDiagnosticsTelemetry(
+                    simFps = cleanNullableFloat(nt.simFps),
+                    timeDilation = cleanNullableFloat(nt.timeDilation),
+                    physicsFps = cleanNullableFloat(nt.physicsFps),
+                    pingRttMs = nt.pingRttMs?.takeIf { it >= 0L },
+                    packetLossRatio = cleanNullableFloat(nt.packetLossRatio),
+                    packetsSentCount = nt.packetsSentCount?.takeIf { it >= 0L },
+                    packetsResentCount = nt.packetsResentCount?.takeIf { it >= 0L },
+                    packetsLostCount = nt.packetsLostCount?.takeIf { it >= 0L },
+                    activeAgents = nt.activeAgents?.takeIf { it >= 0 },
+                    activeScripts = nt.activeScripts?.takeIf { it >= 0 },
+                    eventQueueLatencyMs = nt.eventQueueLatencyMs?.takeIf { it >= 0L },
+                )
+            },
+            textureDecodeTelemetry = snapshot.textureDecodeTelemetry?.let { td ->
+                JsonTextureDecodeTelemetry(
+                    j2kDecodeCount = td.j2kDecodeCount.coerceAtLeast(0L),
+                    j2kMeanDecodeMs = cleanNullableFloat(td.j2kMeanDecodeMs),
+                    j2kP95DecodeMs = cleanNullableFloat(td.j2kP95DecodeMs),
+                    j2kLastDecodeMs = cleanNullableFloat(td.j2kLastDecodeMs),
+                    j2kNativeDecodeCount = td.j2kNativeDecodeCount.coerceAtLeast(0L),
+                    textureCacheHits = td.textureCacheHits.coerceAtLeast(0L),
+                    textureCacheMisses = td.textureCacheMisses.coerceAtLeast(0L),
+                    textureCacheHitRate = cleanNullableFloat(td.textureCacheHitRate),
                 )
             },
             assetTelemetry = snapshot.assetTelemetry?.let { at ->
@@ -1259,6 +1340,45 @@ object SceneDiagnosticsFormatter {
                     "- **Unified Memory:** trackedGpu=`${ft.trackedGpuMemoryMb} MB` " +
                         "(tex=`${ft.textureMemoryMb} MB`, geom=`${ft.geometryMemoryMb} MB`, shadow=`${ft.shadowBufferMemoryMb} MB`) · " +
                         "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
+                )
+                val gpuMean = ft.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
+                val gpuP50 = ft.gpuDurationP50Ms?.let { "${f2(it)} ms" } ?: "—"
+                val gpuP95 = ft.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
+                val gpuSrc = ft.gpuDurationSource ?: "—"
+                appendLine(
+                    "- **GPU Duration:** mean=`$gpuMean`, p50=`$gpuP50`, p95=`$gpuP95`, " +
+                        "samples=`${ft.gpuDurationSampleCount}`, source=`$gpuSrc`",
+                )
+            }
+            snapshot.networkDiagnosticsTelemetry?.let { nt ->
+                appendLine()
+                appendLine("## Simulator & Network Telemetry")
+                val simFps = nt.simFps?.let { f2(it) } ?: "—"
+                val dilation = nt.timeDilation?.let { f2(it) } ?: "—"
+                val physFps = nt.physicsFps?.let { f2(it) } ?: "—"
+                val rtt = nt.pingRttMs?.let { "$it ms" } ?: "—"
+                val loss = nt.packetLossRatio?.let { "${f2(it * 100f)}%" } ?: "—"
+                val eqMs = nt.eventQueueLatencyMs?.let { "$it ms" } ?: "—"
+                appendLine(
+                    "- **Simulator:** simFps=`$simFps`, timeDilation=`$dilation`, physicsFps=`$physFps`, " +
+                        "agents=`${nt.activeAgents ?: "—"}`, scripts=`${nt.activeScripts ?: "—"}`",
+                )
+                appendLine(
+                    "- **UDP & EventQueue:** pingRtt=`$rtt`, packetLoss=`$loss`, " +
+                        "sent=`${nt.packetsSentCount ?: "—"}`, resent=`${nt.packetsResentCount ?: "—"}`, " +
+                        "lost=`${nt.packetsLostCount ?: "—"}`, eventQueueLatency=`$eqMs`",
+                )
+            }
+            snapshot.textureDecodeTelemetry?.let { td ->
+                appendLine()
+                appendLine("## JPEG 2000 Decode & Texture Cache Telemetry")
+                val j2kMean = td.j2kMeanDecodeMs?.let { "${f2(it)} ms" } ?: "—"
+                val j2kP95 = td.j2kP95DecodeMs?.let { "${f2(it)} ms" } ?: "—"
+                val hitRate = td.textureCacheHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
+                appendLine(
+                    "- **J2K Decode:** count=`${td.j2kDecodeCount}` (native=`${td.j2kNativeDecodeCount}`), " +
+                        "mean=`$j2kMean`, p95=`$j2kP95` · **Texture Cache:** hits=`${td.textureCacheHits}`, " +
+                        "misses=`${td.textureCacheMisses}`, hitRate=`$hitRate`",
                 )
             }
             if (snapshot.assetTelemetry != null || snapshot.streamerStats != null) {
@@ -1607,6 +1727,42 @@ object SceneDiagnosticsFormatter {
     )
 
     @Serializable
+    private data class JsonGpuDurationTelemetry(
+        val meanMs: Float?,
+        val p50Ms: Float?,
+        val p95Ms: Float?,
+        val sampleCount: Int,
+        val source: String?,
+    )
+
+    @Serializable
+    private data class JsonNetworkDiagnosticsTelemetry(
+        val simFps: Float?,
+        val timeDilation: Float?,
+        val physicsFps: Float?,
+        val pingRttMs: Long?,
+        val packetLossRatio: Float?,
+        val packetsSentCount: Long?,
+        val packetsResentCount: Long?,
+        val packetsLostCount: Long?,
+        val activeAgents: Int?,
+        val activeScripts: Int?,
+        val eventQueueLatencyMs: Long?,
+    )
+
+    @Serializable
+    private data class JsonTextureDecodeTelemetry(
+        val j2kDecodeCount: Long,
+        val j2kMeanDecodeMs: Float?,
+        val j2kP95DecodeMs: Float?,
+        val j2kLastDecodeMs: Float?,
+        val j2kNativeDecodeCount: Long,
+        val textureCacheHits: Long,
+        val textureCacheMisses: Long,
+        val textureCacheHitRate: Float?,
+    )
+
+    @Serializable
     private data class JsonFramePerformanceTelemetry(
         val fps: Int,
         val targetFps: Int,
@@ -1622,6 +1778,7 @@ object SceneDiagnosticsFormatter {
         val phases: JsonFramePhases,
         val drawLoad: JsonDrawLoad,
         val memory: JsonMemoryAccounting,
+        val gpu: JsonGpuDurationTelemetry,
     )
 
     @Serializable
@@ -1762,6 +1919,8 @@ object SceneDiagnosticsFormatter {
         val frameTelemetry: JsonFramePerformanceTelemetry?,
         val assetTelemetry: JsonAssetPipelineTelemetry? = null,
         val networkTelemetry: JsonNetworkTelemetry? = null,
+        val networkDiagnosticsTelemetry: JsonNetworkDiagnosticsTelemetry? = null,
+        val textureDecodeTelemetry: JsonTextureDecodeTelemetry? = null,
         val streamerStats: JsonTextureStreamerStats? = null,
         val simTelemetry: JsonSimTelemetry? = null,
         val thermalGovernor: JsonThermalGovernorTelemetry? = null,

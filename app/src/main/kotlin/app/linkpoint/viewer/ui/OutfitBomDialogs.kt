@@ -53,7 +53,9 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
@@ -482,6 +484,18 @@ internal fun AppearanceSyncStatusBanner(
     }
 }
 
+internal fun resolveBomAttachmentFaceCount(
+    obj: SimObject,
+    peekMeshFaceCount: ((UUID) -> Int?)?,
+): Int? {
+    val sculpt = obj.sculpt
+    if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+        val meshFaceCount = peekMeshFaceCount?.invoke(sculpt.assetId) ?: return null
+        return obj.resolvedFaceCount(meshFaceCount)
+    }
+    return obj.resolvedFaceCount()
+}
+
 /**
  * Resolve hidden classic avatar slots for [attachments] using both legacy `TextureEntry` faces
  * and glTF PBR `BASE_COLOR` textures / material overrides (matching `SharedAvatarPoseCoordinator`).
@@ -490,6 +504,7 @@ internal fun resolveBomHiddenClassicSlots(
     attachments: List<SimObject>,
     scene: SceneStore,
     peekBaseColorMaterial: (UUID) -> UUID?,
+    faceCountLookup: ((SimObject) -> Int?)? = null,
 ): Set<Int> = AvatarAppearanceResolver.hiddenClassicSlots(
     attachments = attachments,
     baseColorResolver = { obj, faceIndex ->
@@ -500,16 +515,19 @@ internal fun resolveBomHiddenClassicSlots(
                 ?.let(peekBaseColorMaterial)
     },
     hasPbrOverrides = { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() },
+    faceCountLookup = faceCountLookup,
 )
 
 internal fun resolveBomHiddenClassicSlots(
     attachments: List<SimObject>,
     scene: SceneStore,
     materials: MaterialFetcher,
+    meshes: MeshFetcher? = null,
 ): Set<Int> = resolveBomHiddenClassicSlots(
     attachments = attachments,
     scene = scene,
     peekBaseColorMaterial = { id -> materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) },
+    faceCountLookup = meshes?.let { m -> { obj -> resolveBomAttachmentFaceCount(obj, m::peekFaceCount) } },
 )
 
 @Composable
@@ -530,15 +548,17 @@ fun BomWearablesStatusCard(
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
     val structuralRevision by host.session.scene.structuralRevision.collectAsState()
     val materialRevision by host.materials.completionRevision.collectAsState()
+    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsState()
     val selfAttachments = remember(selfId, structuralRevision, appearanceRevision) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
         host.session.scene.bodyAttachmentsOf(me.localId)
     }
-    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision) {
+    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision, meshDecodeRevision) {
         resolveBomHiddenClassicSlots(
             attachments = selfAttachments,
             scene = host.session.scene,
             materials = host.materials,
+            meshes = host.meshes,
         )
     }
     val wearableEntries = remember(wornItems, inv, liveWearables) {

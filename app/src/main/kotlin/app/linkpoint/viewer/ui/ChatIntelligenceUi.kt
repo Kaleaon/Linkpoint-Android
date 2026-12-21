@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,13 +39,17 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.ChatAiCapabilityStatus
+import app.linkpoint.core.chat.ChatDigestBullet
+import app.linkpoint.core.chat.ChatDigestMention
 import app.linkpoint.core.chat.ChatDigestTier
+import app.linkpoint.core.chat.SmartReplySuggestion
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
+import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -60,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -177,8 +183,9 @@ internal fun ChatCatchUpDigestCard(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         ready.digest.bullets.forEachIndexed { index, bullet ->
+                            val bulletText = formatDigestBullet(bullet)
                             Text(
-                                text = "• $bullet",
+                                text = "• $bulletText",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 maxLines = 2,
@@ -285,7 +292,7 @@ private fun DigestInteractiveBadgesSection(
                     )
                     ready.digest.mentions.forEachIndexed { index, mention ->
                         Text(
-                            text = mention,
+                            text = formatDigestMention(mention),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSecondaryContainer,
                             maxLines = 3,
@@ -363,16 +370,103 @@ private fun DigestInteractiveBadgesSection(
     }
 }
 
+@Composable
+private fun activeComposeLocale(): Locale {
+    val locales = LocalConfiguration.current.locales
+    return if (!locales.isEmpty) {
+        locales[0] ?: Locale.getDefault()
+    } else {
+        Locale.getDefault()
+    }
+}
+
+@Composable
+private fun formatDigestBullet(bullet: ChatDigestBullet): String {
+    val locale = activeComposeLocale()
+    val residentFallback = stringResource(R.string.chat_ai_resident_fallback)
+    fun isolatedSender(name: String?): String = name
+        ?.takeIf { it.isNotBlank() }
+        ?.let { LocaleFormatters.isolateBidi(it, locale) }
+        ?: residentFallback
+
+    return when (bullet) {
+        is ChatDigestBullet.Mention -> stringResource(
+            R.string.chat_ai_digest_bullet_mention,
+            isolatedSender(bullet.senderName),
+            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+        )
+
+        is ChatDigestBullet.TeleportWithRegion -> stringResource(
+            R.string.chat_ai_digest_bullet_teleport_region,
+            isolatedSender(bullet.senderName),
+            LocaleFormatters.isolateBidi(bullet.regionHint, locale),
+            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+        )
+
+        is ChatDigestBullet.Teleport -> stringResource(
+            R.string.chat_ai_digest_bullet_teleport,
+            isolatedSender(bullet.senderName),
+            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+        )
+
+        is ChatDigestBullet.Question -> stringResource(
+            R.string.chat_ai_digest_bullet_question,
+            isolatedSender(bullet.senderName),
+            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+        )
+
+        is ChatDigestBullet.SpeakerTurn -> stringResource(
+            R.string.chat_ai_digest_bullet_speaker_turn,
+            isolatedSender(bullet.senderName),
+            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+        )
+
+        is ChatDigestBullet.RawText -> bullet.text
+    }
+}
+
+@Composable
+private fun formatDigestMention(mention: ChatDigestMention): String {
+    val locale = activeComposeLocale()
+    val sender = mention.senderName
+        ?.takeIf { it.isNotBlank() }
+        ?.let { LocaleFormatters.isolateBidi(it, locale) }
+        ?: stringResource(R.string.chat_ai_resident_fallback)
+    return stringResource(
+        R.string.chat_ai_digest_bullet_speaker_turn,
+        sender,
+        LocaleFormatters.isolateBidi(mention.snippet, locale),
+    )
+}
+
+@Composable
+private fun resolveSmartReplyLabel(suggestion: SmartReplySuggestion): String = when (suggestion) {
+    is SmartReplySuggestion.Contextual -> stringResource(ChatIntelligenceFormatter.smartReplyResId(suggestion.key))
+    is SmartReplySuggestion.FreeText -> suggestion.text
+}
+
 /**
  * Horizontal strip of up to 3 contextual smart-reply chips shown directly above `Composer`.
  */
 @Composable
 internal fun SmartReplyChipStrip(
-    suggestions: List<String>,
+    suggestions: List<SmartReplySuggestion>,
     onSelectSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (suggestions.isEmpty()) return
+    val locale = activeComposeLocale()
+    val resolvedSuggestions = buildList(capacity = suggestions.size.coerceAtMost(3)) {
+        val seen = HashSet<String>(4)
+        for (suggestion in suggestions) {
+            val label = resolveSmartReplyLabel(suggestion).trim()
+            if (label.isNotEmpty() && seen.add(label.lowercase(locale))) {
+                val _ = add(label)
+                if (size >= 3) break
+            }
+        }
+    }
+    if (resolvedSuggestions.isEmpty()) return
     ThemedFlowActionRow(
         modifier = modifier
             .fillMaxWidth()
@@ -381,7 +475,7 @@ internal fun SmartReplyChipStrip(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        suggestions.take(3).forEachIndexed { index, suggestion ->
+        resolvedSuggestions.forEachIndexed { index, suggestion ->
             ThemedChip(
                 selected = false,
                 onClick = { onSelectSuggestion(suggestion) },

@@ -47,10 +47,19 @@ class SpokenReadoutCoordinatorTest {
         var initCalls = 0
         var stopCount = 0
         var shutdownCount = 0
+        var refreshStatusOverride: SpokenReadoutEngineStatus? = null
+        val refreshedLocales = mutableListOf<Locale?>()
 
         override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
             initCalls++
             onReady(initStatus)
+        }
+
+        override fun refreshLocale(locale: Locale?): SpokenReadoutEngineStatus? {
+            refreshedLocales += locale
+            val next = refreshStatusOverride ?: return null
+            initStatus = next
+            return next
         }
 
         override fun isLanguageAvailable(localeTag: String): Boolean {
@@ -774,5 +783,83 @@ class SpokenReadoutCoordinatorTest {
         )
         assertEquals(2, tts.spoken.size)
         assertTrue(tts.spoken[1].text.contains("Orion"))
+    }
+
+    @Test
+    fun formatScriptDialogUsesLocalizedDialogStringsWithoutAlteringObjectOrButtons() {
+        val spanishStrings = SpokenReadoutDialogStrings(
+            defaultObjectName = "Objeto con script",
+            textReplyRequested = "Se solicita respuesta de texto.",
+            choicesInline = { choices -> "Opciones: $choices." },
+            choicesOverflow = { count, preview -> "$count opciones, incluidas $preview." },
+            dialogHeader = { obj -> "Diálogo de $obj." },
+        )
+
+        val inlineDialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "Security Terminal",
+            ownerName = "Admin Bot",
+            message = "Select access level",
+            channel = 99,
+            imageId = UUID.randomUUID(),
+            buttons = listOf("Guest", "Admin"),
+        )
+        assertEquals(
+            "Diálogo de Security Terminal. Select access level. Opciones: Guest, Admin.",
+            SpokenReadoutFormatter.formatScriptDialog(inlineDialog, strings = spanishStrings),
+        )
+
+        val overflowDialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "",
+            ownerName = "Admin Bot",
+            message = "Pick a color",
+            channel = 99,
+            imageId = UUID.randomUUID(),
+            buttons = listOf("Red", "Green", "Blue", "Yellow", "Purple"),
+        )
+        assertEquals(
+            "Diálogo de Objeto con script. Pick a color. 5 opciones, incluidas Red, Green, Blue.",
+            SpokenReadoutFormatter.formatScriptDialog(overflowDialog, strings = spanishStrings),
+        )
+
+        val textBoxDialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "Tip Jar",
+            ownerName = "DJ Nova",
+            message = "Enter note",
+            channel = 100,
+            imageId = UUID.randomUUID(),
+            buttons = listOf("!!llTextBox!!"),
+        )
+        assertEquals(
+            "Diálogo de Tip Jar. Enter note. Se solicita respuesta de texto.",
+            SpokenReadoutFormatter.formatScriptDialog(textBoxDialog, strings = spanishStrings),
+        )
+    }
+
+    @Test
+    fun refreshLocaleUpdatesEngineStatusAndDrainsQueuedUtterancesWhenLanguageBecomesReady() {
+        val tts = FakeTtsEngine(initStatus = SpokenReadoutEngineStatus.LANGUAGE_MISSING)
+        val (coordinator, _, _) = createCoordinator(tts = tts)
+
+        coordinator.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.PRIVATE_IM,
+                priority = AlertPriority.HIGH,
+                rawText = "Hola mundo",
+                senderName = "Alicia",
+            ),
+        )
+        assertEquals(SpokenReadoutEngineStatus.LANGUAGE_MISSING, coordinator.state.value.engineStatus)
+        assertEquals(0, tts.spoken.size)
+        assertEquals(1, coordinator.state.value.queueDepth)
+
+        tts.refreshStatusOverride = SpokenReadoutEngineStatus.READY
+        coordinator.refreshLocale(Locale.forLanguageTag("es"))
+        assertEquals(SpokenReadoutEngineStatus.READY, coordinator.state.value.engineStatus)
+        assertEquals(listOf(Locale.forLanguageTag("es")), tts.refreshedLocales)
+        assertEquals(1, tts.spoken.size)
+        assertEquals("Alicia: Hola mundo", tts.spoken.single().text)
     }
 }

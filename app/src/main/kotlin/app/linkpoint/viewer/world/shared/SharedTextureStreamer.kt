@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.world.NativeBufferPool
@@ -20,6 +22,14 @@ enum class TextureStreamState {
     POOLED_FULL,
     FAILED,
 }
+
+/** Runtime Filament texture-preparation preferences propagated from [app.linkpoint.viewer.world.GpuTextures]. */
+data class FilamentPreparationConfig(
+    val preferCompactOpaqueRgb565: Boolean = false,
+    val supportsSrgb8A8: Boolean = true,
+    val supportsRgb565: Boolean = true,
+    val enabled: Boolean = true,
+)
 
 /** Snapshot of async streaming & priority pre-fetch activity across the shared texture pool. */
 data class SharedTextureStreamerStats(
@@ -59,6 +69,7 @@ class SharedTextureStreamer internal constructor(
         @Volatile var activeDispatchedDim: Int = 0,
         @Volatile var usageHint: PredictiveTextureUsageHint? = null,
         @Volatile var usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        @Volatile var allowCompactRgb565: Boolean = true,
     )
 
     private val pendingQueue = PriorityTextureLoadQueue()
@@ -68,8 +79,35 @@ class SharedTextureStreamer internal constructor(
     private var _readyForGpuBytes: Long = 0L
 
     @Volatile var maxReadyForGpuBytes: Long = capForTexturePoolBytes(pool.maxTexturePoolBytes)
+
+    @Volatile private var filamentPrepConfig: FilamentPreparationConfig = FilamentPreparationConfig()
     private val tracks = ConcurrentHashMap<UUID, StreamTrack>()
     private val activeIds = ConcurrentHashMap.newKeySet<UUID>()
+
+    /** Update off-thread Filament staging preparation flags from [app.linkpoint.viewer.world.GpuTextures] or disable for OpenGL ES. */
+    fun updateFilamentPreparationConfig(
+        preferCompactOpaqueRgb565: Boolean = filamentPrepConfig.preferCompactOpaqueRgb565,
+        supportsSrgb8A8: Boolean = filamentPrepConfig.supportsSrgb8A8,
+        supportsRgb565: Boolean = filamentPrepConfig.supportsRgb565,
+        enabled: Boolean = true,
+    ) {
+        val current = filamentPrepConfig
+        if (current.preferCompactOpaqueRgb565 != preferCompactOpaqueRgb565 ||
+            current.supportsSrgb8A8 != supportsSrgb8A8 ||
+            current.supportsRgb565 != supportsRgb565 ||
+            current.enabled != enabled
+        ) {
+            filamentPrepConfig = FilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+                supportsSrgb8A8 = supportsSrgb8A8,
+                supportsRgb565 = supportsRgb565,
+                enabled = enabled,
+            )
+        }
+    }
+
+    /** Current off-thread Filament staging preparation preferences. */
+    fun currentFilamentPreparationConfig(): FilamentPreparationConfig = filamentPrepConfig
 
     private val completedStreams = AtomicLong(0L)
     private val completedPrefetches = AtomicLong(0L)
@@ -101,6 +139,7 @@ class SharedTextureStreamer internal constructor(
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         enqueueGpuUploadIfPooled: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        allowCompactRgb565: Boolean = true,
     ): SharedTextureEntry? {
         val safeTarget = targetMaxDimension.coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(fetcher.maxDimension), fetcher.maxDimension.coerceAtLeast(1))
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
@@ -185,6 +224,9 @@ class SharedTextureStreamer internal constructor(
             existingTrack.highPriority = existingTrack.highPriority || highPriority
             existingTrack.isPrefetchOnly = false
             existingTrack.usage = usage
+            if (!allowCompactRgb565) {
+                existingTrack.allowCompactRgb565 = false
+            }
             if (!upgradedNeed && existingTrack.status == TextureStreamState.STREAMING && existingTrack.activeDispatchedDim >= safeTarget) {
                 return currentPooled
             }
@@ -202,6 +244,7 @@ class SharedTextureStreamer internal constructor(
                 isPrefetchOnly = false,
                 status = if (currentPooled?.data?.isPreviewMip == true) TextureStreamState.POOLED_PREVIEW else TextureStreamState.QUEUED,
                 usage = usage,
+                allowCompactRgb565 = allowCompactRgb565,
             )
         }
         pendingQueue.enqueue(id, priorityTier, safeDistSq, safeTarget, highPriority)
@@ -521,7 +564,17 @@ class SharedTextureStreamer internal constructor(
         if (dispatchEpoch != currentEpoch()) return
         submitOffThread {
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
-            val stored = pool.putTextureIfEpochMatches(req.id, decoded, dispatchEpoch)
+            val trackForPrep = tracks[req.id]
+            val allowCompact = (trackForPrep?.allowCompactRgb565 != false) &&
+                (trackForPrep?.usageHint?.allowCompactRgb565 != false) &&
+                (req.usageHint?.allowCompactRgb565 != false)
+            val prepared = prepareFilamentTexture(
+                decoded = decoded,
+                allowCompactRgb565 = allowCompact,
+                config = filamentPrepConfig,
+            )
+            if (dispatchEpoch != currentEpoch()) return@submitOffThread
+            val stored = pool.putTextureIfEpochMatches(req.id, decoded, dispatchEpoch, prepared)
                 ?: return@submitOffThread
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
             if (stored.data !== decoded) {
@@ -631,6 +684,82 @@ class SharedTextureStreamer internal constructor(
             DEFAULT_MAX_READY_FOR_GPU_BYTES,
             (maxTexturePoolBytes / 2L).coerceAtLeast(SharedRenderResourcePool.MIN_POOL_BYTES),
         )
+
+        /**
+         * Prepare top-down Filament upload buffers on [workerExecutor] from a bottom-up decoded
+         * [TextureData] without mutating [decoded].
+         *
+         * - Uncompressed [TextureUsage.SRGB_COLOR] textures that resolve to linear `RGB565` or
+         *   fallback `RGBA8` (when `supportsSrgb8A8 == false`) build a full top-down sRGB-correct
+         *   CPU mip chain down to 1x1.
+         * - Uncompressed textures whose GPU mipmaps remain valid (hardware `SRGB8_A8` or
+         *   [TextureUsage.LINEAR_DATA]) prepare only a top-down level-0 buffer.
+         * - Compressed textures, `RG8`, tangent-space normal maps, and already-top-down buffers
+         *   return `null`.
+         */
+        internal fun prepareFilamentTexture(
+            decoded: TextureData,
+            allowCompactRgb565: Boolean,
+            config: FilamentPreparationConfig,
+        ): PreparedFilamentTexture? {
+            if (!config.enabled) return null
+            if (decoded.pixelFormat != TexturePixelFormat.RGBA8 ||
+                decoded.pixelFormat.isCompressed ||
+                decoded.usage.isTangentNormalMap ||
+                decoded.isTopDown ||
+                decoded.levels.isEmpty() ||
+                decoded.width <= 0 ||
+                decoded.height <= 0
+            ) {
+                return null
+            }
+            val base = decoded.levels[0]
+            if (base.size != decoded.width * decoded.height * 4) return null
+
+            val useRgb565 = config.preferCompactOpaqueRgb565 &&
+                config.supportsRgb565 &&
+                allowCompactRgb565 &&
+                !decoded.hasAlpha &&
+                !decoded.isPreviewMip &&
+                !decoded.isFullyTransparent &&
+                !decoded.usage.isTangentNormalMap
+            val format = if (useRgb565) PreparedFilamentPixelFormat.RGB565 else PreparedFilamentPixelFormat.RGBA8
+            val isSrgbColor = decoded.usage == TextureUsage.SRGB_COLOR
+            val resolvesToLinearFormat = useRgb565 || !config.supportsSrgb8A8
+            val expectedMips = decoded.expectedGpuMipLevels()
+
+            if (isSrgbColor && resolvesToLinearFormat && expectedMips > 1) {
+                val mipLevels = TextureOps.buildSrgbMipChain(
+                    rgba = base,
+                    w = decoded.width,
+                    h = decoded.height,
+                    flipSourceVertically = true,
+                    packRgb565 = useRgb565,
+                )
+                if (mipLevels.isEmpty()) return null
+                return PreparedFilamentTexture(
+                    format = format,
+                    levels = mipLevels,
+                    isCompactedRgb565 = useRgb565,
+                    hasFullMipChain = true,
+                    isSrgbMipped = true,
+                )
+            }
+
+            val level0 = if (useRgb565) {
+                TextureOps.flipAndPackRgb565NativeOrder(base, decoded.width, decoded.height)
+            } else {
+                TextureOps.flipRgbaVertical(base, decoded.width, decoded.height)
+            }
+            if (level0.isEmpty()) return null
+            return PreparedFilamentTexture(
+                format = format,
+                levels = listOf(level0),
+                isCompactedRgb565 = useRgb565,
+                hasFullMipChain = expectedMips <= 1,
+                isSrgbMipped = isSrgbColor && resolvesToLinearFormat && expectedMips <= 1,
+            )
+        }
 
         /**
          * Borrow a direct native-order staging slab from [stagingPool] and populate it with

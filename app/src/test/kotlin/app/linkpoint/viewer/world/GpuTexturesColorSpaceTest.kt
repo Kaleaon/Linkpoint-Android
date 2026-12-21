@@ -7,10 +7,15 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +23,7 @@ import sun.misc.Unsafe
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 
 class GpuTexturesColorSpaceTest {
     private fun opaqueRgba(width: Int, height: Int): TextureData = TextureData(
@@ -596,5 +602,199 @@ class GpuTexturesColorSpaceTest {
         assertEquals(1, gatedTerrainPlan.levels)
         assertFalse(gatedTerrainPlan.generateGpuMipmaps)
         assertEquals(Texture.Usage.DEFAULT, gatedTerrainPlan.usage)
+    }
+
+    @Test
+    fun srgbRgb565AndFallbackRgba8SelectMultiLevelCpuMipUploadWithoutGpuGenerateMipmaps() {
+        val srgbOpaque = TextureData(
+            width = 64,
+            height = 64,
+            hasAlpha = false,
+            levels = listOf(ByteArray(64 * 64 * 4) { 0xFF.toByte() }),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val pool = SharedRenderResourcePool()
+        try {
+            // 1. sRGB RGB565 upload: full CPU sRGB mip chain, generateGpuMipmaps = false, requiresShaderSrgbDecode = true.
+            val rgb565Prepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val rgb565Entry = pool.putTexture(UUID(1L, 1L), srgbOpaque, filamentPrepared = rgb565Prepared)
+            val rgb565Plan = GpuTextures.resolveUncompressedUploadPlan(
+                data = srgbOpaque,
+                entry = rgb565Entry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertTrue(rgb565Plan.useCompactRgb565)
+            assertEquals(Texture.InternalFormat.RGB565, rgb565Plan.internalFormat)
+            assertTrue(rgb565Plan.requiresShaderSrgbDecode)
+            assertTrue(rgb565Plan.useCpuSrgbMipChain)
+            assertEquals(srgbOpaque.expectedGpuMipLevels(), rgb565Plan.mipPlan.levels)
+            assertEquals(Texture.Usage.DEFAULT, rgb565Plan.mipPlan.usage)
+            assertFalse(rgb565Plan.mipPlan.generateGpuMipmaps)
+            assertSame(rgb565Prepared, rgb565Plan.preparedToUse)
+
+            // 2. sRGB fallback RGBA8 (supportsSrgb8A8 = false): full CPU sRGB mip chain, generateGpuMipmaps = false, requiresShaderSrgbDecode = true.
+            val fallbackPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = false,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val fallbackEntry = pool.putTexture(UUID(1L, 2L), srgbOpaque, filamentPrepared = fallbackPrepared)
+            val fallbackPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = srgbOpaque,
+                entry = fallbackEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = false,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = false,
+                isFormatMipmappable = { true },
+            )
+            assertFalse(fallbackPlan.useCompactRgb565)
+            assertEquals(Texture.InternalFormat.RGBA8, fallbackPlan.internalFormat)
+            assertTrue(fallbackPlan.requiresShaderSrgbDecode)
+            assertTrue(fallbackPlan.useCpuSrgbMipChain)
+            assertEquals(srgbOpaque.expectedGpuMipLevels(), fallbackPlan.mipPlan.levels)
+            assertEquals(Texture.Usage.DEFAULT, fallbackPlan.mipPlan.usage)
+            assertFalse(fallbackPlan.mipPlan.generateGpuMipmaps)
+            assertSame(fallbackPrepared, fallbackPlan.preparedToUse)
+
+            // 3. Hardware SRGB8_A8 keeps GPU mipmap generation with level-0 prepared buffer.
+            val hwSrgbPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val hwSrgbEntry = pool.putTexture(UUID(1L, 3L), srgbOpaque, filamentPrepared = hwSrgbPrepared)
+            val hwSrgbPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = srgbOpaque,
+                entry = hwSrgbEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = false,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertEquals(Texture.InternalFormat.SRGB8_A8, hwSrgbPlan.internalFormat)
+            assertFalse(hwSrgbPlan.requiresShaderSrgbDecode)
+            assertFalse(hwSrgbPlan.useCpuSrgbMipChain)
+            assertTrue(hwSrgbPlan.mipPlan.generateGpuMipmaps)
+            assertSame(hwSrgbPrepared, hwSrgbPlan.preparedToUse)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun uncompressedUploadPlanFallsBackSafelyWhenEntryIsNullOrCompactionModeChanged() {
+        val srgbOpaque = TextureData(
+            width = 32,
+            height = 32,
+            hasAlpha = false,
+            levels = listOf(ByteArray(32 * 32 * 4) { 0xCC.toByte() }),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val pool = SharedRenderResourcePool()
+        try {
+            // Null entry -> preparedToUse is null, but CPU sRGB mip plan is still selected safely.
+            val nullEntryPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = srgbOpaque,
+                entry = null,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertNull(nullEntryPlan.preparedToUse)
+            assertTrue(nullEntryPlan.useCompactRgb565)
+            assertTrue(nullEntryPlan.useCpuSrgbMipChain)
+            assertFalse(nullEntryPlan.mipPlan.generateGpuMipmaps)
+
+            // Entry prepared as RGB565, then preferCompactOpaqueRgb565 flips to false before upload -> mismatch -> fallback.
+            val rgb565Prepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val rgb565Entry = pool.putTexture(UUID(2L, 1L), srgbOpaque, filamentPrepared = rgb565Prepared)
+            val flippedToRgbaPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = srgbOpaque,
+                entry = rgb565Entry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = false,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertNull("Compaction mismatch must reject prepared RGB565 entry", flippedToRgbaPlan.preparedToUse)
+            assertFalse(flippedToRgbaPlan.useCompactRgb565)
+            assertEquals(Texture.InternalFormat.SRGB8_A8, flippedToRgbaPlan.internalFormat)
+
+            // Entry prepared as RGBA8 level-0, then preferCompactOpaqueRgb565 flips to true before upload -> mismatch -> fallback.
+            val rgbaPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val rgbaEntry = pool.putTexture(UUID(2L, 2L), srgbOpaque, filamentPrepared = rgbaPrepared)
+            val flippedToRgb565Plan = GpuTextures.resolveUncompressedUploadPlan(
+                data = srgbOpaque,
+                entry = rgbaEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertNull("Compaction mismatch must reject prepared RGBA8 entry", flippedToRgb565Plan.preparedToUse)
+            assertTrue(flippedToRgb565Plan.useCompactRgb565)
+            assertTrue(flippedToRgb565Plan.useCpuSrgbMipChain)
+            assertFalse(flippedToRgb565Plan.mipPlan.generateGpuMipmaps)
+
+            // Prepared RGB565 descriptor recycles pooled slab strictly on callback.
+            val stagingPool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 4096, maxTotalRetainedBytes = 8192)
+            val descriptor = GpuTextures.createPreparedRgb565LevelDescriptor(rgb565Prepared.levels[0], stagingPool)
+            assertEquals(Texture.Format.RGB, descriptor.format)
+            assertEquals(Texture.Type.USHORT_565, descriptor.type)
+            assertEquals(0L, stagingPool.pooledBytes)
+            assertNotNull(descriptor.callback)
+            descriptor.callback!!.run()
+            assertTrue(stagingPool.pooledBytes >= 64L)
+        } finally {
+            pool.shutdown()
+        }
     }
 }

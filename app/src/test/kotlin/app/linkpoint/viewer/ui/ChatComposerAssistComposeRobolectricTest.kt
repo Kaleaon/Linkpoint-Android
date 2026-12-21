@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +29,7 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.NearbyAvatar
@@ -31,6 +37,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -107,20 +114,30 @@ class ChatComposerAssistComposeRobolectricTest {
         }
 
         val input = composeRule.onNodeWithTag("world_chat_input")
-        val prevBtn = composeRule.onNodeWithTag("chat_history_recall_prev")
-        val nextBtn = composeRule.onNodeWithTag("chat_history_recall_next")
+        val inlineRecallBtn = composeRule.onNodeWithTag("world_chat_history_recall")
 
-        val _ = prevBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-        val _ = nextBtn.assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        // Assist strip stays unmounted while idle even after messages have been sent.
+        composeRule.onNodeWithTag("chat_composer_assist_strip").assertDoesNotExist()
+        val _ = inlineRecallBtn
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
 
         input.performTextInput("unsent draft")
         composeRule.waitForIdle()
 
-        // Touch Up -> newest sent line
-        val _ = prevBtn.performClick()
+        // Inline touch recall -> newest sent line and opens assist strip with 48dp Prev/Next controls
+        val _ = inlineRecallBtn.performClick()
         composeRule.waitForIdle()
         val _ = input.assertTextContains("Meet by the fountain")
-        val _ = nextBtn.assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("chat_composer_assist_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_chat_history_recall").assertDoesNotExist()
+
+        val prevBtn = composeRule.onNodeWithTag("chat_history_recall_prev")
+        val nextBtn = composeRule.onNodeWithTag("chat_history_recall_next")
+        val _ = prevBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        val _ = nextBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
 
         // Keyboard DirectionUp -> older sent line
         input.performKeyInput {
@@ -130,7 +147,7 @@ class ChatComposerAssistComposeRobolectricTest {
         val _ = input.assertTextContains("/1 dance_sync start")
         val _ = prevBtn.assertIsNotEnabled()
 
-        // Keyboard DirectionDown -> newer sent line, then restores active draft
+        // Keyboard DirectionDown -> newer sent line, then restores active draft and collapses strip
         input.performKeyInput {
             pressKey(Key.DirectionDown)
         }
@@ -140,7 +157,8 @@ class ChatComposerAssistComposeRobolectricTest {
         val _ = nextBtn.performClick()
         composeRule.waitForIdle()
         val _ = input.assertTextContains("unsent draft")
-        val _ = nextBtn.assertIsNotEnabled()
+        composeRule.onNodeWithTag("chat_composer_assist_strip").assertDoesNotExist()
+        val _ = inlineRecallBtn.assertIsDisplayed()
 
         // Existing Escape dismissal still works
         input.performKeyInput {
@@ -148,6 +166,48 @@ class ChatComposerAssistComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun compactWorldChatBarStartsRecallFromOverflowMenuAndPreservesInputWidth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.chatSentHistory.clearAll()
+        app.host.chatSentHistory.record(ChatDraftKey.Local, "Meet by the fountain")
+
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .width(360.dp)
+                    .padding(horizontal = 8.dp),
+            ) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                    compactLayout = true,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_composer_assist_strip").assertDoesNotExist()
+        val inputBounds = composeRule.onNodeWithTag("world_chat_input").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact WorldChatBar input width (${inputBounds.width}) must be >= 180.dp on 360.dp phone",
+            inputBounds.width >= 180.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_chat_overflow_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_overflow_menu").assertIsDisplayed()
+        val recallItem = composeRule.onNodeWithTag("world_chat_history_recall")
+        val _ = recallItem.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertTextContains("Meet by the fountain")
+        val _ = composeRule.onNodeWithTag("chat_composer_assist_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_history_recall_prev").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("chat_history_recall_next").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -182,7 +242,7 @@ class ChatComposerAssistComposeRobolectricTest {
     }
 
     @Test
-    fun imeCompositionDefersMentionReplacementUntilCompositionClears() {
+    fun imeCompositionAppliesMentionImmediatelyAndClearsComposition() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val ariaId = UUID.randomUUID()
         seedNearbyAvatars(
@@ -193,6 +253,7 @@ class ChatComposerAssistComposeRobolectricTest {
         )
 
         var controllerRef: ChatComposerAssistController? = null
+        var autoReplaceRef: ChatAutoReplaceController? = null
         var currentText by mutableStateOf("")
 
         composeRule.setContent {
@@ -207,6 +268,7 @@ class ChatComposerAssistComposeRobolectricTest {
                 threadKey = ChatDraftKey.Local,
                 autoReplace = autoReplace,
             )
+            autoReplaceRef = autoReplace
             controllerRef = assist
         }
 
@@ -229,23 +291,47 @@ class ChatComposerAssistComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Must NOT mutate while IME composing span is active.
-        assertEquals("Hey @ari", currentText)
+        // Mention replacement applies immediately and clears the active IME composing span.
+        assertEquals("Hey @Aria Vance ", currentText)
+        assertNull(requireNotNull(autoReplaceRef).fieldValue.composition)
+    }
 
-        // Once IME commits (composition == null), deferred mention replacement applies cleanly.
-        composeRule.runOnIdle {
-            val assist = requireNotNull(controllerRef)
-            assist.onFieldValueChange(
-                TextFieldValue(
-                    text = "Hey @ari",
-                    selection = TextRange(8),
-                    composition = null,
-                ),
-            )
+    @Test
+    fun chatScreenCollapsesIdleStripAndProvidesInlineRecallTriggerWhenEmpty() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.chatSentHistory.clearAll()
+        app.host.chatSentHistory.record(ChatDraftKey.Local, "Previous local line")
+        app.host.chatDrafts.setDraft(ChatDraftKey.Local, "")
+
+        composeRule.setContent {
+            ChatScreen(host = app.host)
         }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_composer_assist_strip").assertDoesNotExist()
+        val recallBtn = composeRule.onNodeWithTag("chat_composer_history_recall")
+        val _ = recallBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+
+        // Tapping inline trigger recalls newest sent message and mounts the assist strip.
+        val _ = recallBtn.performClick()
         composeRule.waitForIdle()
 
-        assertEquals("Hey @Aria Vance ", currentText)
+        val input = composeRule.onNodeWithTag("chat_composer_input")
+        val _ = input.assertTextContains("Previous local line")
+        val _ = composeRule.onNodeWithTag("chat_composer_assist_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_composer_history_recall").assertDoesNotExist()
+
+        // Returning to empty draft collapses the strip and restores the inline trigger.
+        val _ = composeRule.onNodeWithTag("chat_history_recall_next").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_composer_assist_strip").assertDoesNotExist()
+        val _ = recallBtn.assertIsDisplayed()
+
+        // Typing into the draft hides the inline recall trigger while keeping the strip unmounted.
+        input.performTextInput("new draft")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_composer_history_recall").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_composer_assist_strip").assertDoesNotExist()
     }
 
     @Test
