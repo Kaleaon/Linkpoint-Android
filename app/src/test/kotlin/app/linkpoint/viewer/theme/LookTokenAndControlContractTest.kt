@@ -8,10 +8,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -37,6 +40,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1062,7 +1066,7 @@ class LookTokenAndControlContractTest {
         assertEquals(PreviewCardChrome.LCARS_CAP, resolvedByKey.getValue(LayoutPacks.LCARS.key).previewCardChrome)
         assertEquals(PreviewCardChrome.MAC_AQUA_PINSTRIPE, resolvedByKey.getValue(LayoutPacks.MAC_AQUA.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).previewCardChrome)
-        assertEquals(PreviewCardChrome.CRT_TERMINAL, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.TERMINAL.key).previewCardChrome)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, resolvedByKey.getValue(LayoutPacks.STARGATE.key).previewCardChrome)
         assertEquals(PreviewCardChrome.METRO_FLAT, resolvedByKey.getValue(LayoutPacks.METRO.key).previewCardChrome)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolvedByKey.getValue(LayoutPacks.RULE_RAIL.key).previewCardChrome)
@@ -1884,6 +1888,62 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun terminalWireframePackMatchesCanonicalTokensGeometryAndTightDefaultTypography() {
+        val pack = LayoutPacks.TERMINAL
+        val canonical = CanonicalLayoutPacks.TERMINAL
+        assertEquals(canonical, pack)
+        assertEquals("terminal", pack.key)
+        assertEquals(NavChrome.BOTTOM_TERMINAL, pack.navChrome)
+        assertEquals(1.dp, pack.borderWidth)
+        assertEquals(4.dp, pack.cornerSmall)
+        assertEquals(4.dp, pack.cornerMedium)
+        assertTrue("TERMINAL must keep uppercaseHeaders enabled", pack.uppercaseHeaders)
+        assertEquals(PackFontRegistry.JETBRAINS_MONO, pack.displayFontFamily)
+        assertEquals(PackFontRegistry.JETBRAINS_MONO, pack.bodyFontFamily)
+
+        val geometry = LpLayoutModel.geometryFor(pack.key)
+        assertEquals(12, geometry.minMetadataDp)
+
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val resolved = LookResolver.resolve(pack, scheme, extra)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolved.previewCardChrome)
+        assertNotEquals(PreviewCardChrome.CRT_TERMINAL, resolved.previewCardChrome)
+        assertEquals(1.dp, resolved.cardBorder?.width)
+
+        val pipBoyResolved = LookResolver.resolve(
+            LayoutPacks.PIP_BOY,
+            buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY),
+            buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY),
+        )
+        assertEquals(PreviewCardChrome.CRT_TERMINAL, pipBoyResolved.previewCardChrome)
+
+        val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+        val materialDefault = Typography()
+        assertTrue(
+            "TERMINAL default bodyLarge lineHeight (${defaultType.bodyLarge.lineHeight}) must be tighter than M3 default (${materialDefault.bodyLarge.lineHeight})",
+            defaultType.bodyLarge.lineHeight.value < materialDefault.bodyLarge.lineHeight.value,
+        )
+        assertTrue(
+            "TERMINAL default bodyMedium lineHeight (${defaultType.bodyMedium.lineHeight}) must be tighter than M3 default (${materialDefault.bodyMedium.lineHeight})",
+            defaultType.bodyMedium.lineHeight.value < materialDefault.bodyMedium.lineHeight.value,
+        )
+        assertTrue(
+            "TERMINAL default bodySmall lineHeight (${defaultType.bodySmall.lineHeight}) must be tighter than M3 default (${materialDefault.bodySmall.lineHeight})",
+            defaultType.bodySmall.lineHeight.value < materialDefault.bodySmall.lineHeight.value,
+        )
+        assertTrue(
+            "TERMINAL default labelSmall lineHeight (${defaultType.labelSmall.lineHeight}) must be tighter than M3 default (${materialDefault.labelSmall.lineHeight})",
+            defaultType.labelSmall.lineHeight.value < materialDefault.labelSmall.lineHeight.value,
+        )
+        assertEquals(20.sp, defaultType.bodyLarge.lineHeight)
+        assertEquals(18.sp, defaultType.bodyMedium.lineHeight)
+        assertEquals(15.sp, defaultType.bodySmall.lineHeight)
+        assertEquals(14.sp, defaultType.labelSmall.lineHeight)
     }
 
     private fun assertMinContrast(
