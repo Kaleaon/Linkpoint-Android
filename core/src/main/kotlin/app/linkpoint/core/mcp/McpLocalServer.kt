@@ -24,9 +24,12 @@ import java.net.SocketException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import kotlin.io.encoding.Base64
 
@@ -121,9 +124,15 @@ class McpLocalServer(
         serverSocket = ss
         lastActivityAtMs = clock()
         running = true
-        val pool = Executors.newFixedThreadPool(MAX_WORKERS) { r ->
-            Thread(r, "linkpoint-mcp-worker").apply { isDaemon = true }
-        }
+        val pool = ThreadPoolExecutor(
+            MAX_WORKERS,
+            MAX_WORKERS,
+            0L,
+            TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(MAX_QUEUED_CONNECTIONS),
+            { r -> Thread(r, "linkpoint-mcp-worker").apply { isDaemon = true } },
+            ThreadPoolExecutor.AbortPolicy(),
+        )
         workerPool = pool
         val t = Thread({ acceptLoop(ss, pool) }, "linkpoint-mcp-accept").apply {
             isDaemon = true
@@ -138,22 +147,59 @@ class McpLocalServer(
         val _ = runCatching { serverSocket?.close() }
         serverSocket = null
         activeTlsIdentity = null
-        val _ = runCatching { workerPool?.shutdownNow() }
+        val unstarted = runCatching { workerPool?.shutdownNow().orEmpty() }.getOrDefault(emptyList())
+        for (task in unstarted) {
+            if (task is SocketTask) {
+                val _ = runCatching { task.socket.close() }
+            }
+        }
         workerPool = null
         acceptThread = null
     }
 
     private fun acceptLoop(ss: ServerSocket, workers: ExecutorService) {
         while (running && !ss.isClosed) {
-            try {
-                val client = ss.accept()
-                workers.execute { handleConnection(client) }
+            val client = try {
+                ss.accept()
             } catch (_: SocketException) {
                 break
             } catch (_: Exception) {
-                if (!running) break
+                if (!running) break else continue
+            }
+            if (!running) {
+                val _ = runCatching { client.close() }
+                break
+            }
+            try {
+                workers.execute(SocketTask(client) { handleConnection(client) })
+            } catch (_: RejectedExecutionException) {
+                rejectOverflowConnection(client)
+            } catch (_: Throwable) {
+                val _ = runCatching { client.close() }
             }
         }
+    }
+
+    private fun rejectOverflowConnection(client: Socket) {
+        val _ = runCatching {
+            client.use { sock ->
+                if (sock !is SSLSocket) {
+                    writeHttpResponse(
+                        out = sock.getOutputStream(),
+                        code = 503,
+                        reason = "Service Unavailable",
+                        body = """{"error":"Server busy: too many concurrent connections"}""",
+                    )
+                }
+            }
+        }
+    }
+
+    private class SocketTask(
+        val socket: Socket,
+        private val action: () -> Unit,
+    ) : Runnable {
+        override fun run() = action()
     }
 
     private fun handleConnection(client: Socket) {
@@ -591,7 +637,8 @@ class McpLocalServer(
         const val MAX_BODY_BYTES = 64 * 1024
         const val MAX_AUTH_FAILURES = 5
         const val AUTH_LOCKOUT_MS = 60_000L
-        private const val MAX_WORKERS = 8
+        internal const val MAX_WORKERS = 8
+        internal const val MAX_QUEUED_CONNECTIONS = 8
         private const val SOCKET_TIMEOUT_MS = 55_000
 
         /** Cryptographically strong 256-bit URL-safe Bearer token. */

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -1160,6 +1162,10 @@ fun BuildStudioSheet(
     val activeTab =
         availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
             ?: availableTabs.first()
+    val tabScrollState = rememberScrollState()
+    LaunchedEffect(activeTab) {
+        tabScrollState.scrollTo(0)
+    }
     var status by remember { mutableStateOf<BuildStudioStatus?>(null) }
 
     fun setStatus(
@@ -1516,6 +1522,63 @@ fun BuildStudioSheet(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
+            ThemedToolPanelCollapseButton(
+                collapsed = collapsed,
+                onToggle = toggleCollapsed,
+                testTag = "build_studio_collapse_toggle",
+            )
+        },
+        scrollableBody = false,
+        embeddedInSheet = embeddedInSheet,
+        modifier = modifier.testTag("build_studio_sheet"),
+    ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_studio_tab_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (availableTabs.size > 1) {
+                val entries =
+                    availableTabs.mapIndexed { idx, tab ->
+                        val tabLabel =
+                            when (tab) {
+                                BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
+                                BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
+                                BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
+                                BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
+                                BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
+                                BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
+                                BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
+                                BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                            }
+                        app.linkpoint.viewer.SubViewEntry(
+                            id = tab.name.lowercase(),
+                            label = tabLabel,
+                            shortLabel = tabLabel.take(3).uppercase(),
+                            code = "0${idx + 1}",
+                        )
+                    }
+                app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar(
+                    entries = entries,
+                    selectedId = activeTab.name.lowercase(),
+                    onSelect = { id ->
+                        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
+                        availableTabs.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(onSelectTab)
+                    },
+                    modifier = Modifier.weight(1f),
+                    hideOnLcars = false,
+                    scrollable = true,
+                    testTagProvider = { entry -> "build_tab_${entry.id}" },
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             ThemedUndoRedoHeaderActions(
                 canUndo = undoRedoUi.canUndo,
                 canRedo = undoRedoUi.canRedo,
@@ -1526,223 +1589,181 @@ fun BuildStudioSheet(
                 undoContentDescription = undoRedoUi.undoContentDesc,
                 redoContentDescription = undoRedoUi.redoContentDesc,
             )
-            ThemedToolPanelCollapseButton(
-                collapsed = collapsed,
-                onToggle = toggleCollapsed,
-                testTag = "build_studio_collapse_toggle",
-            )
-        },
-        scrollableBody = true,
-        embeddedInSheet = embeddedInSheet,
-        modifier = modifier.testTag("build_studio_sheet"),
-    ) {
-        if (!isConnected) {
-            SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
 
-        // Adaptive multi-select / Link & Delink action bar
-        if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
-            val densityTokens = LocalLinkpointLook.current.densityTokens
-            val summaryText =
-                if (rootLocalId != null) {
-                    val count = effectiveSelectedIds.size.coerceAtLeast(1)
-                    pluralStringResource(
-                        R.plurals.world_build_studio_selection_summary,
-                        count,
-                        count,
-                        rootLocalId,
-                    )
-                } else {
-                    stringResource(R.string.world_build_studio_multi_select)
-                }
-            val loadedCost =
-                (objectCostController.state as? ResourceLoadState.Loaded)?.data
-                    ?: liveSelectedObject?.costData
-            val landImpactLabel = stringResource(
-                R.string.world_object_weights_land_impact_short,
-                loadedCost?.landImpact?.toString() ?: "—",
-            )
-            ThemedSelectionActionBar(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.testTag("build_multiselect_bar"),
-                summary = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = summaryText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(tabScrollState)
+                .testTag("build_studio_tab_body"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            // Adaptive multi-select / Link & Delink action bar
+            if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                val summaryText =
+                    if (rootLocalId != null) {
+                        val count = effectiveSelectedIds.size.coerceAtLeast(1)
+                        pluralStringResource(
+                            R.plurals.world_build_studio_selection_summary,
+                            count,
+                            count,
+                            rootLocalId,
                         )
-                        if (selectedObject != null) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = landImpactLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = cs.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("build_selection_land_impact"),
-                                )
-                                ThemedButton(
-                                    onClick = objectCostController::toggleDetails,
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("build_weights_more_info"),
+                    } else {
+                        stringResource(R.string.world_build_studio_multi_select)
+                    }
+                val loadedCost =
+                    (objectCostController.state as? ResourceLoadState.Loaded)?.data
+                        ?: liveSelectedObject?.costData
+                val landImpactLabel = stringResource(
+                    R.string.world_object_weights_land_impact_short,
+                    loadedCost?.landImpact?.toString() ?: "—",
+                )
+                ThemedSelectionActionBar(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
+                    modifier = Modifier.testTag("build_multiselect_bar"),
+                    summary = {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = summaryText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (selectedObject != null) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        stringResource(
-                                            if (objectCostController.showDetails) {
-                                                R.string.world_object_weights_less_info
-                                            } else {
-                                                R.string.world_object_weights_more_info
-                                            },
-                                        ),
+                                        text = landImpactLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = cs.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("build_selection_land_impact"),
                                     )
+                                    ThemedButton(
+                                        onClick = objectCostController::toggleDetails,
+                                        variant = ThemedButtonVariant.TEXT,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("build_weights_more_info"),
+                                    ) {
+                                        Text(
+                                            stringResource(
+                                                if (objectCostController.showDetails) {
+                                                    R.string.world_object_weights_less_info
+                                                } else {
+                                                    R.string.world_object_weights_more_info
+                                                },
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                actions = {
-                    if (canLink) {
-                        ThemedButton(
-                            onClick = {
-                                host.subViews.select(
-                                    app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
-                                    BuildStudioTab.ALIGN.name.lowercase(),
-                                )
-                                onSelectTab(BuildStudioTab.ALIGN)
-                            },
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_tab_align))
-                        }
-                    }
-                    ThemedButton(
-                        enabled = isConnected && canLink,
-                        onClick = {
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { setStatus(it, isError = true) },
-                                ) {
-                                    onLinkSelected()
-                                }
+                    },
+                    actions = {
+                        if (canLink) {
+                            ThemedButton(
+                                onClick = {
+                                    host.subViews.select(
+                                        app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                                        BuildStudioTab.ALIGN.name.lowercase(),
+                                    )
+                                    onSelectTab(BuildStudioTab.ALIGN)
+                                },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
                             ) {
-                                setStatus(
-                                    resources.getQuantityString(
-                                        R.plurals.world_build_studio_linked_prims,
-                                        effectiveSelectedIds.size,
-                                        effectiveSelectedIds.size,
-                                        rootLocalId ?: 0L,
-                                    ),
-                                )
+                                Text(stringResource(R.string.world_build_studio_tab_align))
                             }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
-                    ) {
-                        Text(stringResource(R.string.world_build_studio_link))
-                    }
-                    ThemedButton(
-                        enabled = isConnected && selectedObject != null,
-                        onClick = {
-                            val ids =
-                                if (effectiveSelectedIds.isNotEmpty()) {
-                                    effectiveSelectedIds
-                                } else {
-                                    listOfNotNull(
-                                        selectedObject?.localId,
-                                    )
-                                }
-                            if (ids.isNotEmpty()) {
+                        }
+                        ThemedButton(
+                            enabled = isConnected && canLink,
+                            onClick = {
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
                                         onDisconnected = { setStatus(it, isError = true) },
                                     ) {
-                                        session.delinkObjects(ids)
+                                        onLinkSelected()
                                     }
                                 ) {
-                                    setStatus(resources.getString(R.string.world_build_studio_status_delink_requested))
+                                    setStatus(
+                                        resources.getQuantityString(
+                                            R.plurals.world_build_studio_linked_prims,
+                                            effectiveSelectedIds.size,
+                                            effectiveSelectedIds.size,
+                                            rootLocalId ?: 0L,
+                                        ),
+                                    )
                                 }
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.world_build_studio_delink))
-                    }
-                },
-            )
-            if (selectedObject != null && objectCostController.showDetails) {
-                ObjectWeightsBreakdownCard(
-                    state = objectCostController.state,
-                    onRefresh = objectCostController.refresh,
-                    cardTestTag = "build_weights_breakdown_card",
-                    refreshTestTag = "build_weights_refresh",
-                )
-            }
-        }
-
-        // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
-        if (liveSelectedObject != null && linksetMembers.size >= 2) {
-            BuildStudioEditLinkedBar(
-                liveSelectedObject = liveSelectedObject,
-                linksetMembers = linksetMembers,
-                editLinkedEnabled = editLinkedEnabled,
-                onToggleEditLinked = onToggleEditLinked,
-                onSelectObject = onSelectObject,
-            )
-        }
-
-        if (availableTabs.size > 1) {
-            val entries =
-                availableTabs.mapIndexed { idx, tab ->
-                    val tabLabel =
-                        when (tab) {
-                            BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
-                            BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
-                            BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
-                            BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
-                            BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
-                            BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
-                            BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
-                            BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_link))
                         }
-                    app.linkpoint.viewer.SubViewEntry(
-                        id = tab.name.lowercase(),
-                        label = tabLabel,
-                        shortLabel = tabLabel.take(3).uppercase(),
-                        code = "0${idx + 1}",
+                        ThemedButton(
+                            enabled = isConnected && selectedObject != null,
+                            onClick = {
+                                val ids =
+                                    if (effectiveSelectedIds.isNotEmpty()) {
+                                        effectiveSelectedIds
+                                    } else {
+                                        listOfNotNull(
+                                            selectedObject?.localId,
+                                        )
+                                    }
+                                if (ids.isNotEmpty()) {
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.delinkObjects(ids)
+                                        }
+                                    ) {
+                                        setStatus(resources.getString(R.string.world_build_studio_status_delink_requested))
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_delink))
+                        }
+                    },
+                )
+                if (selectedObject != null && objectCostController.showDetails) {
+                    ObjectWeightsBreakdownCard(
+                        state = objectCostController.state,
+                        onRefresh = objectCostController.refresh,
+                        cardTestTag = "build_weights_breakdown_card",
+                        refreshTestTag = "build_weights_refresh",
                     )
                 }
-            app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar(
-                entries = entries,
-                selectedId = activeTab.name.lowercase(),
-                onSelect = { id ->
-                    host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
-                    availableTabs.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(onSelectTab)
-                },
-                scrollable = true,
-                testTagProvider = { entry -> "build_tab_${entry.id}" },
-            )
-        }
+            }
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+            // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
+            if (liveSelectedObject != null && linksetMembers.size >= 2) {
+                BuildStudioEditLinkedBar(
+                    liveSelectedObject = liveSelectedObject,
+                    linksetMembers = linksetMembers,
+                    editLinkedEnabled = editLinkedEnabled,
+                    onToggleEditLinked = onToggleEditLinked,
+                    onSelectObject = onSelectObject,
+                )
+            }
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
                     BuildStudioCreateTab(
@@ -3439,7 +3460,7 @@ private fun BuildStudioPermissionsTab(
 }
 
 @Composable
-private fun BuildStudioAddItemDialog(
+internal fun BuildStudioAddItemDialog(
     host: ViewerHost,
     session: ViewerSession,
     selectedObject: SimObject,
@@ -3456,6 +3477,11 @@ private fun BuildStudioAddItemDialog(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val resources = context.resources
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canOpenInventory()
+    }
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -3463,7 +3489,12 @@ private fun BuildStudioAddItemDialog(
     var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastCandidatesQuery by remember { mutableStateOf(filter) }
-    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) {
+            candidates = emptyList()
+            hasLoadedCandidates = false
+            return@LaunchedEffect
+        }
         val queryChanged = filter != lastCandidatesQuery
         lastCandidatesQuery = filter
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -3495,6 +3526,23 @@ private fun BuildStudioAddItemDialog(
             }
         },
     ) {
+        if (rlvaInventoryLocked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                RlvaLockedModalPlaceholder(
+                    title = stringResource(R.string.more_inventory_label),
+                    message = stringResource(R.string.world_rlva_inventory_locked_message),
+                    onEmergencyClear = { session.clearRlvaRestrictions() },
+                    onDisableRlva = { host.setRlvaEnabled(false) },
+                    modifier = Modifier.testTag("contents_add_item_rlva_locked"),
+                )
+            }
+            return@ThemedDialog
+        }
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

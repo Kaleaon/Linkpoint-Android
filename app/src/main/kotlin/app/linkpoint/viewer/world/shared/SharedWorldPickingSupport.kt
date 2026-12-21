@@ -18,6 +18,8 @@ class SharedWorldPickingSupport(
     private val animeshPoseProvider: (Long) -> AvatarPose? = { null },
     private val avatarPoseProvider: (Long) -> AvatarPose? = { null },
     private val heightmapProvider: () -> Heightmap? = { null },
+    private val peekMeshCached: (UUID, String?) -> LlMesh.Decoded? = peekMesh,
+    private val requestMeshForLod: (UUID, String) -> Unit = { id, _ -> requestMesh(id) },
 ) {
     constructor(
         scene: SceneStore,
@@ -32,13 +34,15 @@ class SharedWorldPickingSupport(
         scene,
         sharedPool,
         lodFactorProvider,
-        peekMesh = { id, lod -> if (lod == null) meshes.peek(id) else meshes.peek(id, lod) },
-        requestMesh = meshes::request,
+        peekMesh = { id, lod -> meshes.peekNonBlocking(id, lod) },
+        requestMesh = { id -> val _ = meshes.request(id) },
         requestSculpt = sculpts::request,
         peekSculpt = sculpts::peek,
         animeshPoseProvider = animeshPoseProvider,
         avatarPoseProvider = avatarPoseProvider,
         heightmapProvider = heightmapProvider,
+        peekMeshCached = { id, lod -> meshes.peekCached(id, lod) },
+        requestMeshForLod = { id, lod -> val _ = meshes.request(id, preferredLod = lod) },
     )
 
     private val sculptFaceCache = object : LinkedHashMap<String, List<MeshFace>>(sculptFaceCacheMaxEntries, 0.75f, true) {
@@ -55,7 +59,7 @@ class SharedWorldPickingSupport(
         val isBodyAttach = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)
         val isAnimesh = scene.animeshRoot(o) != null
         if (!isBodyAttach && !isAnimesh) return false
-        val decoded = peekMesh(s.assetId, null) ?: return false
+        val decoded = peekMeshCached(s.assetId, null) ?: return false
         return decoded.skin != null && decoded.faces.any { it.isRigged }
     }
 
@@ -133,7 +137,7 @@ class SharedWorldPickingSupport(
             return built
         }
         val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactorProvider())
-        requestMesh(s.assetId)
+        requestMeshForLod(s.assetId, lod)
         val decoded = peekMesh(s.assetId, lod) ?: return null
         val skin = decoded.skin
         if (skin != null && decoded.faces.any { it.isRigged }) {
