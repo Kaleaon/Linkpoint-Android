@@ -216,7 +216,6 @@ internal fun AutoReplaceSettingsScreen(
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 containerColor = cs.surfaceContainer,
-                tonalElevation = 1.dp,
                 useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {

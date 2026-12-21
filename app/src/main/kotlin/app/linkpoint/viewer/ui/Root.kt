@@ -180,6 +180,7 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1560,9 +1561,11 @@ private fun RootZenExitChromePreview(
             .testTag("zen_exit_chrome_preview"),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-            tonalElevation = 4.dp,
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1581,9 +1584,11 @@ private fun RootZenExitChromePreview(
                 )
             }
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-            tonalElevation = 6.dp,
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

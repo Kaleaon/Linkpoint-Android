@@ -2,14 +2,22 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
@@ -20,9 +28,12 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
@@ -229,6 +240,173 @@ class ThemedSurfaceOverlaysContractTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("privacy_shield_screenshot_banner").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("region_restart_countdown_badge").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun themedSurfaceTonalElevationZeroesForShaderBackdropAndShadowPolicyNoneAcrossAllPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val expectedNonShader = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+
+            assertEquals(
+                "${pack.key}: useShaderBackdrop=true must always zero tonalElevation",
+                0.dp,
+                resolveThemedSurfaceTonalElevation(
+                    look = look,
+                    styleElevation = 4.dp,
+                    tonalElevation = 6.dp,
+                    useShaderBackdrop = true,
+                ),
+            )
+            assertEquals(
+                "${pack.key}: shadowPolicy=${look.shadowPolicy} non-shader tonalElevation mismatch",
+                expectedNonShader,
+                resolveThemedSurfaceTonalElevation(
+                    look = look,
+                    styleElevation = 4.dp,
+                    tonalElevation = 6.dp,
+                    useShaderBackdrop = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun surfaceAndClickableSurfacePoliciesZeroElevationsOnFlatAndShaderPacksAndApplyTreatments() {
+        val palette = Palettes.ALL.first()
+        val flatNonePacks = listOf(LayoutPacks.BRUTALIST, LayoutPacks.LCARS, LayoutPacks.METRO)
+        for (pack in flatNonePacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardElevation must be 0.dp", 0.dp, look.cardElevation)
+
+            for (role in ThemedSurfaceRole.entries) {
+                val (style, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = role,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                )
+                assertEquals("${pack.key} [$role] style elevation must be 0.dp", 0.dp, style.elevation)
+                assertEquals("${pack.key} [$role] tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
+                assertEquals("${pack.key} [$role] shadowElevation must be 0.dp", 0.dp, policy.shadowElevation)
+            }
+
+            val cardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                tonalElevation = 6.dp,
+                shadowElevation = 6.dp,
+            )
+            assertEquals("${pack.key} card tonalElevation must be 0.dp", 0.dp, cardPolicy.tonalElevation)
+            assertEquals("${pack.key} card shadowElevation must be 0.dp", 0.dp, cardPolicy.shadowElevation)
+        }
+
+        // WIN95 BEVEL pack: flat 0.dp default elevation and SurfaceTreatment.BEVEL
+        val win95Scheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(LayoutPacks.WIN95, win95Scheme, win95Extra)
+        assertEquals(SurfaceTreatment.BEVEL, win95Look.surfaceTreatment)
+        val (win95Style, win95Policy) = resolveThemedSurfacePolicy(
+            look = win95Look,
+            colorScheme = win95Scheme,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.TILE,
+        )
+        assertEquals(win95Look.tileShape, win95Style.shape)
+        assertEquals(0.dp, win95Policy.tonalElevation)
+        assertEquals(0.dp, win95Policy.shadowElevation)
+
+        // GLOSS and FROSTED shader packs: shader backdrop enabled and elevations zeroed
+        for (shaderPack in listOf(LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS)) {
+            val scheme = buildLinkpointColorScheme(palette, shaderPack)
+            val extra = buildLinkpointExtraColors(palette, shaderPack)
+            val look = LookResolver.resolve(shaderPack, scheme, extra)
+            val (tileStyle, tilePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.TILE,
+            )
+            assertEquals("${shaderPack.key} tile shape must match look.tileShape", look.tileShape, tileStyle.shape)
+            assertTrue("${shaderPack.key} shader backdrop must be active", tilePolicy.useShaderBackdrop)
+            assertEquals("${shaderPack.key} shader surfaceColor must be Transparent", Color.Transparent, tilePolicy.surfaceColor)
+            assertEquals("${shaderPack.key} shader tonalElevation must be 0.dp", 0.dp, tilePolicy.tonalElevation)
+            assertEquals("${shaderPack.key} shader shadowElevation must be 0.dp", 0.dp, tilePolicy.shadowElevation)
+        }
+    }
+
+    @Test
+    fun themedClickableSurfaceRendersAcrossFlatBevelGlossAndFrostedPacksWithTargetsAndDimming() {
+        val packs = listOf(
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.LCARS,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        val activePack = mutableStateOf(packs.first())
+        val clickCount = mutableIntStateOf(0)
+        var enabledContentColor = Color.Unspecified
+        var disabledContentColor = Color.Unspecified
+        var expectedTileShape: Shape? = null
+        var observedChildFocusShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = activePack.value) {
+                expectedTileShape = LocalLinkpointLook.current.tileShape
+                androidx.compose.foundation.layout.Column {
+                    ThemedClickableSurface(
+                        onClick = { clickCount.intValue += 1 },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("clickable_enabled"),
+                    ) {
+                        enabledContentColor = LocalContentColor.current
+                        observedChildFocusShape = LocalFocusRingShape.current
+                        Text("Enabled Tile")
+                    }
+                    ThemedClickableSurface(
+                        onClick = { clickCount.intValue += 100 },
+                        enabled = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("clickable_disabled"),
+                    ) {
+                        disabledContentColor = LocalContentColor.current
+                        Text("Disabled Tile")
+                    }
+                }
+            }
+        }
+
+        for ((index, pack) in packs.withIndex()) {
+            composeRule.runOnIdle { activePack.value = pack }
+            composeRule.waitForIdle()
+
+            val enabledNode = composeRule.onNodeWithTag("clickable_enabled")
+            val disabledNode = composeRule.onNodeWithTag("clickable_disabled")
+            val _ = enabledNode.assertIsDisplayed()
+            val _ = disabledNode.assertIsDisplayed()
+            val _ = enabledNode.assertWidthIsAtLeast(48.dp)
+            val _ = enabledNode.assertHeightIsAtLeast(48.dp)
+            val _ = disabledNode.assertHeightIsAtLeast(48.dp)
+            assertEquals("${pack.key} child focus shape must match tileShape", expectedTileShape, observedChildFocusShape)
+            assertTrue(
+                "${pack.key} disabled content alpha (${disabledContentColor.alpha}) must be < enabled (${enabledContentColor.alpha})",
+                disabledContentColor.alpha < enabledContentColor.alpha,
+            )
+
+            val _ = enabledNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("${pack.key} enabled click must increment count", index + 1, clickCount.intValue)
         }
     }
 }

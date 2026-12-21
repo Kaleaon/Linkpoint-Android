@@ -136,6 +136,8 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -2741,11 +2743,11 @@ internal fun VoiceLiveCaptionOverlayContent(
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
     val lines = remember(state.segments, state.partialSegment) { state.visibleLines(maxLines = 2) }
 
-    Surface(
-        color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.92f),
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
-        shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
             .offset { IntOffset(0, dragOffsetY.roundToInt()) }

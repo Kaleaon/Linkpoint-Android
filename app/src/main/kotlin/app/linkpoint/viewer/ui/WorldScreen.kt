@@ -316,6 +316,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -9576,12 +9578,12 @@ internal fun HudAdjustModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.buttonShape,
-        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
-        shadowElevation = 6.dp,
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -9845,8 +9847,8 @@ internal fun ContextualFireButton(
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = BorderStroke(2.dp, cs.primary),
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
+        tonalElevation = look.cardElevation,
+        shadowElevation = look.cardElevation,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .testTag("world_fire_button"),
@@ -10232,12 +10234,12 @@ internal fun WorldFrozenBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.badgeShape,
-        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 6.dp,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),

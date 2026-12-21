@@ -68,7 +68,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,7 +85,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -1479,8 +1477,18 @@ internal fun resolveThemedCardSurfacePolicy(
     defaultBorder = look.cardBorder,
     callerBorder = border,
     useDefaultBorder = useDefaultBorder,
-    tonalElevation = tonalElevation ?: look.cardElevation,
-    shadowElevation = shadowElevation ?: look.cardElevation,
+    tonalElevation = resolveThemedSurfaceTonalElevation(
+        look = look,
+        styleElevation = look.cardElevation,
+        tonalElevation = tonalElevation,
+        useShaderBackdrop = false,
+    ),
+    shadowElevation = resolveThemedSurfaceShadowElevation(
+        look = look,
+        styleElevation = look.cardElevation,
+        shadowElevation = shadowElevation,
+        useShaderBackdrop = false,
+    ),
 )
 
 internal fun resolveThemedSurfacePolicy(
@@ -1511,6 +1519,12 @@ internal fun resolveThemedSurfacePolicy(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
+    val resolvedTonalElevation = resolveThemedSurfaceTonalElevation(
+        look = look,
+        styleElevation = style.elevation,
+        tonalElevation = tonalElevation,
+        useShaderBackdrop = false,
+    )
     val resolvedShadowElevation = resolveThemedSurfaceShadowElevation(
         look = look,
         styleElevation = style.elevation,
@@ -1525,7 +1539,7 @@ internal fun resolveThemedSurfacePolicy(
         defaultBorder = defaultBorder,
         callerBorder = border,
         useDefaultBorder = useDefaultBorder,
-        tonalElevation = tonalElevation ?: style.elevation,
+        tonalElevation = resolvedTonalElevation,
         shadowElevation = resolvedShadowElevation,
         minBackdropAlpha = 0.7f,
     )
@@ -1594,19 +1608,23 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val resolvedBorder = border ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedElevation = elevation ?: when (role) {
-        ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardElevation
+    val resolvedElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+        0.dp
+    } else {
+        elevation ?: when (role) {
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardElevation
 
-        ThemedSurfaceRole.TILE -> if (
-            look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-            look.surfaceTreatment == SurfaceTreatment.GLOSS
-        ) {
-            look.cardElevation
-        } else {
-            0.dp
+            ThemedSurfaceRole.TILE -> if (
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) {
+                look.cardElevation
+            } else {
+                0.dp
+            }
+
+            ThemedSurfaceRole.BADGE -> 0.dp
         }
-
-        ThemedSurfaceRole.BADGE -> 0.dp
     }
     return ThemedSurfaceStyle(
         shape = resolvedShape,
@@ -1703,6 +1721,17 @@ private fun Modifier.themedSurfaceTreatment(
 
         else -> this
     }
+}
+
+internal fun resolveThemedSurfaceTonalElevation(
+    look: ResolvedLook,
+    styleElevation: Dp,
+    tonalElevation: Dp?,
+    useShaderBackdrop: Boolean,
+): Dp = when {
+    useShaderBackdrop -> 0.dp
+    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    else -> tonalElevation ?: styleElevation
 }
 
 internal fun resolveThemedSurfaceShadowElevation(
@@ -2705,46 +2734,84 @@ internal fun resolveThemedClickableSurfaceColors(
 }
 
 /**
- * Focus-ring-aware wrapper around Material 3 clickable [Surface].
+ * Focus-ring-aware, look-driven wrapper around Material 3 clickable [Surface].
  *
+ * Resolves shape, container/content colors, border, elevation, and backdrop policy through
+ * [resolveThemedSurfacePolicy] (defaulting to [ThemedSurfaceRole.TILE]) and applies
+ * [Modifier.themedSurfaceTreatment] for `BEVEL`, `GLOSS`, and `FROSTED` layout packs.
  * Wires a shared [MutableInteractionSource] into both clickable [Surface] and
- * [Modifier.linkpointFocusRingIndicator] using [shape] while enforcing a >= 48.dp touch target
- * and resetting [LocalFocusRingShape] for nested children (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13).
+ * [Modifier.linkpointFocusRingIndicator] while preserving disabled-state dimming,
+ * >= 48.dp touch targets, and [LocalFocusRingShape] scoping (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13).
  */
 @Composable
 fun ThemedClickableSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RectangleShape,
-    color: Color = MaterialTheme.colorScheme.surface,
-    contentColor: Color = contentColorFor(color),
-    tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = 0.dp,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
+    shape: Shape? = null,
+    color: Color? = null,
+    contentColor: Color? = null,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
     border: BorderStroke? = null,
+    useDefaultBorder: Boolean = true,
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
-        enabled = enabled,
-        color = color,
+    val (style, surfacePolicy) = resolveThemedSurfacePolicy(
+        look = look,
+        colorScheme = cs,
+        glassEnabled = glassEnabled,
+        role = role,
+        shape = shape,
+        containerColor = color,
         contentColor = contentColor,
         border = border,
+        useDefaultBorder = useDefaultBorder,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
     )
+    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+        enabled = enabled,
+        color = surfacePolicy.surfaceColor,
+        contentColor = style.contentColor,
+        border = surfacePolicy.surfaceBorder,
+    )
+    val resolvedTreatmentContainer = resolveThemedClickableSurfaceColors(
+        enabled = enabled,
+        color = style.containerColor,
+        contentColor = style.contentColor,
+        border = null,
+    ).containerColor
+    val cornerRadius = when (role) {
+        ThemedSurfaceRole.BADGE -> layout.cornerSmall
+        ThemedSurfaceRole.PANEL -> layout.cornerLarge
+        ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
+    }
+    val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
+        2.dp
+    } else {
+        1.5.dp
+    }
     val sizedModifier = modifier
         .defaultMinSize(
             minWidth = look.densityTokens.minTouchTarget,
             minHeight = look.densityTokens.minTouchTarget,
         )
         .minimumInteractiveComponentSize()
-        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
+        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = style.shape)
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+    CompositionLocalProvider(LocalFocusRingShape provides style.shape) {
         Surface(
             onClick = {
                 if (playInteractionSound) {
@@ -2754,20 +2821,31 @@ fun ThemedClickableSurface(
             },
             modifier = sizedModifier,
             enabled = enabled,
-            shape = shape,
+            shape = style.shape,
             color = resolvedSurfaceColors.containerColor,
             contentColor = resolvedSurfaceColors.contentColor,
-            tonalElevation = tonalElevation,
-            shadowElevation = shadowElevation,
+            tonalElevation = surfacePolicy.tonalElevation,
+            shadowElevation = surfacePolicy.shadowElevation,
             border = resolvedSurfaceColors.border,
             interactionSource = resolvedInteractionSource,
             content = {
-                CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
-                    if (contentPadding != null) {
-                        Box(modifier = Modifier.padding(contentPadding)) {
-                            content()
-                        }
-                    } else {
+                Box(
+                    modifier = Modifier
+                        .themedSurfaceTreatment(
+                            surfaceTreatment = look.surfaceTreatment,
+                            resolvedContainer = resolvedTreatmentContainer,
+                            isLight = lp.isLight,
+                            colorScheme = cs,
+                            cornerRadius = cornerRadius,
+                            bevelThickness = bevelThickness,
+                            glassEnabled = glassEnabled,
+                            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                        )
+                        .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
+                    propagateMinConstraints = true,
+                ) {
+                    CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
                         content()
                     }
                 }

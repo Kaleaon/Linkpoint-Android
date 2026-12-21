@@ -74,6 +74,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
@@ -933,12 +935,13 @@ internal fun ServerFeeQuoteTray(
     val remaining = AssetUploadLogic.remainingBalance(balanceLinden, quote)
     val needsBalanceForPaidQuote = quote != null && quote.uploadPrice > 0 && balanceLinden == null
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("server_fee_quote_tray"),
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh,
+        containerColor = cs.surfaceContainerHigh,
         border = BorderStroke(
             width = 1.dp,
             color = when {
@@ -947,7 +950,6 @@ internal fun ServerFeeQuoteTray(
                 else -> cs.outlineVariant
             },
         ),
-        tonalElevation = 4.dp,
     ) {
         Column(
             modifier = Modifier

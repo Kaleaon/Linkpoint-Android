@@ -132,6 +132,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1703,15 +1705,15 @@ private fun WorldMapCanvasPanel(
             }
 
             // 2.5. Floating Top-Left Grid Coordinate HUD + Refresh & Jump-to-Grid
-            Surface(
+            ThemedSurface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .testTag("map_grid_hud"),
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.92f),
+                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
                 border = BorderStroke(1.dp, cs.outlineVariant),
-                tonalElevation = 2.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1776,14 +1778,14 @@ private fun WorldMapCanvasPanel(
             }
 
             // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
-            Surface(
+            ThemedSurface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.94f),
+                containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, cs.outlineVariant),
-                tonalElevation = 4.dp,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ThemedIconButton(

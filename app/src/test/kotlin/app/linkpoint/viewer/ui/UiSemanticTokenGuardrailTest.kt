@@ -199,6 +199,10 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val inlineCommentStripRegex = Regex("""//.*$""")
+    private val nonZeroLiteralElevationRegex = Regex(
+        """\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b""",
+    )
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -466,12 +470,12 @@ class UiSemanticTokenGuardrailTest {
      * files are migrated.
      */
     private val legacyRawSurfaceAllowlist = mapOf(
-        "AdaptiveSplitCockpit.kt" to 2,
+        "AdaptiveSplitCockpit.kt" to 1,
         "AddCustomGridDialog.kt" to 1,
         "AnimationExplorerPanel.kt" to 1,
         "AppearancePicker.kt" to 5,
         "AreaSearchPanel.kt" to 3,
-        "AssetUploadPreviewCards.kt" to 12,
+        "AssetUploadPreviewCards.kt" to 11,
         "AvatarComplexityComponents.kt" to 2,
         "AvatarHealthSheet.kt" to 3,
         "BlockedListScreen.kt" to 2,
@@ -486,9 +490,8 @@ class UiSemanticTokenGuardrailTest {
         "ChangeThumbnailSheet.kt" to 2,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatScreen.kt" to 8,
+        "ChatScreen.kt" to 7,
         "ChatTranslationComponents.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
         "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 4,
@@ -508,7 +511,7 @@ class UiSemanticTokenGuardrailTest {
         "HelpAndGridStatusScreen.kt" to 2,
         "HudOverlayLayoutControls.kt" to 2,
         "InboundShareDestinationSheet.kt" to 1,
-        "InfoScreens.kt" to 11,
+        "InfoScreens.kt" to 10,
         "InventoryAssetPickerSheet.kt" to 3,
         "InventoryDialogs.kt" to 1,
         "InventoryMediaPreviewSheet.kt" to 4,
@@ -516,9 +519,9 @@ class UiSemanticTokenGuardrailTest {
         "InventoryShoppingToolsUi.kt" to 3,
         "LindenPaymentModal.kt" to 4,
         "LindenSpendGuardrailUi.kt" to 1,
-        "LoginScreen.kt" to 14,
+        "LoginScreen.kt" to 13,
         "LslScriptEditorDialog.kt" to 1,
-        "MapScreen.kt" to 13,
+        "MapScreen.kt" to 11,
         "McpHudOverlays.kt" to 1,
         "MeshUploadDialog.kt" to 3,
         "MoreScreens.kt" to 5,
@@ -532,7 +535,7 @@ class UiSemanticTokenGuardrailTest {
         "OutfitLookbookSheet.kt" to 1,
         "OutfitsAppearanceScreen.kt" to 11,
         "ParcelAdminScreen.kt" to 12,
-        "PeopleScreens.kt" to 10,
+        "PeopleScreens.kt" to 9,
         "PostDisconnectChatSheet.kt" to 3,
         "PresenceAndLogsUi.kt" to 4,
         "ProfileExtrasDialog.kt" to 5,
@@ -543,7 +546,7 @@ class UiSemanticTokenGuardrailTest {
         "RecentPeopleScreen.kt" to 2,
         "ReportAbuseDialog.kt" to 3,
         "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 11,
+        "Root.kt" to 9,
         "RoutinesAndRulesScreen.kt" to 3,
         "SavedOutfitContentsList.kt" to 2,
         "ScriptDebugConsoleSheet.kt" to 1,
@@ -552,26 +555,24 @@ class UiSemanticTokenGuardrailTest {
         "SharedMediaSheet.kt" to 2,
         "ShellChromePrimitives.kt" to 2,
         "SoundScreen.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
-        "SystemDialogSheetHost.kt" to 4,
-        "VoiceUi.kt" to 8,
+        "SystemDialogSheetHost.kt" to 3,
+        "VoiceUi.kt" to 7,
         "WardrobeLayerPickerSheet.kt" to 4,
         "WorldActionSheet.kt" to 2,
         "WorldChatBar.kt" to 9,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapSimInfoCard.kt" to 2,
         "WorldMinimapOverlay.kt" to 1,
-        "WorldScreen.kt" to 9,
+        "WorldScreen.kt" to 7,
         "WorldTouchCockpit.kt" to 3,
         "components/AccessibleControls.kt" to 5,
         "components/KeywordAlertBadge.kt" to 1,
         "components/ParcelAudioBar.kt" to 2,
         "components/SafeListItem.kt" to 1,
-        "components/TeleportHistoryDropdown.kt" to 1,
         "components/ThemedSegmentedSubViewBar.kt" to 1,
         "components/ThemedToolChrome.kt" to 2,
         "components/TranscriptSearch.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 2,
+        "crystal/TeleportModalSheet.kt" to 1,
         "lens/VisualLensCropOverlay.kt" to 2,
         "lens/VisualLensSheet.kt" to 3,
     )
@@ -2497,6 +2498,61 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected exactly 2 zero-padding violations (unexempted line 1 and empty-reason line 2), got: $zeroPaddingViolations",
             zeroPaddingViolations.size == 2,
+        )
+    }
+
+    private fun findNonZeroLiteralElevationViolations(relPath: String, lines: List<String>): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+            if (nonZeroLiteralElevationRegex.find(code) != null) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noNonZeroLiteralElevationAssignmentsOutsideThemedControls() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/ThemedControls.kt") continue
+            violations += findNonZeroLiteralElevationViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found non-zero literal shadowElevation or tonalElevation assignment(s) outside components/ThemedControls.kt. " +
+                "Route surfaces through ThemedSurface, ThemedClickableSurface, or pack-driven look.cardElevation tokens " +
+                "so ShadowPolicy.NONE and flat/shader packs stay flat:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun literalElevationGuardrailHelperRejectsNonZeroAndAllowsZeroOrTokens() {
+        val sampleLines = listOf(
+            "Surface(shadowElevation = 6.dp) {}",
+            "Surface(tonalElevation = 2.dp) {}",
+            "Surface(tonalElevation = look.cardElevation.coerceAtLeast(4.dp)) {}",
+            "Surface(tonalElevation = if (elevated) 4.dp else 0.dp) {}",
+            "Surface(shadowElevation = 0.dp, tonalElevation = 0.0.dp) {}",
+            "Surface(shadowElevation = look.cardElevation, tonalElevation = look.cardElevation) {}",
+            "Surface(tonalElevation = look.cardElevation) {} // previously 4.dp",
+            "// Surface(shadowElevation = 8.dp) {}",
+            "* shadowElevation = 4.dp in KDoc",
+        )
+        val violations = findNonZeroLiteralElevationViolations("SampleOverlay.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 4 non-zero literal elevation violations, got: $violations",
+            4,
+            violations.size,
         )
     }
 }

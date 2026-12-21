@@ -47,6 +47,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -5113,9 +5114,11 @@ private fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    Surface(
-        color = cs.surfaceContainerLow,
-        tonalElevation = 2.dp,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainerLow,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("chat_composer_bar"),

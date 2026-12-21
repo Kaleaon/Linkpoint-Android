@@ -1299,11 +1299,11 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.SKEUOMORPH_BEZEL -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.tileShape,
-                color = look.headerBackground,
+                containerColor = look.headerBackground,
                 border = look.cardBorder,
-                tonalElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_skeuomorph"),
