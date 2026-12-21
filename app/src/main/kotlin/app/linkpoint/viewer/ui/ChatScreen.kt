@@ -549,7 +549,7 @@ fun ChatScreen(host: ViewerHost) {
                                 val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
                                 val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
                                 val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
-                                val detectedSourceLanguage =
+                                val detectedSourceLanguage: String? =
                                     detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
                                 val autoTranslateLabel = when {
                                     localAuto && !detectedSourceLanguage.isNullOrBlank() &&
