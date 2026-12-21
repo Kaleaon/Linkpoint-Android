@@ -2027,6 +2027,17 @@
     <string name="world_map_home_set_success">已将当前位置设为主页</string>
     <string name="world_map_hud_coords">网格 %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">无效数字</string>
+    <string name="world_map_item_type_adult_event">成人活动</string>
+    <string name="world_map_item_type_adult_land_for_sale">待售成人土地</string>
+    <string name="world_map_item_type_classified">分类广告</string>
+    <string name="world_map_item_type_general_event">常规活动</string>
+    <string name="world_map_item_type_infohub">信息中心</string>
+    <string name="world_map_item_type_land_for_sale">待售土地</string>
+    <string name="world_map_item_type_moderate_event">中等活动</string>
+    <string name="world_map_item_type_popular_place">热门地点</string>
+    <string name="world_map_item_type_residents">居民</string>
+    <string name="world_map_item_type_telehub">传送枢纽</string>
+    <string name="world_map_item_type_unknown">地图项目</string>
     <string name="world_map_jump_dialog_title">跳转到网格坐标</string>
     <string name="world_map_jump_go">跳转</string>
     <string name="world_map_jump_grid_x">网格 X（0–65535）</string>
@@ -3110,7 +3121,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">绘制: %1$s 调用 · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>
@@ -3118,8 +3129,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">阶段: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
-    <string name="world_world_performance_source_fallback">回退</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">渲染循环</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">请坐</string>
     <string name="world_world_tap_any_3d_object_or">将任何三维对象或附件相接以检查</string>

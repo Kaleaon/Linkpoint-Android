@@ -258,6 +258,7 @@ import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -303,6 +304,7 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -1026,10 +1028,15 @@ class ViewerHost(
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
     private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
 
-    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy = if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
-        EndpointPolicy.ALLOW_LOCAL
-    } else {
-        EndpointPolicy.PUBLIC_ONLY
+    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
+        if (grid.key == Grid.LOCAL.key) return EndpointPolicy.ALLOW_LOCAL
+        if (grid.isCustom &&
+            EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+            runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+        ) {
+            return EndpointPolicy.ALLOW_LOCAL
+        }
+        return EndpointPolicy.PUBLIC_ONLY
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRootPath(external: Boolean): File {
@@ -1261,6 +1268,13 @@ class ViewerHost(
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
+
+    /** Grid-aware map tile loader backed by [http] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    val mapTileLoader: MapTileLoader = MapTileLoader(
+        http = http,
+        diskCacheProvider = streamingCache::mapTileDiskCache,
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+    )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
@@ -4154,6 +4168,7 @@ class ViewerHost(
      * when nothing is copied. Never persisted.
      */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
+    private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -4557,6 +4572,16 @@ class ViewerHost(
         scope.launch {
             quickRoutineStatus.collect { status ->
                 mcpController.onRoutineStatusUpdated(status)
+            }
+        }
+        scope.launch {
+            session.mapServerUrl.collect { mapServerUrl ->
+                streamingCache.updateImageHostPolicy(
+                    CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                        mapServerUrl = mapServerUrl,
+                        endpointPolicy = activeEndpointPolicy.get(),
+                    ),
+                )
             }
         }
         scope.launch {
@@ -6222,6 +6247,12 @@ class ViewerHost(
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
+        streamingCache.updateImageHostPolicy(
+            CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = session.mapServerUrl.value,
+                endpointPolicy = activeEndpointPolicy.get(),
+            ),
+        )
         loginUi.value = LoginUi.Working
         refreshActiveGrid()
         syncPowerWifiLock(loginInProgress = true)
@@ -6894,6 +6925,7 @@ class ViewerHost(
             flushMedia = true,
         )
         streamingCache.clearMemoryCache()
+        mapTileLoader.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
@@ -7077,6 +7109,7 @@ class ViewerHost(
 
                             CacheBucket.DOWNLOADS -> {
                                 streamingCache.clearMemoryCache()
+                                mapTileLoader.clearMemoryCache()
                                 _mapTileCacheTrimSignal.value += 1L
                             }
 
@@ -10747,6 +10780,7 @@ class ViewerHost(
 
     fun clearMcpAuditLog() = mcpController.clearMcpAuditLog()
 
+    @IgnorableReturnValue
     fun requestAppNavigation(
         tab: String? = null,
         moreScreen: String? = null,
@@ -10754,40 +10788,30 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
-    ) {
-        val stamp = System.nanoTime()
+    ): Long {
+        val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
-            activeAppTab.value = cleanTab
             pendingTabNavigation.value = stamp to cleanTab
-            bugReporter.noteCurrentScreen(cleanTab)
-            if (cleanTab != "MORE" && moreScreen.isNullOrBlank() && !clearMoreScreen) {
-                activeMoreSubscreen.value = null
-            }
         }
         if (clearMoreScreen) {
-            activeMoreSubscreen.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
-            activeMoreSubscreen.value = cleanMore
             pendingMoreNavigation.value = stamp to cleanMore
-            bugReporter.noteCurrentScreen(cleanMore)
         }
         if (!worldTool.isNullOrBlank()) {
             val cleanTool = worldTool.trim().uppercase()
-            activeWorldToolName.value = cleanTool
             pendingWorldToolNavigation.value = stamp to cleanTool
         }
         if (zenMode != null) {
-            zenModeActive.value = zenMode
             pendingZenModeRequest.value = stamp to zenMode
         }
         if (!startupOverlay.isNullOrBlank()) {
             val cleanOverlay = startupOverlay.trim().uppercase()
-            activeStartupOverlay.value = cleanOverlay
             pendingStartupOverlayNavigation.value = stamp to cleanOverlay
         }
+        return stamp
     }
 
     fun reportAppTab(tabName: String) {
@@ -11420,6 +11444,7 @@ class ViewerHost(
 
     suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
         val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
         val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
             EndpointPolicy.ALLOW_LOCAL
         } else {
@@ -12165,6 +12190,7 @@ class ViewerHost(
             _releaseParkedWorldSignal.value += 1L
         }
         streamingCache.clearMemoryCache()
+        mapTileLoader.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
         animations.trimMemory()

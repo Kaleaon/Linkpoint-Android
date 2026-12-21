@@ -236,6 +236,22 @@ data class LayoutPack(
     val isSharpCorners: Boolean
         get() = cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp
 
+    /**
+     * Pack-aware monospace font family for telemetry overlays, script editors, and debug consoles.
+     * Resolves to [PackFontRegistry.SHARE_TECH_MONO] for Pip-Boy, [PackFontRegistry.JETBRAINS_MONO]
+     * for Terminal/Cyberpunk/Winamp, and [PackFontRegistry.MONOSPACE] for all other packs.
+     */
+    val monoFontFamily: FontFamily
+        get() = when {
+            bodyFontFamily == PackFontRegistry.SHARE_TECH_MONO ||
+                displayFontFamily == PackFontRegistry.SHARE_TECH_MONO -> PackFontRegistry.SHARE_TECH_MONO
+
+            bodyFontFamily == PackFontRegistry.JETBRAINS_MONO ||
+                displayFontFamily == PackFontRegistry.JETBRAINS_MONO -> PackFontRegistry.JETBRAINS_MONO
+
+            else -> PackFontRegistry.MONOSPACE
+        }
+
     /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on sharp packs. */
     fun topSheetShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(

@@ -44,7 +44,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.BeaconCategory
@@ -55,6 +54,7 @@ import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -318,7 +318,7 @@ internal fun DeveloperSettingsScreen(
                             )
                             Text(
                                 text = stringResource(R.string.settings_developer_settings_v_sync_draw_m_objs, vsyncMode.label, drawDistanceMeters.toInt(), maxDrawnObjects, vramBudgetMb),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 color = cs.onSurfaceVariant,
                             )
                             val onLabel = stringResource(R.string.world_always_run_state_on)
@@ -332,7 +332,7 @@ internal fun DeveloperSettingsScreen(
                                     preloadStats.totalMipsDecoded,
                                     preloadStats.totalMipsUpgraded,
                                 ),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 color = cs.onSurfaceVariant,
                             )
                         }

@@ -310,32 +310,35 @@ object McpAppTestRunner {
                 )
                 for ((tab, moreScreen, caseName) in screens) {
                     runCase("ui", caseName) {
-                        host.requestAppNavigation(
+                        val clearMore = tab == "MORE" && moreScreen == null
+                        val stamp = host.requestAppNavigation(
                             tab = tab,
                             moreScreen = moreScreen,
-                            clearMoreScreen = moreScreen == null,
+                            clearMoreScreen = clearMore,
                             zenMode = false,
                         )
+                        fun routeSettled(): Boolean {
+                            if (host.pendingTabNavigation.value?.first == stamp) return false
+                            if (!host.activeAppTab.value.equals(tab, ignoreCase = true)) return false
+                            if (clearMore) {
+                                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                                if (host.activeMoreSubscreen.value != null) return false
+                            } else if (moreScreen != null) {
+                                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                                if (!(host.activeMoreSubscreen.value ?: "NONE").equals(moreScreen, ignoreCase = true)) {
+                                    return false
+                                }
+                            }
+                            if (host.pendingZenModeRequest.value?.first == stamp) return false
+                            if (host.zenModeActive.value) return false
+                            return true
+                        }
                         var waitedMs = 0L
-                        while (waitedMs < 600L &&
-                            (
-                                !host.activeAppTab.value.equals(tab, ignoreCase = true) ||
-                                    (
-                                        moreScreen != null &&
-                                            !(host.activeMoreSubscreen.value ?: "NONE")
-                                                .equals(moreScreen, ignoreCase = true)
-                                        )
-                                )
-                        ) {
+                        while (waitedMs < 600L && !routeSettled()) {
                             delay(50L)
                             waitedMs += 50L
                         }
-                        val routeMatches = host.activeAppTab.value.equals(tab, ignoreCase = true) &&
-                            (
-                                moreScreen == null ||
-                                    (host.activeMoreSubscreen.value ?: "NONE")
-                                        .equals(moreScreen, ignoreCase = true)
-                                )
+                        val routeMatches = routeSettled()
                         if (!routeMatches) {
                             McpTestStatus.SKIP to "Route did not settle on $tab" +
                                 (moreScreen?.let { "/$it" } ?: "") +
