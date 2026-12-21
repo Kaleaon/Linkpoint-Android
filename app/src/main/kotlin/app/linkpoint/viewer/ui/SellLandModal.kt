@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +98,6 @@ object SellLandModalDefaults {
  * Dedicated Sell Land modal built on [ThemedToolPanel], matching [BuyLandModal] ergonomics
  * and the approved Stitch mockup (`8c8647ee118b4b55b4fe4cb9777ab9f3`).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SellLandModal(
     host: ViewerHost,
