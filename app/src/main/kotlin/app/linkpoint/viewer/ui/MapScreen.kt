@@ -3852,7 +3852,6 @@ private fun MapInspectorTabsSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MapInspectorQuickActionsSection(
     host: ViewerHost,
