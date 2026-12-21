@@ -1436,6 +1436,20 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
+    internal data class MemoryTrimEvent(
+        val sequence: Long = 0L,
+        val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
+    )
+
+    private val _dressingRoomTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so modal [OfflineDressingRoomSheet]
+     * instances can trim GPU caches or fall back to 2D without overwriting
+     * [activeRenderEngineRegistry].
+     */
+    internal val dressingRoomTrimEvent: StateFlow<MemoryTrimEvent> = _dressingRoomTrimEvent.asStateFlow()
+
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
         terrainVersionFlow = session.terrainVersion,
@@ -12202,6 +12216,10 @@ class ViewerHost(
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         activeExoPlayerRegistry.dispatchTrimMemory(tier)
+        _dressingRoomTrimEvent.value = MemoryTrimEvent(
+            sequence = _dressingRoomTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
