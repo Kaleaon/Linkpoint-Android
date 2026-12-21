@@ -1985,6 +1985,9 @@
     <string name="upload_kind_text_hint">Импорт текстовых заметок (.txt) или скриптов LSL (.lsl)</string>
     <string name="upload_kind_text_short">Текст / LSL</string>
     <string name="upload_kind_text_title">Загрузка заметки / скрипта</string>
+    <string name="upload_pipeline_state_completed">Завершено</string>
+    <string name="upload_pipeline_state_in_progress">Выполняется</string>
+    <string name="upload_pipeline_state_pending">Ожидает</string>
     <string name="upload_quote_badge_confirming">Подтверждение…</string>
     <string name="upload_quote_badge_expired">Расчёт устарел</string>
     <string name="upload_quote_badge_failed">Ошибка расчёта</string>
