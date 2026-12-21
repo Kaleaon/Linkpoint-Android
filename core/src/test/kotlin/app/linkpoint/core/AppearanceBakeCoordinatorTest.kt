@@ -88,7 +88,7 @@ class AppearanceBakeCoordinatorTest {
         circuitCode = 101,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Bake",
         lastName = "Tester",
         regionX = 256000,
@@ -306,19 +306,19 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
-                                "UploadBakedTexture" to "http://sim.test/caps/upload-baked",
-                                "SimulatorFeatures" to "http://sim.test/caps/sim-features",
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
+                                "UploadBakedTexture" to "https://sim.test/caps/upload-baked",
+                                "SimulatorFeatures" to "https://sim.test/caps/sim-features",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/caps/sim-features" -> HttpResponse(
+                    "https://sim.test/caps/sim-features" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -338,7 +338,7 @@ class AppearanceBakeCoordinatorTest {
                     session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) {
                         it.updateAvatarAppearanceUrl != null && it.centralBakeVersion != null
                     }
-                assertEquals("http://sim.test/caps/update-appearance", config.updateAvatarAppearanceUrl)
+                assertEquals("https://sim.test/caps/update-appearance", config.updateAvatarAppearanceUrl)
                 assertEquals(1, config.centralBakeVersion)
                 assertEquals("https://appearance.agni.lindenlab.com/", config.appearanceServiceUrl)
                 assertTrue(config.isSsaEnabled)
@@ -364,12 +364,12 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                     )
 
-                    "http://sim.test/inv" -> HttpResponse(
+                    "https://sim.test/inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -421,7 +421,7 @@ class AppearanceBakeCoordinatorTest {
                 else -> AisHttpResponse(404, "")
             }
         }
-        val aisClient = AisClient(jsonTransport, "http://sim.test/ais")
+        val aisClient = AisClient(jsonTransport, "https://sim.test/ais")
         val linkRes = aisClient.createLinkWithVersions(cofStr, shirtItemId.toString(), name = "Shirt")
         assertTrue(linkRes.usedAis)
         assertEquals("aaaa1111-0000-4000-8000-000000000001", linkRes.value)
@@ -476,19 +476,19 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             ),
                         ).toByteArray(),
                     )
 
-                    url == "http://sim.test/inv" -> {
+                    url == "https://sim.test/inv" -> {
                         val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                         val items = when (folderId) {
@@ -550,7 +550,7 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
+                    url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                         delay(40) // Deliberate latency so any race would fire UpdateAvatarAppearance prematurely
                         val nextVer = cofVersionCounter.incrementAndGet()
                         val newLinkId = UUID.randomUUID().toString()
@@ -562,7 +562,7 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
+                    url.startsWith("https://sim.test/ais/item/") && method == "DELETE" -> {
                         delay(40)
                         val nextVer = cofVersionCounter.incrementAndGet()
                         events += "AIS_DELETE:$nextVer"
@@ -570,7 +570,7 @@ class AppearanceBakeCoordinatorTest {
                         HttpResponse(200, """{"_categories_versions":{"$cofId":$nextVer}}""".toByteArray())
                     }
 
-                    url == "http://sim.test/caps/update-appearance" && method == "POST" -> {
+                    url == "https://sim.test/caps/update-appearance" && method == "POST" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         events += "BAKE:$ver"
@@ -660,19 +660,19 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             ),
                         ).toByteArray(),
                     )
 
-                    url == "http://sim.test/inv" -> HttpResponse(
+                    url == "https://sim.test/inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -688,7 +688,7 @@ class AppearanceBakeCoordinatorTest {
                         ).toByteArray(),
                     )
 
-                    url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
+                    url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                         // Hold the first AIS mutation in flight until all three rapid wearItem() calls are queued.
                         releaseFirstAis.await()
                         aisCalls.incrementAndGet()
@@ -699,7 +699,7 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    url == "http://sim.test/caps/update-appearance" && method == "POST" -> {
+                    url == "https://sim.test/caps/update-appearance" && method == "POST" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         bakeVersions += ver
@@ -793,7 +793,7 @@ class AppearanceBakeCoordinatorTest {
             maxRetries = 3,
         )
         try {
-            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             coordinator.requestSync(isRebake = false, immediate = true)
             postSignal.awaitCondition(timeoutMs = 4_000) { postedVersions.size == 3 }
             assertEquals(listOf(5, 6, 8), postedVersions.toList())
@@ -820,7 +820,7 @@ class AppearanceBakeCoordinatorTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse {
-                if (url == "http://region1.test/caps/update-appearance") {
+                if (url == "https://region1.test/caps/update-appearance") {
                     region1Posts.incrementAndGet()
                     region1Signal.signal()
                 }
@@ -839,7 +839,7 @@ class AppearanceBakeCoordinatorTest {
             retryBaseDelayMs = 10L,
             maxRetries = 2,
         )
-        bounded.configureRegion("http://region1.test/caps/update-appearance", centralBakeVersion = 1)
+        bounded.configureRegion("https://region1.test/caps/update-appearance", centralBakeVersion = 1)
         bounded.requestSync(isRebake = false, immediate = true)
         region1Signal.awaitCondition(timeoutMs = 4_000) { region1Posts.get() == 3 }
         delay(80)
@@ -859,13 +859,13 @@ class AppearanceBakeCoordinatorTest {
             maxRetries = 3,
         )
         try {
-            slowRetry.configureRegion("http://region1.test/caps/update-appearance", centralBakeVersion = 1)
+            slowRetry.configureRegion("https://region1.test/caps/update-appearance", centralBakeVersion = 1)
             slowRetry.requestSync(isRebake = false, immediate = true)
             region1Signal.awaitCondition(timeoutMs = 4_000) { region1Posts.get() == 1 }
 
             // Switch regions while retry backoff is sleeping
             slowRetry.onRegionChanging()
-            slowRetry.configureRegion("http://region2.test/caps/update-appearance", centralBakeVersion = 1)
+            slowRetry.configureRegion("https://region2.test/caps/update-appearance", centralBakeVersion = 1)
             delay(450)
             assertEquals("Stale region1 cap URL must never be retried after region switch", 1, region1Posts.get())
         } finally {
@@ -891,9 +891,9 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                     )
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -931,17 +931,17 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 0),
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/caps/update-appearance" -> {
+                    "https://sim.test/caps/update-appearance" -> {
                         ssaPosts.incrementAndGet()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
@@ -981,17 +981,17 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/caps/update-appearance" -> {
+                    "https://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         ssaVersions += (parsed["cof_version"] as Number).toInt()
                         ssaSignal.signal()
@@ -1036,19 +1036,19 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 // No InventoryAPIv3 -> UDP link fallback!
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/inv" -> {
+                    "https://sim.test/inv" -> {
                         invFetches.incrementAndGet()
                         HttpResponse(
                             200,
@@ -1067,7 +1067,7 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    "http://sim.test/caps/update-appearance" -> {
+                    "https://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         ssaVersions += (parsed["cof_version"] as Number).toInt()
                         ssaSignal.signal()
@@ -1191,7 +1191,7 @@ class AppearanceBakeCoordinatorTest {
 
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
-                    url.startsWith("http://sim.test/viewer-asset") -> HttpResponse(
+                    url.startsWith("https://sim.test/viewer-asset") -> HttpResponse(
                         200,
                         app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SHAPE, "Baseline Shape").serializeBytes(),
                     )
@@ -1217,21 +1217,21 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "ViewerAsset" to "http://sim.test/viewer-asset",
-                                "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "ViewerAsset" to "https://sim.test/viewer-asset",
+                                "NewFileAgentInventory" to "https://sim.test/new-file-agent-inv",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             ),
                         ).toByteArray(),
                     )
 
-                    url == "http://sim.test/inv" -> {
+                    url == "https://sim.test/inv" -> {
                         val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                         val items = when (folderId) {
@@ -1293,18 +1293,18 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    url == "http://sim.test/new-file-agent-inv" -> HttpResponse(
+                    url == "https://sim.test/new-file-agent-inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "state" to "upload",
-                                "uploader" to "http://sim.test/upload-copy",
+                                "uploader" to "https://sim.test/upload-copy",
                                 "upload_price" to 0,
                             ),
                         ).toByteArray(),
                     )
 
-                    url == "http://sim.test/upload-copy" -> HttpResponse(
+                    url == "https://sim.test/upload-copy" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -1315,7 +1315,7 @@ class AppearanceBakeCoordinatorTest {
                         ).toByteArray(),
                     )
 
-                    url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
+                    url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                         val nextVer = cofVersionCounter.incrementAndGet()
                         HttpResponse(
                             200,
@@ -1323,12 +1323,12 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
+                    url.startsWith("https://sim.test/ais/item/") && method == "DELETE" -> {
                         val nextVer = cofVersionCounter.incrementAndGet()
                         HttpResponse(200, """{"_categories_versions":{"$cofId":$nextVer}}""".toByteArray())
                     }
 
-                    url == "http://sim.test/caps/update-appearance" && method == "POST" -> {
+                    url == "https://sim.test/caps/update-appearance" && method == "POST" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         bakePosts += ver
@@ -1472,7 +1472,7 @@ class AppearanceBakeCoordinatorTest {
             val copyShirtAssetId = UUID.randomUUID()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
-                    url.startsWith("http://sim.test/viewer-asset") -> HttpResponse(
+                    url.startsWith("https://sim.test/viewer-asset") -> HttpResponse(
                         200,
                         LLWearable.createDefault(WearableType.SHAPE, "Initial Shape").serializeBytes(),
                     )
@@ -1488,21 +1488,21 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
-                                "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
-                                "ViewerAsset" to "http://sim.test/viewer-asset",
-                                "FetchInventory2" to "http://sim.test/fetch-inv2",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
+                                "NewFileAgentInventory" to "https://sim.test/new-file-agent-inv",
+                                "ViewerAsset" to "https://sim.test/viewer-asset",
+                                "FetchInventory2" to "https://sim.test/fetch-inv2",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 0),
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/inv" -> HttpResponse(
+                    "https://sim.test/inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -1518,7 +1518,7 @@ class AppearanceBakeCoordinatorTest {
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/fetch-inv2" -> HttpResponse(
+                    "https://sim.test/fetch-inv2" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -1544,18 +1544,18 @@ class AppearanceBakeCoordinatorTest {
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/new-file-agent-inv" -> HttpResponse(
+                    "https://sim.test/new-file-agent-inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "state" to "upload",
-                                "uploader" to "http://sim.test/upload-copy",
+                                "uploader" to "https://sim.test/upload-copy",
                                 "upload_price" to 0,
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/upload-copy" -> HttpResponse(
+                    "https://sim.test/upload-copy" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -1566,7 +1566,7 @@ class AppearanceBakeCoordinatorTest {
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/caps/update-appearance" -> {
+                    "https://sim.test/caps/update-appearance" -> {
                         ssaPosts.incrementAndGet()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
@@ -1661,35 +1661,35 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> {
+                    "https://sim.test/seed" -> {
                         val n = seedCall.incrementAndGet()
                         val capsMap = if (n == 1) {
                             mapOf(
-                                "EventQueueGet" to "http://sim.test/eq-v1",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance-v1",
+                                "EventQueueGet" to "https://sim.test/eq-v1",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance-v1",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             )
                         } else {
                             mapOf(
-                                "EventQueueGet" to "http://sim.test/eq-v2",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance-v2",
+                                "EventQueueGet" to "https://sim.test/eq-v2",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance-v2",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             )
                         }
                         HttpResponse(200, Llsd.toXml(capsMap).toByteArray())
                     }
 
-                    "http://sim.test/eq-v1" -> {
+                    "https://sim.test/eq-v1" -> {
                         triggerFirstEqFailure.await()
                         HttpResponse(500, ByteArray(0))
                     }
 
-                    "http://sim.test/eq-v2" -> {
+                    "https://sim.test/eq-v2" -> {
                         awaitCancellation()
                     }
 
-                    "http://sim.test/caps/update-appearance-v1",
-                    "http://sim.test/caps/update-appearance-v2",
+                    "https://sim.test/caps/update-appearance-v1",
+                    "https://sim.test/caps/update-appearance-v2",
                     -> {
                         bakeUrls += url
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
@@ -1710,7 +1710,7 @@ class AppearanceBakeCoordinatorTest {
                 session.connect(buildLogin(sim, initialCofVersion = 4))
                 val _ =
                     session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) {
-                        it.updateAvatarAppearanceUrl == "http://sim.test/caps/update-appearance-v1"
+                        it.updateAvatarAppearanceUrl == "https://sim.test/caps/update-appearance-v1"
                     }
 
                 // Allow MAX_FAILURES recovery to re-fetch fresh capabilities from the seed.
@@ -1722,14 +1722,14 @@ class AppearanceBakeCoordinatorTest {
 
                 val refreshedConfig =
                     session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 5_000L) {
-                        it.updateAvatarAppearanceUrl == "http://sim.test/caps/update-appearance-v2"
+                        it.updateAvatarAppearanceUrl == "https://sim.test/caps/update-appearance-v2"
                     }
-                assertEquals("http://sim.test/caps/update-appearance-v2", refreshedConfig.updateAvatarAppearanceUrl)
+                assertEquals("https://sim.test/caps/update-appearance-v2", refreshedConfig.updateAvatarAppearanceUrl)
                 assertEquals(1, refreshedConfig.centralBakeVersion)
                 assertTrue(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 assertTrue(session.requestServerSideBake())
-                assertEquals(listOf("http://sim.test/caps/update-appearance-v2"), bakeUrls.toList())
+                assertEquals(listOf("https://sim.test/caps/update-appearance-v2"), bakeUrls.toList())
             } finally {
                 session.logout()
                 scope.cancel()
@@ -1783,7 +1783,7 @@ class AppearanceBakeCoordinatorTest {
             maxRetries = 2,
         )
         try {
-            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             coordinator.enqueueCofMutationAndSync(triggerSync = false) {
                 events += "MUTATION_START"
                 mutationStarted.complete(Unit)
@@ -1804,7 +1804,7 @@ class AppearanceBakeCoordinatorTest {
             assertEquals(listOf("MUTATION_START", "MUTATION_END", "BAKE:11", "REFRESH_COF", "BAKE:12"), events.toList())
 
             // CentralBakeVersion == 0 disables requestBakeAndAwait immediately
-            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 0)
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 0)
             assertFalse(coordinator.requestBakeAndAwait(emitBakeState = false))
         } finally {
             coordinator.onDisconnected()
@@ -1952,7 +1952,7 @@ class AppearanceBakeCoordinatorTest {
         )
         try {
             // When SSA is enabled, requestLegacySyncIfNotSsa must trigger neither SSA nor legacy sync.
-            coordinator.configureRegion(updateAvatarAppearanceUrl = "http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.configureRegion(updateAvatarAppearanceUrl = "https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             coordinator.requestLegacySyncIfNotSsa()
             delay(80L)
             assertEquals("SSA bake must not run on legacy-only sync", 0, ssaPosts.get())
@@ -2011,7 +2011,7 @@ class AppearanceBakeCoordinatorTest {
             },
         )
         try {
-            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             coordinator.requestSync(isRebake = false, immediate = true)
             postStarted.await()
             val _ = stateSignal.awaitValue(what = "Baking state") { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
@@ -2054,7 +2054,7 @@ class AppearanceBakeCoordinatorTest {
                     directStateSignal.signal()
                 },
             )
-            directCoordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            directCoordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             val directBake = async { directCoordinator.requestBakeAndAwait(emitBakeState = true) }
             directPostStarted.await()
             val _ = directStateSignal.awaitValue(what = "direct Baking state") { directStates.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
@@ -2111,7 +2111,7 @@ class AppearanceBakeCoordinatorTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                        "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
@@ -2181,7 +2181,7 @@ class AppearanceBakeCoordinatorTest {
             retryBaseDelayMs = 5L,
         )
         try {
-            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             repeat(200) { iter ->
                 val before = bakeCount.get()
                 val started = CompletableDeferred<Unit>()
@@ -2253,7 +2253,7 @@ class AppearanceBakeCoordinatorTest {
             retryBaseDelayMs = 5L,
         )
         try {
-            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
             repeat(150) { iter ->
                 val before = bakeCount.get()
                 val finished = CompletableDeferred<Unit>()
@@ -2306,18 +2306,18 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/inv" -> {
+                    "https://sim.test/inv" -> {
                         val version = when (invFetchCount.incrementAndGet()) {
                             1 -> {
                                 firstFetchStarted.complete(Unit)
@@ -2352,7 +2352,7 @@ class AppearanceBakeCoordinatorTest {
                         )
                     }
 
-                    "http://sim.test/caps/update-appearance" -> {
+                    "https://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         postedVersions += ver
@@ -2448,17 +2448,17 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
-                                "FetchInventoryDescendents2" to "http://sim.test/caps/fetch-inv",
+                                "UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "https://sim.test/caps/fetch-inv",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/caps/fetch-inv" -> {
+                    "https://sim.test/caps/fetch-inv" -> {
                         httpFetchCount.incrementAndGet()
                         HttpResponse(
                             200,
@@ -2502,12 +2502,12 @@ class AppearanceBakeCoordinatorTest {
                 val (capUrl, profileCapUrl) = capObservedOnSsaSignal.await()
                 assertEquals(
                     "FetchInventoryDescendents2 must be published in capabilities before SSA readiness",
-                    "http://sim.test/caps/fetch-inv",
+                    "https://sim.test/caps/fetch-inv",
                     capUrl,
                 )
                 assertEquals(
                     "FetchInventoryDescendents2 must be published in gridCapabilityProfile before SSA readiness",
-                    "http://sim.test/caps/fetch-inv",
+                    "https://sim.test/caps/fetch-inv",
                     profileCapUrl,
                 )
                 session.fetchInventoryFolder(cofId)
@@ -2537,7 +2537,7 @@ class AppearanceBakeCoordinatorTest {
                     headers: Map<String, String>,
                     timeoutMs: Int,
                     maxResponseBytes: Int,
-                ): HttpResponse = if (url == "http://sim.test/seed") {
+                ): HttpResponse = if (url == "https://sim.test/seed") {
                     HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 } else {
                     HttpResponse(404, ByteArray(0))
@@ -2658,7 +2658,7 @@ class AppearanceBakeCoordinatorTest {
             // 5. configureRegion cancels legacy bake only when SSA is enabled or URL changes.
             val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
             assertEquals("configureRegion(null) on unconfigured region must not invoke onCancelLegacyBake", 4, cancelCalls.get())
-            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = "http://sim.test/caps/ssa")
+            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = "https://sim.test/caps/ssa")
             assertEquals("configureRegion(ssa) must invoke onCancelLegacyBake", 5, cancelCalls.get())
             val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
             assertEquals("configureRegion(urlChanged to null) must invoke onCancelLegacyBake", 6, cancelCalls.get())
@@ -2752,7 +2752,7 @@ class AppearanceBakeCoordinatorTest {
             assertTrue(legacyCalls.isEmpty())
 
             val _ = coordinator.configureRegion(
-                updateAvatarAppearanceUrl = "http://sim.test/caps/update-appearance",
+                updateAvatarAppearanceUrl = "https://sim.test/caps/update-appearance",
                 centralBakeVersion = 1,
             )
             delay(80L)
@@ -2809,7 +2809,7 @@ class AppearanceBakeCoordinatorTest {
 
             // Seed caps advertise UpdateAvatarAppearance without inline SimulatorFeatures.
             val gen = coordinator.configureRegion(
-                updateAvatarAppearanceUrl = "http://sim.test/caps/update-appearance",
+                updateAvatarAppearanceUrl = "https://sim.test/caps/update-appearance",
                 centralBakeVersion = null,
             )
             assertTrue(legacyCalls.isEmpty())
@@ -2849,7 +2849,7 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse {
-                    if (url == "http://sim.test/seed") {
+                    if (url == "https://sim.test/seed") {
                         val _ = seedRequested.complete(Unit)
                         releaseSeed.await()
                         // Non-SSA region: no UpdateAvatarAppearance cap.
@@ -2943,13 +2943,13 @@ class AppearanceBakeCoordinatorTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse {
-                    if (url == "http://sim.test/seed") {
+                    if (url == "https://sim.test/seed") {
                         val _ = seedRequested.complete(Unit)
                         releaseSeed.await()
                         return HttpResponse(
                             200,
                             Llsd.toXml(
-                                mapOf("UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance"),
+                                mapOf("UpdateAvatarAppearance" to "https://sim.test/caps/update-appearance"),
                             ).toByteArray(),
                         )
                     }
@@ -3122,7 +3122,7 @@ class AppearanceBakeCoordinatorTest {
                 )
 
                 // 2. Cancelling the active legacy bake without a replacement (via configureRegion(ssaUrl)) must reset to Idle.
-                val _ = session.appearanceBakeCoordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+                val _ = session.appearanceBakeCoordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
                 val idleState = session.appearanceSyncState.awaitState(
                     timeoutMs = 3_000L,
                     what = "Idle state after legacy bake cancellation",
@@ -3158,12 +3158,12 @@ class AppearanceBakeCoordinatorTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("UpdateAvatarAppearance" to "http://sim.test/caps/ssa")).toByteArray(),
+                            Llsd.toXml(mapOf("UpdateAvatarAppearance" to "https://sim.test/caps/ssa")).toByteArray(),
                         )
 
-                        "http://sim.test/caps/ssa" -> {
+                        "https://sim.test/caps/ssa" -> {
                             val _ = ssaBakeStarted.complete(Unit)
                             try {
                                 awaitCancellation()
@@ -3172,7 +3172,7 @@ class AppearanceBakeCoordinatorTest {
                             }
                         }
 
-                        "http://legacy.test/seed" -> {
+                        "https://legacy.test/seed" -> {
                             val _ = destSeedRequested.complete(Unit)
                             releaseDestSeed.await()
                             HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
@@ -3220,7 +3220,7 @@ class AppearanceBakeCoordinatorTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = legacySim.socket.localPort,
-                        seedCapability = "http://legacy.test/seed",
+                        seedCapability = "https://legacy.test/seed",
                     )
                     ssaBakeCancelled.await()
                     destSeedRequested.await()
@@ -3290,7 +3290,7 @@ class AppearanceBakeCoordinatorTest {
                 retryBaseDelayMs = 0L,
                 onBakeEvent = { initialEvents += it },
             )
-            val _ = initialCoordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val _ = initialCoordinator.configureRegion("https://sim.test/caps/update-appearance")
             val initialOk = initialCoordinator.requestBakeAndAwait(emitBakeState = false)
             assertTrue(initialOk)
             assertTrue(
@@ -3334,7 +3334,7 @@ class AppearanceBakeCoordinatorTest {
                 retryBaseDelayMs = 0L,
                 onBakeEvent = { reconcileEvents += it },
             )
-            val _ = reconcileCoordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val _ = reconcileCoordinator.configureRegion("https://sim.test/caps/update-appearance")
             val reconcileOk = reconcileCoordinator.requestBakeAndAwait(emitBakeState = false)
             assertTrue(reconcileOk)
             assertTrue(
@@ -3393,7 +3393,7 @@ class AppearanceBakeCoordinatorTest {
                 retryBaseDelayMs = 0L,
                 onBakeState = { states += it },
             )
-            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance")
 
             coordinator.requestSync(immediate = true)
             firstBakeStarted.await()
@@ -3460,7 +3460,7 @@ class AppearanceBakeCoordinatorTest {
                     }
                 },
             )
-            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance")
 
             coordinator.requestSync(immediate = true)
             firstBakeStarted.await()
@@ -3516,7 +3516,7 @@ class AppearanceBakeCoordinatorTest {
                     if (it is AppearanceSyncState.Succeeded) done.complete(Unit)
                 },
             )
-            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance")
             coordinator.requestSync(immediate = true)
             done.await()
             assertEquals(2, states.size)
@@ -3556,7 +3556,7 @@ class AppearanceBakeCoordinatorTest {
                     if (it is AppearanceSyncState.Failed) done.complete(Unit)
                 },
             )
-            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance")
             coordinator.requestSync(immediate = true)
             done.await()
             assertEquals(2, states.size)
@@ -3599,7 +3599,7 @@ class AppearanceBakeCoordinatorTest {
                 if (it is AppearanceSyncState.Idle) idleEmitted.complete(Unit)
             },
         )
-        val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+        val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance")
         coordinator.requestSync(immediate = true)
         bakeStarted.await()
         cancelScope.cancel()

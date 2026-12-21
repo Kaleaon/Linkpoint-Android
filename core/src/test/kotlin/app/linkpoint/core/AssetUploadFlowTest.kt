@@ -143,10 +143,10 @@ class AssetUploadFlowTest {
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
         val step2Calls = AtomicInteger(0)
 
-        val seedUrl = "http://fake.grid/seed"
-        val capUrl = "http://fake.grid/cap/new_file"
-        val fetchCapUrl = "http://fake.grid/cap/fetch_inventory"
-        val uploaderUrl = "http://fake.grid/cap/uploader/1"
+        val seedUrl = "https://fake.grid/seed"
+        val capUrl = "https://fake.grid/cap/new_file"
+        val fetchCapUrl = "https://fake.grid/cap/fetch_inventory"
+        val uploaderUrl = "https://fake.grid/cap/uploader/1"
 
         val http = object : Http {
             override suspend fun get(
@@ -354,10 +354,10 @@ class AssetUploadFlowTest {
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
         val step2Calls = AtomicInteger(0)
 
-        val seedUrl = "http://fake.grid/seed"
-        val capUrl = "http://fake.grid/cap/new_file"
-        val fetchCapUrl = "http://fake.grid/cap/fetch_inventory"
-        val uploaderUrl = "http://fake.grid/cap/uploader/snapshot-1"
+        val seedUrl = "https://fake.grid/seed"
+        val capUrl = "https://fake.grid/cap/new_file"
+        val fetchCapUrl = "https://fake.grid/cap/fetch_inventory"
+        val uploaderUrl = "https://fake.grid/cap/uploader/snapshot-1"
 
         val http = object : Http {
             override suspend fun get(

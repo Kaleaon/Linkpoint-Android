@@ -760,7 +760,7 @@ class LLWearableCodecAndUploadTest {
             assertEquals(18, createdInvType)
             assertTrue(
                 "NewFileAgentInventory must not be called for wearable copy saves",
-                calls.filter { it.url == "http://sim.test/new-file" }.none { call ->
+                calls.filter { it.url == "https://sim.test/new-file" }.none { call ->
                     val text = call.body?.toString(Charsets.UTF_8).orEmpty()
                     text.contains("bodypart") || text.contains("clothing") || text.contains("wearable")
                 },
@@ -935,7 +935,7 @@ class LLWearableCodecAndUploadTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse {
-                if (url == "http://sim.test/inv") {
+                if (url == "https://sim.test/inv") {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folders = (req["folders"] as List<*>).map { entry ->
                         val folderId = (entry as Map<*, *>)["folder_id"] as UUID
@@ -2247,7 +2247,7 @@ class LLWearableCodecAndUploadTest {
             // fetchWornWearable hydrates the modifiable shirt on demand via FetchInventory2.
             val loadedMod = session.fetchWornWearable(WearableType.SHIRT, modShirtItemId)
             assertNotNull(loadedMod)
-            assertTrue(calls.any { it.url == "http://sim.test/fetch-items" })
+            assertTrue(calls.any { it.url == "https://sim.test/fetch-items" })
             assertTrue(session.canModifyWearable(WearableType.SHIRT, modShirtItemId))
             assertTrue(session.canSaveWearableInPlace(WearableType.SHIRT, modShirtItemId))
 
@@ -2283,7 +2283,7 @@ class LLWearableCodecAndUploadTest {
         circuitCode = 99,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Wearable",
         lastName = "Tester",
         regionX = 256000,
@@ -2329,22 +2329,22 @@ class LLWearableCodecAndUploadTest {
         ): HttpResponse {
             calls += RecordedHttpCall(method, url, body)
             return when {
-                url == "http://sim.test/seed" -> {
+                url == "https://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>().apply {
-                        put("FetchInventoryDescendents2", "http://sim.test/inv")
-                        put("ViewerAsset", "http://sim.test/asset")
-                        put("NewFileAgentInventory", "http://sim.test/new-file")
+                        put("FetchInventoryDescendents2", "https://sim.test/inv")
+                        put("ViewerAsset", "https://sim.test/asset")
+                        put("NewFileAgentInventory", "https://sim.test/new-file")
                         if (fetchInventoryItems.isNotEmpty()) {
-                            put("FetchInventory2", "http://sim.test/fetch-items")
+                            put("FetchInventory2", "https://sim.test/fetch-items")
                         }
                         if (includeUpdateCap) {
-                            put("UpdateWearableAgentInventory", "http://sim.test/update-wearable")
+                            put("UpdateWearableAgentInventory", "https://sim.test/update-wearable")
                         }
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
 
-                url == "http://sim.test/fetch-items" -> {
+                url == "https://sim.test/fetch-items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedIds = (req["items"] as? List<*>).orEmpty().mapNotNull { entry ->
                         (entry as? Map<*, *>)?.get("item_id") as? UUID
@@ -2353,30 +2353,30 @@ class LLWearableCodecAndUploadTest {
                     HttpResponse(200, Llsd.toXml(mapOf("items" to found)).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/asset?") -> {
+                url.startsWith("https://sim.test/asset?") -> {
                     val query = url.substringAfter("?")
                     val bytes = assets[query]
                     if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
                 }
 
-                url == "http://sim.test/update-wearable" -> {
-                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-wearable-bin")).toByteArray())
+                url == "https://sim.test/update-wearable" -> {
+                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-wearable-bin")).toByteArray())
                 }
 
-                url == "http://sim.test/upload-wearable-bin" -> {
+                url == "https://sim.test/upload-wearable-bin" -> {
                     val newAsset = onUpdateUpload(body ?: ByteArray(0))
                     HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray())
                 }
 
-                url == "http://sim.test/new-file" -> {
+                url == "https://sim.test/new-file" -> {
                     lastNewFileMeta = body?.toString(Charsets.UTF_8).orEmpty()
                     HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/upload-new-file-bin")).toByteArray(),
+                        Llsd.toXml(mapOf("state" to "upload", "uploader" to "https://sim.test/upload-new-file-bin")).toByteArray(),
                     )
                 }
 
-                url == "http://sim.test/upload-new-file-bin" -> {
+                url == "https://sim.test/upload-new-file-bin" -> {
                     val (newItem, newAsset) = onNewFileUpload(lastNewFileMeta, body ?: ByteArray(0))
                     HttpResponse(
                         200,
@@ -2390,7 +2390,7 @@ class LLWearableCodecAndUploadTest {
                     )
                 }
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = extraFolderItems[folderId] ?: when (folderId) {

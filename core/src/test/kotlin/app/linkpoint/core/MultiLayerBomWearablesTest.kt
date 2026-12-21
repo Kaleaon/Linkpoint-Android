@@ -578,15 +578,15 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> {
+                    url == "https://sim.test/seed" -> {
                         val caps = mapOf(
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "UpdateAvatarAppearance" to "http://sim.test/ssa",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "UpdateAvatarAppearance" to "https://sim.test/ssa",
                         )
                         HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
                     }
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val itemId = url.substringAfterLast('/')
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val desc = parsed?.get("desc")?.toString().orEmpty()
@@ -602,7 +602,7 @@ class MultiLayerBomWearablesTest {
                         HttpResponse(200, respBody)
                     }
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         val itemId = url.substringAfterLast('/')
                         val _ = deleteCalls.add(itemId)
                         currentCofVersion += 1
@@ -613,7 +613,7 @@ class MultiLayerBomWearablesTest {
                         HttpResponse(200, respBody)
                     }
 
-                    method == "POST" && url == "http://sim.test/ssa" -> {
+                    method == "POST" && url == "https://sim.test/ssa" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val ver = (parsed?.get("cof_version") as? Number)?.toInt() ?: -1
                         val _ = ssaVersions.add(ver)
@@ -637,7 +637,7 @@ class MultiLayerBomWearablesTest {
             )
             try {
                 val login = loginResult(sim, rootId, cofId, myOutfitsId).copy(
-                    seedCapability = "http://sim.test/seed",
+                    seedCapability = "https://sim.test/seed",
                     inventorySkeleton = listOf(
                         InventoryFolder(rootId, null, "My Inventory", 8, 1),
                         InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion),
@@ -805,12 +805,12 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> {
-                        val caps = mapOf("InventoryAPIv3" to "http://sim.test/ais")
+                    url == "https://sim.test/seed" -> {
+                        val caps = mapOf("InventoryAPIv3" to "https://sim.test/ais")
                         HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$myOutfitsId?tid=") -> {
                         HttpResponse(
                             200,
                             Llsd.toXml(
@@ -823,7 +823,7 @@ class MultiLayerBomWearablesTest {
                         )
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
                         val folderIdStr = url.substringAfter("category/").substringBefore('?')
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val links = (parsed?.get("links") as? List<*>).orEmpty()
@@ -842,12 +842,12 @@ class MultiLayerBomWearablesTest {
                         )
                     }
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val itemId = url.substringAfterLast('/')
                         HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
                     }
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         HttpResponse(200, ByteArray(0))
                     }
 
@@ -858,7 +858,7 @@ class MultiLayerBomWearablesTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
                 setInventoryItems(session, mapOf(rootId to listOf(shape, tat1, tat2, tat3), cofId to emptyList()))
                 syncInitialWearables(
@@ -1060,12 +1060,12 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(Charsets.UTF_8),
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(Charsets.UTF_8),
                     )
 
-                    "http://sim.test/fetch" -> HttpResponse(
+                    "https://sim.test/fetch" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -1088,7 +1088,7 @@ class MultiLayerBomWearablesTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] != null }
 
                 // Receive AgentWearablesUpdate in reverse wire order before COF is loaded.
@@ -1202,17 +1202,17 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "POST" && url == "http://sim.test/fetch" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/fetch" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -1229,7 +1229,7 @@ class MultiLayerBomWearablesTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val _ = patchStarted.complete(Unit)
                         releasePatch.await()
                         val itemId = url.substringAfterLast('/')
@@ -1242,7 +1242,7 @@ class MultiLayerBomWearablesTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
                 session.fetchInventoryFolders(listOf(cofId))
                 syncInitialWearables(
@@ -1318,12 +1318,12 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                        Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId") -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val links = (parsed?.get("links") as? List<*>).orEmpty()
                         val created = links.map { rawLink ->
@@ -1339,7 +1339,7 @@ class MultiLayerBomWearablesTest {
                         )
                     }
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val itemId = url.substringAfterLast('/')
                         HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
                     }
@@ -1353,7 +1353,7 @@ class MultiLayerBomWearablesTest {
                 val baseLogin = loginResult(sim, rootId, cofId, myOutfitsId)
                 session.connect(
                     baseLogin.copy(
-                        seedCapability = "http://sim.test/seed",
+                        seedCapability = "https://sim.test/seed",
                         inventorySkeleton = baseLogin.inventorySkeleton + InventoryFolder(shoppingFolderId, rootId, "Tattoo Pack", -1, 1),
                     ),
                 )
@@ -1459,19 +1459,19 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "POST" && url == "http://sim.test/fetch" -> HttpResponse(200, staleCofPayload)
+                    method == "POST" && url == "https://sim.test/fetch" -> HttpResponse(200, staleCofPayload)
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val n = patchCount.incrementAndGet()
                         if (n == 1) {
                             val _ = firstPatchStarted.complete(Unit)
@@ -1495,7 +1495,7 @@ class MultiLayerBomWearablesTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 // Session 1: start a layer reorder whose PATCH hangs across logout/resetSharedSessionState.
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
                 setInventoryItems(session, mapOf(rootId to listOf(tat1, tat2, tat3), cofId to listOf(cofLink1, cofLink2, cofLink3)))
                 syncInitialWearables(
@@ -1514,7 +1514,7 @@ class MultiLayerBomWearablesTest {
 
                 // Session 2: reconnect and verify an in-flight reorder still blocks stale COF reconciliation
                 // (would fail if the previous session's finally block had underflowed an AtomicInteger to -1).
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap (reconnect)") { it["InventoryAPIv3"] != null }
                 setInventoryItems(session, mapOf(rootId to listOf(tat1, tat2, tat3), cofId to listOf(cofLink1, cofLink2, cofLink3)))
                 syncInitialWearables(
@@ -1739,18 +1739,18 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "UpdateAvatarAppearance" to "http://sim.test/ssa",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "UpdateAvatarAppearance" to "https://sim.test/ssa",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId") -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val links = (parsed?.get("links") as? List<*>).orEmpty()
                         val created = links.map { rawLink ->
@@ -1795,7 +1795,7 @@ class MultiLayerBomWearablesTest {
                         )
                     }
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val itemId = url.substringAfterLast('/')
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val desc = parsed?.get("desc")?.toString().orEmpty()
@@ -1816,7 +1816,7 @@ class MultiLayerBomWearablesTest {
                         )
                     }
 
-                    method == "POST" && url == "http://sim.test/fetch" -> {
+                    method == "POST" && url == "https://sim.test/fetch" -> {
                         val snapshot = synchronized(serverCofLinks) {
                             serverCofLinks.values.map { it.toMap() }
                         }
@@ -1838,7 +1838,7 @@ class MultiLayerBomWearablesTest {
                         )
                     }
 
-                    method == "POST" && url == "http://sim.test/ssa" -> {
+                    method == "POST" && url == "https://sim.test/ssa" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val ver = (parsed?.get("cof_version") as? Number)?.toInt() ?: -1
                         val _ = ssaVersions.add(ver)
@@ -1862,7 +1862,7 @@ class MultiLayerBomWearablesTest {
             )
             try {
                 val login = loginResult(sim, rootId, cofId, myOutfitsId).copy(
-                    seedCapability = "http://sim.test/seed",
+                    seedCapability = "https://sim.test/seed",
                     inventorySkeleton = listOf(
                         InventoryFolder(rootId, null, "My Inventory", 8, 1),
                         InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, currentCofVersion),
@@ -1965,31 +1965,31 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId") -> {
                         HttpResponse(
                             200,
                             Llsd.toXml(mapOf("_embedded" to mapOf("links" to listOf(mapOf("item_id" to link2Id))))).toByteArray(Charsets.UTF_8),
                         )
                     }
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val _ = wearPatchStarted.complete(Unit)
                         releaseWearPatch.await()
                         val itemId = url.substringAfterLast('/')
                         HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
                     }
 
-                    method == "POST" && url == "http://sim.test/fetch" -> {
+                    method == "POST" && url == "https://sim.test/fetch" -> {
                         // Unlabeled tat1 + @1401 tat2 would invert to [tat2, tat1] if reconciliation ran.
                         val items = listOf(
                             mapOf("item_id" to link1Id, "parent_id" to cofId, "name" to tat1.name, "type" to ViewerSession.AT_LINK, "inv_type" to 18, "asset_id" to tat1.id, "flags" to tat1.flags, "desc" to ""),
@@ -2020,7 +2020,7 @@ class MultiLayerBomWearablesTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "AISv3 & Fetch caps") {
                     it["InventoryAPIv3"] != null && it["FetchInventoryDescendents2"] != null
                 }
@@ -2104,28 +2104,28 @@ class MultiLayerBomWearablesTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                    method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         HttpResponse(200, ByteArray(0))
                     }
 
-                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                         val _ = takeOffPatchStarted.complete(Unit)
                         releaseTakeOffPatch.await()
                         val itemId = url.substringAfterLast('/')
                         HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
                     }
 
-                    method == "POST" && url == "http://sim.test/fetch" -> {
+                    method == "POST" && url == "https://sim.test/fetch" -> {
                         // Inverted tokens for [tat1, tat3] would flip order if takeOff guard were missing.
                         val items = listOf(
                             mapOf("item_id" to link1Id, "parent_id" to cofId, "name" to tat1.name, "type" to ViewerSession.AT_LINK, "inv_type" to 18, "asset_id" to tat1.id, "flags" to tat1.flags, "desc" to "@1402"),
@@ -2156,7 +2156,7 @@ class MultiLayerBomWearablesTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
                 val _ = session.capabilities.awaitState(what = "AISv3 & Fetch caps") {
                     it["InventoryAPIv3"] != null && it["FetchInventoryDescendents2"] != null
                 }
