@@ -371,7 +371,7 @@ class OutfitsAppearanceErrorHandlingTest {
         )
         assertTrue(
             "BomWearablesStatusCard must observe appearanceSyncState",
-            dialogSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+            dialogSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "AppearanceSyncStatusBanner must provide a Retry button on bake failure",

@@ -413,7 +413,6 @@ class HudOverlayBoundsComposeRobolectricTest {
         )
         for (tag in chipTags) {
             val _ = composeRule.onNodeWithTag(tag)
-                .performScrollTo()
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
@@ -488,7 +487,6 @@ class HudOverlayBoundsComposeRobolectricTest {
         )
 
         val _ = composeRule.onNodeWithTag("gizmo_snap_toggle")
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
