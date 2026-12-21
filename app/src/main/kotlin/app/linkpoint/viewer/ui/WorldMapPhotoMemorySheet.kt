@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -179,6 +180,14 @@ internal fun WorldMapPhotoMemorySheet(
     ) {
         value = withContext(Dispatchers.IO) {
             journalStore.loadThumbnailBitmap(accountScope, activeEntry.id)
+        }
+    }
+    DisposableEffect(thumbnailBitmap) {
+        val current = thumbnailBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
         }
     }
     val externalUriResolvable by produceState<Boolean?>(
