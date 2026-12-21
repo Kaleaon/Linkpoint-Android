@@ -3,11 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import kotlin.math.PI
+import kotlin.math.abs
 
 internal val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
@@ -18,6 +20,7 @@ internal val HUD_HIDDEN_BOTTOM_CLEARANCE: Dp = 16.dp
 internal val HUD_MIN_TOP_END_WIDTH: Dp = 56.dp
 internal val HUD_MIN_TOP_BANNER_HEIGHT: Dp = 48.dp
 internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = 600.dp
+internal val HUD_TABLET_MIN_WIDTH: Dp = 800.dp
 internal val HUD_SHORT_VIEWPORT_MAX_HEIGHT: Dp = 480.dp
 internal val HUD_NARROW_ACTION_STACK_MAX_WIDTH: Dp = 430.dp
 internal val HUD_COMPACT_MINIMAP_MAX_WIDTH: Dp = 420.dp
@@ -36,8 +39,9 @@ internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = 48.dp
 internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
 internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
-internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 112.dp
+internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
+internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(68f, 62f, 62f)
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal val HUD_PERF_OVERLAY_MAX_WIDTH: Dp = 360.dp
 internal val HUD_DOCKED_SIDE_DRAWER_WIDTH: Dp = 340.dp
@@ -290,12 +294,42 @@ internal fun computeMinimapBudget(
 }
 
 /**
- * Models the exact width and height (in dp) of the movement pad toggle toolbar
- * (`world_movement_style_toggle`, `world_always_run_toggle`, `world_joystick_horizontal_mode_toggle`,
- * and optional `world_movement_hide_button`).
+ * Models the exact width and height (in dp) of the top-start essentials bar
+ * (`Voice`, `Quick`, `Tools` by default on phones) given the available horizontal width.
+ */
+internal fun computeTopStartBarSizeDp(
+    availableWidthDp: Float,
+    chipWidthsDp: List<Float> = DEFAULT_TOP_START_CHIP_WIDTHS_DP,
+    chipHeightDp: Float = 48f,
+    spacingDp: Float = 6f,
+): Pair<Float, Float> {
+    if (chipWidthsDp.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
+    var rowCount = 1
+    var currentRowWidth = 0f
+    var maxRowWidth = 0f
+    for (chipWidth in chipWidthsDp) {
+        val nextWidth = if (currentRowWidth == 0f) chipWidth else currentRowWidth + spacingDp + chipWidth
+        if (currentRowWidth > 0f && nextWidth > availableWidthDp) {
+            maxRowWidth = maxOf(maxRowWidth, currentRowWidth)
+            rowCount++
+            currentRowWidth = chipWidth
+        } else {
+            currentRowWidth = nextWidth
+        }
+    }
+    maxRowWidth = maxOf(maxRowWidth, currentRowWidth).coerceAtMost(availableWidthDp)
+    val totalHeight = rowCount * chipHeightDp + (rowCount - 1).coerceAtLeast(0) * spacingDp
+    return maxRowWidth to totalHeight
+}
+
+/**
+ * Models the exact width and height (in dp) of the movement pad toggle toolbar.
  *
- * On narrow widths (`< 430.dp`) in joystick mode, the toolbar wraps into a compact 2-column,
- * 2-row grid (`<= 102dp` wide at 100%) so it stays within the joystick column width.
+ * On phone viewports (`< 800.dp`), joystick mode shows only the primary style toggle
+ * (`world_movement_style_toggle`, plus optional `world_movement_hide_button` in auto-hide mode)
+ * while `Always Run` and `Turn/Strafe` live in the Quick sheet and D-pad center.
+ * On tablet viewports (`>= 800.dp`), the full 3-button joystick toolbar remains visible (wrapping
+ * into a 2-column, 2-row grid if [isNarrowToolbar] is true and `buttonCount > 2`).
  * Every button preserves the hard `48dp` minimum touch-target floor even at 75% scale.
  */
 internal fun computeMovementToolbarSizeDp(
@@ -304,6 +338,7 @@ internal fun computeMovementToolbarSizeDp(
     autoHideWhenIdle: Boolean,
     buttonSizeDp: Float = 48f,
     spacingDp: Float = 6f,
+    isTabletViewport: Boolean = false,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxWidthDp: Float = Float.POSITIVE_INFINITY,
 ): Pair<Float, Float> {
@@ -313,6 +348,8 @@ internal fun computeMovementToolbarSizeDp(
     val buttonCount = when {
         useDpad && autoHideWhenIdle -> 2
         useDpad -> 1
+        !isTabletViewport && autoHideWhenIdle -> 2
+        !isTabletViewport -> 1
         autoHideWhenIdle -> 4
         else -> 3
     }
@@ -354,6 +391,8 @@ internal fun computeMovementPadFallbackSizeDp(
     autoHideWhenIdle: Boolean,
     movementPadRevealed: Boolean,
     joystickDiameterDp: Dp,
+    isTabletViewport: Boolean = false,
+    toolbarSpacingDp: Dp = HUD_SLOT_VERTICAL_GUTTER,
 ): Pair<Dp, Dp> {
     if (autoHideWhenIdle && !movementPadRevealed) {
         return 48.dp to 48.dp
@@ -362,9 +401,10 @@ internal fun computeMovementPadFallbackSizeDp(
         isNarrowToolbar = isNarrowToolbar,
         useDpad = useDpad,
         autoHideWhenIdle = autoHideWhenIdle,
+        isTabletViewport = isTabletViewport,
     )
     val activePadSize = if (useDpad) 152.dp else joystickDiameterDp
-    return maxOf(activePadSize, toolbarWidth.dp) to (toolbarHeight.dp + HUD_SLOT_VERTICAL_GUTTER + activePadSize)
+    return maxOf(activePadSize, toolbarWidth.dp) to (toolbarHeight.dp + toolbarSpacingDp + activePadSize)
 }
 
 /**
@@ -378,19 +418,23 @@ internal fun computeActionClusterFallbackWidthDp(
     isFlying: Boolean,
     hasWornHud: Boolean,
     hudAdjustActive: Boolean = false,
+    postureExpanded: Boolean = false,
 ): Dp {
-    val showSitChip = !isGroundSitting && !isFlying
+    val showSitChip = !isGroundSitting && !isFlying && (isSeated || postureExpanded)
     return if (compactActionRows) {
         when {
             hasWornHud && hudAdjustActive -> 166.dp
+            !isSeated && !isFlying -> 166.dp
             !isSeated -> 158.dp
             hasWornHud -> 162.dp
             else -> 156.dp
         }
     } else {
         when {
-            !isSeated && hasWornHud -> 312.dp
+            !isSeated && showSitChip && hasWornHud -> 312.dp
+            !isSeated && !isFlying && hasWornHud -> 244.dp
             (!isSeated && showSitChip) || (showSitChip && hasWornHud) -> 228.dp
+            !isSeated && !isFlying -> 174.dp
             !isSeated || showSitChip || hasWornHud -> 160.dp
             else -> 96.dp
         }
@@ -753,6 +797,7 @@ data class WorldHudTopLayoutGeometry(
     val bannerBounds: HudRect?,
     val minimapBounds: HudRect?,
     val minimapCollapsedToPill: Boolean = false,
+    val topStartContentWidthDp: Float = topStartBounds?.width ?: 0f,
 )
 
 /** Resolved bottom-region HUD slot bounding boxes for collision verification. */
@@ -814,7 +859,7 @@ object WorldHudSlotLayout {
         zenMode: Boolean = false,
         mcpKillSwitchVisible: Boolean = false,
         mcpKillSwitchWidthDp: Float = 112f,
-        topStartContentHeightDp: Float = 48f,
+        topStartContentHeightDp: Float? = null,
         bannerActive: Boolean = false,
         bannerHeightDp: Float = 56f,
         minimapVisible: Boolean = false,
@@ -829,8 +874,6 @@ object WorldHudSlotLayout {
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
         val edgeMargin = 8f + extraH
         val topMargin = 8f + extraTop
-        val scaledTopContentHeight = (topStartContentHeightDp * normalizedLayout.topEssentialsScale)
-            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
         val topEndContentWidth = buildList {
             if (mcpKillSwitchVisible) add(mcpKillSwitchWidthDp)
             if (zenMode) {
@@ -852,6 +895,13 @@ object WorldHudSlotLayout {
         val topStartEndPadding = computeHudTopStartEndPadding(
             measuredTopEndWidth = topEndFootprintFromRight.dp,
         ).value
+        val topStartAvailableWidth = (viewportWidthDp - topStartEndPadding - edgeMargin).coerceAtLeast(0f)
+        val (computedTopStartWidth, computedTopStartHeight) = computeTopStartBarSizeDp(
+            availableWidthDp = topStartAvailableWidth,
+        )
+        val resolvedTopStartHeight = topStartContentHeightDp ?: computedTopStartHeight
+        val scaledTopContentHeight = (resolvedTopStartHeight * normalizedLayout.topEssentialsScale)
+            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
         val topStartBounds = if (zenMode) {
             null
         } else {
@@ -944,6 +994,7 @@ object WorldHudSlotLayout {
             bannerBounds = bannerBounds,
             minimapBounds = minimapBounds,
             minimapCollapsedToPill = minimapCollapsedToPill,
+            topStartContentWidthDp = if (zenMode) 0f else computedTopStartWidth,
         )
     }
 
@@ -964,6 +1015,7 @@ object WorldHudSlotLayout {
         hasWornHud: Boolean = false,
         hudAdjustActive: Boolean = false,
         chatBarVisible: Boolean = true,
+        postureExpanded: Boolean = false,
         layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
         trailingDrawerClearanceDp: Float = 0f,
     ): WorldHudBottomLayoutGeometry {
@@ -971,6 +1023,7 @@ object WorldHudSlotLayout {
         val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
         val extraBottom = normalizedLayout.overlayExtraBottomInsetDp.toFloat()
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
+        val isTabletViewport = viewportWidthDp >= HUD_TABLET_MIN_WIDTH.value
         val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
         val slots = resolve(placement)
         val edgePadding = 12f + extraH
@@ -1025,22 +1078,30 @@ object WorldHudSlotLayout {
             isNarrowToolbar = compactActionRows,
             useDpad = useDpad,
             autoHideWhenIdle = slots.autoHideWhenIdle,
+            isTabletViewport = isTabletViewport,
             scale = normalizedLayout.movementPadScale,
             maxWidthDp = (availableHorizontalSpan * 0.5f).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value),
         )
+        val padToolbarSpacing = computeScaledHudSpacingDp(
+            baseSpacing = 6.dp,
+            scale = normalizedLayout.movementPadScale,
+        ).value
         val rawPadSize = when {
             slots.autoHideWhenIdle && !movementPadRevealed -> {
                 val revealBtn = computeScaledTouchTargetDp(scale = normalizedLayout.movementPadScale).value
                 revealBtn to revealBtn
             }
 
-            useDpad -> maxOf(dpadSpan, toolbarWidth) to (toolbarHeight + 8f + dpadSpan)
+            useDpad -> maxOf(dpadSpan, toolbarWidth) to (toolbarHeight + padToolbarSpacing + dpadSpan)
 
-            else -> maxOf(joystickDiameterPx, toolbarWidth) to (toolbarHeight + 8f + joystickDiameterPx)
+            else -> maxOf(joystickDiameterPx, toolbarWidth) to (toolbarHeight + padToolbarSpacing + joystickDiameterPx)
         }
 
-        // Opposing action cluster width & height
-        val showSitChip = !isGroundSitting && !isFlying
+        // Opposing action cluster width & height.
+        // When standing on the ground (!isSeated && !isFlying), Jump/Crouch/Sit collapse behind the
+        // single posture expander on the Cam/Fly row until expanded; flying expands Up/Down automatically.
+        val showVerticalRow = !isSeated && (isFlying || postureExpanded)
+        val showSitChip = !isGroundSitting && !isFlying && (isSeated || postureExpanded)
         val actionScale = normalizedLayout.actionClusterScale
         val actionRowHeight = computeScaledTouchTargetDp(scale = actionScale).value
         val actionRowSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionScale).value
@@ -1051,12 +1112,13 @@ object WorldHudSlotLayout {
             isFlying = isFlying,
             hasWornHud = hasWornHud,
             hudAdjustActive = hudAdjustActive,
+            postureExpanded = postureExpanded,
         ).value
         val rawActionSize = if (compactActionRows) {
-            // Narrow phone (< 430dp): max 2 chips per row (<= 166dp wide) and worn-HUD scale/pan collapsed behind Adjust HUD
-            var rows = 1 // [Cam, Fly]
+            // Narrow phone (< 430dp): max 2-3 compact controls per row (<= 166dp wide) and worn-HUD scale/pan collapsed behind Adjust HUD
+            var rows = 1 // [Cam, Fly, Posture] when standing, [Cam, Fly] when flying, or [Cam] when seated
             if (showSitChip || hasWornHud) rows++ // [Sit, HUD]
-            if (!isSeated) rows++ // [Jump/Up, Crouch/Down]
+            if (showVerticalRow) rows++ // [Jump/Up, Crouch/Down]
             if (hasWornHud) {
                 rows++ // [Adjust HUD]
                 if (hudAdjustActive) {
@@ -1066,9 +1128,9 @@ object WorldHudSlotLayout {
             val scaledWidth = (baseActionWidth * actionScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f + actionRowSpacing)
             scaledWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
         } else {
-            // Wide viewport (>= 430dp): single row of Cam/Sit/Fly/HUD
+            // Wide viewport (>= 430dp): single row of Cam/Fly/Posture (+ optional Sit/HUD)
             var rows = 1
-            if (!isSeated) rows++
+            if (showVerticalRow) rows++
             if (hasWornHud) rows++
             val scaledWidth = (baseActionWidth * actionScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
             scaledWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
@@ -1166,30 +1228,62 @@ object WorldHudSlotLayout {
     }
 
     /**
-     * Computes default mobile HUD chrome coverage ratio for a portrait phone viewport
-     * (used by unit tests to verify the >= 85% unobstructed 3D viewport guardrail).
+     * Computes actual default mobile HUD chrome coverage ratio from real slot geometry produced by
+     * [solveTopSlots], [solveBottomSlots], and [computeMovementToolbarSizeDp].
      */
     fun defaultChromeCoverageFraction(
         viewportWidthDp: Float,
         viewportHeightDp: Float,
-        joystickDiameterDp: Float = if (viewportWidthDp < 600f) 112f else 136f,
+        joystickDiameterDp: Float? = null,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
-        // Top-start 3 pills (Voice, Quick, Tools) + Top-end 48dp Zen button
-        val topStartBarArea = 210f * 48f
-        val topEndZenArea = 48f * 48f
-        // Bottom-start circular joystick + 48dp style toggle
-        val joystickRadius = joystickDiameterDp * 0.5f
+        val top = solveTopSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val bottom = solveBottomSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val topStartArea = top.topStartBounds?.let { top.topStartContentWidthDp * it.height } ?: 0f
+        val topEndArea = top.topEndBounds.width * top.topEndBounds.height
+        val resolvedJoystickDiameter = joystickDiameterDp ?: bottom.joystickDiameterDp
+        val joystickRadius = resolvedJoystickDiameter * 0.5f
         val joystickArea = (PI * joystickRadius * joystickRadius).toFloat()
-        val styleToggleArea = 48f * 48f
-        // Bottom-end compact Cam + Fly pills
-        val camFlyArea = 132f * 48f
-        // Bottom-center persistent chat bar
-        val chatBarWidth = (viewportWidthDp - 16f).coerceAtLeast(0f).coerceAtMost(680f)
-        val chatBarArea = chatBarWidth * 48f
-        val totalChromeArea = topStartBarArea + topEndZenArea + joystickArea + styleToggleArea + camFlyArea + chatBarArea
+        val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = bottom.compactActionRows,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            isTabletViewport = viewportWidthDp >= HUD_TABLET_MIN_WIDTH.value,
+        )
+        val toolbarArea = toolbarWidth * toolbarHeight
+        val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
+        val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
+        val totalChromeArea = topStartArea + topEndArea + joystickArea + toolbarArea + actionClusterArea + chatBarArea
         return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Computes the unobstructed full-width vertical center fraction between the bottom edge of the
+     * top HUD bar and the highest edge of the bottom HUD clusters.
+     */
+    fun openVerticalCenterFraction(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+    ): Float {
+        if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 0f
+        val top = solveTopSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val bottom = solveBottomSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val topBottomEdge = maxOf(top.topStartBounds?.bottom ?: 0f, top.topEndBounds.bottom)
+        val bottomTopEdge = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
+        return ((bottomTopEdge - topBottomEdge).coerceAtLeast(0f) / viewportHeightDp).coerceIn(0f, 1f)
     }
 
     /** Input dimensions and optional custom normalized position for a 2D HUD cluster. */
@@ -1635,4 +1729,83 @@ internal fun computeWorldActionSheetMaxHeight(windowHeight: Dp): Dp = if (window
         .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
 } else {
     420.dp
+}
+
+internal const val ANALOG_TURN_THRESHOLD = 0.01f
+
+internal fun analogTurnDirection(turnRate: Float): Int = when {
+    turnRate > ANALOG_TURN_THRESHOLD -> 1
+    turnRate < -ANALOG_TURN_THRESHOLD -> -1
+    else -> 0
+}
+
+/**
+ * Persists accumulated decoupled avatar yaw across 16ms/33ms control ticks in [WorldScreen]
+ * so intermediate ticks between 96ms simulator dispatches are never discarded, and discrete
+ * turn pulses apply deltas without zeroing active forward/strafe/vertical movement.
+ */
+internal class DecoupledYawAccumulator(initialYaw: Float = 0f) {
+    var yaw: Float = CameraRig.wrapAngle(initialYaw)
+        private set
+    private var lastSyncedSessionYaw: Float = yaw
+    private var hasUnflushedDelta: Boolean = false
+
+    fun reset(sessionBodyYaw: Float) {
+        val wrapped = CameraRig.wrapAngle(sessionBodyYaw)
+        yaw = wrapped
+        lastSyncedSessionYaw = wrapped
+        hasUnflushedDelta = false
+    }
+
+    fun applyPulse(deltaYaw: Float, sessionBodyYaw: Float): Float {
+        syncExternalIfChanged(sessionBodyYaw)
+        if (deltaYaw != 0f) {
+            yaw = CameraRig.wrapAngle(yaw + deltaYaw)
+            hasUnflushedDelta = true
+        }
+        return yaw
+    }
+
+    fun step(
+        sessionBodyYaw: Float,
+        coupled: Boolean,
+        activeTurnRate: Float,
+        turnSpeedRadPerSec: Float,
+        dt: Float,
+        decoupledTurnActive: Boolean,
+    ): Float {
+        val wrappedSession = CameraRig.wrapAngle(sessionBodyYaw)
+        val externalChanged = abs(CameraRig.wrapAngle(wrappedSession - lastSyncedSessionYaw)) > 1e-4f
+        if (coupled || externalChanged) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            hasUnflushedDelta = false
+            return yaw
+        }
+        if (!decoupledTurnActive && !hasUnflushedDelta) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            return yaw
+        }
+        if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD) {
+            yaw = CameraRig.wrapAngle(yaw + activeTurnRate * turnSpeedRadPerSec * dt)
+            hasUnflushedDelta = true
+        }
+        return yaw
+    }
+
+    fun onDispatched(dispatchedYaw: Float) {
+        val wrapped = CameraRig.wrapAngle(dispatchedYaw)
+        lastSyncedSessionYaw = wrapped
+        hasUnflushedDelta = false
+    }
+
+    private fun syncExternalIfChanged(sessionBodyYaw: Float) {
+        val wrappedSession = CameraRig.wrapAngle(sessionBodyYaw)
+        if (abs(CameraRig.wrapAngle(wrappedSession - lastSyncedSessionYaw)) > 1e-4f) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            hasUnflushedDelta = false
+        }
+    }
 }

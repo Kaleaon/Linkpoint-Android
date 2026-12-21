@@ -2540,7 +2540,9 @@
     <string name="world_poser_section_body_group_joint">신체 그룹 및 관절</string>
     <string name="world_poser_section_publish_capture">게시, 내보내기 및 캡처</string>
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
+    <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">항상 달리기</string>
     <string name="world_quick_prefs_audio_camera">카메라</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>
     <string name="world_quick_prefs_audio_im_groups">IM 및 그룹</string>
