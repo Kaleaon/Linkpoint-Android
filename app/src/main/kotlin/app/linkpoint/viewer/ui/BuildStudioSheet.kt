@@ -82,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -3439,7 +3440,7 @@ private fun BuildStudioPermissionsTab(
 }
 
 @Composable
-private fun BuildStudioAddItemDialog(
+internal fun BuildStudioAddItemDialog(
     host: ViewerHost,
     session: ViewerSession,
     selectedObject: SimObject,
@@ -3456,6 +3457,11 @@ private fun BuildStudioAddItemDialog(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val resources = context.resources
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canOpenInventory()
+    }
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -3463,7 +3469,12 @@ private fun BuildStudioAddItemDialog(
     var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastCandidatesQuery by remember { mutableStateOf(filter) }
-    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) {
+            candidates = emptyList()
+            hasLoadedCandidates = false
+            return@LaunchedEffect
+        }
         val queryChanged = filter != lastCandidatesQuery
         lastCandidatesQuery = filter
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -3495,6 +3506,23 @@ private fun BuildStudioAddItemDialog(
             }
         },
     ) {
+        if (rlvaInventoryLocked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                RlvaLockedModalPlaceholder(
+                    title = stringResource(R.string.more_inventory_label),
+                    message = stringResource(R.string.world_rlva_inventory_locked_message),
+                    onEmergencyClear = { session.clearRlvaRestrictions() },
+                    onDisableRlva = { host.setRlvaEnabled(false) },
+                    modifier = Modifier.testTag("contents_add_item_rlva_locked"),
+                )
+            }
+            return@ThemedDialog
+        }
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

@@ -7826,6 +7826,14 @@ class ViewerHost(
     fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
         if (session.state.value != ConnectionState.CONNECTED) return
         if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
+        if (rlvaEnabled.value && !session.rlva.canOpenInventory()) {
+            reportInventoryShareFeedback(
+                recipientId = recipientId,
+                message = app.getString(R.string.world_rlva_inventory_locked_message),
+                isError = true,
+            )
+            return
+        }
         if (rlvaEnabled.value && !session.rlva.canShare(recipientId)) {
             reportInventoryShareFeedback(
                 recipientId = recipientId,
