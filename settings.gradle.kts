@@ -15,6 +15,15 @@ dependencyResolutionManagement {
     }
 }
 
+buildCache {
+    local {
+        isEnabled = true
+        // Gradle 9.9.4 restricts Settings.caches retention to init scripts
+        // (see tools/ci/gradle-cache-retention.init.gradle.kts).
+        isPush = providers.gradleProperty("linkpoint.buildCachePush").orNull?.toBoolean() != false
+    }
+}
+
 rootProject.name = "linkpoint-android"
 val hasLocalTestSuites =
     file("app/src/test").isDirectory ||

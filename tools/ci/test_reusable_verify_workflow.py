@@ -9,6 +9,7 @@ import subprocess
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
@@ -16,46 +17,54 @@ BENCHMARK_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
+CANONICAL_GRADLE_WRITER_JOBS = frozenset(
+    {
+        "core-and-mockgrid",
+        "app-build",
+        "wear-test-and-lint",
+    }
+)
+
 EXPECTED_BUILD_CACHE_SPECS = {
     "core-and-mockgrid": (
         "core",
         ["core-"],
     ),
     "app-test-and-lint": (
-        "app-test",
-        ["app-test-", "app-build-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "app-lint-debug": (
-        "app-lint-debug",
-        ["app-lint-debug-", "app-test-", "app-build-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "app-lint-release": (
-        "app-lint-release",
-        ["app-lint-release-", "app-build-", "app-test-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "app-build": (
         "app-build",
-        ["app-build-", "app-lint-release-", "app-test-", "core-"],
+        ["app-build-", "core-"],
     ),
     "app-instrumentation": (
-        "app-instrumentation",
-        ["app-instrumentation-", "app-test-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-macrobenchmark",
-        ["app-macrobenchmark-", "app-instrumentation-", "app-test-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "wear-test-and-lint": (
         "wear-test",
         ["wear-test-", "core-"],
     ),
     "import-build-compile": (
-        "import-build-compile",
-        ["import-build-compile-", "app-build-", "app-test-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "benchmarks": (
-        "benchmarks",
-        ["benchmarks-", "app-test-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
 }
 
@@ -127,32 +136,53 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         f"{job_id}: expected split actions/cache/restore+save, found {uses}",
                     )
 
-                build_restores = [
+                setup_gradle_steps = [
                     s for s in steps
+                    if isinstance(s, dict)
+                    and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+                ]
+                self.assertEqual(len(setup_gradle_steps), 1, f"{job_id}: expected 1 setup-gradle step")
+                cache_ro = (setup_gradle_steps[0].get("with") or {}).get("cache-read-only")
+                if job_id in CANONICAL_GRADLE_WRITER_JOBS:
+                    self.assertEqual(
+                        cache_ro,
+                        "${{ github.event_name == 'pull_request' }}",
+                        f"{job_id}: canonical writer must only be read-only on pull_request",
+                    )
+                else:
+                    self.assertIs(
+                        cache_ro,
+                        True,
+                        f"{job_id}: non-canonical job must set setup-gradle cache-read-only: true",
+                    )
+
+                build_restores = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
                     if isinstance(s, dict)
                     and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
                     and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
                 ]
                 build_saves = [
-                    s for s in steps
+                    (idx, s)
+                    for idx, s in enumerate(steps)
                     if isinstance(s, dict)
                     and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
                     and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
                 ]
                 self.assertEqual(len(build_restores), 1, f"{job_id}: expected 1 build-cache restore step")
-                self.assertEqual(len(build_saves), 1, f"{job_id}: expected 1 build-cache save step")
 
                 expected_build_key = (
                     f"gradle-build-cache-v2-${{{{ runner.os }}}}-{prefix}"
                     "-${{ github.sha }}-${{ github.run_attempt }}"
                 )
-                self.assertEqual(build_restores[0].get("id"), "restore-build-cache")
-                self.assertEqual(build_restores[0]["with"]["key"], expected_build_key)
-                self.assertEqual(build_saves[0]["with"]["key"], expected_build_key)
+                _restore_idx, build_restore = build_restores[0]
+                self.assertEqual(build_restore.get("id"), "restore-build-cache")
+                self.assertEqual(build_restore["with"]["key"], expected_build_key)
 
                 actual_fallbacks = [
                     line.strip()
-                    for line in build_restores[0]["with"]["restore-keys"].splitlines()
+                    for line in build_restore["with"]["restore-keys"].splitlines()
                     if line.strip()
                 ]
                 expected_fallbacks = [
@@ -161,11 +191,48 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 ]
                 self.assertEqual(actual_fallbacks, expected_fallbacks)
 
-                build_save_if = str(build_saves[0].get("if") or "")
-                self.assertIn("always()", build_save_if)
-                self.assertIn("!cancelled()", build_save_if)
-                self.assertIn("github.event_name != 'pull_request'", build_save_if)
-                self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                if job_id in CANONICAL_GRADLE_WRITER_JOBS:
+                    retention_steps = [
+                        s for s in steps
+                        if isinstance(s, dict)
+                        and "gradle-cache-retention.init.gradle.kts" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(retention_steps),
+                        1,
+                        f"{job_id}: canonical writer must install gradle-cache-retention.init.gradle.kts",
+                    )
+
+                    self.assertEqual(len(build_saves), 1, f"{job_id}: canonical writer must save build-cache-1")
+                    save_idx, build_save = build_saves[0]
+                    self.assertEqual(build_save["with"]["key"], expected_build_key)
+
+                    build_save_if = str(build_save.get("if") or "")
+                    self.assertIn("always()", build_save_if)
+                    self.assertIn("!cancelled()", build_save_if)
+                    self.assertIn("github.event_name != 'pull_request'", build_save_if)
+                    self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+
+                    prune_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and "prune_local_build_cache.py" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(prune_steps),
+                        1,
+                        f"{job_id}: canonical writer must prune local build-cache-1 before save",
+                    )
+                    prune_idx, prune_step = prune_steps[0]
+                    self.assertEqual(prune_idx, save_idx - 1)
+                    self.assertEqual(str(prune_step.get("if") or ""), build_save_if)
+                else:
+                    self.assertEqual(
+                        len(build_saves),
+                        0,
+                        f"{job_id}: non-canonical job must not save build-cache-1",
+                    )
 
                 expected_config_path = (
                     "${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache"
@@ -211,10 +278,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     config_save_if,
                     f"{job_id}: config cache save must not use always()",
                 )
-                if job_id in EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS:
-                    self.assertNotIn("github.event_name != 'pull_request'", config_save_if)
-                else:
-                    self.assertIn("github.event_name != 'pull_request'", config_save_if)
+                self.assertIn(
+                    "github.event_name != 'pull_request'",
+                    config_save_if,
+                    f"{job_id}: config cache save must skip pull_request events",
+                )
                 self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 if job_id == "app-test-and-lint":
@@ -818,6 +886,28 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--results-dir app/build/outputs/managed_device_android_test_additional_output",
             str(steps[verify_idx].get("run") or ""),
         )
+
+    def test_ci_workflow_prunes_superseded_build_caches_on_main_pushes(self) -> None:
+        ci_wf = _load_workflow(CI_YML)
+        prune_job = ci_wf["jobs"]["prune-build-caches"]
+        self.assertEqual(prune_job.get("needs"), ["verify"])
+        self.assertEqual(
+            prune_job.get("if"),
+            "always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        )
+        self.assertEqual(
+            prune_job.get("permissions"),
+            {"actions": "write", "contents": "read"},
+        )
+        runs = "\n".join(
+            str(step.get("run") or "")
+            for step in prune_job.get("steps", [])
+            if isinstance(step, dict)
+        )
+        self.assertIn("tools/ci/prune_gh_build_caches.py", runs)
+        self.assertIn("--keep-namespace core", runs)
+        self.assertIn("--keep-namespace app-build", runs)
+        self.assertIn("--keep-namespace wear-test", runs)
 
 
 if __name__ == "__main__":
