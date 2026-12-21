@@ -67,7 +67,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -170,6 +169,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -400,7 +400,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     ) { Text(stringResource(R.string.shell_more_add_block)) }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedHorizontalDivider()
             if (filtered.isEmpty()) {
                 LinkpointStateBlock(
                     message = if (entries.isEmpty()) {
@@ -464,7 +464,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ThemedHorizontalDivider()
                     }
                 }
             }
@@ -732,7 +732,7 @@ private fun AddBlockDialog(
                                     .testTag("block_resident_suggestion_${suggestion.agentId}"),
                             )
                             if (index < residentSuggestions.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ThemedHorizontalDivider()
                             }
                         }
                     }
@@ -801,7 +801,7 @@ private fun AddBlockDialog(
                                     .testTag("block_object_suggestion_$objId"),
                             )
                             if (index < objectSuggestions.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ThemedHorizontalDivider()
                             }
                         }
                     }

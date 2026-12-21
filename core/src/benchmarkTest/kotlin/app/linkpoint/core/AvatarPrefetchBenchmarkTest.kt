@@ -181,8 +181,18 @@ class AvatarPrefetchBenchmarkTest {
             val sparseMedianUs = sparseSamplesUs.sorted()[batches / 2]
             val denseMedianUs = denseSamplesUs.sorted()[batches / 2]
             val ratio = denseMedianUs / sparseMedianUs.coerceAtLeast(1e-6)
-            val ratioSamples = DoubleArray(batches) { i ->
-                denseSamplesUs[i] / sparseSamplesUs[i].coerceAtLeast(1e-6)
+            // Compute ratio samples over non-overlapping paired 5-batch medians (8 independent
+            // groups >= minSamples=5) so a single GC or scheduler pause in one ~2-4 ms batch
+            // does not create a heavy-tailed quotient spike, while real O(worldPrims) scaling
+            // regressions shift every group median uniformly.
+            val ratioGroupSize = 5
+            val ratioGroups = batches / ratioGroupSize
+            val ratioSamples = DoubleArray(ratioGroups) { group ->
+                val start = group * ratioGroupSize
+                val end = start + ratioGroupSize
+                val sparseGroupMedian = sparseSamplesUs.copyOfRange(start, end).sorted()[ratioGroupSize / 2]
+                val denseGroupMedian = denseSamplesUs.copyOfRange(start, end).sorted()[ratioGroupSize / 2]
+                denseGroupMedian / sparseGroupMedian.coerceAtLeast(1e-6)
             }
 
             BenchmarkReporter.recordSamples(

@@ -53,6 +53,7 @@ internal class ViewerSessionGestureHandler(
 
     private data class PendingGestureActivation(
         val originalItem: InventoryItem,
+        val resolvedItem: InventoryItem,
         val itemId: UUID,
         val assetId: UUID,
         val name: String,
@@ -405,7 +406,10 @@ internal class ViewerSessionGestureHandler(
         session.system("Activated gesture \"${resolved.name}\"")
     }
 
-    fun activateGesturesBatch(items: Collection<InventoryItem>): List<InventoryItem> {
+    fun activateGesturesBatch(
+        items: Collection<InventoryItem>,
+        syncCof: Boolean = true,
+    ): List<InventoryItem> {
         if (items.isEmpty()) return emptyList()
         session.requireConnected()
         val inv = session._inventory.value
@@ -420,6 +424,7 @@ internal class ViewerSessionGestureHandler(
             val _ = validEntries.add(
                 PendingGestureActivation(
                     originalItem = item,
+                    resolvedItem = resolved,
                     itemId = resolved.id,
                     assetId = assetId,
                     name = resolved.name,
@@ -448,6 +453,16 @@ internal class ViewerSessionGestureHandler(
         if (toLoad.isNotEmpty()) {
             launchTrackedGestureFetchJob {
                 loadGestureAssetsBatch(toLoad)
+            }
+        }
+        if (syncCof) {
+            val cofItems = validEntries
+                .map { it.resolvedItem }
+                .filterNot { inv.isLibraryItem(it) }
+            if (cofItems.isNotEmpty()) {
+                session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                    val _ = session.cofCoordinator.syncAddItems(cofItems)
+                }
             }
         }
         return validEntries.map { it.originalItem }
@@ -500,19 +515,68 @@ internal class ViewerSessionGestureHandler(
         }
     }
 
-    fun deactivateGesturesBatch(itemIds: Collection<UUID>) {
-        val uniqueIds = itemIds
+    fun deactivateGesturesBatch(
+        itemIds: Collection<UUID>,
+        syncCof: Boolean = true,
+    ) {
+        val rawIds = itemIds
             .asSequence()
             .filter { it != Messages.NULL_UUID }
             .distinct()
             .toList()
-        if (uniqueIds.isEmpty()) return
+        if (rawIds.isEmpty()) return
         session.requireConnected()
-        for (chunk in uniqueIds.chunked(ViewerSession.GESTURE_BATCH_SIZE)) {
+        val invBefore = session._inventory.value
+        val initialResolvedByRawId = HashMap<UUID, UUID>(rawIds.size)
+        val deactivateIds = ArrayList<UUID>(rawIds.size)
+        val seenDeactivateIds = HashSet<UUID>(rawIds.size)
+        for (rawId in rawIds) {
+            val resolvedTargetId = invBefore.findItem(rawId)
+                ?.let { invBefore.linkTargetId(it) }
+                ?.takeUnless { it == Messages.NULL_UUID }
+            if (resolvedTargetId != null) {
+                val _ = initialResolvedByRawId.put(rawId, resolvedTargetId)
+            }
+            val deactivateId = resolvedTargetId ?: rawId
+            if (seenDeactivateIds.add(deactivateId)) {
+                val _ = deactivateIds.add(deactivateId)
+            }
+        }
+        for (chunk in deactivateIds.chunked(ViewerSession.GESTURE_BATCH_SIZE)) {
             session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, chunk))
         }
-        val removedSet = uniqueIds.toSet()
+        val removedSet = buildSet(rawIds.size + deactivateIds.size) {
+            val _ = addAll(rawIds)
+            val _ = addAll(deactivateIds)
+        }
         session._activeGestures.update { list -> list.filterNot { it.itemId in removedSet } }
+        if (syncCof) {
+            val cofRawIds = rawIds.filterNot { rawId ->
+                invBefore.findItem(rawId)?.let { invBefore.isLibraryItem(it) } == true
+            }
+            if (cofRawIds.isNotEmpty()) {
+                session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                    val cofId = session.currentOutfitFolderId() ?: return@enqueueCofMutationAndSync
+                    val inv = session._inventory.value
+                    val targetOrLinkIds = buildSet {
+                        for (rawId in cofRawIds) {
+                            val _ = add(rawId)
+                            val initialResolved = initialResolvedByRawId[rawId]
+                            if (initialResolved != null && initialResolved != Messages.NULL_UUID) {
+                                val _ = add(initialResolved)
+                            }
+                            val currentResolved = inv.findItem(rawId)?.let { inv.linkTargetId(it) }
+                            if (currentResolved != null && currentResolved != Messages.NULL_UUID) {
+                                val _ = add(currentResolved)
+                            }
+                        }
+                    }
+                    if (targetOrLinkIds.isNotEmpty()) {
+                        val _ = session.cofCoordinator.removeLinksMatching(cofId, targetOrLinkIds)
+                    }
+                }
+            }
+        }
     }
 
     private fun emitGesturesDisabledNotice() {

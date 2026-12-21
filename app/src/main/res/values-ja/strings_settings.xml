@@ -591,6 +591,8 @@
         <item quantity="other">%1$s · %3$s中 %2$s使用 (%5$dグリッド合計 %4$s)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">ストレージ・キャッシュ (最大100 GB)・認証情報</string>
+    <string name="settings_cache_switch_root_target_external">アプリ専用の外部ストレージ</string>
+    <string name="settings_cache_switch_root_target_internal">アプリ内部キャッシュ</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">有効</string>

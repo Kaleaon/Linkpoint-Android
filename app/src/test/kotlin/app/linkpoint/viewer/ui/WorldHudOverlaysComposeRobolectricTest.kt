@@ -363,8 +363,9 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("6.2", substring = true)
             .assertTextContains("9.7", substring = true)
+            .assertTextContains("HUD UI→Swap", substring = true)
             .assertTextContains("11.4", substring = true)
-            .assertTextContains("FrameMetrics", substring = true)
+            .assertTextContains("Render Loop", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
             .assertIsDisplayed()
@@ -421,7 +422,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
-            .assertTextContains("Fallback", substring = true)
+            .assertTextContains("HUD UI→Swap", substring = true)
+            .assertTextContains("Render Loop", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
             .assertIsDisplayed()

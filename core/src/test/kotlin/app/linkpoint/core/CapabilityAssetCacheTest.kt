@@ -1,17 +1,26 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.CapabilityAssetCache
+import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.KeyframeAnim
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import kotlinx.coroutines.CompletableDeferred
@@ -32,14 +41,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLException
 
 class CapabilityAssetCacheTest {
     private data class RecordedGet(
@@ -1386,6 +1399,442 @@ class CapabilityAssetCacheTest {
             } finally {
                 sculptScope.cancel()
             }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun transientFailuresSuppressDuringCooldownAndRecoverWithBoundedExponentialBackoff() = runBlocking {
+        val nowMs = AtomicLong(1_000_000L)
+        val attempts = AtomicInteger(0)
+        val responses = ArrayDeque<() -> HttpResponse>().apply {
+            addLast { HttpResponse(503, ByteArray(0)) }
+            addLast { throw IOException("connection reset") }
+            addLast { throw SSLException("TLS handshake failed") }
+            addLast { throw EndpointBlockedException("cleartext blocked") }
+            addLast { HttpResponse(429, ByteArray(0)) }
+            addLast { HttpResponse(408, ByteArray(0)) }
+            addLast { HttpResponse(200, "recovered-asset".toByteArray(Charsets.UTF_8)) }
+        }
+        val http = RecordingHttp {
+            val _ = attempts.incrementAndGet()
+            responses.removeFirst().invoke()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                queryParam = "material_id",
+                label = "Material",
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            val id = UUID.randomUUID()
+
+            // Attempt 1: HTTP 503 -> HttpStatusException(503), cooldown 30s
+            val r1 = withTimeout(5_000) { cache.request(id)!!.await() }
+            assertTrue(r1.isFailure)
+            val err1 = cache.failure(id)
+            assertTrue("HTTP 503 must be classified as HttpStatusException", err1 is HttpStatusException)
+            assertEquals(503, (err1 as HttpStatusException).status)
+            assertEquals(1, attempts.get())
+
+            // Backoff schedule across 6 transient failures: 30s, 60s, 120s, 240s, 300s (capped), 300s (capped)
+            val expectedCooldownsMs = longArrayOf(30_000L, 60_000L, 120_000L, 240_000L, 300_000L, 300_000L)
+            for ((index, cooldownMs) in expectedCooldownsMs.withIndex()) {
+                val expectedAttemptsBefore = index + 1
+                // 1 ms before cooldown expires -> suppressed without hitting HTTP.
+                val _ = nowMs.addAndGet(cooldownMs - 1L)
+                val suppressed = withTimeout(5_000) { cache.request(id)!!.await() }
+                assertTrue("Request before ${cooldownMs}ms cooldown must remain failed", suppressed.isFailure)
+                assertEquals("Suppressed request must not hit HTTP", expectedAttemptsBefore, attempts.get())
+
+                // At exact cooldown expiry -> retries.
+                val _ = nowMs.addAndGet(1L)
+                val nextResult = withTimeout(5_000) { cache.request(id)!!.await() }
+                assertEquals(expectedAttemptsBefore + 1, attempts.get())
+                if (index < expectedCooldownsMs.lastIndex) {
+                    assertTrue("Attempt ${expectedAttemptsBefore + 1} should fail transiently", nextResult.isFailure)
+                } else {
+                    assertEquals("recovered-asset", nextResult.getOrThrow())
+                }
+            }
+
+            assertEquals("recovered-asset", cache.peek(id))
+            assertNull("Successful retry must clear cached failure", cache.failure(id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun forceRetryBypassesTransientCooldownImmediately() = runBlocking {
+        val nowMs = AtomicLong(50_000L)
+        val shouldFail = AtomicBoolean(true)
+        val attempts = AtomicInteger(0)
+        val http = RecordingHttp {
+            val _ = attempts.incrementAndGet()
+            if (shouldFail.get()) {
+                throw IOException("temporary socket drop")
+            }
+            HttpResponse(200, "forced-ok".toByteArray(Charsets.UTF_8))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                queryParam = "material_id",
+                label = "Material",
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            val id = UUID.randomUUID()
+            assertTrue(withTimeout(5_000) { cache.request(id)!!.await() }.isFailure)
+            assertEquals(1, attempts.get())
+
+            // Normal request during cooldown is suppressed even after server recovers.
+            shouldFail.set(false)
+            assertTrue(withTimeout(5_000) { cache.request(id)!!.await() }.isFailure)
+            assertEquals(1, attempts.get())
+
+            // forceRetry = true bypasses cooldown immediately.
+            val recovered = withTimeout(5_000) { cache.request(id, forceRetry = true)!!.await().getOrThrow() }
+            assertEquals("forced-ok", recovered)
+            assertEquals(2, attempts.get())
+            assertEquals("forced-ok", cache.peek(id))
+            assertNull(cache.failure(id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun permanentHttp404And410ErrorsStayCachedAcrossCooldownAndForceRetryUntilClear() = runBlocking {
+        val nowMs = AtomicLong(10_000L)
+        val id404 = UUID.randomUUID()
+        val id410 = UUID.randomUUID()
+        val attempts404 = AtomicInteger(0)
+        val attempts410 = AtomicInteger(0)
+        val serveOk = AtomicBoolean(false)
+
+        val http = RecordingHttp { req ->
+            when {
+                id404.toString() in req.url -> {
+                    val _ = attempts404.incrementAndGet()
+                    if (serveOk.get()) HttpResponse(200, "ok-404".toByteArray(Charsets.UTF_8)) else HttpResponse(404, ByteArray(0))
+                }
+
+                id410.toString() in req.url -> {
+                    val _ = attempts410.incrementAndGet()
+                    if (serveOk.get()) HttpResponse(200, "ok-410".toByteArray(Charsets.UTF_8)) else HttpResponse(410, ByteArray(0))
+                }
+
+                else -> HttpResponse(500, ByteArray(0))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                queryParam = "material_id",
+                label = "Material",
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            assertTrue(withTimeout(5_000) { cache.request(id404)!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { cache.request(id410)!!.await() }.isFailure)
+            assertEquals(404, (cache.failure(id404) as HttpStatusException).status)
+            assertEquals(410, (cache.failure(id410) as HttpStatusException).status)
+            assertEquals(1, attempts404.get())
+            assertEquals(1, attempts410.get())
+
+            // Advance clock well beyond max backoff and also try forceRetry = true.
+            serveOk.set(true)
+            val _ = nowMs.addAndGet(3_600_000L)
+            assertTrue(withTimeout(5_000) { cache.request(id404)!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { cache.request(id404, forceRetry = true)!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { cache.request(id410)!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { cache.request(id410, forceRetry = true)!!.await() }.isFailure)
+            assertEquals("HTTP 404 must remain permanently cached", 1, attempts404.get())
+            assertEquals("HTTP 410 must remain permanently cached", 1, attempts410.get())
+
+            // Grid-switch clear() drops permanent tombstones.
+            cache.clear()
+            assertNull(cache.failure(id404))
+            assertNull(cache.failure(id410))
+            assertEquals("ok-404", withTimeout(5_000) { cache.request(id404)!!.await().getOrThrow() })
+            assertEquals("ok-410", withTimeout(5_000) { cache.request(id410)!!.await().getOrThrow() })
+            assertEquals(2, attempts404.get())
+            assertEquals(2, attempts410.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun clearResetsBackoffAttemptsAndConcurrentPostCooldownCallersDeduplicate() = runBlocking {
+        val nowMs = AtomicLong(100_000L)
+        val shouldFail = AtomicBoolean(true)
+        val retryEntered = CompletableDeferred<Unit>()
+        val releaseRetry = CompletableDeferred<Unit>()
+        val attempts = AtomicInteger(0)
+        val capBarrier = AtomicReference<CountDownLatch?>(null)
+
+        val http = RecordingHttp {
+            val n = attempts.incrementAndGet()
+            if (shouldFail.get()) {
+                HttpResponse(503, ByteArray(0))
+            } else {
+                if (n > 0) {
+                    val _ = retryEntered.complete(Unit)
+                    releaseRetry.await()
+                }
+                HttpResponse(200, "dedup-ok".toByteArray(Charsets.UTF_8))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = {
+                    capBarrier.get()?.let { latch ->
+                        latch.countDown()
+                        assertTrue("both concurrent callers must reach capability()", latch.await(5, TimeUnit.SECONDS))
+                    }
+                    "https://sim.example/ViewerAsset"
+                },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            val id = UUID.randomUUID()
+            // Fail twice on Grid A -> backoff escalates to 60s.
+            assertTrue(withTimeout(5_000) { cache.request(id)!!.await() }.isFailure)
+            val _ = nowMs.addAndGet(30_000L)
+            assertTrue(withTimeout(5_000) { cache.request(id)!!.await() }.isFailure)
+            assertEquals(2, attempts.get())
+
+            // Switch grids via clear() -> failure timestamps and backoff count reset.
+            cache.clear()
+            assertTrue(withTimeout(5_000) { cache.request(id)!!.await() }.isFailure)
+            assertEquals(3, attempts.get())
+
+            // After 30s (base cooldown, not 60s/120s), two concurrent callers race to retry -> only 1 HTTP call.
+            shouldFail.set(false)
+            val _ = nowMs.addAndGet(30_000L)
+            capBarrier.set(CountDownLatch(2))
+            val c1 = async(Dispatchers.IO) { cache.request(id)!! }
+            val c2 = async(Dispatchers.IO) { cache.request(id)!! }
+            val d1 = c1.await()
+            val d2 = c2.await()
+            assertSame("concurrent callers after cooldown must share one retry Deferred", d1, d2)
+
+            withTimeout(5_000) { retryEntered.await() }
+            assertEquals("only one retry HTTP download may run", 4, attempts.get())
+            val _ = releaseRetry.complete(Unit)
+            assertEquals("dedup-ok", withTimeout(5_000) { d1.await().getOrThrow() })
+        } finally {
+            val _ = releaseRetry.complete(Unit)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun allFiveFetchersRecoverAfterTransientFailureCooldown() = runBlocking {
+        val nowMs = AtomicLong(200_000L)
+        val meshId = UUID.randomUUID()
+        val materialId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val settingsId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+
+        val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
+        val materialBytes =
+            "{'version':'1.1','type':'GLTF 2.0','data':'{\"asset\":{\"version\":\"2.0\"},\"materials\":[{\"pbrMetallicRoughness\":{\"metallicFactor\":0.5}}]}'}"
+                .toByteArray(Charsets.UTF_8)
+        val settingsBytes = EnvironmentSerializer.toSettingsAssetXml(
+            EnvironmentSerializer.skyToLlsd(Env.DEFAULT_SKY, "Recovered Sky"),
+        ).toByteArray(Charsets.UTF_8)
+        val animBytes = AnimDecoder.encode(
+            KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 3,
+                duration = 1.25f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 1.25f,
+                loop = false,
+                easeInDuration = 0.1f,
+                easeOutDuration = 0.1f,
+                handPose = 0,
+                joints = emptyList(),
+            ),
+        )
+
+        val shouldFail = AtomicBoolean(true)
+        val meshCalls = AtomicInteger(0)
+        val materialCalls = AtomicInteger(0)
+        val sculptCalls = AtomicInteger(0)
+        val settingsCalls = AtomicInteger(0)
+        val animCalls = AtomicInteger(0)
+
+        val http = RecordingHttp { req ->
+            when {
+                meshId.toString() in req.url -> {
+                    val _ = meshCalls.incrementAndGet()
+                    if (shouldFail.get()) HttpResponse(503, ByteArray(0)) else HttpResponse(200, byteArrayOf(1, 2, 3))
+                }
+
+                materialId.toString() in req.url -> {
+                    val _ = materialCalls.incrementAndGet()
+                    if (shouldFail.get()) throw IOException("material transport error") else HttpResponse(200, materialBytes)
+                }
+
+                sculptId.toString() in req.url -> {
+                    val _ = sculptCalls.incrementAndGet()
+                    if (shouldFail.get()) throw SSLException("sculpt TLS error") else HttpResponse(200, checker128)
+                }
+
+                settingsId.toString() in req.url -> {
+                    val _ = settingsCalls.incrementAndGet()
+                    if (shouldFail.get()) throw EndpointBlockedException("settings cleartext blocked") else HttpResponse(200, settingsBytes)
+                }
+
+                animId.toString() in req.url -> {
+                    val _ = animCalls.incrementAndGet()
+                    if (shouldFail.get()) HttpResponse(503, ByteArray(0)) else HttpResponse(200, animBytes)
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val meshFetcher = MeshFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetMesh2" },
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+            meshFetcher.meshDecoder = { _, lod, _ ->
+                LlMesh.Decoded(
+                    lod = lod ?: "high_lod",
+                    faces = listOf(
+                        MeshFace(
+                            faceIndex = 0,
+                            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+                            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+                            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+                            indices = intArrayOf(0, 1, 2),
+                        ),
+                    ),
+                    hasSkin = false,
+                    skin = null,
+                )
+            }
+            val materialFetcher = MaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+            val sculptFetcher = SculptFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+            val settingsFetcher = SettingsAssetFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+            val animFetcher = AnimFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+
+            // 1. Initial transient failures across all five fetchers.
+            assertTrue(withTimeout(5_000) { meshFetcher.request(meshId, "high_lod")!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { materialFetcher.request(materialId)!!.await() }.isFailure)
+            assertTrue(sculptFetcher.request(sculptId))
+            scope.awaitIdle(timeoutMs = 5_000L, what = "initial sculpt failure")
+            assertNotNull(sculptFetcher.failure(sculptId))
+            assertTrue(withTimeout(5_000) { settingsFetcher.request(settingsId)!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { animFetcher.request(animId)!!.await() }.isFailure)
+
+            // 2. Server recovers, but cooldown has not elapsed -> all five remain suppressed.
+            shouldFail.set(false)
+            val _ = nowMs.addAndGet(29_999L)
+            assertTrue(withTimeout(5_000) { meshFetcher.request(meshId, "high_lod")!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { materialFetcher.request(materialId)!!.await() }.isFailure)
+            assertTrue(sculptFetcher.request(sculptId))
+            scope.awaitIdle(timeoutMs = 5_000L, what = "suppressed sculpt retry")
+            assertNull(sculptFetcher.peek(sculptId))
+            assertTrue(withTimeout(5_000) { settingsFetcher.request(settingsId)!!.await() }.isFailure)
+            assertTrue(withTimeout(5_000) { animFetcher.request(animId)!!.await() }.isFailure)
+
+            assertEquals(1, meshCalls.get())
+            assertEquals(1, materialCalls.get())
+            assertEquals(1, sculptCalls.get())
+            assertEquals(1, settingsCalls.get())
+            assertEquals(1, animCalls.get())
+
+            // 3. Cooldown elapses -> all five fetchers retry and recover cleanly.
+            val _ = nowMs.addAndGet(1L)
+            val recoveredMesh = withTimeout(5_000) { meshFetcher.request(meshId, "high_lod")!!.await().getOrThrow() }
+            assertEquals(1, recoveredMesh.faces.size)
+            assertNotNull(meshFetcher.peek(meshId, "high_lod"))
+            assertNull(meshFetcher.failure(meshId))
+
+            val recoveredMaterial = withTimeout(5_000) { materialFetcher.request(materialId)!!.await().getOrThrow() }
+            assertEquals(0.5f, recoveredMaterial.metallicFactor, 1e-4f)
+            assertNotNull(materialFetcher.peek(materialId))
+            assertNull(materialFetcher.failure(materialId))
+
+            assertTrue(sculptFetcher.request(sculptId))
+            scope.awaitIdle(timeoutMs = 5_000L, what = "recovered sculpt fetch")
+            assertNotNull(sculptFetcher.peek(sculptId))
+            assertNull(sculptFetcher.failure(sculptId))
+
+            val recoveredSettings = withTimeout(5_000) { settingsFetcher.fetch(settingsId) }
+            assertNotNull(recoveredSettings)
+            assertNotNull(settingsFetcher.peek(settingsId))
+            assertNull(settingsFetcher.failure(settingsId))
+
+            val recoveredAnim = withTimeout(5_000) { animFetcher.request(animId)!!.await().getOrThrow() }
+            assertEquals(1.25f, recoveredAnim.duration, 1e-4f)
+            assertNotNull(animFetcher.peek(animId))
+            assertNull(animFetcher.failure(animId))
+
+            assertEquals(2, meshCalls.get())
+            assertEquals(2, materialCalls.get())
+            assertEquals(2, sculptCalls.get())
+            assertEquals(2, settingsCalls.get())
+            assertEquals(2, animCalls.get())
         } finally {
             scope.cancel()
         }

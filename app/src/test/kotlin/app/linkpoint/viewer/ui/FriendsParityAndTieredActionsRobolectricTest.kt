@@ -171,8 +171,8 @@ class FriendsParityAndTieredActionsRobolectricTest {
             "people",
             app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SEARCH],
         )
-        assertEquals("MORE", app.host.activeAppTab.value)
-        assertEquals("GRID_SEARCH", app.host.activeMoreSubscreen.value)
+        assertEquals("MORE", app.host.pendingTabNavigation.value?.second)
+        assertEquals("GRID_SEARCH", app.host.pendingMoreNavigation.value?.second)
     }
 
     @Test
