@@ -959,6 +959,67 @@ fun ThemedHudSurface(
 }
 
 /**
+ * Framed wireframe terminal banner with a `1.dp` contrast-verified border, a bold `>` prompt
+ * cue, and a bottom rule matching the Terminal layout grid language.
+ */
+@Composable
+fun ThemedTerminalBanner(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val bannerSurface = look.headerBackground
+    val borderColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        bannerSurface,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+    val promptTextColor = ColorContrast.ensureMinContrast(
+        look.headerForeground,
+        bannerSurface,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val bannerLabel = label
+        .removePrefix("//")
+        .trimStart()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = bannerSurface,
+            border = look.borderStroke(borderColor, width = layout.borderWidth.coerceAtLeast(1.dp)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = ">",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = promptTextColor,
+                )
+                Text(
+                    text = bannerLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = promptTextColor,
+                )
+            }
+        }
+        ThemedHorizontalDivider()
+    }
+}
+
+/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all 17 Linkpoint Layout Packs and all Ktheme palettes without a single hardcoded color.
  */
