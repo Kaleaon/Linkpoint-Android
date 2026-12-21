@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Brouillard brumeux</string>
     <string name="enum_weather_preset_northern_lights">Aurores boréales</string>
     <string name="enum_weather_preset_thunderstorm">Orage</string>
+    <string name="hud_layout_cluster_action_cluster_label">Groupe d\'actions</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barre de discussion</string>
+    <string name="hud_layout_cluster_minimap_label">Minicarte</string>
+    <string name="hud_layout_cluster_movement_pad_label">Pavé de déplacement</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Superposition de performances</string>
+    <string name="hud_layout_cluster_scales_label">Échelle des groupes HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barre supérieure</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
@@ -1044,6 +1051,7 @@
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
     <string name="world_build_studio_blank">En blanc</string>
+    <string name="world_build_studio_blank_texture_name">Texture vierge</string>
     <string name="world_build_studio_blue">Bleu</string>
     <string name="world_build_studio_browse">Parcourir</string>
     <string name="world_build_studio_bumpiness">Relief</string>
@@ -1488,6 +1496,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de texture normale invalide</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de texture invalide. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s déplacé</string>
+    <string name="world_build_studio_status_multi_select_off">Sélection multiple désactivée</string>
+    <string name="world_build_studio_status_multi_select_on">Sélection multiple activée : touchez les prims dans la vue (le dernier touché est la racine)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_status_removed_item">%1$s supprimé</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s créé à 2 m devant</string>
@@ -2901,6 +2911,7 @@
     <string name="world_sound_track_share_chooser">Partager le titre</string>
     <string name="world_sound_unmute_world_audio">Rétablir l\'audio du monde</string>
     <string name="world_sound_use_parcel_stream">Utiliser le ruisseau de la parcelle</string>
+    <string name="world_sound_uuid_clip_label">UUID du son</string>
     <string name="world_sound_video_playback_error">Erreur de lecture vidéo : %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Flux vidéo indisponible (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Regarder dans l\'application</string>

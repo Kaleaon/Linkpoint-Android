@@ -2554,7 +2554,7 @@ skip_dirs = {".git", ".gradle", "build", ".idea"}
 gradle_scripts: list[str] = []
 if (repo_root / ".git").exists():
     proc = subprocess.run(
-        ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+        ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -2566,16 +2566,22 @@ if (repo_root / ".git").exists():
         )
     else:
         gradle_scripts = sorted(
-            {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+            {
+                sensitive_paths.normalize_repo_path(entry)
+                for entry in proc.stdout.split("\0")
+                if entry.strip()
+                and sensitive_paths.normalize_repo_path(entry).endswith((".gradle", ".gradle.kts"))
+            }
         )
 else:
-    found_scripts: set[str] = set()
+    discovered: set[str] = set()
     for dirpath, dirnames, filenames in os.walk(repo_root):
         dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
         for name in sorted(filenames):
-            if name.endswith(".gradle") or name.endswith(".gradle.kts"):
-                found_scripts.add((Path(dirpath) / name).relative_to(repo_root).as_posix())
-    gradle_scripts = sorted(found_scripts)
+            if name.endswith((".gradle", ".gradle.kts")):
+                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+                discovered.add(sensitive_paths.normalize_repo_path(rel))
+    gradle_scripts = sorted(discovered)
 
 for script_path in gradle_scripts:
     if not any(

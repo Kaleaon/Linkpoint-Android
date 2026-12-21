@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Névoa suave</string>
     <string name="enum_weather_preset_northern_lights">Aurora boreal</string>
     <string name="enum_weather_preset_thunderstorm">Tempestade</string>
+    <string name="hud_layout_cluster_action_cluster_label">Grupo de ações</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barra de chat</string>
+    <string name="hud_layout_cluster_minimap_label">Minimapa</string>
+    <string name="hud_layout_cluster_movement_pad_label">Controle de movimento</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Sobreposição de desempenho</string>
+    <string name="hud_layout_cluster_scales_label">Escala dos grupos HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barra superior</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Aplica-se a todas as sobreposições de HUD vestidas junto com qualquer escala por pinça individual.</string>
     <string name="hud_layout_padding_bottom_label">Margem inferior</string>
@@ -1044,6 +1051,7 @@
     <string name="world_build_studio_apply_transform">Aplicar Transformação</string>
     <string name="world_build_studio_base_material_load_failed">Falha ao carregar o recurso de material base.</string>
     <string name="world_build_studio_blank">Em branco.</string>
+    <string name="world_build_studio_blank_texture_name">Textura em branco</string>
     <string name="world_build_studio_blue">Azul</string>
     <string name="world_build_studio_browse">Navegar</string>
     <string name="world_build_studio_bumpiness">Relevo</string>
@@ -1488,6 +1496,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de textura normal inválido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de textura inválido. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s movido</string>
+    <string name="world_build_studio_status_multi_select_off">Seleção múltipla desativada</string>
+    <string name="world_build_studio_status_multi_select_on">Seleção múltipla ativada: toque nos prims na viewport (o último tocado é a raiz)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID do objeto indisponível</string>
     <string name="world_build_studio_status_removed_item">%1$s removido</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializado 2 m à frente</string>
@@ -2901,6 +2911,7 @@
     <string name="world_sound_track_share_chooser">Compartilhar faixa</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_use_parcel_stream">Use o Parcel Stream.</string>
+    <string name="world_sound_uuid_clip_label">UUID do som</string>
     <string name="world_sound_video_playback_error">Erro de reprodução de vídeo: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Transmissão de vídeo indisponível (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Assista em-App</string>

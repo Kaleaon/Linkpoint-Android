@@ -223,6 +223,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
+import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -249,6 +250,8 @@ import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -1806,6 +1809,7 @@ class ViewerHost(
         translationStatesProvider = { chatTranslationControllerRef?.messageStates?.value ?: emptyMap() },
         detectedLanguagesProvider = { chatTranslationControllerRef?.conversationDetectedLanguages?.value ?: emptyMap() },
         radarStringsProvider = { RadarAlertStrings.fromContext(LocalizedContextProvider.wrap(app)) },
+        dialogStringsProvider = { SpokenReadoutDialogStrings.fromContext(LocalizedContextProvider.wrap(app)) },
         redactedSpokenStringsProvider = { PrivacyShieldRedactedSpokenStrings.fromContext(app) },
         canShowRadarNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canShowRadarLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
@@ -4060,6 +4064,14 @@ class ViewerHost(
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
+
+    // Declared before mcpApprovalNotifications and init {} because mcpApprovalNotifications.start()
+    // runs inside init {} and synchronously reads toneRotationDispatcher via channelRegistrationContextProvider.
+    internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
+    private val toneRotationLock = Any()
+    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
+    private val toneRequestSeq = HashMap<String, Long>()
+
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     internal val mcpApprovalNotifications = McpApprovalNotificationController(
         scope = scope,
@@ -4144,6 +4156,7 @@ class ViewerHost(
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
     val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingHud2dEditLayoutRequest = MutableStateFlow<Long?>(null)
     val zenModeActive = MutableStateFlow(false)
     val pendingZenModeRequest = MutableStateFlow<Pair<Long, Boolean>?>(null)
     val activeStartupOverlay = MutableStateFlow("NONE")
@@ -9022,6 +9035,14 @@ class ViewerHost(
         voiceLiveCaptions.refreshLocale(refreshContext)
     }
 
+    fun refreshSpokenReadoutLocale(refreshContext: Context = app) {
+        spokenReadout.refreshLocale(AppLocaleController.resolveEffectiveLocale(refreshContext))
+    }
+
+    fun refreshVoiceTelecomLocale(refreshContext: Context = app) {
+        voiceTelecomCoordinator.refreshLocale(refreshContext)
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on
@@ -9951,11 +9972,6 @@ class ViewerHost(
         }
         setChatAutoReplaceLists(merged)
     }
-
-    internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
-    private val toneRotationLock = Any()
-    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
-    private val toneRequestSeq = HashMap<String, Long>()
 
     internal fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
         val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
@@ -12125,6 +12141,7 @@ class ViewerHost(
         }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
+        bugReporter.trimMemory(tier)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -12195,6 +12212,30 @@ class ViewerHost(
         updateHudOverlayLayoutSettings { it.copy(globalScale = scale) }
     }
 
+    fun setHudTopEssentialsScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(topEssentialsScale = scale) }
+    }
+
+    fun setHudMovementPadScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(movementPadScale = scale) }
+    }
+
+    fun setHudActionClusterScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(actionClusterScale = scale) }
+    }
+
+    fun setHudChatBarScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(chatBarScale = scale) }
+    }
+
+    fun setHudMinimapScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(minimapScale = scale) }
+    }
+
+    fun setHudPerfOverlayScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(perfOverlayScale = scale) }
+    }
+
     fun setHudHorizontalPadding(padding: Float) {
         updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
     }
@@ -12209,6 +12250,32 @@ class ViewerHost(
 
     fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
         updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun setHud2dClusterPosition(
+        clusterId: Hud2dClusterId,
+        position: Hud2dClusterPosition,
+    ) {
+        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position) }
+    }
+
+    fun clearHud2dClusterPosition(clusterId: Hud2dClusterId) {
+        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId) }
+    }
+
+    fun resetHud2dClusterPositions() {
+        updateHudOverlayLayoutSettings { it.withClearedClusterPositions() }
+    }
+
+    fun requestHud2dEditLayoutMode() {
+        val nextId = (pendingHud2dEditLayoutRequest.value ?: 0L) + 1L
+        pendingHud2dEditLayoutRequest.value = nextId
+    }
+
+    fun consumeHud2dEditLayoutRequest(requestId: Long) {
+        if (pendingHud2dEditLayoutRequest.value == requestId) {
+            pendingHud2dEditLayoutRequest.value = null
+        }
     }
 
     fun resetHudOverlayLayoutSettings() {

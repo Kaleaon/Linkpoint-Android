@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">霧もや</string>
     <string name="enum_weather_preset_northern_lights">オーロラ</string>
     <string name="enum_weather_preset_thunderstorm">雷雨</string>
+    <string name="hud_layout_cluster_action_cluster_label">アクション群</string>
+    <string name="hud_layout_cluster_chat_bar_label">チャットバー</string>
+    <string name="hud_layout_cluster_minimap_label">ミニマップ</string>
+    <string name="hud_layout_cluster_movement_pad_label">移動パッド</string>
+    <string name="hud_layout_cluster_perf_overlay_label">パフォーマンス表示</string>
+    <string name="hud_layout_cluster_scales_label">2D HUDクラスター倍率</string>
+    <string name="hud_layout_cluster_top_essentials_label">上部バー</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
     <string name="hud_layout_padding_bottom_label">下の余白</string>
@@ -956,6 +963,7 @@
     <string name="world_build_studio_apply_transform">トランスフォームを適用</string>
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
     <string name="world_build_studio_blank">パンフレット</string>
+    <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
     <string name="world_build_studio_blue">青</string>
     <string name="world_build_studio_browse">ブラウザ</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
@@ -1382,6 +1390,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">無効なノーマルテクスチャUUIDです</string>
     <string name="world_build_studio_status_invalid_texture_uuid">無効なテクスチャUUIDです。%1$s</string>
     <string name="world_build_studio_status_moved_item">%1$sを移動しました</string>
+    <string name="world_build_studio_status_multi_select_off">複数選択オフ</string>
+    <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
     <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
@@ -2737,6 +2747,7 @@
     <string name="world_sound_track_share_chooser">曲名を共有</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream を使用する</string>
+    <string name="world_sound_uuid_clip_label">サウンドUUID</string>
     <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">動画ストリームを利用できません (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">アプリ内を見る</string>

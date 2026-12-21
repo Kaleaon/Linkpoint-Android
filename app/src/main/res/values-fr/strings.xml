@@ -1654,6 +1654,15 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Aucun moteur de synthèse vocale n\'est disponible sur cet appareil. Installez ou activez les services vocaux dans les paramètres Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Rétablir la lecture</string>
     <string name="sound_spoken_readout_volume_label">Volume vocal</string>
+    <string name="spoken_readout_dialog_choices_inline">Choix : %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d choix, dont %2$s.</item>
+        <item quantity="many">%1$d choix, dont %2$s.</item>
+        <item quantity="other">%1$d choix, dont %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">Objet scripté</string>
+    <string name="spoken_readout_dialog_header">Dialogue de %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">Réponse textuelle demandée.</string>
     <string name="system_dialog_anonymous_resident">Un résident</string>
     <string name="system_dialog_block_object">Bloquer l\'objet</string>
     <string name="system_dialog_block_owner">Bloquer le propriétaire</string>
@@ -1837,6 +1846,7 @@
     <string name="voice_active_channel">Appels vocaux actifs</string>
     <string name="voice_call_accept_failed">Impossible d’accepter l’appel vocal. Veuillez réessayer.</string>
     <string name="voice_call_decline_failed">Impossible de refuser l’appel vocal. Veuillez réessayer.</string>
+    <string name="voice_call_default_label">Appel vocal</string>
     <string name="voice_call_start_failed">Impossible de démarrer l\'appel vocal. Veuillez réessayer.</string>
     <string name="voice_error_listen_only_fallback">La capture du microphone est indisponible ; la voix reste en mode écoute seule. Vérifiez l’autorisation du microphone ou les applications audio et réessayez.</string>
     <string name="voice_error_missing_call_capability">Les appels vocaux ne sont pas pris en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>

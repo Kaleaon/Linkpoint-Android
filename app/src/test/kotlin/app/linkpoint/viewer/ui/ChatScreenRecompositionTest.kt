@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
@@ -9,6 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
@@ -16,13 +21,16 @@ import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.tools.Contact
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -67,6 +75,15 @@ class ChatScreenRecompositionTest {
         }
     }
 
+    private fun startedLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply {
+            currentState = Lifecycle.State.STARTED
+        }
+
+        override val lifecycle: Lifecycle
+            get() = registry
+    }
+
     private fun TestScope.flushCompose() {
         Snapshot.sendApplyNotifications()
         advanceUntilIdle()
@@ -86,6 +103,8 @@ class ChatScreenRecompositionTest {
     @Test
     fun groupsChatDoesNotRecomposeOnNearbyUpdatesWhenRosterIsHidden() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -139,18 +158,20 @@ class ChatScreenRecompositionTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                groupsChatParentCompositions++
-                if (showRoster) {
-                    GroupRosterStateCollector(
-                        lines = lines,
-                        friendsFlow = friendsFlow,
-                        nearbyFlow = nearbyFlow,
-                        contactsFlow = contactsFlow,
-                        mutedIds = emptySet(),
-                        selfId = selfId,
-                        onComposed = { rosterCollectorCompositions++ },
-                    ) { participants ->
-                        latestParticipants = participants
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    groupsChatParentCompositions++
+                    if (showRoster) {
+                        GroupRosterStateCollector(
+                            lines = lines,
+                            friendsFlow = friendsFlow,
+                            nearbyFlow = nearbyFlow,
+                            contactsFlow = contactsFlow,
+                            mutedIds = emptySet(),
+                            selfId = selfId,
+                            onComposed = { rosterCollectorCompositions++ },
+                        ) { participants ->
+                            latestParticipants = participants
+                        }
                     }
                 }
             }
@@ -228,6 +249,7 @@ class ChatScreenRecompositionTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 

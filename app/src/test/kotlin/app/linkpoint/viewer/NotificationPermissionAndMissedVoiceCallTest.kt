@@ -205,11 +205,12 @@ class NotificationPermissionAndMissedVoiceCallTest {
             callerIdRaw = null,
             labelRaw = "  ",
             isGroupCall = true,
+            defaultLabel = "Llamada de voz",
         )
         assertNotNull(group)
         assertEquals(sessionId, group!!.sessionId)
         assertNull(group.callerId)
-        assertEquals("Voice Call", group.label)
+        assertEquals("Llamada de voz", group.label)
         assertTrue(group.isGroupCall)
 
         assertNull(

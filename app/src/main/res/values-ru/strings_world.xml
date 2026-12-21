@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Лёгкий туман</string>
     <string name="enum_weather_preset_northern_lights">Северное сияние</string>
     <string name="enum_weather_preset_thunderstorm">Гроза</string>
+    <string name="hud_layout_cluster_action_cluster_label">Группа действий</string>
+    <string name="hud_layout_cluster_chat_bar_label">Панель чата</string>
+    <string name="hud_layout_cluster_minimap_label">Мини-карта</string>
+    <string name="hud_layout_cluster_movement_pad_label">Панель движения</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Оверлей производительности</string>
+    <string name="hud_layout_cluster_scales_label">Масштаб групп 2D HUD</string>
+    <string name="hud_layout_cluster_top_essentials_label">Верхняя панель</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
@@ -1088,6 +1095,7 @@
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
     <string name="world_build_studio_blank">Пусто</string>
+    <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
     <string name="world_build_studio_blue">Синий</string>
     <string name="world_build_studio_browse">Обзор</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
@@ -1541,6 +1549,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Некорректный UUID карты нормалей</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Некорректный UUID текстуры. %1$s</string>
     <string name="world_build_studio_status_moved_item">Перемещено: %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Множественный выбор выключен</string>
+    <string name="world_build_studio_status_multi_select_on">Множественный выбор включён: касайтесь примов в области просмотра (последний коснувшийся — корневой)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
@@ -2983,6 +2993,7 @@
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
+    <string name="world_sound_uuid_clip_label">UUID звука</string>
     <string name="world_sound_video_playback_error">Ошибка воспроизведения видео: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Видеопоток недоступен (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Смотреть в приложении</string>

@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">薄雾</string>
     <string name="enum_weather_preset_northern_lights">极光</string>
     <string name="enum_weather_preset_thunderstorm">雷暴</string>
+    <string name="hud_layout_cluster_action_cluster_label">操作按钮组</string>
+    <string name="hud_layout_cluster_chat_bar_label">聊天栏</string>
+    <string name="hud_layout_cluster_minimap_label">小地图</string>
+    <string name="hud_layout_cluster_movement_pad_label">移动控制盘</string>
+    <string name="hud_layout_cluster_perf_overlay_label">性能浮层</string>
+    <string name="hud_layout_cluster_scales_label">2D HUD 分组缩放</string>
+    <string name="hud_layout_cluster_top_essentials_label">顶部常用栏</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
     <string name="hud_layout_padding_bottom_label">底部边距</string>
@@ -956,6 +963,7 @@
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
+    <string name="world_build_studio_blank_texture_name">空白纹理</string>
     <string name="world_build_studio_blue">蓝色</string>
     <string name="world_build_studio_browse">浏览</string>
     <string name="world_build_studio_bumpiness">凹凸感</string>
@@ -1382,6 +1390,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
     <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
     <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">多选已关闭</string>
+    <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
     <string name="world_build_studio_status_removed_item">已移除 %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">已在前方 2 米处生成 %1$s</string>
@@ -2737,6 +2747,7 @@
     <string name="world_sound_track_share_chooser">分享曲目</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
+    <string name="world_sound_uuid_clip_label">声音 UUID</string>
     <string name="world_sound_video_playback_error">视频播放错误：%1$s</string>
     <string name="world_sound_video_stream_unavailable_http">视频流不可用（HTTP %1$d）</string>
     <string name="world_sound_watch_in_app">监视内页</string>

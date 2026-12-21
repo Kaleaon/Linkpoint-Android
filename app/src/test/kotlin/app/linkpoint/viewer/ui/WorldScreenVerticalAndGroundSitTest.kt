@@ -96,7 +96,7 @@ class WorldScreenVerticalAndGroundSitTest {
         // Requirement 7: Sit chip when !isGroundSitting && !isFlying, SIT_ON_GROUND handler guarded on !isGroundSitting, and seated sit actions unblocked.
         assertTrue(
             "WorldScreen must collect host.session.isGroundSitting",
-            src.contains("val isGroundSitting by host.session.isGroundSitting.collectAsState()"),
+            src.contains("val isGroundSitting by host.session.isGroundSitting.collectAsStateWithLifecycle()"),
         )
         assertTrue("Sit chip must be gated on !isGroundSitting && !isFlying", src.contains("if (!isGroundSitting && !isFlying) {"))
         assertTrue("Narrow Sit chip must be gated on !isGroundSitting && !isFlying", src.contains("val showSitChip = !isGroundSitting && !isFlying"))
