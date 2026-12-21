@@ -389,8 +389,16 @@
         <item quantity="other">RLVa 已启用 (%1$d 项限制)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 已禁用</string>
+    <string name="settings_appearance_badge_crt_off">CRT 关闭</string>
+    <string name="settings_appearance_badge_crt_on">CRT 开启</string>
+    <string name="settings_appearance_badge_crt_paused">CRT 已暂停</string>
+    <string name="settings_appearance_badge_glass_off">玻璃 关闭</string>
+    <string name="settings_appearance_badge_glass_on">玻璃 开启</string>
+    <string name="settings_appearance_badge_glass_paused">玻璃 已暂停</string>
     <string name="settings_appearance_colour_presets_title">配色预设 (%1$d)</string>
     <string name="settings_appearance_corners_value">圆角：%1$s</string>
+    <string name="settings_appearance_crt_off">CRT 关闭</string>
+    <string name="settings_appearance_crt_on">CRT 开启</string>
     <string name="settings_appearance_crt_summary">在 Pip-Boy 界面上叠加细腻复古 CRT 质感</string>
     <string name="settings_appearance_crt_title">CRT 扫描线与荧光暗角</string>
     <string name="settings_appearance_density_value">密度：%1$s</string>
@@ -403,6 +411,8 @@
     <string name="settings_appearance_layout_pack_title">布局包 (%1$d)</string>
     <string name="settings_appearance_minimize_all">全部收起</string>
     <string name="settings_appearance_minimize_group_action">收起 %1$s</string>
+    <string name="settings_appearance_mode_dark">深色</string>
+    <string name="settings_appearance_mode_light">浅色</string>
     <string name="settings_appearance_motion_value">动效：%1$s</string>
     <string name="settings_appearance_palette_dark_cd">深色调色板</string>
     <string name="settings_appearance_palette_light_cd">浅色调色板</string>
@@ -410,6 +420,9 @@
     <string name="settings_appearance_picker_active">活动: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">结构几何,框架,打字和导航染色体——与任何%1$s色彩预设独立对接.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s 将任何预设的组拖入下方以扩展</string>
+    <string name="settings_appearance_preview_chip_friends">好友</string>
+    <string name="settings_appearance_preview_chip_groups">群组</string>
+    <string name="settings_appearance_preview_chip_nearby">附近</string>
     <string name="settings_auto_replace_add_entry">添加条目</string>
     <string name="settings_auto_replace_add_entry_dialog_title">添加自动替换条目</string>
     <string name="settings_auto_replace_back_cd">返回</string>
@@ -591,6 +604,8 @@
         <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
+    <string name="settings_cache_switch_root_target_external">应用私有外部存储</string>
+    <string name="settings_cache_switch_root_target_internal">应用内部缓存</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">已启用</string>

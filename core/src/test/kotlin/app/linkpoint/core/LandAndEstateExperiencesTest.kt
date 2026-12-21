@@ -162,17 +162,17 @@ class LandAndEstateExperiencesTest {
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "GetExperienceInfo" to "http://caps.test/exp-info",
-                                "RegionExperiences" to "http://caps.test/region-exp",
-                                "FindExperienceByName" to "http://caps.test/find-exp",
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "RegionExperiences" to "https://caps.test/region-exp",
+                                "FindExperienceByName" to "https://caps.test/find-exp",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("http://caps.test/eq") -> eq.pollResponse()
+                    url.startsWith("https://caps.test/eq") -> eq.pollResponse()
 
-                    url.startsWith("http://caps.test/exp-info") -> HttpResponse(
+                    url.startsWith("https://caps.test/exp-info") -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -204,7 +204,7 @@ class LandAndEstateExperiencesTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 s.state.awaitStateValue(what = "connected") { if (it == app.linkpoint.core.model.ConnectionState.CONNECTED) it else null }
                 s.parcelExperiences.awaitStateValue(what = "parcel experience caps") { it.takeIf { st -> st.capabilitiesAvailable } }
 
@@ -261,17 +261,17 @@ class LandAndEstateExperiencesTest {
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "GetExperienceInfo" to "http://caps.test/exp-info",
-                                "RegionExperiences" to "http://caps.test/region-exp",
-                                "FindExperienceByName" to "http://caps.test/find-exp",
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "RegionExperiences" to "https://caps.test/region-exp",
+                                "FindExperienceByName" to "https://caps.test/find-exp",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("http://caps.test/eq") -> eq.pollResponse()
+                    url.startsWith("https://caps.test/eq") -> eq.pollResponse()
 
-                    url == "http://caps.test/region-exp" && body.isEmpty() -> HttpResponse(
+                    url == "https://caps.test/region-exp" && body.isEmpty() -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -282,12 +282,12 @@ class LandAndEstateExperiencesTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url == "http://caps.test/region-exp" && body.isNotEmpty() -> {
+                    url == "https://caps.test/region-exp" && body.isNotEmpty() -> {
                         Llsd.parseXml(body).asLlsdMap()?.let { postedPayloads += it }
                         HttpResponse(200, body.toByteArray(Charsets.UTF_8))
                     }
 
-                    url.startsWith("http://caps.test/find-exp") -> HttpResponse(
+                    url.startsWith("https://caps.test/find-exp") -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -303,7 +303,7 @@ class LandAndEstateExperiencesTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("http://caps.test/exp-info") -> HttpResponse(
+                    url.startsWith("https://caps.test/exp-info") -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -326,7 +326,7 @@ class LandAndEstateExperiencesTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 s.state.awaitStateValue(what = "connected") { if (it == app.linkpoint.core.model.ConnectionState.CONNECTED) it else null }
                 s.regionExperiences.awaitStateValue(what = "region experience caps") { it.takeIf { st -> st.capabilitiesAvailable } }
 
@@ -374,10 +374,10 @@ class LandAndEstateExperiencesTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(Charsets.UTF_8),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("http://caps.test/eq") -> eq.pollResponse()
+                    url.startsWith("https://caps.test/eq") -> eq.pollResponse()
 
                     else -> {
                         expRequests.incrementAndGet()
@@ -392,7 +392,7 @@ class LandAndEstateExperiencesTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 s.state.awaitStateValue(what = "connected") { if (it == app.linkpoint.core.model.ConnectionState.CONNECTED) it else null }
 
                 assertFalse(s.parcelExperiences.value.capabilitiesAvailable)

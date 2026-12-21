@@ -77,7 +77,7 @@ class VoiceCallAcceptTrampolineRobolectricTest {
             assertNotNull("Trampoline must launch MainActivity for Voice UI", nextIntent)
             assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
             assertEquals(VoiceCallNotifications.ACTION_OPEN_VOICE_UI, nextIntent.action)
-            assertEquals("WORLD", app.host.activeAppTab.value)
+            assertEquals("WORLD", app.host.pendingTabNavigation.value?.second)
         } finally {
             val _ = controller.stop().destroy()
             val _ = app.host.session.voice.rejectIncomingCall(call.callId)
@@ -132,7 +132,7 @@ class VoiceCallAcceptTrampolineRobolectricTest {
             assertNotNull("Timed-out accept must still open Voice UI", nextIntent)
             assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
             assertEquals(VoiceCallNotifications.ACTION_OPEN_VOICE_UI, nextIntent.action)
-            assertEquals("WORLD", app.host.activeAppTab.value)
+            assertEquals("WORLD", app.host.pendingTabNavigation.value?.second)
         } finally {
             val _ = controller.stop().destroy()
         }
@@ -164,6 +164,7 @@ class VoiceCallAcceptTrampolineRobolectricTest {
         val notifId = VoiceCallNotifications.missedCallNotificationId(call.sessionId.toString())
         nm.notify(notifId, VoiceCallNotifications.buildMissedCallNotification(app, call))
         app.host.activeAppTab.value = "CHAT"
+        app.host.pendingTabNavigation.value = null
 
         val spoofedIntent = Intent(app, MainActivity::class.java).apply {
             action = VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL
@@ -178,6 +179,10 @@ class VoiceCallAcceptTrampolineRobolectricTest {
                 "MainActivity must not open Voice UI or invoke callback for external ACTION_CALL_BACK_MISSED_CALL",
                 "CHAT",
                 app.host.activeAppTab.value,
+            )
+            assertNull(
+                "MainActivity must not queue tab navigation for external ACTION_CALL_BACK_MISSED_CALL",
+                app.host.pendingTabNavigation.value,
             )
             assertNotNull(
                 "MainActivity must not dismiss missed-call notification on external ACTION_CALL_BACK_MISSED_CALL",
@@ -239,7 +244,7 @@ class VoiceCallAcceptTrampolineRobolectricTest {
             assertNotNull("Trampoline must launch MainActivity for Voice UI", nextIntent)
             assertEquals(MainActivity::class.java.name, nextIntent.component?.className)
             assertEquals(VoiceCallNotifications.ACTION_OPEN_VOICE_UI, nextIntent.action)
-            assertEquals("WORLD", app.host.activeAppTab.value)
+            assertEquals("WORLD", app.host.pendingTabNavigation.value?.second)
         } finally {
             nm.cancel(notifId)
             val _ = controller.stop().destroy()
@@ -250,6 +255,7 @@ class VoiceCallAcceptTrampolineRobolectricTest {
     fun trampolineRejectsMalformedMissedCallCallbackWithoutLaunchingMainActivity() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.activeAppTab.value = "CHAT"
+        app.host.pendingTabNavigation.value = null
 
         val malformedIntent = Intent(app, VoiceCallAcceptActivity::class.java).apply {
             action = VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL
@@ -261,6 +267,7 @@ class VoiceCallAcceptTrampolineRobolectricTest {
             assertTrue(activity.isFinishing)
             assertNull(Shadows.shadowOf(activity).nextStartedActivity)
             assertEquals("CHAT", app.host.activeAppTab.value)
+            assertNull(app.host.pendingTabNavigation.value)
         } finally {
             val _ = controller.destroy()
         }

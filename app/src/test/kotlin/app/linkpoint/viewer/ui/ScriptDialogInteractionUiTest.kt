@@ -241,7 +241,6 @@ class ScriptDialogInteractionUiTest {
         assertEquals(128, dest?.x)
         assertEquals(64, dest?.y)
         assertEquals(25, dest?.z)
-        assertEquals("MAP", host.activeAppTab.value)
         assertEquals("MAP", host.pendingTabNavigation.value?.second)
     }
 

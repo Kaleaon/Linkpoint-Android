@@ -395,8 +395,16 @@
         <item quantity="other">RLVa aktiv (%1$d Einschränkungen)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa deaktiviert</string>
+    <string name="settings_appearance_badge_crt_off">CRT AUS</string>
+    <string name="settings_appearance_badge_crt_on">CRT EIN</string>
+    <string name="settings_appearance_badge_crt_paused">CRT PAUSIERT</string>
+    <string name="settings_appearance_badge_glass_off">GLAS AUS</string>
+    <string name="settings_appearance_badge_glass_on">GLAS EIN</string>
+    <string name="settings_appearance_badge_glass_paused">GLAS PAUSIERT</string>
     <string name="settings_appearance_colour_presets_title">Farbvorgaben (%1$d)</string>
     <string name="settings_appearance_corners_value">Ecken: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT Aus</string>
+    <string name="settings_appearance_crt_on">CRT Ein</string>
     <string name="settings_appearance_crt_summary">Dezente Retro-CRT-Textur über der Pip-Boy-Oberfläche</string>
     <string name="settings_appearance_crt_title">CRT-Scanlines &amp; Phosphor-Vignette</string>
     <string name="settings_appearance_density_value">Dichte: %1$s</string>
@@ -409,6 +417,8 @@
     <string name="settings_appearance_layout_pack_title">Layout-Paket (%1$d)</string>
     <string name="settings_appearance_minimize_all">Alle minimieren</string>
     <string name="settings_appearance_minimize_group_action">%1$s minimieren</string>
+    <string name="settings_appearance_mode_dark">Dunkel</string>
+    <string name="settings_appearance_mode_light">Hell</string>
     <string name="settings_appearance_motion_value">Bewegung: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Dunkle Palette</string>
     <string name="settings_appearance_palette_light_cd">Helle Palette</string>
@@ -416,6 +426,9 @@
     <string name="settings_appearance_picker_active">Aktiv: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Strukturgeometrie, Rahmen, Typografie und Navigationschrom — unabhängig voneinander mit einer der %1$s-Farbvoreinstellungen gekoppelt.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tippen Sie auf eine voreingestellte Gruppe unten, um zu erweitern</string>
+    <string name="settings_appearance_preview_chip_friends">Freunde</string>
+    <string name="settings_appearance_preview_chip_groups">Gruppen</string>
+    <string name="settings_appearance_preview_chip_nearby">In der Nähe</string>
     <string name="settings_auto_replace_add_entry">Eintrag hinzufügen</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Auto-Ersetzungseintrag hinzufügen</string>
     <string name="settings_auto_replace_back_cd">Zurück</string>
@@ -608,6 +621,8 @@
         <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
+    <string name="settings_cache_switch_root_target_external">app-privater externer Speicher</string>
+    <string name="settings_cache_switch_root_target_internal">interner App-Cache</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Aktiv</string>

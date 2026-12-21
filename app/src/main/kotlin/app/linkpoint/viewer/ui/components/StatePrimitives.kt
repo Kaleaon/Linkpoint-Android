@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -236,7 +235,7 @@ fun LinkpointStateBlock(
                         Text(
                             text = diagnosticLog,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             ),
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.padding(10.dp),

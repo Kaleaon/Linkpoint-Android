@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,7 +52,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -71,7 +69,9 @@ import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -272,7 +272,7 @@ fun ScriptDebugConsoleSheet(
                 )
             }
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // Compact Object Action Bar
         if (activeGroup != null) {
@@ -374,7 +374,7 @@ fun ScriptDebugConsoleSheet(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         } else if (visibleEntries.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -403,7 +403,7 @@ fun ScriptDebugConsoleSheet(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
 
         if (copiedFeedback) {
@@ -485,7 +485,7 @@ fun ScriptDebugConsoleSheet(
                             ) {
                                 Text(
                                     text = ts,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     fontSize = timestampFontSize,
                                     lineHeight = timestampLineHeight,
                                     color = cs.onSurfaceVariant,
@@ -500,7 +500,7 @@ fun ScriptDebugConsoleSheet(
                                     )
                                     Text(
                                         text = stringResource(R.string.world_script_debug_coords, ex, ey, ez),
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         fontSize = timestampFontSize,
                                         lineHeight = timestampLineHeight,
                                         color = cs.onSurfaceVariant,
@@ -509,7 +509,7 @@ fun ScriptDebugConsoleSheet(
                             }
                             Text(
                                 text = entry.message,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 fontSize = codeFontSize,
                                 lineHeight = codeLineHeight,
                                 color = if (isRuntimeError) lp.warn else cs.onSurface,
@@ -529,15 +529,15 @@ fun ScriptDebugConsoleSheet(
                             )
                         }
                     }
-                    HorizontalDivider(
+                    ThemedHorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        color = cs.outlineVariant.copy(alpha = 0.2f),
+                        style = ThemedDividerStyle.SUBTLE,
                     )
                 }
             }
 
             item(key = "script_debug_footer_prefs") {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -549,7 +549,7 @@ fun ScriptDebugConsoleSheet(
                         onCheckedChange = onToggleMirrorToLocalChat,
                         modifier = Modifier.testTag("script_debug_mirror_local_chat_toggle"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.18f))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     ScriptDebugSwitchRow(
                         label = stringResource(R.string.world_script_debug_clear_on_close),
                         checked = clearOnClose,
@@ -617,7 +617,7 @@ private fun ScriptDebugTabItem(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontSize = coordsSize,
                 lineHeight = if (largeType) 17.sp else 14.sp,
                 color = cs.onSurfaceVariant,

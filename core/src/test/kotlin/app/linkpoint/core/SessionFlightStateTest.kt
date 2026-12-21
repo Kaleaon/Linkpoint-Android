@@ -458,7 +458,7 @@ class SessionFlightStateTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
@@ -468,7 +468,7 @@ class SessionFlightStateTest {
             }
             val s = createTestViewerSession(http, sc)
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 assertTrue(s.parcelAllowsFly.value)
 
                 // Start flying, then receive ParcelProperties with ALLOW_FLY unset (0L).

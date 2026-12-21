@@ -808,4 +808,55 @@ class FilamentTextureAnimStepperTest {
             )
         }
     }
+
+    @Test
+    fun `late one-shot animation evaluates from per-object textureAnimStartNanos instead of global uptime`() {
+        var fakeNowNanos = 500_000_000_000L
+        val scene = SceneStore(clockNanos = { fakeNowNanos })
+        val oneShot = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0f,
+            length = 4f,
+            rate = 1f,
+        )
+        val obj = makeAnimatedPrim(localId = 77L, pos = Vec3(5f, 0f, 0f), anim = oneShot)
+        scene.putForTest(obj)
+
+        val baseApp = makeAppearance()
+        val drawnObj = FakeDrawn(77L, intArrayOf(0), listOf(baseApp), obj.position)
+        val drawn = mapOf(77L to drawnObj)
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+        var lastRecorded: RecordedUv? = null
+
+        // Global elapsedSeconds is 500s (well past the 4s one-shot), but nowNanos is only 1.25s after start.
+        fakeNowNanos = 501_250_000_000L
+        val updated = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = listOf(77L),
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 500f,
+            nowNanos = fakeNowNanos,
+            frustumCuller = null,
+            uvScratch = scratch,
+            defaultAppearance = baseApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { _, _, ru, rv, ou, ov, rot ->
+                lastRecorded = RecordedUv(ru, rv, ou, ov, rot)
+                true
+            },
+        )
+        assertEquals(1, updated)
+        val recorded = lastRecorded!!
+        val expectedFrame1 = oneShot.applyTo(baseApp, 0, 1.25f)
+        assertEquals(expectedFrame1.offsetU, recorded.offsetU, 1e-5f)
+        assertEquals(expectedFrame1.offsetV, recorded.offsetV, 1e-5f)
+    }
 }

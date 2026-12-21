@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -72,6 +71,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -162,6 +162,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -790,13 +792,15 @@ fun AutoPilotStatusBanner(
     )
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
         modifier = modifier
             .fillMaxWidth()
             .testTag("autopilot_status_banner"),
-        color = cs.secondaryContainer,
+        containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
-        tonalElevation = 2.dp,
+        useDefaultBorder = false,
     ) {
         Row(
             modifier = Modifier
@@ -909,9 +913,11 @@ fun PeopleHubScreen(host: ViewerHost) {
             .testTag("people_hub_screen"),
     ) {
         if (selectedTab != PeopleHubTab.NEARBY) {
+            val autoPilotStoppedMessage =
+                stringResource(R.string.world_chat_status_autopilot_stopped)
             AutoPilotStatusBanner(
                 autoPilot = autoPilot,
-                onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+                onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
             )
         }
         ThemedSegmentedSubViewBar(
@@ -2797,14 +2803,15 @@ internal fun RadarScreenContent(
                         } else {
                             stringResource(R.string.radar_nearest_none)
                         }
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 2.dp)
                                 .testTag("radar_portrait_collapsed_bar"),
                             shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainer,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -3010,7 +3017,6 @@ private fun RadarPlotPanel(
             val look = LocalLinkpointLook.current
             val radarShape = look.cardShape
             val radarSurfaceColor = look.tileSurface
-            val radarBorder = look.cardBorder ?: BorderStroke(1.dp, outline)
 
             val legendSurfaceColor = cs.surfaceContainer
             val legendWhisperColor = remember(primary, legendSurfaceColor) {
@@ -3023,14 +3029,16 @@ private fun RadarPlotPanel(
                 ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
             }
 
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag("radar_scope_frame"),
                 shape = radarShape,
-                color = radarSurfaceColor,
-                border = radarBorder,
+                containerColor = radarSurfaceColor,
+                border = look.cardBorder,
+                borderColor = outline,
             ) {
                 Box(Modifier.fillMaxSize().padding(6.dp)) {
                     RadarPlotCanvas(
@@ -3063,14 +3071,15 @@ private fun RadarPlotPanel(
                         pulseAlphaState = pulseAlphaState,
                     )
                     // Top-right stacked micro ring legend
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
                             .testTag("radar_ring_legend"),
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainer.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -3093,14 +3102,15 @@ private fun RadarPlotPanel(
                     }
 
                     // Bottom-left quiet nearest-target readout
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(4.dp)
                             .testTag("radar_nearest_readout"),
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainer.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         Text(
                             text = nearestReadoutText,
@@ -3760,9 +3770,11 @@ private fun RadarNearbyFilterHeader(
                 testTag = "people_radar_reconnecting_banner",
             )
         }
+        val autoPilotStoppedMessage =
+            stringResource(R.string.world_chat_status_autopilot_stopped)
         AutoPilotStatusBanner(
             autoPilot = autoPilot,
-            onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+            onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
         )
 
         val inChatCount = if (isObjectMode) {
@@ -4278,19 +4290,20 @@ private fun ColumnScope.RadarObjectListSection(
 
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(
-                            width = if (isSelectedObj) 1.5.dp else 1.dp,
+                        border = LocalLinkpointLook.current.borderStroke(
                             color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
+                            width = if (isSelectedObj) 1.5.dp else 1.dp,
                         ),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
                                 leadingContent = {
-                                    Surface(
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
                                         shape = MaterialTheme.shapes.small,
-                                        color = bandColor.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, bandColor.copy(alpha = 0.45f)),
+                                        containerColor = bandColor.copy(alpha = 0.14f),
+                                        borderColor = bandColor.copy(alpha = 0.45f),
                                         modifier = Modifier.size(36.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -4782,13 +4795,13 @@ private fun RadarAvatarCard(
 
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = BorderStroke(
-                width = if (isSelected) 1.5.dp else 1.dp,
+            border = LocalLinkpointLook.current.borderStroke(
                 color = when {
                     isConferenceSelected -> cs.primary
                     isSelected -> primary.copy(alpha = 0.65f)
                     else -> cs.outlineVariant
                 },
+                width = if (isSelected) 1.5.dp else 1.dp,
             ),
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
@@ -4806,10 +4819,11 @@ private fun RadarAvatarCard(
                                 tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
                             )
                         } else {
-                            Surface(
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
                                 shape = CircleShape,
-                                color = markerTint.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, markerTint.copy(alpha = 0.45f)),
+                                containerColor = markerTint.copy(alpha = 0.14f),
+                                borderColor = markerTint.copy(alpha = 0.45f),
                                 modifier = Modifier.size(36.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -5056,6 +5070,8 @@ private fun RadarAvatarCard(
                                 } else {
                                     stringResource(R.string.social_people_follow)
                                 }
+                            val stoppedFollowingMessage =
+                                stringResource(R.string.social_people_stopped_following)
                             ThemedHudChip(
                                 label = followLabel,
                                 icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,
@@ -5069,7 +5085,7 @@ private fun RadarAvatarCard(
                                 ),
                                 onClick = {
                                     if (isFollowingThis) {
-                                        host.session.stopAutoPilot("Stopped following")
+                                        host.session.stopAutoPilot(stoppedFollowingMessage)
                                     } else {
                                         val _ = runConnectedSessionAction(host.session) {
                                             host.session.startFollowAvatar(a.id, a.name)
@@ -5617,11 +5633,12 @@ internal fun RadarElevationBadge(
             contentColor = badgeColors.textTint
         }
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         modifier = modifier.testTag("radar_elevation_badge"),
         shape = MaterialTheme.shapes.small,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        containerColor = containerColor,
+        borderColor = borderColor,
     ) {
         Text(
             text = label,
@@ -5676,11 +5693,12 @@ private fun RadarDistanceChip(
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         modifier = modifier.testTag("radar_distance_chip"),
         shape = MaterialTheme.shapes.small,
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
+        containerColor = bgColor,
+        borderColor = borderColor,
     ) {
         Text(
             text = RadarAccessibility.displayRoundedMeters(distanceMeters)
@@ -5819,11 +5837,12 @@ private fun RadarModerationBar(
         bg = cs.surfaceContainerLow,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        color = barBg,
-        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+        containerColor = barBg,
+        borderColor = cs.error.copy(alpha = 0.45f),
     ) {
         Column(
             modifier = Modifier

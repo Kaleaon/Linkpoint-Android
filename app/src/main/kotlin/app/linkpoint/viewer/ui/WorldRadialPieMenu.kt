@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -936,11 +937,11 @@ internal fun WorldRadialPieMenuContent(
             ThemedClickableSurface(
                 onClick = handleDismiss,
                 playInteractionSound = false,
+                role = ThemedSurfaceRole.CARD,
                 shape = LocalLinkpointLook.current.buttonShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-                shadowElevation = 6.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(geometry.hubDiameterDp)
@@ -997,11 +998,11 @@ internal fun WorldRadialPieMenuContent(
 
         ThemedClickableSurface(
             onClick = onMoreActions,
+            role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.buttonShape,
             color = cs.surfaceContainer.copy(alpha = 0.88f),
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-            shadowElevation = 6.dp,
             modifier = Modifier
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)

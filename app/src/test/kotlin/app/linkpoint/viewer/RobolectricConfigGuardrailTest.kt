@@ -206,7 +206,7 @@ class RobolectricConfigGuardrailTest {
     companion object {
         const val DEFAULT_SDK = 35
         const val DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
-        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 15
+        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 20
 
         private val EMPTY_CONFIG_DEFAULTS: Config =
             EmptyConfigFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
@@ -214,16 +214,25 @@ class RobolectricConfigGuardrailTest {
         /**
          * Documented canonical `@Config(qualifiers = ...)` profiles:
          * - Compact phone: `w360dp-h800dp`
+         * - Standard phone (visual snapshot goldens): `w412dp-h915dp-port`
          * - Tall phone: `w480dp-h1400dp`
+         * - Foldable book posture: `w600dp-h900dp-port`
+         * - Foldable tabletop posture: `w600dp-h800dp-port`
          * - Tablet portrait (WindowWidthSizeClass.Medium): `w720dp-h900dp-port`
+         * - Expanded landscape (840dp split breakpoint): `w840dp-h768dp-land`, `w840dp-h900dp-land`
          * - Tablet landscape (WindowWidthSizeClass.Expanded): `w1024dp-h768dp-land`
          * - Night mode overlay: `+night`
          * - Locale overlays: `+de`, `+es`, `+fr`, `+ja`
          */
         val CANONICAL_QUALIFIERS: Set<String> = setOf(
             "w360dp-h800dp",
+            "w412dp-h915dp-port",
             "w480dp-h1400dp",
+            "w600dp-h900dp-port",
+            "w600dp-h800dp-port",
             "w720dp-h900dp-port",
+            "w840dp-h768dp-land",
+            "w840dp-h900dp-land",
             "w1024dp-h768dp-land",
             "+night",
             "+de",

@@ -69,7 +69,7 @@ class MainActivityDeepLinkRobolectricTest {
         val widgetIntent = PresenceWidgetDeepLink.createLaunchIntent(app, PresenceWidgetDestination.PEOPLE)
 
         ActivityScenario.launch<MainActivity>(widgetIntent).use {
-            assertEquals("PEOPLE", app.host.activeAppTab.value)
+            assertEquals("PEOPLE", app.host.pendingTabNavigation.value?.second)
             assertEquals(PeopleHubTab.FRIENDS, app.host.peopleHubTab.value)
         }
     }
@@ -83,7 +83,7 @@ class MainActivityDeepLinkRobolectricTest {
                 action = VoiceCallNotifications.ACTION_OPEN_VOICE_UI
             }
             val _ = controller.newIntent(voiceIntent)
-            assertEquals("WORLD", app.host.activeAppTab.value)
+            assertEquals("WORLD", app.host.pendingTabNavigation.value?.second)
         }
     }
 

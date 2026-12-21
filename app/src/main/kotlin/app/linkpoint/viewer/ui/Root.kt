@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +65,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -180,6 +178,7 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -260,11 +259,16 @@ fun LinkpointApp(
             largeTypeEnabled = largeTypeEnabled,
             uiEffectsState = uiEffects,
         ) {
-            Surface(
+            ThemedSurface(
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics { testTagsAsResourceId = true },
-                color = MaterialTheme.colorScheme.background,
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = MaterialTheme.colorScheme.background,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
             ) {
                 val state by host.session.state.collectAsStateWithLifecycle()
                 val isInPip by host.isInPictureInPictureMode.collectAsStateWithLifecycle()
@@ -487,6 +491,25 @@ private fun SyncPersistedZenMode(
     }
 }
 
+@Composable
+private fun DeepLinkNavigationEffect(
+    target: Any?,
+    currentDestination: NavDestination,
+    splitCockpitAvailable: Boolean,
+    onNavigate: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit,
+) {
+    LaunchedEffect(target) {
+        if (target != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = currentDestination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
+                )
+            onNavigate(nav.destination, nav.enableSplitCockpit, nav.splitPane, nav.exitZenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -524,54 +547,36 @@ private fun Main(
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val applyDeepLinkNavigation: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit =
+        { targetDestination, enableSplitCockpit, splitPane, exitZenMode ->
+            destination = targetDestination
+            if (enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (exitZenMode && targetDestination == NavDestination.WORLD) zenMode = false
+        }
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(imTarget) {
-        if (imTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = imTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(groupTarget) {
-        if (groupTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = groupTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(conferenceTarget) {
-        if (conferenceTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = conferenceTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
@@ -595,6 +600,11 @@ private fun Main(
         NavDestination.fromRouteName(req.second)?.let { target ->
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
+            }
+            if (target != NavDestination.MORE) {
+                host.pendingMoreNavigation.value
+                    ?.takeIf { it.second == null }
+                    ?.let { host.consumeMoreNavigation(it.first) }
             }
             destination = target
         }
@@ -927,6 +937,7 @@ private fun Main(
                                         posture = currentPosture,
                                         containerOriginInWindow = containerOriginInWindow,
                                         containerWidthPx = constraints.maxWidth.toFloat(),
+                                        containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
                                         onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
                                         onSelectPaneMode = { persistentSidePaneMode = it },
@@ -960,9 +971,11 @@ private fun Main(
                         },
                     )
                     if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
+                        val autoPilotStoppedMessage =
+                            stringResource(R.string.world_chat_status_autopilot_stopped)
                         AutoPilotFloatingChip(
                             autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
+                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }
@@ -1560,9 +1573,11 @@ private fun RootZenExitChromePreview(
             .testTag("zen_exit_chrome_preview"),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-            tonalElevation = 4.dp,
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1581,9 +1596,11 @@ private fun RootZenExitChromePreview(
                 )
             }
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-            tonalElevation = 6.dp,
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -2406,7 +2423,7 @@ internal fun HeaderActionIcons(
                     .minimumInteractiveComponentSize()
                     .clip(voiceShape)
                     .background(voiceContainerColor, voiceShape)
-                    .border(BorderStroke(1.dp, voiceBorderColor), voiceShape)
+                    .border(LocalLinkpointLook.current.borderStroke(voiceBorderColor), voiceShape)
                     .audioClickable(
                         role = Role.Button,
                         onClick = { showVoiceControls = true },
@@ -2427,12 +2444,12 @@ internal fun HeaderActionIcons(
     }
 
     // Anchor 1: Compact L$ Balance pill
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.extraLarge,
-        color = lp.hudScrim,
-        border = BorderStroke(1.dp, cs.primary),
-        modifier =
-        Modifier
+        containerColor = lp.hudScrim,
+        borderColor = cs.primary,
+        modifier = Modifier
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
@@ -2772,10 +2789,10 @@ internal fun HeaderActionIcons(
 
                     // Switch Alt & Quick Actions
                     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                        border = BorderStroke(LocalLinkpointLayout.current.borderWidth, cs.outlineVariant.copy(alpha = 0.5f)),
+                        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2820,7 +2837,7 @@ internal fun HeaderActionIcons(
                         showAccountHub = false
                         showLogoutConfirm = true
                     },
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.65f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier =
                     Modifier
@@ -3300,7 +3317,7 @@ private fun PolishedGlassShell(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         shape = MaterialTheme.shapes.large,
-                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
+                        border = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), width = chromeRuleWidth),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         applySystemBarPadding = false,
@@ -3977,7 +3994,8 @@ private fun LcarsSplitFrameShell(
                 }
 
                 // Main content viewport nestled inside the LCARS elbow (or full-width on compact)
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
                     modifier =
                     Modifier
                         .weight(1f)
@@ -3989,9 +4007,10 @@ private fun LcarsSplitFrameShell(
                     } else {
                         RoundedCornerShape(layout.cornerMedium)
                     },
-                    color = cs.surface,
+                    containerColor = cs.surface,
                     contentColor = cs.onSurface,
                     border = chromeBorder,
+                    useDefaultBorder = false,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                 ) {
@@ -4000,9 +4019,12 @@ private fun LcarsSplitFrameShell(
             }
 
             if (!state.isWide && !imeVisible) {
-                Surface(
-                    color = cs.surface,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    shape = RectangleShape,
+                    containerColor = cs.surface,
                     border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
+                    useDefaultBorder = false,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     modifier =
@@ -4209,9 +4231,7 @@ private fun MetroPivotShell(
                                 ) {
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontSize = 30.sp,
-                                        lineHeight = 34.sp,
+                                        style = MaterialTheme.typography.headlineLarge,
                                         fontWeight = FontWeight.Light,
                                         letterSpacing = (-0.5).sp,
                                         color = if (active) cs.onBackground else lp.mutedTabOnBackground,
@@ -4754,7 +4774,7 @@ private fun OrbitalHudShell(
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
                     shape = capsuleShape,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.4f)),
+                    border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.4f), width = chromeRuleWidth),
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     containerModifier = Modifier
@@ -4792,7 +4812,7 @@ private fun OrbitalHudShell(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         shape = capsuleShape,
-                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.45f)),
+                        border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.45f), width = chromeRuleWidth),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         applySystemBarPadding = false,

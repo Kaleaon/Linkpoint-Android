@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,11 +43,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +73,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +92,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -112,9 +109,12 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -203,16 +203,17 @@ fun CrashDetectedDialog(
             )
         }
         if (showTrace) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = report.stackTrace.ifBlank { report.message },
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     ),
                     color = cs.onSurface,
                     modifier = Modifier.padding(8.dp),
@@ -798,7 +799,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_capture_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_auto_save_title),
                         summary = stringResource(R.string.shell_bug_report_auto_save_summary),
@@ -806,7 +807,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { host.bugReporter.setAutoSaveToDownloadsEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_save_downloads_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_auto_upload_title),
                         summary = stringResource(R.string.shell_bug_report_auto_upload_summary),
@@ -994,7 +995,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { includeFull3dScene = it },
                         modifier = Modifier.testTag("manual_bug_include_scene_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_attach_snapshot_title),
                         summary = if (activeSnapshot != null) {
@@ -1056,9 +1057,9 @@ fun DiagnosticsAndBugReportsContent(
                         }
                     }
                     if (includeSnapshotAttachment && activeSnapshot != null) {
-                        Surface(
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                        ThemedSurface(
+                            containerColor = cs.surfaceContainerLowest,
+                            borderColor = cs.outlineVariant,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1127,19 +1128,11 @@ fun DiagnosticsAndBugReportsContent(
                                                 ctx.getString(R.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(R.string.shell_bug_report_manual_general) })
                                             }
                                         }
-                                        val created = host.bugReporter.captureEvent(
-                                            severity = BugReportSeverity.USER_FEEDBACK,
+                                        val created = captureManualBugReportEvent(
+                                            host = host,
                                             title = cleanTitle,
-                                            message = notesSnap.ifBlank { cleanTitle },
-                                            userNotes = notesSnap,
-                                            sceneReportMarkdown = bundle.sceneReportMarkdown,
-                                            sceneObjectCount = bundle.sceneObjectCount,
-                                            sceneDrawnCount = bundle.sceneDrawnCount,
-                                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
-                                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
-                                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
-                                            snapshotMimeType = bundle.snapshot?.mimeType,
-                                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                                            notes = notesSnap,
+                                            bundle = bundle,
                                         )
                                         statusNotice = if (created != null) {
                                             host.bugReporter.uploadReportByIdNow(created.id).message
@@ -1191,6 +1184,7 @@ fun DiagnosticsAndBugReportsContent(
                                         summary = titleSnap,
                                         notes = notesSnap,
                                         sceneReportMarkdown = bundle.sceneReportMarkdown,
+                                        sceneReportJson = bundle.sceneReportJson,
                                         sceneObjectCount = bundle.sceneObjectCount,
                                         sceneDrawnCount = bundle.sceneDrawnCount,
                                         snapshotJpegBytes = bundle.snapshot?.jpegBytes,
@@ -1248,6 +1242,7 @@ fun DiagnosticsAndBugReportsContent(
                                             summary = titleSnap,
                                             notes = notesSnap,
                                             sceneReportMarkdown = bundle.sceneReportMarkdown,
+                                            sceneReportJson = bundle.sceneReportJson,
                                             sceneObjectCount = bundle.sceneObjectCount,
                                             sceneDrawnCount = bundle.sceneDrawnCount,
                                             snapshotJpegBytes = bundle.snapshot?.jpegBytes,
@@ -1301,19 +1296,11 @@ fun DiagnosticsAndBugReportsContent(
                                                 ctx.getString(R.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(R.string.shell_bug_report_saved_title_fallback) })
                                             }
                                         }
-                                        host.bugReporter.captureEvent(
-                                            severity = BugReportSeverity.USER_FEEDBACK,
+                                        val _ = captureManualBugReportEvent(
+                                            host = host,
                                             title = cleanTitle,
-                                            message = notesSnap.ifBlank { cleanTitle },
-                                            userNotes = notesSnap,
-                                            sceneReportMarkdown = bundle.sceneReportMarkdown,
-                                            sceneObjectCount = bundle.sceneObjectCount,
-                                            sceneDrawnCount = bundle.sceneDrawnCount,
-                                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
-                                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
-                                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
-                                            snapshotMimeType = bundle.snapshot?.mimeType,
-                                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                                            notes = notesSnap,
+                                            bundle = bundle,
                                         )
                                         manualTitle = ""
                                         manualNotes = ""
@@ -1562,7 +1549,7 @@ private fun MobileFilamatStatusPanel(
                         )
                         Text(
                             text = rec.name,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             color = if (hasError) cs.error else cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1631,7 +1618,7 @@ private fun BugReportCard(
             Text(
                 text = detailBody,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 ),
                 color = cs.onSurface,
             )
@@ -1728,9 +1715,10 @@ private fun BugReportCard(
                 }
                 val previewBmp = decodedBitmap
                 if (previewBmp != null || !decodeFinished) {
-                    Surface(
-                        color = cs.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLowest,
+                        borderColor = cs.outlineVariant,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1767,16 +1755,17 @@ private fun BugReportCard(
                 }
             }
             if (report.stackTrace.isNotBlank()) {
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = report.stackTrace.take(4000),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -1800,9 +1789,10 @@ private fun BugReportCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                 )
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1811,7 +1801,7 @@ private fun BugReportCard(
                     Text(
                         text = report.sceneReportMarkdown.take(12_000),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -1835,7 +1825,7 @@ private fun BugReportCard(
                     text = breadcrumbsHeader + "\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
                         "• [${it.category}] ${it.message}"
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurfaceVariant,
                 )
             }
@@ -2020,9 +2010,10 @@ fun MeshAssetIntegrityScannerPanel(
         }
 
         if (summary != null) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
             ) {
@@ -2033,7 +2024,7 @@ fun MeshAssetIntegrityScannerPanel(
                     Text(
                         text = stringResource(R.string.shell_bug_report_total_scanned_healthy_flagged, summary.totalAssetsScanned, summary.healthyCount, summary.flaggedCount),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = if (summary.flaggedCount > 0) cs.error else extra.ok,
@@ -2045,7 +2036,7 @@ fun MeshAssetIntegrityScannerPanel(
                             summary.invertedUvsCount,
                             summary.negativeScalingCount,
                         ),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurface,
                     )
                 }
@@ -2195,9 +2186,10 @@ private fun MeshAssetReportRow(
     val extra = LocalLinkpoint.current
     val borderColor = if (report.isHealthy) cs.outlineVariant else cs.error
 
-    Surface(
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, borderColor),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = borderColor,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
@@ -2255,7 +2247,7 @@ private fun MeshAssetReportRow(
                             report.totalVertices,
                             report.totalTriangles,
                         ),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurfaceVariant,
                     )
                 }
@@ -2274,7 +2266,7 @@ private fun MeshAssetReportRow(
                 color = if (report.isHealthy) extra.ok else cs.error,
             )
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 val extraMeshDetail = (
                     report.bindShapeDeterminant?.let {
                         " · Bind-Shape Det: ${LocaleFormatters.formatDecimal(it, decimals = 3)}"
@@ -2304,7 +2296,7 @@ private fun MeshAssetReportRow(
                         LocaleFormatters.formatDecimal(report.objectScale.z, decimals = 3),
                         extraMeshDetail,
                     ) + invertedRepeatSuffix,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurface,
                 )
                 for (f in report.faceReports) {
@@ -2332,7 +2324,7 @@ private fun MeshAssetReportRow(
                             LocaleFormatters.formatDecimal(f.uvMax[1], decimals = 2),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
                         color = if (faceFlagged) cs.error else cs.onSurfaceVariant,
                     )
@@ -2544,10 +2536,11 @@ private fun TelemetryMetricTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier = modifier,
     ) {
         Column(
@@ -2564,7 +2557,7 @@ private fun TelemetryMetricTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = accent,
@@ -2574,3 +2567,24 @@ private fun TelemetryMetricTile(
         }
     }
 }
+
+private fun captureManualBugReportEvent(
+    host: ViewerHost,
+    title: String,
+    notes: String,
+    bundle: ViewerHost.CapturedWorldSceneBundle,
+): BugReport? = host.bugReporter.captureEvent(
+    severity = BugReportSeverity.USER_FEEDBACK,
+    title = title,
+    message = notes.ifBlank { title },
+    userNotes = notes,
+    sceneReportMarkdown = bundle.sceneReportMarkdown,
+    sceneReportJson = bundle.sceneReportJson,
+    sceneObjectCount = bundle.sceneObjectCount,
+    sceneDrawnCount = bundle.sceneDrawnCount,
+    snapshotJpegBytes = bundle.snapshot?.jpegBytes,
+    snapshotWidthPx = bundle.snapshot?.width ?: 0,
+    snapshotHeightPx = bundle.snapshot?.height ?: 0,
+    snapshotMimeType = bundle.snapshot?.mimeType,
+    snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+)

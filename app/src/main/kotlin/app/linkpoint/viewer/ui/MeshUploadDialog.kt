@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,7 +73,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,7 +105,9 @@ import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -1291,7 +1291,7 @@ fun AssetUploadScreen(
                     val quote = when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error("Mesh packaging incomplete")
+                                ?: error(ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete))
                             val resources = MeshUploadEncoder.buildAssetResources(
                                 model = mesh.parsedModel,
                                 llMeshBytes = mesh.llMeshBytes,
@@ -2082,7 +2082,7 @@ private fun UploadStudioHeaderBalancePill(
                     AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
                 ),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontFeatureSettings = "tnum",
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -2382,7 +2382,7 @@ private fun UploadStudioResponsivePanes(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 sourcePane()
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 metadataPane()
             }
         }

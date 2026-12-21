@@ -45,6 +45,8 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -266,6 +268,7 @@ class PhototoolsTabsAndCaptureBarComposeTest {
     fun lookTabGroupsStudioPortraitAndBackdropSeparatelyFromGlesQualityOverrides() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        runBlocking { host.renderBackendProbeJob?.cancelAndJoin() }
         host.renderEngineBackend.value = RenderEngineBackend.OPENGL_ES
         host.renderBackendStatus.value = RenderBackendStatus(
             requestedBackend = RenderEngineBackend.OPENGL_ES,
@@ -549,6 +552,7 @@ class PhototoolsTabsAndCaptureBarComposeTest {
     fun lookTabSectionTitleDoesNotCrowdOutBackendCapabilityBadgeAt360dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        runBlocking { host.renderBackendProbeJob?.cancelAndJoin() }
         val prevStatus = host.renderBackendStatus.value
         val testPacks = listOf(
             LayoutPacks.ALL.first { it.key == "win95" },

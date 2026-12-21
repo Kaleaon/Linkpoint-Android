@@ -1,9 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -13,7 +21,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MediaEntry
@@ -22,13 +34,19 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -279,5 +297,128 @@ class BuildStudioMediaComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("build_media_remove_cancel").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("build_media_remove_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "+es")
+    fun compact360DpComfortableDensityAnd2xFontScaleWrapMediaActionsInsideCard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val obj = SimObject(
+            localId = 105L,
+            fullId = UUID.randomUUID(),
+            textures = defaultTextureEntry(hasMedia = true),
+            mediaEntries = listOf(MediaEntry(homeUrl = "https://shop.example.org", widthPx = 1024, heightPx = 512)),
+        )
+        val comfortableLayout = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = comfortableLayout) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        ThemedToolPanel(
+                            title = "Media",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                                BuildStudioMediaSection(
+                                    host = app.host,
+                                    liveObject = obj,
+                                    faceIdx = 0,
+                                    faceCount = 6,
+                                    textureEntry = defaultTextureEntry(hasMedia = true),
+                                    capabilities = mapOf("ObjectMedia" to "https://sim.example.org/cap/ObjectMedia"),
+                                    isConnected = true,
+                                    canModifyObject = true,
+                                    disconnectedMsg = "Disconnected",
+                                    readOnlyMsg = "Read-only",
+                                    onTextureEntryUpdated = { _, _ -> },
+                                    onStatus = { _, _ -> },
+                                    onSceneVersionRefresh = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val cardBounds = composeRule.onNodeWithTag("build_media_summary_card").getUnclippedBoundsInRoot()
+        val tags = listOf("build_media_apply", "build_media_align_uv", "build_media_remove")
+        val boundsByTag = tags.associateWith { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo()
+            val _ = node.assertIsDisplayed()
+            assertButtonTextNotClippedOrEllipsized(tag, node)
+            node.getUnclippedBoundsInRoot()
+        }
+
+        for ((tag, bounds) in boundsByTag) {
+            assertTrue(
+                "Expected $tag left (${bounds.left}) >= card left (${cardBounds.left})",
+                bounds.left >= cardBounds.left - 0.5.dp,
+            )
+            assertTrue(
+                "Expected $tag right (${bounds.right}) <= card right (${cardBounds.right})",
+                bounds.right <= cardBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Expected $tag width >= 48.dp, was ${bounds.width}",
+                bounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected $tag height >= 48.dp, was ${bounds.height}",
+                bounds.height >= 48.dp,
+            )
+        }
+
+        val applyBounds = boundsByTag.getValue("build_media_apply")
+        val alignBounds = boundsByTag.getValue("build_media_align_uv")
+        val removeBounds = boundsByTag.getValue("build_media_remove")
+        val pairs = listOf(
+            "apply vs align" to (applyBounds to alignBounds),
+            "apply vs remove" to (applyBounds to removeBounds),
+            "align vs remove" to (alignBounds to removeBounds),
+        )
+        for ((name, pair) in pairs) {
+            val (a, b) = pair
+            val horizontalOverlap = a.left < b.right - 0.5.dp && b.left < a.right - 0.5.dp
+            val verticalOverlap = a.top < b.bottom - 0.5.dp && b.top < a.bottom - 0.5.dp
+            assertFalse("Expected no overlap for $name: a=$a, b=$b", horizontalOverlap && verticalOverlap)
+        }
+
+        assertTrue(
+            "Expected media action buttons to wrap onto multiple rows at 360dp COMFORTABLE 2.0x " +
+                "(card=$cardBounds, apply=$applyBounds, align=$alignBounds, remove=$removeBounds)",
+            alignBounds.top >= applyBounds.bottom - 0.5.dp || removeBounds.top >= applyBounds.bottom - 0.5.dp,
+        )
+    }
+
+    private fun assertButtonTextNotClippedOrEllipsized(
+        label: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        val layout = results.first()
+        val lastLine = layout.lineCount - 1
+        assertFalse(
+            "Expected $label not to ellipsize or clip horizontally " +
+                "(lines=${layout.lineCount}, size=${layout.size}, " +
+                "lineRight=${layout.getLineRight(lastLine)}, " +
+                "didOverflowHeight=${layout.didOverflowHeight}, " +
+                "ellipsized=${layout.isLineEllipsized(lastLine)})",
+            layout.isLineEllipsized(lastLine) ||
+                layout.didOverflowHeight ||
+                layout.getLineRight(lastLine) > layout.size.width.toFloat() + 0.5f,
+        )
     }
 }

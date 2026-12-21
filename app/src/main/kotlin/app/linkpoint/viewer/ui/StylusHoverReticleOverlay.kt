@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -30,6 +29,8 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.roundToInt
 
 /** Live stylus hover cursor state rendered above `ProjectedWorldLabelOverlay` on `WorldScreen`. */
@@ -152,12 +153,12 @@ internal fun StylusHoverReticleOverlay(
             val maxRightEdgePx = maxWidthPx - safeRightPx - marginPx
             val maxBottomEdgePx = maxHeightPx - safeBottomPx - marginPx
 
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.chipShape,
-                color = cs.surfaceContainerHigh.copy(alpha = 0.94f),
+                containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
                 border = BorderStroke(1.dp, reticleColor.copy(alpha = 0.85f)),
-                shadowElevation = 4.dp,
                 modifier = Modifier
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)

@@ -429,8 +429,8 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                 composeRule.waitForIdle()
                 assertTrue("Expected 5th SetScriptRunning packet from inline toggle", sim.awaitSetRunningCount(5))
                 assertEquals(Triple(objId, s1.itemId, true), sim.setRunningCalls[4])
-                val _ = composeRule.onNodeWithText("LSL Script · Running", substring = true).assertExists()
-                val _ = composeRule.onNodeWithText("LSL Script · Stopped", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("Script · Running", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("Script · Stopped", substring = true).assertExists()
 
                 // 6. Inline Reset on the second script row resets that single script.
                 val secondReset = composeRule.onAllNodesWithTag("contents_script_reset")[1]
@@ -477,7 +477,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         }
 
         // Connected with null runStatus -> shows checking status and disables toggle (not an enabled Play button).
-        val _ = composeRule.onNodeWithText("LSL Script · Checking status…", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Script · Checking status…", substring = true).assertExists()
         val _ = composeRule.onNodeWithTag("contents_script_toggle_running")
             .assertIsNotEnabled()
             .assertWidthIsAtLeast(48.dp)
@@ -487,7 +487,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         // Disconnected with null runStatus -> shows unknown status and keeps toggle disabled.
         connected = false
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("LSL Script · Status unknown", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Script · Status unknown", substring = true).assertExists()
         val _ = composeRule.onNodeWithTag("contents_script_toggle_running")
             .assertIsNotEnabled()
             .assertContentDescriptionEquals("Script status unknown")
@@ -496,7 +496,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         connected = true
         statusMap = mapOf((objId to script.itemId) to ScriptRunStatus(objId, script.itemId, running = false, mono = true))
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("LSL Script · Stopped", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Script · Stopped", substring = true).assertExists()
         val _ = composeRule.onNodeWithTag("contents_script_toggle_running")
             .assertIsEnabled()
             .assertContentDescriptionEquals("Run script")

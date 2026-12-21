@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryMediaPreviewCoreTest {
     private val tone: ByteArray = javaClass.getResourceAsStream("/mock/tone.ogg")!!.readBytes()
-    private val cap = "http://sim.test/ViewerAsset"
+    private val cap = "https://sim.test/ViewerAsset"
 
     @Test
     fun soundFetcherFetchReturnsDurationAndForceRetryBypassesCooldown() = runBlocking {

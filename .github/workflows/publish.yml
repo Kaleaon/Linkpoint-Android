@@ -171,6 +171,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache
@@ -178,12 +179,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-release-
-            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up ccache
@@ -274,13 +272,6 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
-
-      - name: Save shared Gradle build cache
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (publish-release)
         if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
@@ -395,6 +386,8 @@ jobs:
       - name: Set up Android SDK 37
         id: android-sdk
         uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
 
       - name: Compute version for this publish
         id: version
@@ -412,6 +405,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (wear-release)
@@ -419,9 +413,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-release-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-wear-release-
             gradle-build-cache-v2-${{ runner.os }}-wear-test-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -486,13 +479,6 @@ jobs:
             wear/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
-      - name: Save shared Gradle build cache (wear-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-release-${{ github.sha }}-${{ github.run_attempt }}
-
       - name: Verify Wear OS release APK signature and prepare SHA-256 checksum
         id: wear-apk
         env:
@@ -545,7 +531,6 @@ jobs:
     concurrency:
       group: publish-release-main
       cancel-in-progress: false
-    environment: production-release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -833,18 +818,37 @@ jobs:
             ASSETS+=("$NATIVE_SYMBOLS_PATH" "$NATIVE_SYMBOLS_SHA256_PATH")
           fi
 
+          GH_ERR_FILE="$(mktemp)"
+          trap 'rm -f "$GH_ERR_FILE"' EXIT
+          report_gh_release_403() {
+            local rc=$?
+            if [ -s "$GH_ERR_FILE" ]; then
+              cat "$GH_ERR_FILE" >&2
+              if grep -qiE '(HTTP 403|403 Forbidden|Resource not accessible by integration)' "$GH_ERR_FILE"; then
+                echo "ERROR: GitHub Release API returned HTTP 403. Verify repository Settings -> Actions -> General -> Workflow permissions allows GITHUB_TOKEN write access and that no repository or organization policy restricts contents: write." >&2
+              fi
+            fi
+            return "$rc"
+          }
+
           # Phase 1: Create draft release or update existing draft metadata.
           if [ "$RELEASE_STATE" = "missing" ]; then
+            : > "$GH_ERR_FILE"
+            {
             gh release create "$RELEASE_TAG" \
               --draft \
               --target "$COMMIT_SHA" \
               --title "$RELEASE_TITLE" \
               --notes-file release-body.md
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           elif [ "$RELEASE_STATE" = "draft" ]; then
+            : > "$GH_ERR_FILE"
+            {
             gh release edit "$RELEASE_TAG" \
               --target "$COMMIT_SHA" \
               --title "$RELEASE_TITLE" \
               --notes-file release-body.md
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           elif [ "$RELEASE_STATE" = "partial_published" ]; then
             echo "Repairing existing published release ${RELEASE_TAG}; skipping draft creation."
           else
@@ -887,7 +891,13 @@ jobs:
 
           # Phase 3: Promote the draft release (or update --latest when repairing a partial release).
           if [ "$RELEASE_STATE" = "partial_published" ]; then
+            : > "$GH_ERR_FILE"
+            {
             gh release edit "$RELEASE_TAG" --latest="${IS_LATEST}"
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           else
+            : > "$GH_ERR_FILE"
+            {
             gh release edit "$RELEASE_TAG" --draft=false --latest="${IS_LATEST}"
+            } 2>"$GH_ERR_FILE" || report_gh_release_403
           fi

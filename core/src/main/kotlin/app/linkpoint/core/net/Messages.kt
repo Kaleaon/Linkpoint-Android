@@ -1370,6 +1370,9 @@ object Messages {
     /** Query an object's scripted L$ pay buttons and default price (RequestPayPrice, Low 161). */
     fun requestPayPrice(objectId: UUID): Outgoing = Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
 
+    /** Destination-is-group flag for `MoneyTransferRequest` (`TRANSACTION_FLAG_DEST_GROUP` in `lltransactionflags.h`). */
+    const val TRANSACTION_FLAG_DEST_GROUP = 2
+
     /** Pay L$ to an object or resident (MoneyTransferRequest, Low 311). */
     fun moneyTransferRequest(
         agentId: UUID,
@@ -1378,12 +1381,13 @@ object Messages {
         amount: Int,
         transactionType: Int = 5008, // TRANS_PAY_OBJECT (5001 for gift)
         description: String = "",
+        flags: Int = 0,
     ): Outgoing = Outgoing(
         Msg.MoneyTransferRequest,
         agentData(agentId, sessionId)
             .uuid(agentId)
             .uuid(destId)
-            .u8(0)
+            .u8(flags)
             .s32(amount)
             .u8(0)
             .u8(0)

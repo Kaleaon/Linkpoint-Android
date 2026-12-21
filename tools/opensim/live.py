@@ -736,7 +736,7 @@ def run_workload_profile(profile_name, args, work_dir=None):
     target_work = work_dir or WORK
     shutil.rmtree(target_work, ignore_errors=True)
     os.makedirs(target_work, exist_ok=True)
-    report_dir = args.report_dir or os.path.join(WORK, "reports")
+    report_dir = os.path.abspath(args.report_dir) if args.report_dir else os.path.join(WORK, "reports")
     os.makedirs(report_dir, exist_ok=True)
     report_path = os.path.join(report_dir, f"{profile_name}.json")
 
@@ -822,7 +822,7 @@ def main(argv=None):
         rc, _, _ = run_workload_profile(a.profile, a)
         sys.exit(rc)
     if a.all_profiles:
-        report_dir = a.report_dir or os.path.join(WORK, "reports")
+        report_dir = os.path.abspath(a.report_dir) if a.report_dir else os.path.join(WORK, "reports")
         os.makedirs(report_dir, exist_ok=True)
         summary = {"seed": a.seed, "profiles": {}}
         overall_rc = 0

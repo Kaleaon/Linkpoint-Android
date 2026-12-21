@@ -52,7 +52,7 @@ class SoundAssetTest {
 
     // ---- SoundFetcher ----------------------------------------------------------------------------
 
-    private val cap = "http://sim.test/ViewerAsset"
+    private val cap = "https://sim.test/ViewerAsset"
 
     @Test fun aSoundIsDownloadedThroughTheViewerAssetCapabilityAndChecked() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }

@@ -194,6 +194,7 @@ class SharedMediaSheetAccessibilityComposeTest {
         val _ = composeRule.onNodeWithTag("shared_media_status_banner")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         composeRule.onNodeWithTag("shared_media_banner_retry").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_action_open_external").assertDoesNotExist()
         val dismissBtn = composeRule.onNodeWithTag("shared_media_banner_dismiss")
         val _ = dismissBtn
             .assertExists()

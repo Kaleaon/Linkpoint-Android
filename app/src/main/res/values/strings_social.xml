@@ -1,4 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Camera access for live face puppeteering</string>
+    <string name="camera_permission_recovery_passthrough_body">Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.</string>
+    <string name="camera_permission_recovery_passthrough_title">Camera access for Camera Passthrough</string>
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_pose_title">Camera access for pose capture</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
@@ -368,6 +372,8 @@
     <string name="outfits_worn_attachment_touch_desc">Trigger attachment scripts or resizer menu</string>
     <string name="outfits_worn_attachment_touch_failed">Could not touch %1$s.</string>
     <string name="outfits_worn_attachment_touched">Touched %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Layer %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Required body part</string>
     <string name="radar_action_derender">Derender</string>
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
@@ -979,6 +985,7 @@
     <string name="social_people_see_online">See Online</string>
     <string name="social_people_status_unknown">Status unknown</string>
     <string name="social_people_stop">Stop</string>
+    <string name="social_people_stopped_following">Stopped following</string>
     <string name="social_people_tap_radar_teleport">Tap Radar: Teleport</string>
     <string name="social_people_tap_radar_walk_to">Tap Radar: Walk To</string>
     <string name="social_people_this_resident_fallback">this resident</string>

@@ -163,6 +163,13 @@ if len(args) >= 3 and args[0] == "release":
         sys.exit(0)
 
     if sub == "create":
+        if state.get("fail_create_403"):
+            save()
+            sys.stderr.write(
+                "HTTP 403: Resource not accessible by integration "
+                "(https://api.github.com/repos/Kaleaon/Linkpoint-Android/releases)\\n"
+            )
+            sys.exit(1)
         if tag in releases:
             save()
             sys.stderr.write(f"release already exists: {tag}\\n")
@@ -184,6 +191,13 @@ if len(args) >= 3 and args[0] == "release":
         sys.exit(0)
 
     if sub == "edit":
+        if state.get("fail_edit_403"):
+            save()
+            sys.stderr.write(
+                "HTTP 403: Resource not accessible by integration "
+                "(https://api.github.com/repos/Kaleaon/Linkpoint-Android/releases/1)\\n"
+            )
+            sys.exit(1)
         if tag not in releases:
             save()
             sys.stderr.write(f"release not found: {tag}\\n")
@@ -830,7 +844,19 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         steps = json.loads(proc.stdout)
 
         expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        expected_key = "gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}"
+        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}"
+
+        setup_gradle_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1, "Expected exactly one setup-gradle step")
+        self.assertIs(
+            setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
+            True,
+            "publish.yml build job must set setup-gradle cache-read-only: true",
+        )
 
         restore_steps = [
             s for s in steps
@@ -845,7 +871,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
         ]
         self.assertEqual(len(restore_steps), 1, "Expected exactly one build-cache-1 restore step")
-        self.assertEqual(len(save_steps), 1, "Expected exactly one build-cache-1 save step")
+        self.assertEqual(len(save_steps), 0, "publish.yml build job must not save build-cache-1")
 
         # Must not use combined actions/cache@ for build-cache-1 or cache .gradle/configuration-cache.
         for step in steps:
@@ -864,28 +890,17 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             )
 
         restore = restore_steps[0]
-        save = save_steps[0]
         self.assertEqual(restore.get("id"), "restore-build-cache")
         self.assertEqual(restore["with"]["key"], expected_key)
-        self.assertEqual(save["with"]["key"], expected_key)
 
         restore_keys = [line.strip() for line in restore["with"]["restore-keys"].splitlines() if line.strip()]
         self.assertEqual(
             restore_keys,
             [
-                "gradle-build-cache-v2-${{ runner.os }}-release-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-lint-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-test-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
         )
-
-        save_if = str(save.get("if") or "")
-        self.assertIn("always()", save_if)
-        self.assertIn("!cancelled()", save_if)
-        self.assertIn("github.event_name != 'pull_request'", save_if)
-        self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
 
         ccache_restores = [
             s for s in steps
@@ -1095,7 +1110,30 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 "publish.yml build-wear job runs with production signing secrets and must not cache .gradle/configuration-cache",
             )
 
-    def test_build_and_release_jobs_target_production_release_environment(self) -> None:
+        setup_gradle_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1)
+        self.assertIs(
+            setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
+            True,
+            "publish.yml build-wear job must set setup-gradle cache-read-only: true",
+        )
+        wear_build_cache_saves = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/save@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(
+            len(wear_build_cache_saves),
+            0,
+            "publish.yml build-wear job must not save build-cache-1",
+        )
+
+    def test_build_jobs_target_production_release_and_release_job_is_decoupled(self) -> None:
         ruby_script = (
             'require "yaml"; require "json"; '
             'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
@@ -1109,7 +1147,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         )
         jobs = json.loads(proc.stdout)
 
-        for job_name in ("build", "build-wear", "release"):
+        for job_name in ("build", "build-wear"):
             with self.subTest(job=job_name):
                 job = jobs[job_name]
                 raw_env = job.get("environment")
@@ -1126,6 +1164,20 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 )
 
         release_job = jobs["release"]
+        self.assertNotIn(
+            "environment",
+            release_job,
+            "publish.yml jobs.release must not bind an environment so GITHUB_TOKEN can publish releases",
+        )
+        self.assertEqual(
+            release_job.get("needs"),
+            ["verify", "build", "build-wear"],
+        )
+        self.assertEqual(
+            release_job.get("if"),
+            "github.ref == 'refs/heads/main'",
+            "publish.yml jobs.release must remain guarded by if: github.ref == 'refs/heads/main'",
+        )
         self.assertEqual(
             release_job.get("concurrency"),
             {"group": "publish-release-main", "cancel-in-progress": False},
@@ -1134,6 +1186,63 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             release_job.get("permissions"),
             {"contents": "write", "attestations": "write", "id-token": "write"},
         )
+        release_steps = release_job.get("steps") or []
+        checkout_steps = [
+            s for s in release_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(
+            checkout_steps,
+            [],
+            "publish.yml jobs.release must remain workspace-isolated without actions/checkout",
+        )
+        self.assertNotRegex(
+            json.dumps(release_job),
+            r"\bsecrets\s*(?:\.|\[)",
+            "publish.yml jobs.release must remain secret-free",
+        )
+
+    def test_publish_release_prints_403_diagnostic_on_create_and_edit_failure(self) -> None:
+        cases = (
+            ("create_403", "missing", {"releases": {}, "latest_tag": None, "commits": {}, "fail_create_403": True}),
+            (
+                "edit_draft_403",
+                "draft",
+                {
+                    "releases": {"v2.0.0.251": {"isDraft": True, "isLatest": False, "assets": []}},
+                    "latest_tag": None,
+                    "commits": {},
+                    "fail_edit_403": True,
+                },
+            ),
+            (
+                "promote_403",
+                "missing",
+                {"releases": {}, "latest_tag": None, "commits": {}, "fail_edit_403": True},
+            ),
+        )
+        for label, release_state, initial_state in cases:
+            with self.subTest(case=label):
+                workdir, _state_file, base_env = self._setup_workspace(
+                    run_number=251,
+                    initial_state=initial_state,
+                    include_native_symbols=False,
+                )
+                metadata = self._run_metadata(workdir, base_env)
+                (workdir / "release-body.md").write_text("Test release notes\n", encoding="utf-8")
+                env = self._env_with_metadata(base_env, metadata, 251)
+                env.update({
+                    "RELEASE_TAG": "v2.0.0.251",
+                    "RELEASE_TITLE": f"Linkpoint {metadata['version_name']}",
+                    "IS_LATEST": "true",
+                    "RELEASE_STATE": release_state,
+                })
+
+                proc, _ = self._run_step("Publish GitHub Release", workdir, env)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("Resource not accessible by integration", proc.stderr)
+                self.assertIn("Workflow permissions", proc.stderr)
+                self.assertIn("GITHUB_TOKEN", proc.stderr)
 
     def test_prepare_release_notes_gates_override_notice_on_failure_outcome(self) -> None:
         cases = [

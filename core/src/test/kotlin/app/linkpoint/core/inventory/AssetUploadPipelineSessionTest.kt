@@ -55,7 +55,7 @@ class AssetUploadPipelineSessionTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Upload",
         lastName = "Tester",
         regionX = 256000,
@@ -135,32 +135,32 @@ class AssetUploadPipelineSessionTest {
         ): HttpResponse {
             calls += RecordedCall(url, body)
             return when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "NewFileAgentInventory" to "http://sim.test/upload",
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
+                            "NewFileAgentInventory" to "https://sim.test/upload",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/upload" -> HttpResponse(
+                "https://sim.test/upload" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
                             "state" to "upload",
-                            "uploader" to "http://sim.test/upload/step2",
+                            "uploader" to "https://sim.test/upload/step2",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/upload/step2" -> HttpResponse(
+                "https://sim.test/upload/step2" -> HttpResponse(
                     200,
                     Llsd.toXml(step2Response()).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val folders = req["folders"] as? List<*> ?: emptyList<Any?>()
                     val fid = (folders.firstOrNull() as? Map<*, *>)?.get("folder_id") as UUID
@@ -296,7 +296,7 @@ class AssetUploadPipelineSessionTest {
             // 2. Plain-text notecard gets wrapped in Linden text version 2 before step 2
             val noteResult = session.uploadNotecardAsset("Readme", "Hello Second Life".toByteArray(Charsets.UTF_8))
             assertEquals(notecardsId, noteResult.folderId)
-            val noteStep2 = calls.last { it.url == "http://sim.test/upload/step2" }.body!!
+            val noteStep2 = calls.last { it.url == "https://sim.test/upload/step2" }.body!!
             val noteText = noteStep2.toString(Charsets.UTF_8)
             assertTrue("Notecard should be wrapped in Linden v2 format", noteText.startsWith("Linden text version 2"))
             assertEquals("Hello Second Life", NotecardParser.extractBodyText(noteStep2))
@@ -317,7 +317,7 @@ class AssetUploadPipelineSessionTest {
             """.trimIndent().toByteArray(Charsets.UTF_8)
             val animResult = session.uploadAnimationAsset("Wave", bvh)
             assertEquals(animationsId, animResult.folderId)
-            val animStep2 = calls.last { it.url == "http://sim.test/upload/step2" }.body!!
+            val animStep2 = calls.last { it.url == "https://sim.test/upload/step2" }.body!!
             val decodedAnim = AnimDecoder.decode(animStep2)
             assertEquals(1, decodedAnim.version)
             assertEquals("mPelvis", decodedAnim.joints.first().name)

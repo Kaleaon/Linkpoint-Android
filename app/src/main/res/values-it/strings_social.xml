@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e trasmettere le espressioni facciali dal vivo al tuo avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accesso alla fotocamera per espressioni facciali dal vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e usare il passthrough fotocamera negli Strumenti foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accesso alla fotocamera per passthrough fotocamera</string>
     <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
     <string name="camera_permission_recovery_pose_title">Accesso alla fotocamera per acquisizione pose</string>
     <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
@@ -386,6 +390,8 @@
     <string name="outfits_worn_attachment_touch_desc">Attiva gli script dell\'accessorio o il menu di ridimensionamento</string>
     <string name="outfits_worn_attachment_touch_failed">Impossibile toccare %1$s.</string>
     <string name="outfits_worn_attachment_touched">%1$s toccato.</string>
+    <string name="outfits_worn_layer">%1$s · Livello %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte del corpo richiesta</string>
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>
@@ -1025,6 +1031,7 @@
     <string name="social_people_see_online">Vedi stato online</string>
     <string name="social_people_status_unknown">Stato sconosciuto</string>
     <string name="social_people_stop">Ferma</string>
+    <string name="social_people_stopped_following">Hai smesso di seguire</string>
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>
     <string name="social_people_this_resident_fallback">questo residente</string>

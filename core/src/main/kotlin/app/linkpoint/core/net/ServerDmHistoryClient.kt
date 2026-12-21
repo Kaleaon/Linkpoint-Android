@@ -324,6 +324,7 @@ object ServerDmHistoryClient {
         maxResponseBytes: Int = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
     ): List<ServerDmConversationSummary>? {
         val resp = try {
+            val _ = EndpointPolicy.requireHttpsOrLoopback(conversationsUrl)
             val _ = endpointPolicy.validateUrl(conversationsUrl, allowUnresolvedHost = true)
             http.get(
                 url = conversationsUrl,
@@ -369,6 +370,7 @@ object ServerDmHistoryClient {
         val body = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
 
         val resp = try {
+            val _ = EndpointPolicy.requireHttpsOrLoopback(historyUrl)
             val _ = endpointPolicy.validateUrl(historyUrl, allowUnresolvedHost = true)
             http.post(
                 url = historyUrl,

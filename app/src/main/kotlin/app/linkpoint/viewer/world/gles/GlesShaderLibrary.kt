@@ -3494,6 +3494,7 @@ internal class GlesShaderLibrary(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     shadowDetail: Int = 1,
     private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
+    private val useEs3TerrainShader: Boolean = preferEs3,
 ) {
     private val programs = HashMap<GlesShaderProgramId, GlesProgram>()
     private val attempted = HashSet<GlesShaderProgramId>()
@@ -3593,6 +3594,9 @@ internal class GlesShaderLibrary(
         return compiled
     }
 
+    /** True when [id] should compile its GLSL ES 3.0 variant rather than the lightweight ES 2.0 variant. */
+    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || useEs3TerrainShader)
+
     /** Non-compiling lookup for capability checks or diagnostics. */
     fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
 
@@ -3636,7 +3640,7 @@ internal class GlesShaderLibrary(
         }
 
         val t0 = SystemClock.elapsedRealtime()
-        if (preferEs3) {
+        if (shouldUseEs3Program(id)) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val (handle, err) = linkPair(id, es3)
             if (handle != 0) {

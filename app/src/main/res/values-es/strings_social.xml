@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y transmitir expresiones faciales en directo a tu avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Acceso a la cámara para expresión facial en directo</string>
+    <string name="camera_permission_recovery_passthrough_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y usar el fondo de cámara en directo en Herramientas de foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Acceso a la cámara para cámara en directo</string>
     <string name="camera_permission_recovery_pose_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y capturar poses corporales y expresiones faciales en directo.</string>
     <string name="camera_permission_recovery_pose_title">Acceso a la cámara para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y tomar fotos de texturas.</string>
@@ -386,6 +390,8 @@
     <string name="outfits_worn_attachment_touch_desc">Activar scripts del accesorio o menú de tamaño</string>
     <string name="outfits_worn_attachment_touch_failed">No se pudo tocar %1$s.</string>
     <string name="outfits_worn_attachment_touched">Se tocó %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Capa %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte del cuerpo requerida</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
@@ -1025,6 +1031,7 @@
     <string name="social_people_see_online">Ver en línea</string>
     <string name="social_people_status_unknown">Estado desconocido</string>
     <string name="social_people_stop">Para.</string>
+    <string name="social_people_stopped_following">Dejaste de seguir</string>
     <string name="social_people_tap_radar_teleport">Tocar radar: Teletransportar</string>
     <string name="social_people_tap_radar_walk_to">Tocar radar: Caminar hacia</string>
     <string name="social_people_this_resident_fallback">este residente</string>

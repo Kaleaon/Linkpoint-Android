@@ -203,6 +203,34 @@ class WorldLagMeterComposeRobolectricTest {
     }
 
     @Test
+    fun circuitPingAndLossFallbackEvaluatesNetworkSeverityWhenSimPingIsAbsent() {
+        val nowMs = 60_000L
+        val liveNoPingTelemetry = sampleServerLagTelemetry(nowMs = nowMs).copy(
+            pingRttMs = null,
+            packetLossRatio = 0f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldLagMeterOverlay(
+                    worldStats = sampleWorldStats(),
+                    simTelemetry = liveNoPingTelemetry,
+                    regionName = "Sandbox",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = false,
+                    nowMsOverride = nowMs,
+                    circuitPingRttMs = 450L,
+                    circuitPacketLossRatio = 0.08f,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.CRITICAL.name))
+    }
+
+    @Test
     fun showLagMeterPreferenceDefaultsFalseAndPersists() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val prefs = Prefs(context)

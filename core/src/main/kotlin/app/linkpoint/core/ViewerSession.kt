@@ -3262,7 +3262,13 @@ class ViewerSession(
         meanCollisionCooldowns.clear()
     }
 
+    internal fun validateUploaderUrl(uploaderUrl: String) {
+        val _ = EndpointPolicy.requireHttpsOrLoopback(uploaderUrl)
+        val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
+    }
+
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
+        val _ = EndpointPolicy.requireHttpsOrLoopback(base)
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
@@ -3309,6 +3315,20 @@ class ViewerSession(
                 } else {
                     enqueueEnvironmentRetry(base, parcelLocalId, generation)
                 }
+            } catch (e: IllegalArgumentException) {
+                if (environmentBaseUrl == base) environmentBaseUrl = null
+                errorRecoveryManager?.logTelemetry(
+                    "environment",
+                    "ENV_FETCH_BLOCKED",
+                    "ExtEnvironment blocked by transport policy: ${e.message}",
+                )
+            } catch (e: EndpointBlockedException) {
+                if (environmentBaseUrl == base) environmentBaseUrl = null
+                errorRecoveryManager?.logTelemetry(
+                    "environment",
+                    "ENV_FETCH_BLOCKED",
+                    "ExtEnvironment blocked by endpoint policy: ${e.message}",
+                )
             } catch (_: Exception) {
                 enqueueEnvironmentRetry(base, parcelLocalId, generation)
             }
@@ -6287,6 +6307,17 @@ class ViewerSession(
                             loginRaw = login?.raw,
                         ) ?: return@launch
                         publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
+                        if (seedResult.droppedCleartextCount > 0) {
+                            val detail =
+                                "Remote grids require HTTPS for capabilities; blocked ${seedResult.droppedCleartextCount} insecure capability URL(s)."
+                            errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = detail,
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(detail),
+                                ),
+                            )
+                        }
                         if (goneRefreshes == 0) {
                             replayPendingGroupSessions()
                         }
@@ -6491,6 +6522,17 @@ class ViewerSession(
                                                     )
                                                     if (updated != null) {
                                                         publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
+                                                        if (fetchedResult.droppedCleartextCount > 0) {
+                                                            val detail =
+                                                                "Remote grids require HTTPS for capabilities; blocked ${fetchedResult.droppedCleartextCount} insecure capability URL(s)."
+                                                            errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
+                                                            _notices.tryEmit(
+                                                                ViewerNotice.Error(
+                                                                    text = detail,
+                                                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(detail),
+                                                                ),
+                                                            )
+                                                        }
                                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                                     }
                                                 }
@@ -6610,6 +6652,7 @@ class ViewerSession(
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         _capabilities.value = emptyMap()
                         environmentBaseUrl = null
+                        _capabilitiesSettled.value = true
                         errorRecoveryManager?.logTelemetry(
                             "caps",
                             "CAPS_FETCH_GONE",
@@ -10298,20 +10341,28 @@ class ViewerSession(
 
     /**
      * Activate multiple gestures in batched `ActivateGestures` packets (chunked at 255 entries),
-     * skipping trashed or unresolved targets, updating [_activeGestures], and loading their assets
-     * asynchronously. Returns the subset of [items] that were activated.
+     * skipping trashed or unresolved targets, updating [_activeGestures], loading their assets
+     * asynchronously, and optionally syncing non-library items to the Current Outfit Folder when
+     * [syncCof] is `true`. Returns the subset of [items] that were activated.
      */
-    fun activateGesturesBatch(items: Collection<InventoryItem>): List<InventoryItem> = gestureHandler.activateGesturesBatch(items)
+    fun activateGesturesBatch(
+        items: Collection<InventoryItem>,
+        syncCof: Boolean = true,
+    ): List<InventoryItem> = gestureHandler.activateGesturesBatch(items, syncCof = syncCof)
 
     private fun cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
 
     fun deactivateGesture(itemId: UUID) = gestureHandler.deactivateGesture(itemId)
 
     /**
-     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries)
-     * and remove them from [_activeGestures].
+     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries),
+     * resolving inventory link targets, removing them from [_activeGestures], and optionally
+     * removing matching Current Outfit Folder links when [syncCof] is `true`.
      */
-    fun deactivateGesturesBatch(itemIds: Collection<UUID>) = gestureHandler.deactivateGesturesBatch(itemIds)
+    fun deactivateGesturesBatch(
+        itemIds: Collection<UUID>,
+        syncCof: Boolean = true,
+    ) = gestureHandler.deactivateGesturesBatch(itemIds, syncCof = syncCof)
 
     fun playGesture(gesture: ActiveGesture) = gestureHandler.playGesture(gesture)
 
@@ -13158,6 +13209,7 @@ class ViewerSession(
                 ?: "Notecard upload denied by region."
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val payload = NotecardParser.encodeLindenNotecard(plainText, resolvedEmbeddedItemsBlock)
         val step2 = http.post(
             uploader,
@@ -15249,9 +15301,23 @@ class ViewerSession(
         if (validation !is PaymentValidationResult.Valid) {
             return PaymentSubmissionResult.Rejected(validation)
         }
-        val cleanDescription = if (isResident) PaymentValidator.sanitizeDescription(description) else ""
         val txType = if (isResident) PaymentValidator.TRANS_GIFT else PaymentValidator.TRANS_PAY_OBJECT
         val resolvedName = names[targetId]?.takeIf { it.isNotBlank() } ?: targetName.ifBlank { "—" }
+        val resolvedObjectName = names[targetId]?.takeIf { it.isNotBlank() }
+            ?: targetName.takeIf { it.isNotBlank() && it != "—" }
+            ?: objectPropertiesBacking[targetId]?.name?.takeIf { it.isNotBlank() }
+        val cleanDescription = if (isResident) {
+            PaymentValidator.sanitizeDescription(description)
+        } else {
+            PaymentValidator.sanitizeDescription(
+                description.takeIf { it.isNotBlank() } ?: resolvedObjectName.orEmpty(),
+            )
+        }
+        val isGroupOwned = !isResident && (
+            targetId in _groupOwnedObjects.value ||
+                ObjectPermissionsLogic.isGroupOwned(objectPropertiesBacking[targetId])
+            )
+        val flags = if (isGroupOwned) Messages.TRANSACTION_FLAG_DEST_GROUP else 0
         val resolvedOwner = if (isResident) null else (knownObjectOwnerName(targetId) ?: ownerName?.takeIf { it.isNotBlank() })
         val notice = PaymentNotice(
             id = nextId(),
@@ -15266,7 +15332,17 @@ class ViewerSession(
             timestampMs = clock(),
         )
         _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
-        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, validation.amount, txType, cleanDescription))
+        circuit!!.send(
+            Messages.moneyTransferRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                destId = targetId,
+                amount = validation.amount,
+                transactionType = txType,
+                description = cleanDescription,
+                flags = flags,
+            ),
+        )
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         val noteSuffix = if (cleanDescription.isNotBlank()) " ($cleanDescription)" else ""
         system("Paid L$ ${validation.amount} to $resolvedName$noteSuffix")
@@ -17186,6 +17262,7 @@ class ViewerSession(
                     if (uploader == null) {
                         null
                     } else {
+                        validateUploaderUrl(uploader)
                         val step2 = uploadSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
                             http.post(
@@ -19746,7 +19823,7 @@ class ViewerSession(
                 }
             }
             if (gesturesToDeactivate.isNotEmpty()) {
-                deactivateGesturesBatch(gesturesToDeactivate)
+                deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
             }
         }
 
@@ -19798,7 +19875,7 @@ class ViewerSession(
                     }
 
                     appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
-                        activateGesturesBatch(effectiveGestureItems)
+                        activateGesturesBatch(effectiveGestureItems, syncCof = false)
                     } else {
                         emptyList()
                     }
@@ -20261,7 +20338,7 @@ class ViewerSession(
                 }
 
                 if (gesturesToDeactivate.isNotEmpty()) {
-                    deactivateGesturesBatch(gesturesToDeactivate)
+                    deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
                 }
             },
             shouldRunCofSync = { cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty()) },
@@ -24222,9 +24299,14 @@ class ViewerSession(
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        val expectedCircuit = circuit!!
+        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
         scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
+        // Refill the invalidated contents list once the simulator has had a
+        // chance to process MoveTaskInventory; an immediate request could race
+        // it and cache the pre-move contents.
+        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -26935,6 +27017,7 @@ class ViewerSession(
                 ?: state.ifBlank { "Upload denied" }
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val quotedPrice = (m1["upload_price"] as? Number)?.toInt()
             ?: (m1["upload_fee"] as? Number)?.toInt()
             ?: (m1["expected_upload_cost"] as? Number)?.toInt()
@@ -27008,6 +27091,7 @@ class ViewerSession(
     ): AssetUploadResult {
         requireConnected()
         require(payload.isNotEmpty()) { "Encoded asset payload is empty" }
+        validateUploaderUrl(quote.uploaderUrl)
         val step2 = http.post(
             quote.uploaderUrl,
             payload,
@@ -28790,6 +28874,7 @@ class ViewerSession(
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: m1["state"]?.toString() ?: "Script upload denied"
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val step2 = http.post(
             uploader,
             source.toByteArray(Charsets.UTF_8),
@@ -28900,6 +28985,7 @@ class ViewerSession(
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: m1["state"]?.toString() ?: "Script upload denied"
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val step2 = http.post(
             uploader,
             source.toByteArray(Charsets.UTF_8),
@@ -36139,7 +36225,8 @@ class ViewerSession(
         val capUrl = _capabilities.value["SendUserReportWithScreenshot"]?.takeIf { it.isNotBlank() }
 
         if (screenshotBytes != null && capUrl != null) {
-            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            val _ = EndpointPolicy.requireHttpsOrLoopback(capUrl)
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
             val screenshotId = request.screenshotId?.takeUnless { it == Messages.NULL_UUID } ?: UUID.randomUUID()
             val payloadMap = AbuseReportCodec.toLlsdMap(
                 request = request.copy(summary = cleanSummary, details = cleanDetails),
@@ -36163,7 +36250,7 @@ class ViewerSession(
             val m1 = Llsd.parseXml(step1.body).asLlsdMap().orEmpty()
             val uploader = m1["uploader"]?.toString()?.takeIf { it.isNotBlank() }
             if (uploader != null) {
-                endpointPolicy.validateUrl(uploader, allowUnresolvedHost = true)
+                validateUploaderUrl(uploader)
                 val step2 = http.post(
                     uploader,
                     screenshotBytes,

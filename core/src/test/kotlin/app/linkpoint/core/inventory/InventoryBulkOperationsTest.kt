@@ -108,15 +108,15 @@ class InventoryBulkOperationsTest {
         ): HttpResponse {
             calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8))
             return when {
-                url == "http://sim.test/seed" -> {
+                url == "https://sim.test/seed" -> {
                     val caps = mapOf(
-                        "FetchInventoryDescendents2" to "http://sim.test/inv",
-                        "InventoryAPIv3" to "http://sim.test/ais",
+                        "FetchInventoryDescendents2" to "https://sim.test/inv",
+                        "InventoryAPIv3" to "https://sim.test/ais",
                     )
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -223,7 +223,7 @@ class InventoryBulkOperationsTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/ais/") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                url.startsWith("https://sim.test/ais/") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
 
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -289,7 +289,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
                 session.fetchInventoryFolder(childFolderId)
@@ -306,7 +306,7 @@ class InventoryBulkOperationsTest {
                 assertTrue("move failed: ${moveResult.errors}", moveResult.allSucceeded)
                 assertEquals(1, moveResult.succeeded)
                 assertEquals(listOf(1 to 1), progressEvents)
-                val aisMoves = calls.filter { it.url.startsWith("http://sim.test/ais/") }
+                val aisMoves = calls.filter { it.url.startsWith("https://sim.test/ais/") }
                 assertEquals("Only the top-level ancestor folder should be moved", 1, aisMoves.size)
                 assertEquals(destFolderId, session.inventory.value.folders[parentFolderId]?.parentId)
                 assertEquals(parentFolderId, session.inventory.value.folders[childFolderId]?.parentId)
@@ -319,7 +319,7 @@ class InventoryBulkOperationsTest {
                 )
                 assertTrue(trashResult.allSucceeded)
                 assertEquals(1, trashResult.succeeded)
-                assertEquals(1, calls.count { it.url.startsWith("http://sim.test/ais/") })
+                assertEquals(1, calls.count { it.url.startsWith("https://sim.test/ais/") })
                 assertEquals(trashId, session.inventory.value.folders[parentFolderId]?.parentId)
                 assertEquals(parentFolderId, session.inventory.value.folders[childFolderId]?.parentId)
                 assertEquals(childFolderId, session.inventory.value.findItem(childNoCopyItemId)?.parentId)
@@ -340,7 +340,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(trashId)
                 session.fetchInventoryFolder(trashedChildId)
@@ -364,7 +364,7 @@ class InventoryBulkOperationsTest {
                 )
                 assertTrue(deleteResult.allSucceeded)
                 assertEquals(2, deleteResult.succeeded)
-                assertEquals(2, calls.count { it.method == "DELETE" && it.url.startsWith("http://sim.test/ais/") })
+                assertEquals(2, calls.count { it.method == "DELETE" && it.url.startsWith("https://sim.test/ais/") })
                 assertNull(session.inventory.value.folders[trashedParentId])
                 assertNull(session.inventory.value.folders[trashedChildId])
                 assertNull(session.inventory.value.findItem(trashedChildItemId))
@@ -386,7 +386,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
                 session.fetchInventoryFolder(childFolderId)
@@ -499,12 +499,12 @@ class InventoryBulkOperationsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -567,7 +567,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
+                session.connect(buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = extraFolders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                     it["FetchInventoryDescendents2"]
                 }
@@ -617,7 +617,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                     it["FetchInventoryDescendents2"]
                 }
@@ -701,7 +701,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
+                session.connect(buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = extraFolders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                     it["FetchInventoryDescendents2"]
                 }
@@ -812,7 +812,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
+                session.connect(buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = extraFolders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                     it["FetchInventoryDescendents2"]
                 }
@@ -893,7 +893,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                     it["FetchInventoryDescendents2"]
                 }
@@ -976,12 +976,12 @@ class InventoryBulkOperationsTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> HttpResponse(
+            "https://sim.test/seed" -> HttpResponse(
                 200,
-                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
             )
 
-            "http://sim.test/inv" -> {
+            "https://sim.test/inv" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val requested = (req["folders"] as List<*>).map { entry ->
                     (entry as Map<*, *>)["folder_id"] as UUID
@@ -1048,16 +1048,16 @@ class InventoryBulkOperationsTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when {
-            url == "http://sim.test/seed" -> {
+            url == "https://sim.test/seed" -> {
                 val caps = LinkedHashMap<String, String>()
-                caps["FetchInventoryDescendents2"] = "http://sim.test/inv"
+                caps["FetchInventoryDescendents2"] = "https://sim.test/inv"
                 if (includeAisCap) {
-                    caps["InventoryAPIv3"] = "http://sim.test/ais"
+                    caps["InventoryAPIv3"] = "https://sim.test/ais"
                 }
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
 
-            url == "http://sim.test/inv" -> {
+            url == "https://sim.test/inv" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                 val items = folderItems[folderId].orEmpty().mapIndexed { idx, itemId ->
@@ -1100,7 +1100,7 @@ class InventoryBulkOperationsTest {
                 HttpResponse(200, Llsd.toXml(resp).toByteArray())
             }
 
-            url.startsWith("http://sim.test/ais/") -> onAisRequest(method, url)
+            url.startsWith("https://sim.test/ais/") -> onAisRequest(method, url)
 
             else -> HttpResponse(404, ByteArray(0))
         }
@@ -1138,7 +1138,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
 
@@ -1228,7 +1228,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                     it["FetchInventoryDescendents2"]
                 }
@@ -1296,7 +1296,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
 
@@ -1379,7 +1379,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(notecardsId)
 
@@ -1449,7 +1449,7 @@ class InventoryBulkOperationsTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
 

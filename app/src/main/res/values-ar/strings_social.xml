@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
+    <string name="camera_permission_recovery_live_face_title">الوصول إلى الكاميرا لتحريك الوجه المباشر</string>
+    <string name="camera_permission_recovery_passthrough_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من استخدام تمرير الكاميرا في أدوات التصوير.</string>
+    <string name="camera_permission_recovery_passthrough_title">الوصول إلى الكاميرا لتمرير الكاميرا</string>
     <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
     <string name="camera_permission_recovery_pose_title">الوصول إلى الكاميرا لالتقاط الوضعيات</string>
     <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
@@ -443,6 +447,8 @@
     <string name="outfits_worn_attachment_touch_desc">تشغيل نصوص الملحق أو قائمة تغيير الحجم</string>
     <string name="outfits_worn_attachment_touch_failed">تعذر لمس %1$s.</string>
     <string name="outfits_worn_attachment_touched">تم لمس %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · الطبقة %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · جزء جسم مطلوب</string>
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
@@ -1172,6 +1178,7 @@
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
     <string name="social_people_status_unknown">الحالة غير معروفة</string>
     <string name="social_people_stop">توقف</string>
+    <string name="social_people_stopped_following">توقّف عن المتابعة</string>
     <string name="social_people_tap_radar_teleport">الضغط على الرادار: انتقال فوري</string>
     <string name="social_people_tap_radar_walk_to">الضغط على الرادار: المشي إليه</string>
     <string name="social_people_this_resident_fallback">هذا المقيم</string>

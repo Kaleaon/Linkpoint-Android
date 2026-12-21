@@ -14,6 +14,7 @@ Uses only the Python standard library and works with `permissions: contents: rea
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
@@ -24,9 +25,10 @@ from typing import Any
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
 SCHEMA_VERSION = 1
+DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
+DEFAULT_GPU_MODE = "swiftshader_indirect"
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
-    "teleport_pss_soak_*.json",
 )
 # Preserved alias for callers referencing the original single glob constant.
 REPORT_GLOB_PATTERN = REPORT_GLOB_PATTERNS[0]
@@ -36,6 +38,7 @@ STATUS_IMPROVED = "IMPROVED"
 STATUS_NEW = "NEW"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
+STATUS_MISSING = "MISSING"
 
 # Ordered metric definitions: (metric_key, unit, direction, default_min_delta_abs)
 METRIC_SPECS: tuple[tuple[str, str, str, float], ...] = (
@@ -43,16 +46,22 @@ METRIC_SPECS: tuple[tuple[str, str, str, float], ...] = (
     ("peakNativeAndGraphicsPssKb", "KB", "lower_is_better", 16_384.0),
     ("slopeKbPerCycle", "KB/cycle", "lower_is_better", 256.0),
     ("medianGrowthKb", "KB", "lower_is_better", 2_048.0),
+    ("uiHiddenTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
     ("backgroundTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
     ("lowMemoryTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
 )
 
 TRIM_STAGE_TO_METRIC = {
+    "TRIM_MEMORY_UI_HIDDEN": "uiHiddenTrimCacheResidencyDeltaBytes",
     "TRIM_MEMORY_BACKGROUND": "backgroundTrimCacheResidencyDeltaBytes",
     "onLowMemory": "lowMemoryTrimCacheResidencyDeltaBytes",
 }
 
-REQUIRED_TRIM_STAGES = frozenset({"TRIM_MEMORY_BACKGROUND", "onLowMemory"})
+REQUIRED_TRIM_STAGES = frozenset({
+    "TRIM_MEMORY_UI_HIDDEN",
+    "TRIM_MEMORY_BACKGROUND",
+    "onLowMemory",
+})
 
 
 def escape_annotation_value(value: str) -> str:
@@ -176,11 +185,16 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
         if metric_key is not None:
             metrics[metric_key] = cache_delta
 
+    for required_stage in sorted(REQUIRED_TRIM_STAGES):
+        if required_stage not in trim_stages:
+            failure_reasons.append(
+                f"{backend}: required trim stage {required_stage} is missing from trimEvaluations"
+            )
+
     suite_name = str(payload.get("suiteName") or "MultiTeleportPssSoakInstrumentationTest")
     overall_passed = plateau_passed and all(
-        trim_stages[stage]["passed"]
+        stage in trim_stages and trim_stages[stage]["passed"]
         for stage in REQUIRED_TRIM_STAGES
-        if stage in trim_stages
     )
 
     return {
@@ -189,72 +203,6 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
         "suiteName": suite_name,
         "backend": backend,
         "regionCount": int(payload.get("regionCount") or 0),
-        "passed": overall_passed,
-        "plateauPassed": plateau_passed,
-        "plateauViolations": plateau_violations,
-        "trimStages": trim_stages,
-        "failureReasons": failure_reasons,
-        "metrics": metrics,
-    }
-
-
-def _normalize_teleport_soak_summary(payload: dict[str, Any], path: str, backend: str) -> dict[str, Any]:
-    plateau = payload.get("plateau")
-    if not isinstance(plateau, dict):
-        raise ValueError(f"Soak summary for backend {backend!r} missing 'plateau' object")
-
-    top_passed = _require_bool(payload, "passed", f"{backend}")
-    plateau_passed = _require_bool(plateau, "passed", f"{backend}.plateau")
-    plateau_violations = [str(v) for v in (plateau.get("failureReasons") or [])]
-
-    metrics: dict[str, float] = {
-        "peakTotalPssKb": _require_finite_number(plateau, "peakTotalPssKb", f"{backend}.plateau"),
-        "slopeKbPerCycle": _require_finite_number(plateau, "postWarmupSlopeKbPerTeleport", f"{backend}.plateau"),
-        "medianGrowthKb": _require_finite_number(plateau, "windowMedianGrowthKb", f"{backend}.plateau"),
-    }
-
-    failure_reasons: list[str] = []
-    if not plateau_passed:
-        if plateau_violations:
-            failure_reasons.extend(plateau_violations)
-        else:
-            failure_reasons.append(f"{backend}: plateau.passed is false")
-
-    trim_stages: dict[str, dict[str, Any]] = {}
-    trim_raw = payload.get("trim")
-    trim_passed = True
-    if trim_raw is not None:
-        if not isinstance(trim_raw, dict):
-            raise ValueError(f"Soak summary for backend {backend!r} has non-object 'trim' field")
-        trim_passed = _require_bool(trim_raw, "passed", f"{backend}.trim")
-        cache_delta_raw = _require_finite_number(trim_raw, "cacheBytesDelta", f"{backend}.trim")
-        # TeleportPssSoakSummary records cacheBytesDelta = after - before (negative on drop);
-        # invert sign to match higher_is_better reclamation bytes.
-        reclaimed_bytes = -cache_delta_raw
-        trim_violations = [str(v) for v in (trim_raw.get("failureReasons") or [])]
-        trim_stages["onLowMemory"] = {
-            "passed": trim_passed,
-            "cacheResidencyDeltaBytes": reclaimed_bytes,
-            "violations": trim_violations,
-        }
-        metrics["lowMemoryTrimCacheResidencyDeltaBytes"] = reclaimed_bytes
-        if not trim_passed:
-            if trim_violations:
-                failure_reasons.extend(trim_violations)
-            else:
-                failure_reasons.append(f"{backend}: trim.passed is false")
-
-    overall_passed = top_passed and plateau_passed and trim_passed
-    if not overall_passed and not failure_reasons:
-        failure_reasons.append(f"{backend}: soak summary passed=false")
-
-    suite_name = "TeleportPssSoakInstrumentationTest"
-    return {
-        "reportKey": f"{suite_name}::{backend}",
-        "file": path,
-        "suiteName": suite_name,
-        "backend": backend,
-        "regionCount": int(payload.get("totalTeleports") or 0),
         "passed": overall_passed,
         "plateauPassed": plateau_passed,
         "plateauViolations": plateau_violations,
@@ -274,10 +222,8 @@ def _normalize_report(payload: Any, path: str) -> dict[str, Any]:
 
     if "plateauEvaluation" in payload:
         return _normalize_memory_soak_report(payload, path, backend)
-    if "plateau" in payload:
-        return _normalize_teleport_soak_summary(payload, path, backend)
     raise ValueError(
-        f"Soak report for backend {backend!r} missing 'plateauEvaluation' or 'plateau' object"
+        f"Soak report for backend {backend!r} missing required 'plateauEvaluation' object"
     )
 
 
@@ -313,6 +259,23 @@ def parse_soak_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any]], l
     return reports, parse_errors, len(json_files)
 
 
+def _require_non_empty_str(container: dict[str, Any], field: str, context: str) -> str:
+    raw = container.get(field)
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"{context} must contain a non-empty string '{field}'")
+    return raw.strip()
+
+
+def _validate_utc_timestamp(raw: str, context: str) -> None:
+    if not (raw.endswith("Z") or raw.endswith("+00:00")):
+        raise ValueError(f"{context} field 'timestampUtc' must be an ISO-8601 UTC timestamp (got {raw!r})")
+    normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
+
+
 def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
     """Strictly validate a PSS soak baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -324,6 +287,15 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
             f"(expected {SCHEMA_VERSION})"
         )
+
+    provenance = data.get("provenance")
+    if not isinstance(provenance, dict):
+        raise ValueError(f"Baseline file {source!r} must contain a 'provenance' JSON object")
+    _require_non_empty_str(provenance, "commitSha", f"Baseline {source!r} provenance")
+    ts_utc = _require_non_empty_str(provenance, "timestampUtc", f"Baseline {source!r} provenance")
+    _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
+    _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
+    _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -417,6 +389,46 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
+    present_backends = {report["backend"] for report in reports.values()}
+
+    if isinstance(baseline_backends, dict):
+        for expected_backend in sorted(baseline_backends.keys()):
+            if expected_backend in present_backends:
+                continue
+            base_backend = baseline_backends.get(expected_backend)
+            if not isinstance(base_backend, dict):
+                base_backend = {}
+            failures.append({
+                "key": expected_backend,
+                "kind": "missing",
+                "message": (
+                    f"Expected PSS soak backend {expected_backend!r} from baseline was missing from this run."
+                ),
+            })
+            for metric_key, unit, direction, _ in METRIC_SPECS:
+                base_val_raw = base_backend.get(metric_key)
+                if (
+                    base_val_raw is None
+                    or isinstance(base_val_raw, bool)
+                    or not isinstance(base_val_raw, (int, float))
+                ):
+                    continue
+                base_val = float(base_val_raw)
+                rows.append({
+                    "key": f"{expected_backend}::{metric_key}",
+                    "backend": expected_backend,
+                    "metric": metric_key,
+                    "unit": unit,
+                    "direction": direction,
+                    "baseline": base_val,
+                    "actual": None,
+                    "deltaPct": None,
+                    "regressionPct": None,
+                    "status": STATUS_MISSING,
+                    "softThresholdPct": default_soft,
+                    "hardThresholdPct": default_hard,
+                })
+
     for report_id in sorted(reports.keys()):
         report = reports[report_id]
         backend = report["backend"]
@@ -433,13 +445,44 @@ def compare_against_baseline(
             base_backend = {}
 
         for metric_key, unit, direction, spec_min_abs in METRIC_SPECS:
-            if metric_key not in report["metrics"]:
-                continue
-            actual = float(report["metrics"][metric_key])
             base_val_raw = base_backend.get(metric_key)
+            has_base_val = (
+                base_val_raw is not None
+                and not isinstance(base_val_raw, bool)
+                and isinstance(base_val_raw, (int, float))
+            )
             key = f"{report_id}::{metric_key}"
 
-            if base_val_raw is None or isinstance(base_val_raw, bool) or not isinstance(base_val_raw, (int, float)):
+            if metric_key not in report["metrics"]:
+                if has_base_val:
+                    base_val = float(base_val_raw)
+                    rows.append({
+                        "key": key,
+                        "backend": report_id,
+                        "metric": metric_key,
+                        "unit": unit,
+                        "direction": direction,
+                        "baseline": base_val,
+                        "actual": None,
+                        "deltaPct": None,
+                        "regressionPct": None,
+                        "status": STATUS_MISSING,
+                        "softThresholdPct": default_soft,
+                        "hardThresholdPct": default_hard,
+                    })
+                    failures.append({
+                        "key": key,
+                        "kind": "missing",
+                        "message": (
+                            f"Expected PSS soak metric {key} "
+                            f"(baseline={_fmt_num(base_val, unit)}) was missing from this run."
+                        ),
+                    })
+                continue
+
+            actual = float(report["metrics"][metric_key])
+
+            if not has_base_val:
                 rows.append({
                     "key": key,
                     "backend": report_id,
@@ -528,8 +571,17 @@ def build_baseline_document(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    provenance_commit_sha: str | None = None,
+    provenance_timestamp_utc: str | None = None,
+    provenance_device_profile: str | None = None,
+    provenance_gpu_mode: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
+    existing_provenance = (
+        existing_baseline.get("provenance", {})
+        if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("provenance"), dict)
+        else {}
+    )
     existing_min_abs = (
         existing_defaults.get("minDeltaAbs", {})
         if isinstance(existing_defaults.get("minDeltaAbs"), dict)
@@ -561,8 +613,35 @@ def build_baseline_document(
                 entry[metric_key] = round(float(report["metrics"][metric_key]), 2)
         backends[backend] = entry
 
+    commit_sha = (
+        (provenance_commit_sha or "").strip()
+        or os.environ.get("GITHUB_SHA", "").strip()
+        or str(existing_provenance.get("commitSha") or "").strip()
+        or "unknown"
+    )
+    timestamp_utc = (
+        (provenance_timestamp_utc or "").strip()
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    device_profile = (
+        (provenance_device_profile or "").strip()
+        or str(existing_provenance.get("deviceProfile") or "").strip()
+        or DEFAULT_DEVICE_PROFILE
+    )
+    gpu_mode = (
+        (provenance_gpu_mode or "").strip()
+        or str(existing_provenance.get("gpuMode") or "").strip()
+        or DEFAULT_GPU_MODE
+    )
+
     return {
         "schemaVersion": SCHEMA_VERSION,
+        "provenance": {
+            "commitSha": commit_sha,
+            "timestampUtc": timestamp_utc,
+            "deviceProfile": device_profile,
+            "gpuMode": gpu_mode,
+        },
         "defaults": {
             "softThresholdPct": float(
                 soft_threshold_pct
@@ -778,6 +857,31 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Write a refreshed baseline JSON document from the discovered reports to this path.",
     )
     ap.add_argument(
+        "--provenance-commit-sha",
+        default="",
+        help="Git commit SHA to record in provenance.commitSha when using --write-baseline.",
+    )
+    ap.add_argument(
+        "--provenance-timestamp-utc",
+        default="",
+        help="ISO-8601 UTC timestamp to record in provenance.timestampUtc when using --write-baseline.",
+    )
+    ap.add_argument(
+        "--provenance-device-profile",
+        default="",
+        help="Managed device profile (e.g. pixel6Api34Atd) to record in provenance.deviceProfile.",
+    )
+    ap.add_argument(
+        "--provenance-gpu-mode",
+        default="",
+        help="Emulator GPU mode (e.g. swiftshader_indirect) to record in provenance.gpuMode.",
+    )
+    ap.add_argument(
+        "--no-fail-on-regression",
+        action="store_true",
+        help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -825,6 +929,10 @@ def main(argv: list[str] | None = None) -> int:
             existing_baseline=baseline_data,
             soft_threshold_pct=args.soft_threshold_pct,
             hard_threshold_pct=args.hard_threshold_pct,
+            provenance_commit_sha=args.provenance_commit_sha or None,
+            provenance_timestamp_utc=args.provenance_timestamp_utc or None,
+            provenance_device_profile=args.provenance_device_profile or None,
+            provenance_gpu_mode=args.provenance_gpu_mode or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
@@ -859,7 +967,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(markdown)
 
-    if file_count == 0 or parse_errors or comparison["failures"]:
+    blocking_failures = [
+        item
+        for item in comparison["failures"]
+        if not (args.no_fail_on_regression and item.get("kind") == "hard_regression")
+    ]
+    if file_count == 0 or parse_errors or blocking_failures:
         return 1
     return 0
 
