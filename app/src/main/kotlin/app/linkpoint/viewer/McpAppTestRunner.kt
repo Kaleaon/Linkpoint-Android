@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
@@ -138,12 +139,13 @@ object McpAppTestRunner {
                 }
             }
             runCase("security", "world_build_confirmation_floor") {
-                val prevRez = host.mcpPolicy.permissionFor("rez_prim")
-                host.mcpPolicy.setPermission("rez_prim", McpToolPermission.ALLOW)
-                val clamped = host.mcpPolicy.permissionFor("rez_prim")
-                host.mcpPolicy.setPermission("rez_prim", prevRez)
+                // Isolated controller: probing the live policy with setPermission
+                // would silently end the user's Full Control session.
+                val isolated = McpPolicyController()
+                isolated.setPermission("rez_prim", McpToolPermission.ALLOW)
+                val clamped = isolated.permissionFor("rez_prim")
                 if (clamped == McpToolPermission.ASK) {
-                    McpTestStatus.PASS to "Confirmation floor clamped ALLOW -> ASK and restored $prevRez"
+                    McpTestStatus.PASS to "Confirmation floor clamped ALLOW -> ASK (isolated policy)"
                 } else {
                     McpTestStatus.FAIL to "Expected ASK confirmation floor on rez_prim, got $clamped"
                 }

@@ -63,9 +63,13 @@ class McpUiAutomationTest {
             node("0/3", bounds = McpUiBounds(0, 0, 200, 200), clickable = false),
         )
         val diag = computeMcpUiDiagnostics(nodes, windowWidthPx = 1000, windowHeightPx = 1000, density = 1f)
-        assertEquals(1, diag.overlappingPairCount)
-        assertEquals("0/0", diag.overlappingPairs.single().firstNodeId)
-        assertEquals("0/1", diag.overlappingPairs.single().secondNodeId)
+        // Both 0/0 and its child 0/0/0 overlap 0/1 substantially; only their
+        // ancestor pair is excluded, so two pairs count.
+        assertEquals(2, diag.overlappingPairCount)
+        assertEquals(
+            setOf("0/0" to "0/1", "0/0/0" to "0/1"),
+            diag.overlappingPairs.map { it.firstNodeId to it.secondNodeId }.toSet(),
+        )
         assertEquals(4, diag.clickableCount)
     }
 

@@ -13,8 +13,15 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -258,6 +265,7 @@ fun mcpUiRedactionBounds(
 ): List<McpUiRedaction> {
     val out = ArrayList<McpUiRedaction>()
     val seen = HashSet<String>()
+    val byId = nodes.associateBy { it.id }
     for (node in nodes) {
         if (!node.visible || node.bounds.areaPx == 0L) continue
         val reason = when {
@@ -273,9 +281,48 @@ fun mcpUiRedactionBounds(
         }
         if (reason != null && seen.add(node.id)) {
             out += McpUiRedaction(nodeId = node.id, bounds = node.bounds, reason = reason)
+            // A sensitive label (e.g. "Bearer token") usually sits beside its value in a
+            // shared container; the value node itself carries no keyword. Mask the
+            // parent container bounds as well so the revealed value cannot escape.
+            if (reason == "sensitive_keyword") {
+                val parent = byId[node.id.substringBeforeLast('/', "")]
+                if (parent != null && parent.visible && parent.bounds.areaPx > 0L &&
+                    seen.add(parent.id)
+                ) {
+                    out += McpUiRedaction(
+                        nodeId = parent.id,
+                        bounds = parent.bounds,
+                        reason = "sensitive_container",
+                    )
+                }
+            }
         }
     }
     return out
+}
+
+/**
+ * Masks the text of value nodes sitting beside a sensitive label (same parent): the
+ * MCP screen renders a revealed token as a plain text node next to its "token" label,
+ * so keyword checks on the value node alone never fire.
+ */
+fun maskSensitiveSiblingText(nodes: List<McpUiNodeSnapshot>): List<McpUiNodeSnapshot> {
+    fun isSensitiveLabel(node: McpUiNodeSnapshot): Boolean =
+        listOfNotNull(node.text, node.contentDescription, node.hintText, node.testTag)
+            .any { haystack -> SENSITIVE_KEYWORDS.any { haystack.contains(it, ignoreCase = true) } }
+    val sensitiveParents = nodes.filter(::isSensitiveLabel)
+        .map { it.id.substringBeforeLast('/', "") }
+        .filter { it.isNotEmpty() }
+        .toSet()
+    if (sensitiveParents.isEmpty()) return nodes
+    return nodes.map { node ->
+        val parent = node.id.substringBeforeLast('/', "")
+        if (parent in sensitiveParents && !isSensitiveLabel(node) && node.text != null) {
+            node.copy(text = "••••••")
+        } else {
+            node
+        }
+    }
 }
 
 fun McpUiNodeSnapshot.toJsonObject(density: Float): JsonObject {
@@ -439,8 +486,12 @@ object McpUiAutomation {
 
     private class LiveNode(
         val snapshot: McpUiNodeSnapshot,
-        val info: AccessibilityNodeInfo,
-    )
+        /** In-process action dispatch (semantics action or View accessibility action). */
+        val perform: (action: Int, arguments: Bundle?) -> Boolean,
+    ) {
+        fun performAction(action: Int): Boolean = perform(action, null)
+        fun performAction(action: Int, arguments: Bundle): Boolean = perform(action, arguments)
+    }
 
     private class CollectedTree(
         val liveNodes: List<LiveNode>,
@@ -477,67 +528,203 @@ object McpUiAutomation {
         )
     }
 
+    /**
+     * In-process tree walk. A locally created [AccessibilityNodeInfo] is unsealed and
+     * has no accessibility connection, so `getChild()`/`performAction()` on it throw;
+     * instead this walks the View hierarchy directly and, for Compose hosts, the
+     * semantics tree (the same nodes TalkBack would see), dispatching actions through
+     * semantics actions or [View.performAccessibilityAction].
+     */
     private fun collectLiveNodes(activity: Activity, maxNodes: Int, maxDepth: Int): CollectedTree {
         val decor = activity.window.decorView
         val density = activity.resources.displayMetrics.density
-        val location = IntArray(2)
-        decor.getLocationOnScreen(location)
-        val root = decor.createAccessibilityNodeInfo()
-            ?: throw IllegalStateException("Accessibility node info is unavailable for the foreground window.")
+        val decorLocation = IntArray(2)
+        decor.getLocationInWindow(decorLocation)
         val out = ArrayList<LiveNode>()
         var truncated = false
-        // Iterative pre-order DFS so id paths ("0/2/1") mirror the visual hierarchy.
-        val stack = ArrayDeque<Triple<AccessibilityNodeInfo, String, Int>>()
-        stack.addLast(Triple(root, "0", 0))
-        while (stack.isNotEmpty()) {
+
+        fun addNode(snapshot: McpUiNodeSnapshot, perform: (Int, Bundle?) -> Boolean): Boolean {
             if (out.size >= maxNodes) {
                 truncated = true
-                break
+                return false
             }
-            val (info, id, depth) = stack.removeLast()
-            val rect = Rect()
-            info.getBoundsInScreen(rect)
+            out += LiveNode(snapshot, perform)
+            return true
+        }
+
+        fun walkSemantics(node: SemanticsNode, id: String, depth: Int) {
+            val config = node.config
+            val boundsInWindow = node.boundsInWindow
             val bounds = McpUiBounds(
-                left = rect.left - location[0],
-                top = rect.top - location[1],
-                right = rect.right - location[0],
-                bottom = rect.bottom - location[1],
+                left = boundsInWindow.left.roundToInt() - decorLocation[0],
+                top = boundsInWindow.top.roundToInt() - decorLocation[1],
+                right = boundsInWindow.right.roundToInt() - decorLocation[0],
+                bottom = boundsInWindow.bottom.roundToInt() - decorLocation[1],
             )
-            val rawText = info.text?.toString()
-            out += LiveNode(
-                snapshot = McpUiNodeSnapshot(
-                    id = id,
-                    depth = depth,
-                    text = if (info.isPassword && rawText != null) "••••••" else rawText,
-                    contentDescription = info.contentDescription?.toString(),
-                    className = info.className?.toString(),
-                    viewIdResourceName = info.viewIdResourceName,
-                    hintText = info.hintText?.toString(),
-                    bounds = bounds,
-                    clickable = info.isClickable,
-                    enabled = info.isEnabled,
-                    focused = info.isFocused,
-                    selected = info.isSelected,
-                    scrollable = info.isScrollable,
-                    checkable = info.isCheckable,
-                    checked = info.isChecked,
-                    visible = info.isVisibleToUser,
-                    password = info.isPassword,
-                    editable = info.isEditable,
-                ),
-                info = info,
+            val isPassword = SemanticsProperties.Password in config
+            val text = config.getOrNull(SemanticsProperties.EditableText)?.text
+                ?: config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
+            val role = config.getOrNull(SemanticsProperties.Role)
+            val toggleState = config.getOrNull(SemanticsProperties.ToggleableState)
+            val snapshot = McpUiNodeSnapshot(
+                id = id,
+                depth = depth,
+                text = if (isPassword && text != null) "••••••" else text,
+                contentDescription = config.getOrNull(SemanticsProperties.ContentDescription)
+                    ?.joinToString(" "),
+                className = role?.name,
+                viewIdResourceName = config.getOrNull(SemanticsProperties.TestTag),
+                hintText = null,
+                bounds = bounds,
+                clickable = SemanticsActions.OnClick in config ||
+                    SemanticsActions.OnLongClick in config,
+                enabled = SemanticsProperties.Disabled !in config,
+                focused = config.getOrNull(SemanticsProperties.Focused) == true,
+                selected = config.getOrNull(SemanticsProperties.Selected) == true,
+                scrollable = SemanticsActions.ScrollBy in config,
+                checkable = toggleState != null,
+                checked = toggleState == ToggleableState.On,
+                visible = bounds.width > 0 && bounds.height > 0,
+                password = isPassword,
+                editable = SemanticsProperties.EditableText in config,
             )
-            if (depth >= maxDepth) {
-                if (info.childCount > 0) truncated = true
-                continue
+            val perform: (Int, Bundle?) -> Boolean = { action, arguments ->
+                when (action) {
+                    AccessibilityNodeInfo.ACTION_CLICK ->
+                        config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
+
+                    AccessibilityNodeInfo.ACTION_LONG_CLICK ->
+                        config.getOrNull(SemanticsActions.OnLongClick)?.action?.invoke() == true
+
+                    AccessibilityNodeInfo.ACTION_FOCUS,
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                    -> config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() == true
+
+                    AccessibilityNodeInfo.ACTION_SET_TEXT -> {
+                        val value = arguments?.getCharSequence(
+                            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                        )?.toString()
+                        val setText = config.getOrNull(SemanticsActions.SetText)?.action
+                        value != null && setText != null &&
+                            setText(AnnotatedString(value))
+                    }
+
+                    AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id,
+                    -> config.getOrNull(SemanticsActions.ScrollBy)?.action
+                        ?.invoke(0f, bounds.height.coerceAtLeast(1).toFloat()) == true
+
+                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id,
+                    -> config.getOrNull(SemanticsActions.ScrollBy)?.action
+                        ?.invoke(0f, -bounds.height.coerceAtLeast(1).toFloat()) == true
+
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id ->
+                        config.getOrNull(SemanticsActions.ScrollBy)?.action
+                            ?.invoke(-bounds.width.coerceAtLeast(1).toFloat(), 0f) == true
+
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id ->
+                        config.getOrNull(SemanticsActions.ScrollBy)?.action
+                            ?.invoke(bounds.width.coerceAtLeast(1).toFloat(), 0f) == true
+
+                    else -> false
+                }
             }
-            for (childIndex in info.childCount - 1 downTo 0) {
-                val child = info.getChild(childIndex) ?: continue
-                stack.addLast(Triple(child, "$id/$childIndex", depth + 1))
+            if (!addNode(snapshot, perform)) return
+            if (depth >= maxDepth) {
+                if (node.children.isNotEmpty()) truncated = true
+                return
+            }
+            node.children.forEachIndexed { index, child ->
+                walkSemantics(child, "$id/$index", depth + 1)
             }
         }
+
+        fun semanticsOwnerOf(view: View): SemanticsOwner? {
+            // AndroidComposeView is internal; its semanticsOwner is the public
+            // SemanticsOwner interface. Reflection is the in-process route to the
+            // same tree an accessibility service would receive.
+            if (!view.javaClass.name.contains("AndroidComposeView")) return null
+            return runCatching {
+                val method = view.javaClass.methods.firstOrNull { it.name == "getSemanticsOwner" }
+                    ?: view.javaClass.getDeclaredMethod("getSemanticsOwner")
+                        .apply { isAccessible = true }
+                method.invoke(view) as? SemanticsOwner
+            }.getOrNull()
+        }
+
+        fun walkView(view: View, id: String, depth: Int) {
+            val owner = semanticsOwnerOf(view)
+            if (owner != null) {
+                walkSemantics(owner.rootSemanticsNode, id, depth)
+                return
+            }
+            val info = runCatching { view.createAccessibilityNodeInfo() }.getOrNull()
+            val rect = Rect()
+            info?.getBoundsInScreen(rect)
+            val screenLocation = IntArray(2)
+            decor.getLocationOnScreen(screenLocation)
+            val bounds = if (info != null && !rect.isEmpty) {
+                McpUiBounds(
+                    left = rect.left - screenLocation[0],
+                    top = rect.top - screenLocation[1],
+                    right = rect.right - screenLocation[0],
+                    bottom = rect.bottom - screenLocation[1],
+                )
+            } else {
+                val loc = IntArray(2)
+                view.getLocationInWindow(loc)
+                McpUiBounds(
+                    left = loc[0] - decorLocation[0],
+                    top = loc[1] - decorLocation[1],
+                    right = loc[0] - decorLocation[0] + view.width,
+                    bottom = loc[1] - decorLocation[1] + view.height,
+                )
+            }
+            val rawText = info?.text?.toString()
+            val snapshot = McpUiNodeSnapshot(
+                id = id,
+                depth = depth,
+                text = if (info?.isPassword == true && rawText != null) "••••••" else rawText,
+                contentDescription = info?.contentDescription?.toString()
+                    ?: view.contentDescription?.toString(),
+                className = info?.className?.toString() ?: view.javaClass.name,
+                viewIdResourceName = info?.viewIdResourceName,
+                hintText = info?.hintText?.toString(),
+                bounds = bounds,
+                clickable = info?.isClickable ?: view.isClickable,
+                enabled = info?.isEnabled ?: view.isEnabled,
+                focused = info?.isFocused ?: view.isFocused,
+                selected = info?.isSelected ?: view.isSelected,
+                scrollable = info?.isScrollable ?: false,
+                checkable = info?.isCheckable ?: false,
+                checked = info?.isChecked ?: false,
+                visible = view.visibility == View.VISIBLE && view.width > 0 && view.height > 0,
+                password = info?.isPassword ?: false,
+                editable = info?.isEditable ?: false,
+            )
+            if (!addNode(snapshot) { action, arguments ->
+                    view.performAccessibilityAction(action, arguments)
+                }
+            ) {
+                return
+            }
+            if (depth >= maxDepth) {
+                if (view is ViewGroup && view.childCount > 0) truncated = true
+                return
+            }
+            if (view is ViewGroup) {
+                for (index in 0 until view.childCount) {
+                    walkView(view.getChildAt(index), "$id/$index", depth + 1)
+                }
+            }
+        }
+
+        walkView(decor, "0", 0)
+        val masked = maskSensitiveSiblingText(out.map { it.snapshot })
+        val liveNodes = out.mapIndexed { index, live -> LiveNode(masked[index], live.perform) }
         return CollectedTree(
-            liveNodes = out,
+            liveNodes = liveNodes,
             truncated = truncated,
             windowWidthPx = decor.width,
             windowHeightPx = decor.height,
@@ -766,7 +953,7 @@ object McpUiAutomation {
                     notFound(action, request.selector)
                 } else {
                     val live = collected.liveNodes.first { it.snapshot.id == match.id }
-                    val performed = live.info.performAction(
+                    val performed = live.performAction(
                         if (longPress) {
                             AccessibilityNodeInfo.ACTION_LONG_CLICK
                         } else {
@@ -840,8 +1027,8 @@ object McpUiAutomation {
             val match = findMcpUiNode(collected.liveNodes.map { it.snapshot }, request.selector)
                 ?: return@withContext notFound("focus", request.selector)
             val live = collected.liveNodes.first { it.snapshot.id == match.id }
-            val performed = live.info.performAction(AccessibilityNodeInfo.ACTION_FOCUS) ||
-                live.info.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+            val performed = live.performAction(AccessibilityNodeInfo.ACTION_FOCUS) ||
+                live.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
             McpUiInteractResult(
                 success = performed,
                 action = "focus",
@@ -903,7 +1090,7 @@ object McpUiAutomation {
                     value,
                 )
             }
-            val performed = live.info.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+            val performed = live.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
             McpUiInteractResult(
                 success = performed,
                 action = "text",
@@ -955,8 +1142,8 @@ object McpUiAutomation {
                 } else {
                     AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
                 }
-                val performed = live.info.performAction(specificAction) ||
-                    live.info.performAction(fallbackAction)
+                val performed = live.performAction(specificAction) ||
+                    live.performAction(fallbackAction)
                 if (performed) {
                     McpUiInteractResult(
                         success = true,

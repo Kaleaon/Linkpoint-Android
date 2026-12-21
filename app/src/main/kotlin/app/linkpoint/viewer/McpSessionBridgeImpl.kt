@@ -5,6 +5,7 @@ import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -434,6 +435,15 @@ class McpSessionBridgeImpl(
             delay(25L)
             waitedMs += 25L
             settled = settledNow()
+        }
+        // requestAppNavigation writes the requested route into the host flows
+        // immediately, so a flow match alone does not prove the UI consumed it
+        // (e.g. requesting CHAT while disconnected leaves the login screen up).
+        // Only call it settled when the session state can actually show the
+        // requested destination; otherwise report settled=false honestly.
+        val disconnected = host.session.state.value != ConnectionState.CONNECTED
+        if (settled && disconnected && effectiveTab != null && effectiveTab != "MORE") {
+            settled = false
         }
         return McpExecutionResult(
             text = buildJsonObject {
@@ -1461,6 +1471,22 @@ class McpSessionBridgeImpl(
                 text = "ui_interact requires 'action': tap, long_press, swipe, scroll, text, back, wait_for, or focus.",
             )
         }
+        // The MCP Agent screen holds the permission/profile/approval controls.
+        // Automated input there would let an agent grant itself Full Control,
+        // so mutating ui_interact actions are refused while it is showing;
+        // wait_for/back stay available for diagnostics and exit.
+        val mcpControlScreenShowing =
+            host.activeMoreSubscreen.value.equals("MCP_AGENT", ignoreCase = true) ||
+                host.activeStartupOverlay.value.equals("MCP_AGENT", ignoreCase = true)
+        if (mcpControlScreenShowing && action in setOf("tap", "long_press", "swipe", "scroll", "text", "focus")) {
+            return McpExecutionResult(
+                isError = true,
+                text = "ui_interact '$action' is refused while the MCP Agent control " +
+                    "screen is showing: permission, profile, and approval controls " +
+                    "are user-only and cannot be driven by automated input. " +
+                    "Navigate away first (navigate_app / back).",
+            )
+        }
         val result = try {
             McpUiAutomation.interact(
                 McpUiInteractRequest(
@@ -1486,7 +1512,13 @@ class McpSessionBridgeImpl(
         }
         var imageBase64: String? = null
         var captureError: String? = null
-        if (arguments.argBoolean("captureAfter") == true) {
+        if (arguments.argBoolean("captureAfter") == true &&
+            host.mcpPolicy.permissionFor("capture_ui") != McpToolPermission.ALLOW
+        ) {
+            captureError = "captureAfter omitted: capture_ui permission is " +
+                host.mcpPolicy.permissionFor("capture_ui").name +
+                " (not ALLOW); ui_interact does not bypass capture_ui approval."
+        } else if (arguments.argBoolean("captureAfter") == true) {
             try {
                 // Let the UI settle one frame-ish beat before capturing the result.
                 delay(150L)
@@ -1546,7 +1578,13 @@ class McpSessionBridgeImpl(
 
         var uiCapture: McpUiCaptureResult? = null
         var uiCaptureError: String? = null
-        if (includeUiCapture) {
+        if (includeUiCapture &&
+            host.mcpPolicy.permissionFor("capture_ui") != McpToolPermission.ALLOW
+        ) {
+            uiCaptureError = "UI capture omitted: capture_ui permission is " +
+                host.mcpPolicy.permissionFor("capture_ui").name +
+                " (not ALLOW); the bundle does not bypass capture_ui approval."
+        } else if (includeUiCapture) {
             try {
                 uiCapture = McpUiAutomation.captureUi(
                     redactSensitive = true,
@@ -1561,7 +1599,12 @@ class McpSessionBridgeImpl(
         }
         var treeJson: JsonObject? = null
         var treeError: String? = null
-        if (includeTree) {
+        if (includeTree &&
+            host.mcpPolicy.permissionFor("get_ui_tree") != McpToolPermission.ALLOW
+        ) {
+            treeError = "UI tree omitted: get_ui_tree permission is " +
+                host.mcpPolicy.permissionFor("get_ui_tree").name + " (not ALLOW)."
+        } else if (includeTree) {
             try {
                 treeJson = McpUiAutomation.uiTree(
                     maxNodes = 600,
@@ -1753,9 +1796,9 @@ class McpSessionBridgeImpl(
                 // Session API takes packed quaternion xyz components, not degrees.
                 val rotation = if (hasRotation) {
                     Vec3(
-                        x = arguments.argFloat("rotationX") ?: 0f,
-                        y = arguments.argFloat("rotationY") ?: 0f,
-                        z = arguments.argFloat("rotationZ") ?: 0f,
+                        x = arguments.argFloat("rotationX") ?: current?.rotation?.x ?: 0f,
+                        y = arguments.argFloat("rotationY") ?: current?.rotation?.y ?: 0f,
+                        z = arguments.argFloat("rotationZ") ?: current?.rotation?.z ?: 0f,
                     )
                 } else {
                     null
