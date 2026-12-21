@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1462,7 +1463,13 @@ private fun LslScriptEditorDialogContent(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .linkpointPoliteStatus()
+                        .then(
+                            if (hasErrorStatus) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            },
+                        )
                         .testTag("lsl_status_banner"),
                 ) {
                     statusText?.let { status ->

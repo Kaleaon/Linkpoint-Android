@@ -2546,11 +2546,11 @@ fun ThemedSelectionActionBar(
 }
 
 /**
- * Shared theme-aware inline status banner applying [Modifier.linkpointPoliteStatus]
- * (`LiveRegionMode.Polite`, default) or [Modifier.linkpointAssertiveAlert]
- * (`LiveRegionMode.Assertive`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
- * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry or
- * override buttons) slots.
+ * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
+ * [Modifier.linkpointPoliteStatus] (`LiveRegionMode.Polite`, default for non-error tones) per
+ * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [trailingAction]
+ * (for inline refresh buttons) and [bottomAction] (for full-width retry or override buttons) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -2559,7 +2559,11 @@ fun ThemedInlineStatusBanner(
     tone: StatusBadgeTone = StatusBadgeTone.ERROR,
     icon: ImageVector? = Icons.Filled.ErrorOutline,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
-    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
+    liveRegionMode: LiveRegionMode = if (tone == StatusBadgeTone.ERROR) {
+        LiveRegionMode.Assertive
+    } else {
+        LiveRegionMode.Polite
+    },
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
 ) {
