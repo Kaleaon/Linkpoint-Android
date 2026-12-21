@@ -1,5 +1,11 @@
 {
   "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "5d3ebb93ee28b4521556ad9e51380f4435b723e6",
+    "timestampUtc": "2026-12-21T19:38:16Z",
+    "deviceProfile": "pixel6Api34Atd",
+    "gpuMode": "swiftshader_indirect"
+  },
   "defaults": {
     "softThresholdPct": 20.0,
     "hardThresholdPct": 50.0,

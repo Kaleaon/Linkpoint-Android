@@ -363,6 +363,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/CODEOWNERS",
             ".githooks/pre-commit",
             ".githooks/pre-push",
+            "gradle/verification-metadata.xml",
         ):
             with self.subTest(ci_helper_path=path):
                 flags = detector.classify_changed_files([path])
@@ -707,6 +708,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/verify_thermal_stability_report.py",
+            ".github/workflows/thermal-stability-baseline-refresh.yml",
             "tools/ci/report_benchmarks.py",
         ):
             with self.subTest(path=path):
@@ -2725,6 +2727,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
         self.assertIn("--suite sparse-baseline", cmp_cmd)
+        self.assertIn("--min-samples 1", cmp_cmd)
 
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
         live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}

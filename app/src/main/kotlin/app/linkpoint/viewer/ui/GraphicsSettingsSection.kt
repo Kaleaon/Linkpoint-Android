@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
@@ -289,7 +288,6 @@ private fun predictivePreloadStatsSuffix(totalMipsDecoded: Long, totalMipsUpgrad
     ""
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GraphicsSettingsPanel(
     host: ViewerHost,
@@ -304,41 +302,41 @@ internal fun GraphicsSettingsPanel(
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
 
-    val skyIbl by host.dynamicSkyIbl.collectAsState()
-    val shadowDetail by host.shadowDetail.collectAsState()
-    val shadowScale by host.shadowResolutionScale.collectAsState()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val antiAliasingMode by host.antiAliasingMode.collectAsState()
-    val ssaoQuality by host.ssaoQuality.collectAsState()
-    val ssrEnabled by host.ssrEnabled.collectAsState()
-    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
-    val bounceLightLevel by host.bounceLightLevel.collectAsState()
-    val adaptiveExposure by host.adaptiveExposure.collectAsState()
-    val auroraSettings by host.auroraSettings.collectAsState()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
-    val lodFactor by host.lodFactor.collectAsState()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
-    val batterySaver by host.batterySaverEnabled.collectAsState()
-    val vsyncMode by host.vsyncMode.collectAsState()
-    val frameRateCap by host.frameRateCap.collectAsState()
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
-    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
-    val renderEngineBackend by host.renderEngineBackend.collectAsState()
-    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
-    val renderBackendStatus by host.renderBackendStatus.collectAsState()
-    val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
-    val vramBudgetMb by host.vramBudgetMb.collectAsState()
-    val maxTextureDimension by host.maxTextureDimension.collectAsState()
-    val maxArc by host.maxAvatarComplexity.collectAsState()
-    val savedPresets by host.savedGraphicsPresets.collectAsState()
-    val stereoPreview by host.stereoPreviewEnabled.collectAsState()
-    val xrIpdMm by host.xrIpdMm.collectAsState()
-    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
+    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
+    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
+    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
+    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
+    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsStateWithLifecycle()
+    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
+    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
+    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
+    val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
+    val xrIpdMm by host.xrIpdMm.collectAsStateWithLifecycle()
+    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsStateWithLifecycle()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
-    val deviceTier by host.deviceTierState.collectAsState()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry, deviceTier) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,
@@ -353,7 +351,7 @@ internal fun GraphicsSettingsPanel(
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
 
-    val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
+    val deviceHardwareProfile by host.deviceHardwareProfile.collectAsStateWithLifecycle()
     val backendLabels = rememberRenderBackendLabels()
     val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
         batterySaverEnabled = batterySaver,

@@ -891,6 +891,8 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_open_folder_action">Ordner öffnen</string>
+    <string name="inventory_open_item_action">Objekt öffnen</string>
     <string name="inventory_picker_root_my_inventory">Mein Inventar</string>
     <string name="inventory_properties_acquired">Erworben</string>
     <string name="inventory_properties_asset_uuid">Asset-UUID</string>
@@ -1371,6 +1373,7 @@
     <string name="outfits_tag_facet_style">Stil</string>
     <string name="outfits_tag_filter_all">Alle Tags</string>
     <string name="outfits_update_in_place_fallback_success">Aktives Outfit aktualisiert</string>
+    <string name="outfits_updating_folder_status">%1$s wird aktualisiert…</string>
     <string name="pay_price_load_failed">Die Region hat keine Zahlungsoptionen für dieses Objekt gemeldet.</string>
     <string name="payment_notices_empty">Keine L$ Zahlungsbenachrichtigungen in dieser Sitzung noch.</string>
     <string name="phototools_action_2d_photo">2D-Foto</string>
