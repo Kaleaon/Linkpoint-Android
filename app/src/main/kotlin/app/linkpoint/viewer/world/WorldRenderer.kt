@@ -224,8 +224,12 @@ data class WorldStats(
     val gpuDurationP50Ms: Float? = null,
     /** Rolling 95th-percentile (p95) GPU duration in milliseconds (`null` when unmeasured). */
     val gpuDurationP95Ms: Float? = null,
+    /** Number of GPU duration samples in the active rolling telemetry window. */
+    val gpuDurationSampleCount: Int = 0,
     /** Explicit GPU duration measurement source (`null` when unmeasured). */
     val gpuDurationSource: String? = null,
+    /** Separated Compose/Activity HWUI `FrameMetrics` telemetry snapshot (`null` when unmeasured). */
+    val uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
     /** Live simulator FPS (`null` when unmeasured). */
     val simFps: Float? = null,
     /** Live simulator time dilation in `[0f, 1f]` (`null` when unmeasured). */
@@ -4785,7 +4789,9 @@ class WorldRenderer(
             gpuDurationMeanMs = snap.gpuDurationMeanMs,
             gpuDurationP50Ms = snap.gpuDurationP50Ms,
             gpuDurationP95Ms = snap.gpuDurationP95Ms,
+            gpuDurationSampleCount = snap.gpuDurationSampleCount,
             gpuDurationSource = snap.gpuDurationSource,
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(snapshot = snap),
             simFps = sim.simFps,
             timeDilation = sim.timeDilation,
             pingRttMs = liveRtt,

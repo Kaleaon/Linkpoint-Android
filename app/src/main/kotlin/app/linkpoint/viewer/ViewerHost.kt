@@ -54,6 +54,7 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
@@ -63,6 +64,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -393,6 +395,7 @@ import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -12589,6 +12592,12 @@ class ViewerHost(
 
     /** Compute an on-demand snapshot of UDP circuit bandwidth, loss, and EventQueue poll latency. */
     fun networkTelemetrySnapshot(): NetworkTelemetry? = session.networkTelemetrySnapshot()
+
+    /** Compute an on-demand snapshot of simulator, UDP circuit, and EventQueueGet diagnostics telemetry. */
+    fun networkDiagnosticsTelemetrySnapshot(): NetworkDiagnosticsTelemetry = SharedSceneDiagnostics.buildNetworkTelemetry(session)
+
+    /** Compute an on-demand snapshot of JPEG 2000 decode latency and texture cache hit-rate telemetry. */
+    fun textureDecodeTelemetrySnapshot(): TextureDecodeTelemetry = SharedSceneDiagnostics.buildTextureDecodeTelemetry(textures)
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
         activeRenderEngineRegistry.register(engine)
