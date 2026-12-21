@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,9 +44,11 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -185,7 +186,7 @@ internal fun SavedOutfitContentsList(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val isFolderLoaded = folderId in inv.loaded
         if (isLoadingContents || !isFolderLoaded) {
             Row(
@@ -237,7 +238,7 @@ internal fun SavedOutfitContentsList(
                 ) {
                     folderContents.forEachIndexed { index, contentItem ->
                         if (index > 0) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
                         val actionState = remember(inv, contentItem, wornWearables, wornAttachmentIds, context) {
                             InventoryActionLogic.resolveSavedOutfitItemActions(

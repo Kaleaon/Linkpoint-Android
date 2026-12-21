@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -133,6 +132,7 @@ import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -1871,7 +1871,7 @@ private fun MinimapOverflowMenuButton(
                 onClick = { onToggleShoutRing(!state.showShoutRing) },
                 modifier = Modifier.testTag("minimap_menu_shout_ring"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_auto_center)) },
                 leadingIcon = {
@@ -1919,7 +1919,7 @@ private fun MinimapOverflowMenuButton(
                 },
                 modifier = Modifier.testTag("minimap_menu_clear_all_marks"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_show_objects)) },
                 leadingIcon = {
@@ -1953,7 +1953,7 @@ private fun MinimapOverflowMenuButton(
                 onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
                 modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_about_land)) },
                 leadingIcon = {
@@ -1976,7 +1976,7 @@ private fun MinimapOverflowMenuButton(
                 },
                 modifier = Modifier.testTag("minimap_menu_world_map"),
             )
-            HorizontalDivider()
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_map_pan_north_cd)) },
                 leadingIcon = {
