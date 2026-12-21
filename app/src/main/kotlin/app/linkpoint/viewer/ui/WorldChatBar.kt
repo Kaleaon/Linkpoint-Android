@@ -106,10 +106,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -1686,15 +1688,11 @@ fun WorldChatBar(
     val shape: Shape = look.inputShape
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
-    val border: BorderStroke = if (
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-    ) {
-        look.borderStroke(Color.Transparent, width = 0.5.dp)
-    } else {
-        look.borderStroke(
-            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-        )
-    }
+    val border: BorderStroke? = resolveWorldChatBarBorder(
+        pack = pack,
+        look = look,
+        inputFocused = inputFocused,
+    )
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
@@ -1997,11 +1995,7 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
             useDefaultBorder = false,
-            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
-                LocalLinkpointLook.current.cardElevation
-            } else {
-                0.dp
-            },
+            tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             modifier = surfaceModifier,
         ) {
             Row(
@@ -2647,12 +2641,40 @@ private fun NearbyChatOverlayStrip(
     }
 }
 
+internal fun resolveWorldChatBarBorder(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    inputFocused: Boolean,
+): BorderStroke? = when {
+    pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
+
+    else -> look.borderStroke(
+        color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+    )
+}
+
+internal fun resolveWorldChatBarTonalElevation(
+    pack: LayoutPack,
+    look: ResolvedLook,
+): Dp = if (
+    pack.navChrome == NavChrome.BOTTOM_DOCK ||
+    pack.navChrome == NavChrome.ORBITAL_HUD ||
+    pack.navChrome == NavChrome.M3_EXPRESSIVE
+) {
+    look.cardElevation
+} else {
+    0.dp
+}
+
 @Composable
 private fun WorldChatMiniFeed(
     lines: List<ChatEntry>,
     translationStates: Map<Long, MessageTranslationState>,
     containerColor: Color,
-    border: BorderStroke,
+    border: BorderStroke?,
     shape: Shape,
     onOpenFullChat: () -> Unit,
     onLinkClick: (uri: String, sender: String) -> Unit,
@@ -2674,6 +2696,7 @@ private fun WorldChatMiniFeed(
         containerColor = containerColor,
         contentColor = cs.onSurface,
         border = border,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("world_chat_feed"),
