@@ -556,6 +556,7 @@ fun WorldScreen(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    onOpenHudLayoutSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
@@ -781,6 +782,7 @@ fun WorldScreen(
         onToggleZen = onToggleZen,
         onFocusChat = onFocusChat,
         onOpenGraphicsSettings = onOpenGraphicsSettings,
+        onOpenHudLayoutSettings = onOpenHudLayoutSettings,
         onOpenMoreDestination = onOpenMoreDestination,
         onOpenWorldMap = onOpenWorldMap,
         isSplitCockpitDocked = isSplitCockpitDocked,
@@ -804,6 +806,7 @@ internal fun WorldScreenHudTestHost(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    onOpenHudLayoutSettings: () -> Unit = {},
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
@@ -848,6 +851,7 @@ internal fun WorldScreenHudTestHost(
             onToggleZen = onToggleZen,
             onFocusChat = onFocusChat,
             onOpenGraphicsSettings = onOpenGraphicsSettings,
+            onOpenHudLayoutSettings = onOpenHudLayoutSettings,
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenWorldMap = onOpenWorldMap,
             isSplitCockpitDocked = isSplitCockpitDocked,
@@ -877,6 +881,7 @@ private fun WorldScreenActiveContent(
     onToggleZen: () -> Unit,
     onFocusChat: () -> Unit,
     onOpenGraphicsSettings: () -> Unit,
+    onOpenHudLayoutSettings: () -> Unit,
     onOpenMoreDestination: (String) -> Unit,
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
@@ -971,6 +976,7 @@ private fun WorldScreenActiveContent(
     state.onToggleZen = onToggleZen
     state.onFocusChat = onFocusChat
     state.onOpenGraphicsSettings = onOpenGraphicsSettings
+    state.onOpenHudLayoutSettings = onOpenHudLayoutSettings
     state.onOpenMoreDestination = onOpenMoreDestination
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
