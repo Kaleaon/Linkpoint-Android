@@ -905,6 +905,7 @@ internal fun InventoryLinkManagerSheetContent(
             },
             allowLinks = mode == LinkManagerPickerMode.SOURCE,
             allowFolderLinks = allowFolderLinks,
+            allowLibraryItems = mode == LinkManagerPickerMode.SOURCE,
             excludeItemId = if (mode == LinkManagerPickerMode.REPLACEMENT) source?.targetId else null,
             scanDispatcher = scanDispatcher,
             onSelect = { item ->
@@ -944,7 +945,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
     }
     val isFolderReplaceBlocked = source?.isFolder == true ||
         (selectedReplaceLinks.isNotEmpty() && selectedReplaceLinks.all { it.assetType == InventoryActionLogic.ASSET_LINK_FOLDER })
-    val validReplacement = replacementItem?.takeIf { !it.isLink && it.id != source?.targetId }
+    val validReplacement = replacementItem?.takeIf { inv.canCreateLinkTo(it) && it.id != source?.targetId }
     val canExecute = !isRunning &&
         source != null &&
         selectedReplaceLinks.isNotEmpty() &&
@@ -2042,6 +2043,7 @@ private fun LinkManagerItemPickerSheet(
     title: String,
     allowLinks: Boolean,
     allowFolderLinks: Boolean = allowLinks,
+    allowLibraryItems: Boolean = true,
     excludeItemId: UUID?,
     scanDispatcher: CoroutineDispatcher,
     onSelect: (InventoryItem) -> Unit,
@@ -2052,16 +2054,20 @@ private fun LinkManagerItemPickerSheet(
     var query by rememberSaveable { mutableStateOf("") }
     var scanResult by remember { mutableStateOf(PickerScanResult()) }
 
-    LaunchedEffect(inv, query, allowLinks, allowFolderLinks, excludeItemId) {
+    LaunchedEffect(inv, query, allowLinks, allowFolderLinks, allowLibraryItems, excludeItemId) {
         val q = query.trim().lowercase()
         scanResult = withContext(scanDispatcher) {
             val matched = ArrayList<InventoryItem>()
             for ((_, items) in inv.items) {
                 for (item in items) {
-                    if (!allowLinks && item.isLink) continue
-                    if (!allowFolderLinks && item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) continue
+                    if (!allowLibraryItems) {
+                        if (!inv.canCreateLinkTo(item)) continue
+                    } else {
+                        if (!allowLinks && item.isLink) continue
+                        if (!allowFolderLinks && item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) continue
+                        if (inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item)) continue
+                    }
                     if (excludeItemId != null && item.id == excludeItemId) continue
-                    if (inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item)) continue
                     if (q.isNotEmpty() && !item.name.lowercase().contains(q)) continue
                     matched += item
                 }

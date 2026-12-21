@@ -50,7 +50,6 @@ import java.util.UUID
  * - [ViewerHost.selectActiveGrid], [ViewerHost.addCustomGrid], and disconnected SLURL routing
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class GridSelectionAndCacheIsolationRobolectricTest {
 

@@ -9,7 +9,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.StreamBookmark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,13 +18,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import java.lang.reflect.Proxy
 
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ParcelAudioMediaLibraryServiceTest {
 
     private class FakeManagedSession(

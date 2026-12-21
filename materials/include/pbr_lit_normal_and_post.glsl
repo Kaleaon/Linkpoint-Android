@@ -80,6 +80,9 @@
                     vec3 projRadiance = projDlit * 3.25 * projDistAtten * projShadow * projNl;
                     vec3 projDiffuse = projRadiance * projKd * (material.baseColor.rgb / 3.14159265);
                     vec3 projSpec = projRadiance * projSpecBrdf;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    projSpec *= material.baseColor.a;
+#endif
                     vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);
                     if (materialParams.uUseProjector > 1.5) {
                         projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);
@@ -154,7 +157,11 @@
                 vec3 probeF0 = mix(vec3(probeDielectricF0), material.baseColor.rgb, material.metallic);
                 vec3 probeFresnel = probeF0 + (max(vec3(1.0 - probeRoughness), probeF0) - probeF0) * pow(1.0 - probeNdotV, 5.0);
                 float probeIblIntensity = max(materialParams.uLocalProbeParams.y, 0.0);
-                postAdd += probeBoxRadiance * probeFresnel * probeIblIntensity * material.ambientOcclusion * probeBlend;
+                vec3 probeContribution = probeBoxRadiance * probeFresnel * probeIblIntensity * material.ambientOcclusion * probeBlend;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                probeContribution *= material.baseColor.a;
+#endif
+                postAdd += probeContribution;
                 // Attenuate infinite-distance IBL specular to preserve energy balance
                 // without darkening dielectric diffuse irradiance.
                 material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));

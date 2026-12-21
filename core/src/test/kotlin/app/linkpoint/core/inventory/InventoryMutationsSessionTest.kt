@@ -5925,4 +5925,132 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun createAndReplaceInventoryLinksRejectLoadedLibraryTargetsWithReadOnlyNoticeAndNoNetworkCalls(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000300")
+                val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+                val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+                val libItemId = UUID.fromString("10000000-0000-4000-8000-000000000302")
+                val libAssetId = UUID.fromString("20000000-0000-4000-8000-000000000302")
+                val existingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000303")
+
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    libraryRootId = libRootId.toString(),
+                    libraryOwnerId = libOwnerId.toString(),
+                    librarySkeleton = listOf(
+                        InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1),
+                        InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                    ),
+                )
+                val session = createTestViewerSession(
+                    http = http,
+                    scope = scope,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    session.connect(login)
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    val libraryItem = InventoryItem(
+                        id = libItemId,
+                        parentId = libClothingId,
+                        name = "Library Jacket",
+                        assetType = 5,
+                        invType = 18,
+                        description = "Starter library jacket",
+                        assetId = libAssetId,
+                        ownerId = libOwnerId,
+                    )
+                    val existingLink = InventoryItem(
+                        id = existingLinkId,
+                        parentId = userFolderId,
+                        name = "Personal Jacket Link",
+                        assetType = InventoryLinkScanner.ASSET_LINK,
+                        invType = 18,
+                        description = "",
+                        assetId = notecardItemId,
+                    )
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = listOf(
+                            InventoryFolder(libClothingId, libRootId, "Clothing", 5, 2),
+                            InventoryFolder(userFolderId, rootId, "Projects", -1, 2),
+                        ),
+                        newItems = mapOf(
+                            libClothingId to listOf(libraryItem),
+                            userFolderId to listOf(existingLink),
+                        ),
+                    )
+
+                    val aisCallsBefore = calls.count { it.url.startsWith("https://sim.test/ais") }
+                    val udpLinkCallsBefore = sim.received.count { it == Msg.LinkInventoryItem }
+                    val notices = CopyOnWriteArrayList<ViewerNotice>()
+                    val collector = launch(Dispatchers.Unconfined) {
+                        session.notices.collect { notices += it }
+                    }
+                    try {
+                        // 1. createInventoryLinkAsync
+                        assertThrows(IllegalArgumentException::class.java) {
+                            runBlocking { session.createInventoryLinkAsync(libItemId, userFolderId) }
+                        }
+
+                        // 2. createInventoryLinkWithMetadataAsync
+                        assertThrows(IllegalArgumentException::class.java) {
+                            runBlocking {
+                                session.createInventoryLinkWithMetadataAsync(
+                                    targetId = libItemId,
+                                    targetFolderId = userFolderId,
+                                    invType = libraryItem.invType,
+                                    name = libraryItem.name,
+                                    description = libraryItem.description,
+                                )
+                            }
+                        }
+
+                        // 3. replaceInventoryLinksAsync
+                        assertThrows(IllegalArgumentException::class.java) {
+                            runBlocking {
+                                session.replaceInventoryLinksAsync(
+                                    links = listOf(existingLink),
+                                    replacementTarget = libraryItem,
+                                )
+                            }
+                        }
+                    } finally {
+                        collector.cancel()
+                    }
+
+                    val expectedReason = app.linkpoint.core.model.SessionNoticeReason.LibraryItemReadOnly(
+                        app.linkpoint.core.model.LibraryItemAction.CREATE_LINK,
+                    )
+                    val matchingNotices = notices.filterIsInstance<ViewerNotice.Error>()
+                        .filter { it.typedReason == expectedReason }
+                    assertEquals(
+                        "Expected LibraryItemReadOnly(CREATE_LINK) notice for all 3 entry points",
+                        3,
+                        matchingNotices.size,
+                    )
+                    assertEquals(
+                        "Must not send any AISv3 request when Library target is rejected",
+                        aisCallsBefore,
+                        calls.count { it.url.startsWith("https://sim.test/ais") },
+                    )
+                    assertEquals(
+                        "Must not send any UDP LinkInventoryItem when Library target is rejected",
+                        udpLinkCallsBefore,
+                        sim.received.count { it == Msg.LinkInventoryItem },
+                    )
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

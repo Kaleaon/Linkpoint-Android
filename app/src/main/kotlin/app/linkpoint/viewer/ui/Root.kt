@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -124,7 +125,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
-import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
@@ -492,6 +492,25 @@ private fun SyncPersistedZenMode(
     }
 }
 
+@Composable
+private fun DeepLinkNavigationEffect(
+    target: Any?,
+    currentDestination: NavDestination,
+    splitCockpitAvailable: Boolean,
+    onNavigate: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit,
+) {
+    LaunchedEffect(target) {
+        if (target != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = currentDestination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
+                )
+            onNavigate(nav.destination, nav.enableSplitCockpit, nav.splitPane, nav.exitZenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -529,54 +548,36 @@ private fun Main(
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val applyDeepLinkNavigation: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit =
+        { targetDestination, enableSplitCockpit, splitPane, exitZenMode ->
+            destination = targetDestination
+            if (enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (exitZenMode && targetDestination == NavDestination.WORLD) zenMode = false
+        }
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(imTarget) {
-        if (imTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = imTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(groupTarget) {
-        if (groupTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = groupTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(conferenceTarget) {
-        if (conferenceTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = conferenceTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
@@ -778,7 +779,6 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -955,39 +955,12 @@ private fun Main(
                             onNavigateFallback = { destination = it },
                         )
                     }
-                    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
-                    TeleportModalSheet(
-                        session = session,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        recentLocations = recentTeleportLocations,
-                        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-                        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
-                        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-                        onOpenMaturitySettings = {
-                            session.cancelTeleportSession()
-                            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-                            host.openSettingsRequested.value = true
-                            destination = NavDestination.MORE
-                        },
-                    )
-                    RootAutoPilotChipOverlay(
-                        isZen = isZen,
-                        destination = currentDestination,
-                        autoPilot = autoPilot,
-                        onStopAutoPilot = session::stopAutoPilot,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                    SystemDialogSheetHost(
+                    RootModalAndStatusOverlays(
                         host = host,
-                        modifier = Modifier.align(Alignment.BottomCenter),
                         isZen = isZen,
-                        renderPaymentModal = { target ->
-                            LindenPaymentModal(
-                                host = host,
-                                target = target,
-                                onDismiss = host::dismissPaymentModal,
-                            )
-                        },
+                        currentDestination = currentDestination,
+                        snack = snack,
+                        onNavigateToMore = { destination = NavDestination.MORE },
                     )
                 }
             }
@@ -1189,6 +1162,69 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun BoxScope.RootModalAndStatusOverlays(
+    host: ViewerHost,
+    isZen: Boolean,
+    currentDestination: NavDestination,
+    snack: SnackbarHostState,
+    onNavigateToMore: () -> Unit,
+) {
+    val session = host.session
+    val context = LocalContext.current
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    TeleportModalSheet(
+        session = session,
+        modifier = Modifier.align(Alignment.TopCenter),
+        recentLocations = recentTeleportLocations,
+        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
+        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+        onOpenMaturitySettings = {
+            session.cancelTeleportSession()
+            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            host.openSettingsRequested.value = true
+            onNavigateToMore()
+        },
+    )
+    RootAutoPilotChipOverlay(
+        isZen = isZen,
+        destination = currentDestination,
+        host = host,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+    SystemDialogSheetHost(
+        host = host,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        isZen = isZen,
+        renderPaymentModal = { target ->
+            LindenPaymentModal(
+                host = host,
+                target = target,
+                onDismiss = host::dismissPaymentModal,
+            )
+        },
+    )
+}
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -1680,19 +1716,62 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
 private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val trigger = pending ?: return
+    UriRoutineTriggerConfirmDialogContent(
+        trigger = trigger,
+        onDismiss = host::dismissPendingRoutineTrigger,
+        onConfirm = host::confirmPendingRoutineTrigger,
+    )
+}
+
+@Composable
+internal fun UriRoutineTriggerConfirmDialogContent(
+    trigger: app.linkpoint.viewer.PendingRoutineTrigger,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val sourceLabel = LocalizedQuickRoutines.localizedTriggerSource(context, trigger.triggerSource)
     val isKnownRoutine = !trigger.routineName.isNullOrBlank()
-    val displayName = trigger.routineName?.takeIf { it.isNotBlank() } ?: trigger.routineId
+    val displayName = if (isKnownRoutine) {
+        val rawName = trigger.routineName.orEmpty()
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedName(context, trigger.routineId, rawName)
+        } else {
+            rawName
+        }
+    } else {
+        trigger.routineId
+    }
+    val displaySummary = trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { rawSummary ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedSummary(context, trigger.routineId, rawSummary)
+        } else {
+            rawSummary
+        }
+    }
+    val displaySteps = trigger.stepSummaries.mapIndexed { index, rawLabel ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedStepLabelByIndex(
+                context = context,
+                routineId = trigger.routineId,
+                zeroBasedStepIndex = index,
+                fallbackLabel = rawLabel,
+            )
+        } else {
+            rawLabel
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.uri_routine_confirm_title),
-        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, trigger.sourceLabel),
+        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, sourceLabel),
         accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingRoutineTrigger,
+        onDismissRequest = onDismiss,
         modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = host::dismissPendingRoutineTrigger,
+                onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
             ) {
@@ -1701,7 +1780,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
         },
         confirmButton = {
             ThemedButton(
-                onClick = host::confirmPendingRoutineTrigger,
+                onClick = onConfirm,
                 enabled = isKnownRoutine,
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
@@ -1712,7 +1791,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     ) {
         if (isKnownRoutine) {
             Text(
-                text = stringResource(R.string.uri_routine_confirm_body, trigger.sourceLabel),
+                text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1730,20 +1809,20 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                     )
-                    trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                    displaySummary?.let { summary ->
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    if (trigger.stepSummaries.isNotEmpty()) {
+                    if (displaySteps.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.uri_routine_confirm_steps_header, trigger.stepSummaries.size),
+                            text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        trigger.stepSummaries.forEachIndexed { index, stepLabel ->
+                        displaySteps.forEachIndexed { index, stepLabel ->
                             Text(
                                 text = "${index + 1}. $stepLabel",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1758,7 +1837,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                 text = stringResource(
                     R.string.uri_routine_confirm_unknown_body,
                     trigger.routineId,
-                    trigger.sourceLabel,
+                    sourceLabel,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
@@ -5255,25 +5334,6 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
-
-@Composable
-private fun RootAutoPilotChipOverlay(
-    isZen: Boolean,
-    destination: NavDestination,
-    autoPilot: AutoPilotState,
-    onStopAutoPilot: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) {
-        val autoPilotStoppedMessage =
-            stringResource(R.string.world_chat_status_autopilot_stopped)
-        AutoPilotFloatingChip(
-            autoPilot = autoPilot,
-            onStop = { onStopAutoPilot(autoPilotStoppedMessage) },
-            modifier = modifier,
-        )
-    }
-}
 
 /**
  * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
