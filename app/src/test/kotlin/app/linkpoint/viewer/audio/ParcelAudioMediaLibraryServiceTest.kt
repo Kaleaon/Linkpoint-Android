@@ -878,7 +878,6 @@ class ParcelAudioMediaLibraryServiceTest {
         }
     }
 
-
     @Test
     fun manifestDeclaresMediaPlaybackForegroundServiceTypeOnlyOnViewerService() {
         val manifestFile = locateAppFile("src/main/AndroidManifest.xml")
