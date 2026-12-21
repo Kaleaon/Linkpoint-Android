@@ -536,6 +536,7 @@
         <item quantity="other">「%1$s」にアイテムが届きませんでした（%2$d件中0件確認）。インベントリを確認するか再度開封してください。</item>
     </plurals>
     <string name="unpack_not_connected">リージョンに接続されていません。</string>
+    <string name="unpack_not_owner">\"%1$s\" を展開する権限がありません。</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="other">タイムアウト前に「%3$s」内で%2$d件中%1$d件のみ確認しました。オブジェクトはワールド内に残りました。</item>
     </plurals>
@@ -1007,6 +1008,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>
+    <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
     <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
@@ -1465,6 +1467,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">無効なノーマルテクスチャUUIDです</string>
     <string name="world_build_studio_status_invalid_texture_uuid">無効なテクスチャUUIDです。%1$s</string>
     <string name="world_build_studio_status_moved_item">%1$sを移動しました</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$sをインベントリへ移動しました</string>
     <string name="world_build_studio_status_multi_select_off">複数選択オフ</string>
     <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
@@ -1940,6 +1943,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">経過時間不明</string>
+    <string name="world_lag_meter_bottleneck_badge">ボトルネック</string>
+    <string name="world_lag_meter_bottleneck_state">主なラグのボトルネック</string>
     <string name="world_lag_meter_cause_client_high_vram">クライアントラグ: グラフィックメモリ使用量が高いです。画質またはアバター複雑度を下げてください。</string>
     <string name="world_lag_meter_cause_client_loading_assets">クライアントラグ: テクスチャとメッシュを読み込み中です。少し待つか描画距離を下げてください。</string>
     <string name="world_lag_meter_cause_client_low_fps">クライアントラグ: 端末のフレームレートが低下しています。描画距離や影を下げてみてください。</string>
@@ -1976,6 +1981,10 @@
     <string name="world_lag_meter_section_network">ネットワーク</string>
     <string name="world_lag_meter_section_simulator">シミュレーター</string>
     <string name="world_lag_meter_server_chip">サーバー %1$s</string>
+    <string name="world_lag_meter_severity_critical">重大</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">不明</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">エージェント %1$s · スクリプト %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · 時間遅延 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">すべてのシステムが正常です。</string>
@@ -2459,6 +2468,7 @@
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>
     <string name="world_phototools_quality_ssr_title">スクリーンスペースの反射(SSR)</string>
+    <string name="world_phototools_quality_thermal_note">熱保護が有効な間、SSAO、TAA、SSR は一時停止します。</string>
     <string name="world_phototools_reset_cam">リセットカム</string>
     <string name="world_phototools_reset_look">リセットルック</string>
     <string name="world_phototools_saturation_label">彩度</string>
