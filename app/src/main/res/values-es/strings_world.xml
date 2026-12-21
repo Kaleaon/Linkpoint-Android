@@ -2415,6 +2415,7 @@
     <string name="world_minimap_track">Rastrear</string>
     <string name="world_minimap_waypoint_label">Minimapa</string>
     <string name="world_minimap_world_map">Mapa del mundo</string>
+    <string name="world_mouselook_click_to_recapture">Haz clic en la vista para recapturar el ratón</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
     <string name="world_nearby_resident">Residente cercano</string>
@@ -3269,7 +3270,6 @@
     <string name="world_video_error_save_replay_failed_movies">No se pudo guardar el clip de repetición en Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">No hay suficiente almacenamiento libre para grabar vídeo (se requieren al menos %1$d MB libres)</string>
     <string name="world_video_error_storage_save_replay">No hay suficiente almacenamiento libre para guardar la repetición (se requieren al menos %1$d MB libres)</string>
-    <string name="world_mouselook_click_to_recapture">Haz clic en la vista para recapturar el ratón</string>
     <string name="world_viewport_3d_cd">Vista 3D del mundo</string>
     <string name="world_world_action_beacon">Baliza</string>
     <string name="world_world_action_cancel">Cancelar</string>

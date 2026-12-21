@@ -2259,6 +2259,7 @@
     <string name="world_minimap_track">追踪</string>
     <string name="world_minimap_waypoint_label">小地图</string>
     <string name="world_minimap_world_map">世界地图</string>
+    <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
     <string name="world_nearby_resident">附近居民</string>
@@ -3085,7 +3086,6 @@
     <string name="world_video_error_save_replay_failed_movies">无法将回放片段保存到 Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
     <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
-    <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
     <string name="world_world_action_beacon">灯塔</string>
     <string name="world_world_action_cancel">取消</string>

@@ -2415,6 +2415,7 @@
     <string name="world_minimap_track">Suivre</string>
     <string name="world_minimap_waypoint_label">Mini-carte</string>
     <string name="world_minimap_world_map">Carte du monde</string>
+    <string name="world_mouselook_click_to_recapture">Cliquez dans la vue pour recapturer la souris</string>
     <string name="world_movement_hide_cd">Cacher le tampon de mouvement</string>
     <string name="world_movement_reveal_cd">Afficher le tampon de mouvement</string>
     <string name="world_nearby_resident">Résident à proximité</string>
@@ -3269,7 +3270,6 @@
     <string name="world_video_error_save_replay_failed_movies">Impossible d\'enregistrer le clip de relecture dans Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">Espace libre insuffisant pour enregistrer la vidéo (%1$d Mo libres requis au minimum)</string>
     <string name="world_video_error_storage_save_replay">Espace libre insuffisant pour enregistrer la relecture (%1$d Mo libres requis au minimum)</string>
-    <string name="world_mouselook_click_to_recapture">Cliquez dans la vue pour recapturer la souris</string>
     <string name="world_viewport_3d_cd">Vue 3D du monde</string>
     <string name="world_world_action_beacon">Balise</string>
     <string name="world_world_action_cancel">Annuler</string>

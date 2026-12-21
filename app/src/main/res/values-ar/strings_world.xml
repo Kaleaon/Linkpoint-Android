@@ -2649,6 +2649,7 @@
     <string name="world_minimap_track">تتبع</string>
     <string name="world_minimap_waypoint_label">الخريطة المصغرة</string>
     <string name="world_minimap_world_map">خريطة العالم</string>
+    <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
     <string name="world_nearby_resident">مقيم قريب</string>
@@ -3545,7 +3546,6 @@
     <string name="world_video_error_save_replay_failed_movies">تعذّر حفظ مقطع الإعادة في Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">لا توجد مساحة تخزين حرة كافية لتسجيل الفيديو (يلزم %1$d ميغابايت حرة على الأقل)</string>
     <string name="world_video_error_storage_save_replay">لا توجد مساحة تخزين حرة كافية لحفظ الإعادة (يلزم %1$d ميغابايت حرة على الأقل)</string>
-    <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_viewport_3d_cd">منفذ عرض العالم ثلاثي الأبعاد</string>
     <string name="world_world_action_beacon">منارة</string>
     <string name="world_world_action_cancel">إلغاء</string>
