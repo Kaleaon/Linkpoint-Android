@@ -2653,6 +2653,12 @@
     <string name="world_screen_banner_unable_to_pay">%1$s에게 결제할 수 없음</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s에 앉을 수 없음</string>
     <string name="world_screen_banner_unable_to_touch">%1$s을(를) 터치할 수 없음</string>
+    <string name="world_screen_parcel_media_no_media_on">%1$s에 사용 가능한 미디어가 없습니다</string>
+    <string name="world_screen_parcel_media_none_available">필지 미디어를 사용할 수 없습니다</string>
+    <string name="world_screen_parcel_media_opening">필지 미디어 여는 중</string>
+    <string name="world_screen_parcel_media_playing">필지 미디어 재생 중</string>
+    <string name="world_screen_parcel_media_stopped">필지 미디어 중지됨</string>
+    <string name="world_screen_parcel_media_unable_open">필지 미디어를 열 수 없습니다</string>
     <string name="world_script_debug_action_clear_all_cd">모든 스크립트 디버그 로그 지우기</string>
     <string name="world_script_debug_action_clear_tab">탭 지우기</string>
     <string name="world_script_debug_action_copy">복사</string>

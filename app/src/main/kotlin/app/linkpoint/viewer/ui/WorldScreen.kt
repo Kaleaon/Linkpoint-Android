@@ -3054,9 +3054,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                             if (parcelMediaUrl != null) {
                                 val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
                                 host.parcelAudio.toggleMediaPlayback()
-                                if (wasPlaying) "Stopped parcel media" else "Playing parcel media"
+                                if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
                             } else {
-                                "No parcel media available"
+                                ctx.getString(R.string.world_screen_parcel_media_none_available)
                             }
                         },
                         onOpenMedia = {
@@ -3078,9 +3078,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                         )
                                     }.isSuccess
-                                    if (opened) "Opening parcel media" else "Unable to open parcel media"
+                                    if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                                 } else {
-                                    "No media available on $label"
+                                    ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
                                 }
                             }
                         },
@@ -3247,7 +3247,7 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                     val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
                     val resolvedTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId
                     if (resolvedTargetId == null) {
-                        quickTouchBanner = resolvedHit to "Unable to buy $label"
+                        quickTouchBanner = resolvedHit to ctx.getString(R.string.world_screen_banner_unable_to_buy, label)
                     } else {
                         if (resolvedHit.obj.localId != liveObj.localId) {
                             host.session.requestObjectProperties(resolvedHit.obj.localId, resolvedTargetId)
@@ -3290,9 +3290,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                     val message = if (parcelMediaUrl != null) {
                         val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
                         host.parcelAudio.toggleMediaPlayback()
-                        if (wasPlaying) "Stopped parcel media" else "Playing parcel media"
+                        if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
                     } else {
-                        "No parcel media available"
+                        ctx.getString(R.string.world_screen_parcel_media_none_available)
                     }
                     quickTouchBanner = hit to message
                 }
@@ -3322,9 +3322,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }.isSuccess
-                            if (opened) "Opening parcel media" else "Unable to open parcel media"
+                            if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                         } else {
-                            "No media available on $label"
+                            ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
                         }
                         quickTouchBanner = hit to message
                     }

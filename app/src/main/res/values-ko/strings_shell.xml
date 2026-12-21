@@ -949,6 +949,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">월드 화면에 실시간 렌더러 및 메모리 HUD 활성</string>
     <string name="shell_dev_perf_overlay_enabled_summary">활성화 — 월드 화면에 실시간 FPS, 프레임 시간(ms), 렌더/컬링 오브젝트 수, VRAM 사용량, GPU 스키닝, 밉맵 선로드를 표시합니다.</string>
     <string name="shell_dev_perf_overlay_title">성능 모니터 오버레이</string>
+    <string name="shell_dialog_pane_title">대화 상자</string>
     <string name="shell_error_recovery_connection_recovery">연결 복구</string>
     <string name="shell_error_recovery_issue">문제: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">다시 시도</string>

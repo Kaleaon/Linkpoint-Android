@@ -180,6 +180,44 @@ internal object UndoSnackbarTimeoutRegistry {
 }
 
 /**
+ * Associates mounted [LinkpointSnackbarHost] instances with the localized
+ * Undo action label for their locale, so [showUndoSnackbar] call sites that
+ * do not pass an explicit label announce the host locale's
+ * `shell_undo_action` instead of hardcoded English.
+ */
+internal object UndoSnackbarLabelRegistry {
+    private val lock = Any()
+    private val labels = WeakHashMap<SnackbarHostState, MutableList<String>>()
+
+    fun register(
+        hostState: SnackbarHostState,
+        label: String,
+    ) {
+        synchronized(lock) {
+            val stack = labels.getOrPut(hostState) { mutableListOf() }
+            stack.add(label)
+        }
+    }
+
+    fun unregister(
+        hostState: SnackbarHostState,
+        label: String,
+    ) {
+        synchronized(lock) {
+            val stack = labels[hostState] ?: return
+            val index = stack.lastIndexOf(label)
+            if (index >= 0) stack.removeAt(index)
+            if (stack.isEmpty()) {
+                labels.remove(hostState)
+            }
+        }
+    }
+
+    fun resolve(hostState: SnackbarHostState): String? =
+        synchronized(lock) { labels[hostState]?.lastOrNull() }
+}
+
+/**
  * Displays a [Snackbar] with an `Undo` action that automatically dismisses after the effective
  * OS-scaled accessibility timeout (default 5 seconds when no accessibility extension is active).
  * When the resolved timeout exceeds [UNDO_SNACKBAR_TIMEOUT_MS], an explicit Dismiss action is
@@ -189,7 +227,7 @@ internal object UndoSnackbarTimeoutRegistry {
 suspend fun showUndoSnackbar(
     hostState: SnackbarHostState,
     message: String,
-    undoLabel: String = "Undo",
+    undoLabel: String? = null,
     timeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     accessibilityManager: ComposeAccessibilityManager? = null,
     onUndo: () -> Unit,
@@ -204,6 +242,7 @@ suspend fun showUndoSnackbar(
             UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
         }
     val withDismissAction = effectiveTimeoutMs > UNDO_SNACKBAR_TIMEOUT_MS
+    val resolvedUndoLabel = undoLabel ?: UndoSnackbarLabelRegistry.resolve(hostState) ?: "Undo"
     hostState.currentSnackbarData?.dismiss()
     val dismissJob =
         if (effectiveTimeoutMs < Long.MAX_VALUE) {
@@ -218,7 +257,7 @@ suspend fun showUndoSnackbar(
         val result =
             hostState.showSnackbar(
                 message = message,
-                actionLabel = undoLabel,
+                actionLabel = resolvedUndoLabel,
                 withDismissAction = withDismissAction,
                 duration = SnackbarDuration.Indefinite,
             )
@@ -299,7 +338,8 @@ fun LinkpointSnackbarHost(
     modifier: Modifier = Modifier,
 ) {
     val composeAccessibilityManager = LocalAccessibilityManager.current
-    DisposableEffect(hostState, composeAccessibilityManager) {
+    val undoLabel = stringResource(R.string.shell_undo_action)
+    DisposableEffect(hostState, composeAccessibilityManager, undoLabel) {
         val resolver: (Long) -> Long = { baseMs ->
             resolveUndoSnackbarTimeoutMs(
                 baseTimeoutMs = baseMs,
@@ -307,8 +347,10 @@ fun LinkpointSnackbarHost(
             )
         }
         UndoSnackbarTimeoutRegistry.register(hostState, resolver)
+        UndoSnackbarLabelRegistry.register(hostState, undoLabel)
         onDispose {
             UndoSnackbarTimeoutRegistry.unregister(hostState, resolver)
+            UndoSnackbarLabelRegistry.unregister(hostState, undoLabel)
         }
     }
 

@@ -2890,6 +2890,12 @@
     <string name="world_screen_banner_unable_to_pay">Невозможно оплатить %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Не удалось сесть на %1$s</string>
     <string name="world_screen_banner_unable_to_touch">Не удалось коснуться %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">Нет доступных медиа на %1$s</string>
+    <string name="world_screen_parcel_media_none_available">Медиа участка недоступно</string>
+    <string name="world_screen_parcel_media_opening">Открытие медиа участка</string>
+    <string name="world_screen_parcel_media_playing">Воспроизведение медиа участка</string>
+    <string name="world_screen_parcel_media_stopped">Медиа участка остановлено</string>
+    <string name="world_screen_parcel_media_unable_open">Не удалось открыть медиа участка</string>
     <string name="world_script_debug_action_clear_all_cd">Очистить все журналы отладки скриптов</string>
     <string name="world_script_debug_action_clear_tab">Очистить вкладку</string>
     <string name="world_script_debug_action_copy">Копировать</string>

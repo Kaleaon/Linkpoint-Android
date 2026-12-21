@@ -2736,6 +2736,12 @@
     <string name="world_screen_banner_unable_to_pay">Unable to pay %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Unable to sit on %1$s</string>
     <string name="world_screen_banner_unable_to_touch">Unable to touch %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">No media available on %1$s</string>
+    <string name="world_screen_parcel_media_none_available">No parcel media available</string>
+    <string name="world_screen_parcel_media_opening">Opening parcel media</string>
+    <string name="world_screen_parcel_media_playing">Playing parcel media</string>
+    <string name="world_screen_parcel_media_stopped">Stopped parcel media</string>
+    <string name="world_screen_parcel_media_unable_open">Unable to open parcel media</string>
     <string name="world_script_debug_action_clear_all_cd">Clear all script debug logs</string>
     <string name="world_script_debug_action_clear_tab">Clear tab</string>
     <string name="world_script_debug_action_copy">Copy</string>

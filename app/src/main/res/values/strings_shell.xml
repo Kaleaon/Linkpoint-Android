@@ -995,6 +995,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">Live renderer &amp; memory HUD enabled on World view</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view.</string>
     <string name="shell_dev_perf_overlay_title">Performance Monitor Overlay</string>
+    <string name="shell_dialog_pane_title">Dialog</string>
     <string name="shell_error_recovery_connection_recovery">Connection Recovery</string>
     <string name="shell_error_recovery_issue">Issue: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Retry</string>

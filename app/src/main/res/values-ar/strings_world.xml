@@ -3048,6 +3048,12 @@
     <string name="world_screen_banner_unable_to_pay">تعذر الدفع لـ %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">تعذر الجلوس على %1$s</string>
     <string name="world_screen_banner_unable_to_touch">تعذر لمس %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">لا توجد وسائط متاحة على %1$s</string>
+    <string name="world_screen_parcel_media_none_available">لا توجد وسائط قطعة أرض متاحة</string>
+    <string name="world_screen_parcel_media_opening">جارٍ فتح وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
     <string name="world_script_debug_action_clear_all_cd">مسح جميع سجلات تصحيح البرامج النصية</string>
     <string name="world_script_debug_action_clear_tab">مسح التبويب</string>
     <string name="world_script_debug_action_copy">نسخ</string>
