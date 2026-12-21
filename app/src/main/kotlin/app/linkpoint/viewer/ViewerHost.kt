@@ -12138,6 +12138,7 @@ class ViewerHost(
         }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
+        bugReporter.trimMemory(tier)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
