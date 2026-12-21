@@ -904,9 +904,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             upload_step.get("with", {}).get("name"),
             "app-instrumentation-thermal-stability-reports-${{ github.run_attempt }}",
         )
+        verify_run = str(steps[verify_idx].get("run") or "")
         self.assertIn(
             "--results-dir app/build/outputs/managed_device_android_test_additional_output",
-            str(steps[verify_idx].get("run") or ""),
+            verify_run,
+        )
+        self.assertIn(
+            "--baseline tools/ci/thermal_stability_baseline.json",
+            verify_run,
         )
 
     def test_benchmark_baseline_refresh_includes_macrobenchmark_and_baseline_profile_jobs(self) -> None:
