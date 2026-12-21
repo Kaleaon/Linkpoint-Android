@@ -226,6 +226,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Tempo esgotado</string>
     <string name="enum_mcp_permission_profile_full_app_test">Modo completo de app e testes</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Permite ao MCP controlar a navegação da interface, gráficos/configurações, controles do avatar e testes completos; construir no mundo ainda pede confirmação.</string>
+    <string name="enum_mcp_permission_profile_full_control">Controle total</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Todas as ferramentas MCP permitidas, incluindo construção no mundo e captura/interação completa da interface. Autenticação por token, interruptor de emergência e auditoria continuam valendo; termina em qualquer alteração manual de permissão, perfil ou sessão.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Guiado (Perguntar)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Somente leitura e diagnósticos permitidos; ferramentas de alteração e navegação exigem confirmação por toque.</string>
     <string name="enum_mcp_permission_profile_safe_default">Padrão seguro</string>
@@ -1363,7 +1365,7 @@
     <string name="settings_mcp_control_center_status_failed">Falhou: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Em execução · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Em execução · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Iniciando o servidor MCP...</string>
+    <string name="settings_mcp_control_center_status_starting">Iniciando o servidor MCP…</string>
     <string name="settings_mcp_control_center_status_stopped">Parado · Ative para controlar e testar o Linkpoint via MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Troque rapidamente entre a governança de leitura fechada e o controle de aplicativo completo e teste E2E (o edifício mundial sempre fica perguntando).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">Certificado TLS Impressões digitais SHA-256 (Client Pinning)</string>

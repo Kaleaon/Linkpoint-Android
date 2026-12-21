@@ -462,6 +462,13 @@ fun MoreScreen(
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
     ) { mutableStateOf(emptyList()) }
+    var collapsedSectionNames by rememberSaveable(
+        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+    ) {
+        mutableStateOf(
+            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+        )
+    }
     val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
     val screen = routeStack.lastOrNull()
 
@@ -536,13 +543,6 @@ fun MoreScreen(
         val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
         val unreadGroupNotices by host.session.unreadNoticeCount.collectAsState()
         val pendingOutbox by host.pendingOutboxItems.collectAsState()
-        var collapsedSectionNames by rememberSaveable(
-            stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-        ) {
-            mutableStateOf(
-                MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-            )
-        }
         val collapsedSections = collapsedSectionNames.mapNotNull { name ->
             MoreSection.entries.firstOrNull { it.name == name }
         }.toSet()

@@ -47,6 +47,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.DressingRoomAssetAudit
@@ -469,6 +475,46 @@ private fun DressingRoomViewport(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { contentDescription = viewportCd }
+                        .linkpointFocusable()
+                        .onKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        onCameraChange(cameraState.orbit(-24f, 0f))
+                                        true
+                                    }
+
+                                    Key.DirectionRight -> {
+                                        onCameraChange(cameraState.orbit(24f, 0f))
+                                        true
+                                    }
+
+                                    Key.DirectionUp -> {
+                                        onCameraChange(cameraState.orbit(0f, -24f))
+                                        true
+                                    }
+
+                                    Key.DirectionDown -> {
+                                        onCameraChange(cameraState.orbit(0f, 24f))
+                                        true
+                                    }
+
+                                    Key.Plus, Key.Equals -> {
+                                        onCameraChange(cameraState.zoom(1.1f))
+                                        true
+                                    }
+
+                                    Key.Minus -> {
+                                        onCameraChange(cameraState.zoom(0.9f))
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
+                        }
                         .pointerInput(renderer, cameraState) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 val next = cameraState

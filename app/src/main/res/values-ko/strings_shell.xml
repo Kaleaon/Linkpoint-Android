@@ -1204,7 +1204,6 @@
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
-    <string name="shell_notification_bell_unread_cd">읽지 않음 %1$d개</string>
     <string name="shell_notification_center_accept">수락</string>
     <string name="shell_notification_center_blocked_unsafe_link">차단된 안전 연결: %1$s</string>
     <string name="shell_notification_center_call_back">다시 걸기</string>
