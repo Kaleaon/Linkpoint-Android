@@ -5,17 +5,27 @@
   reference viewers play them. Android network-security config cannot
   wildcard arbitrary stream hosts, so cleartext is permitted at the
   platform level and scoped in code instead:
-   - Linden Lab grid hosts stay cleartext-denied below (domain-config
-     wins over base-config), and login/caps/splash/updater/MCP enforce
-     HTTPS in code via EndpointPolicy.requireHttpsOrLoopback / wss.
+   - Known HTTPS-only grid and update domains (Linden Lab, OSgrid, Kitely,
+     GitHub) stay cleartext-denied below (domain-config wins over
+     base-config), and login/caps/splash/updater/MCP enforce HTTPS in code
+     via EndpointPolicy.requireHttpsOrLoopback / wss.
+   - Coil web image and map tile loading uses a dedicated HTTPS-first
+     client with ConnectionSpec.MODERN_TLS (CoilImageHttpGuard).
    - Parcel media clients additionally enforce public-only hosts/IPs,
      redirect validation, no HTTPS-to-HTTP downgrade, and no cleartext
-     to grid hosts (ParcelMediaHttpGuard + EndpointPolicy).
+     to HTTPS-only domains (ParcelMediaHttpGuard + EndpointPolicy).
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">lindenlab.com</domain>
         <domain includeSubdomains="true">secondlife.com</domain>
+        <domain includeSubdomains="true">secondlife.io</domain>
+        <domain includeSubdomains="true">secondlifegrid.net</domain>
+        <domain includeSubdomains="true">osgrid.org</domain>
+        <domain includeSubdomains="true">kitely.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">api.github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
     </domain-config>
 </network-security-config>

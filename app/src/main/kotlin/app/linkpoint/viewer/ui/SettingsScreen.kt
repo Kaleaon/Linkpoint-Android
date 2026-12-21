@@ -67,7 +67,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -172,8 +171,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -1912,7 +1913,7 @@ internal fun SettingsScreen(
                                         modifier = Modifier.testTag("settings_rlva_toggle"),
                                     )
                                     if (rlvaEnabled) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                         ThemedSectionTitle(stringResource(R.string.settings_rlva_owner_verification_title))
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2374,7 +2375,7 @@ private fun SecurityBiometricSettingsPanel(
             modifier = Modifier.testTag("settings_biometric_payment_toggle"),
         )
         if (paymentConfirmEnabled) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.settings_security_threshold_section_title))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -2435,7 +2436,7 @@ private fun SecurityBiometricSettingsPanel(
                 }
             }
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_security_biometric_account_title),
             summary = stringResource(
@@ -2449,7 +2450,7 @@ private fun SecurityBiometricSettingsPanel(
             onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
             modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
         )
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_privacy_system_search_title),
             summary = stringResource(

@@ -38,6 +38,7 @@ STATUS_IMPROVED = "IMPROVED"
 STATUS_NEW = "NEW"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
+STATUS_MISSING = "MISSING"
 
 # Ordered metric definitions: (metric_key, unit, direction, default_min_delta_abs)
 METRIC_SPECS: tuple[tuple[str, str, str, float], ...] = (
@@ -186,7 +187,9 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
 
     for required_stage in sorted(REQUIRED_TRIM_STAGES):
         if required_stage not in trim_stages:
-            failure_reasons.append(f"{backend}: missing required trim stage {required_stage}")
+            failure_reasons.append(
+                f"{backend}: required trim stage {required_stage} is missing from trimEvaluations"
+            )
 
     suite_name = str(payload.get("suiteName") or "MultiTeleportPssSoakInstrumentationTest")
     overall_passed = plateau_passed and all(
@@ -386,6 +389,46 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
+    present_backends = {report["backend"] for report in reports.values()}
+
+    if isinstance(baseline_backends, dict):
+        for expected_backend in sorted(baseline_backends.keys()):
+            if expected_backend in present_backends:
+                continue
+            base_backend = baseline_backends.get(expected_backend)
+            if not isinstance(base_backend, dict):
+                base_backend = {}
+            failures.append({
+                "key": expected_backend,
+                "kind": "missing",
+                "message": (
+                    f"Expected PSS soak backend {expected_backend!r} from baseline was missing from this run."
+                ),
+            })
+            for metric_key, unit, direction, _ in METRIC_SPECS:
+                base_val_raw = base_backend.get(metric_key)
+                if (
+                    base_val_raw is None
+                    or isinstance(base_val_raw, bool)
+                    or not isinstance(base_val_raw, (int, float))
+                ):
+                    continue
+                base_val = float(base_val_raw)
+                rows.append({
+                    "key": f"{expected_backend}::{metric_key}",
+                    "backend": expected_backend,
+                    "metric": metric_key,
+                    "unit": unit,
+                    "direction": direction,
+                    "baseline": base_val,
+                    "actual": None,
+                    "deltaPct": None,
+                    "regressionPct": None,
+                    "status": STATUS_MISSING,
+                    "softThresholdPct": default_soft,
+                    "hardThresholdPct": default_hard,
+                })
+
     for report_id in sorted(reports.keys()):
         report = reports[report_id]
         backend = report["backend"]
@@ -402,13 +445,44 @@ def compare_against_baseline(
             base_backend = {}
 
         for metric_key, unit, direction, spec_min_abs in METRIC_SPECS:
-            if metric_key not in report["metrics"]:
-                continue
-            actual = float(report["metrics"][metric_key])
             base_val_raw = base_backend.get(metric_key)
+            has_base_val = (
+                base_val_raw is not None
+                and not isinstance(base_val_raw, bool)
+                and isinstance(base_val_raw, (int, float))
+            )
             key = f"{report_id}::{metric_key}"
 
-            if base_val_raw is None or isinstance(base_val_raw, bool) or not isinstance(base_val_raw, (int, float)):
+            if metric_key not in report["metrics"]:
+                if has_base_val:
+                    base_val = float(base_val_raw)
+                    rows.append({
+                        "key": key,
+                        "backend": report_id,
+                        "metric": metric_key,
+                        "unit": unit,
+                        "direction": direction,
+                        "baseline": base_val,
+                        "actual": None,
+                        "deltaPct": None,
+                        "regressionPct": None,
+                        "status": STATUS_MISSING,
+                        "softThresholdPct": default_soft,
+                        "hardThresholdPct": default_hard,
+                    })
+                    failures.append({
+                        "key": key,
+                        "kind": "missing",
+                        "message": (
+                            f"Expected PSS soak metric {key} "
+                            f"(baseline={_fmt_num(base_val, unit)}) was missing from this run."
+                        ),
+                    })
+                continue
+
+            actual = float(report["metrics"][metric_key])
+
+            if not has_base_val:
                 rows.append({
                     "key": key,
                     "backend": report_id,

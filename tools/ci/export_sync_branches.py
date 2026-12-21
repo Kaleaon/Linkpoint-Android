@@ -5,8 +5,9 @@
 resulting tree stays within the 999-file import-build limit.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`core/src/testFixtures/`, `test-vectors/`, `tools/opensim/`, and `tools/j2k/`, plus a
-deterministic `SYNC_MANIFEST.json` recording the exact source `main` commit SHA.
+`:macrobenchmark`, `app/src/benchmark/`, `core/src/testFixtures/`, `test-vectors/`,
+`tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
+the exact source `main` commit SHA.
 """
 
 from __future__ import annotations
@@ -21,10 +22,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 _CI_DIR = str(Path(__file__).resolve().parent)
 if _CI_DIR not in sys.path:
@@ -34,8 +37,12 @@ from import_build_manifest import (  # noqa: E402
     IMPORT_BUILD_EXACT_FILES,
     IMPORT_BUILD_PREFIXES,
     enumerate_import_build_files,
+    enumerate_import_build_source_files,
     is_import_build_path,
+    is_locale_strings_xml_path,
     normalize_rel_path as _normalize_rel_path,
+    project_import_build_files,
+    project_import_build_path,
 )
 
 IMPORT_BUILD_BRANCH = "import-build"
@@ -67,6 +74,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
 TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/test/",
     "app/src/androidTest/",
+    "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "core/src/test/",
     "core/src/testFixtures/",
@@ -75,6 +83,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/settingsTest/",
     "wear/src/test/",
     "wear/src/androidTest/",
+    "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
@@ -358,6 +367,164 @@ def _validate_required_import_files(rel_paths: Sequence[str], context: str) -> N
         )
 
 
+_XML_DECLARATION = '<?xml version="1.0" encoding="utf-8"?>'
+_CONTAINER_RESOURCE_TAGS: frozenset[str] = frozenset(
+    {"plurals", "string-array", "integer-array", "array"}
+)
+
+
+def _format_merged_resources_tree(root: ET.Element) -> None:
+    """Apply canonical 4-space indentation without altering text inside <string> elements."""
+    children = list(root)
+    if not children:
+        root.text = None
+        return
+    root.text = "\n    "
+    for idx, child in enumerate(children):
+        child.tail = "\n    " if idx < len(children) - 1 else "\n"
+        if child.tag in _CONTAINER_RESOURCE_TAGS:
+            subchildren = list(child)
+            if subchildren:
+                child.text = "\n        "
+                for sub_idx, sub in enumerate(subchildren):
+                    sub.tail = "\n        " if sub_idx < len(subchildren) - 1 else "\n    "
+
+
+def _ensure_root_xmlns_declarations(xml_body: str, namespaces: dict[str, str]) -> str:
+    """Ensure every declared xmlns attribute is present on the serialized <resources> tag."""
+    if not namespaces:
+        return xml_body
+    tag_end = xml_body.find(">")
+    if tag_end == -1:
+        return xml_body
+    self_closing = tag_end > 0 and xml_body[tag_end - 1] == "/"
+    open_tag_prefix = xml_body[: tag_end - 1] if self_closing else xml_body[:tag_end]
+    open_tag_suffix = xml_body[tag_end - 1 :] if self_closing else xml_body[tag_end:]
+
+    missing_attrs: list[str] = []
+    for prefix, uri in sorted(namespaces.items()):
+        attr_name = "xmlns" if prefix == "" else f"xmlns:{prefix}"
+        if re.search(rf"\b{re.escape(attr_name)}\s*=", open_tag_prefix) is None:
+            missing_attrs.append(f"{attr_name}={quoteattr(uri)}")
+
+    if not missing_attrs:
+        return xml_body
+    return f"{open_tag_prefix} {' '.join(missing_attrs)}{open_tag_suffix}"
+
+
+def merge_locale_strings_xml(
+    source_paths: Sequence[Path],
+    *,
+    locale_label: str,
+) -> str:
+    """Deterministically merge per-locale Android strings*.xml files into one strings.xml.
+
+    Uses only Python standard-library XML parsing (`xml.etree.ElementTree`), preserves XML
+    declarations and root `<resources>` attributes (including `xmlns:tools`), sorts child
+    elements deterministically, and rejects duplicate `(tag, name)` resource keys.
+    """
+    if not source_paths:
+        raise ExportError(f"cannot merge empty strings catalog list for locale '{locale_label}'")
+
+    ordered_sources = sorted(source_paths, key=lambda p: p.as_posix())
+    namespaces: dict[str, str] = {}
+    root_attribs: dict[str, str] = {}
+    seen_keys: dict[tuple[str, str], str] = {}
+    collected_children: list[tuple[tuple[str, str, int], ET.Element]] = []
+    unnamed_index = 0
+
+    for src_path in ordered_sources:
+        if not src_path.exists() and not src_path.is_symlink():
+            raise ExportError(f"tracked allowlisted file is missing on disk: {src_path}")
+
+        file_namespaces: dict[str, str] = {}
+        root_elem: ET.Element | None = None
+        try:
+            for event, elem in ET.iterparse(src_path, events=("start-ns", "start")):
+                if event == "start-ns":
+                    prefix, uri = elem
+                    if prefix in file_namespaces and file_namespaces[prefix] != uri:
+                        raise ExportError(
+                            f"conflicting XML namespace prefix '{prefix}' in {src_path}: "
+                            f"{file_namespaces[prefix]!r} vs {uri!r}"
+                        )
+                    file_namespaces[prefix] = uri
+                elif event == "start" and root_elem is None:
+                    root_elem = elem
+        except ET.ParseError as exc:
+            raise ExportError(
+                f"invalid XML in locale string catalog '{src_path}': {exc}"
+            ) from exc
+
+        if root_elem is None:
+            raise ExportError(f"empty XML document in locale string catalog '{src_path}'")
+        if root_elem.tag != "resources":
+            raise ExportError(
+                f"expected <resources> root element in '{src_path}', got <{root_elem.tag}>"
+            )
+
+        for prefix, uri in sorted(file_namespaces.items()):
+            if prefix in namespaces and namespaces[prefix] != uri:
+                raise ExportError(
+                    f"conflicting XML namespace prefix '{prefix}' while merging locale "
+                    f"'{locale_label}': {namespaces[prefix]!r} vs {uri!r} (in {src_path.name})"
+                )
+            namespaces[prefix] = uri
+
+        for attr_key, attr_val in sorted(root_elem.attrib.items()):
+            if attr_key in root_attribs and root_attribs[attr_key] != attr_val:
+                raise ExportError(
+                    f"conflicting <resources> attribute '{attr_key}' while merging locale "
+                    f"'{locale_label}': {root_attribs[attr_key]!r} vs {attr_val!r} "
+                    f"(in {src_path.name})"
+                )
+            root_attribs[attr_key] = attr_val
+
+        for child in list(root_elem):
+            name = child.attrib.get("name")
+            if name is not None:
+                key = (child.tag, name)
+                if key in seen_keys:
+                    raise ExportError(
+                        f"duplicate <{child.tag} name=\"{name}\"> key while merging locale "
+                        f"'{locale_label}' (first in {seen_keys[key]}, duplicate in {src_path.name})"
+                    )
+                seen_keys[key] = src_path.name
+                sort_key = (name, child.tag, 0)
+            else:
+                unnamed_index += 1
+                sort_key = ("", child.tag, unnamed_index)
+            collected_children.append((sort_key, child))
+
+    for prefix, uri in sorted(namespaces.items()):
+        ET.register_namespace(prefix, uri)
+
+    merged_root = ET.Element("resources", dict(sorted(root_attribs.items())))
+    for _, child in sorted(collected_children, key=lambda item: item[0]):
+        merged_root.append(child)
+
+    _format_merged_resources_tree(merged_root)
+    xml_body = ET.tostring(merged_root, encoding="unicode")
+    xml_body = _ensure_root_xmlns_declarations(xml_body, namespaces)
+    return f"{_XML_DECLARATION}\n{xml_body}\n"
+
+
+def _write_merged_locale_strings(
+    source_dir: Path,
+    import_dir: Path,
+    locale_groups: dict[str, list[str]],
+) -> None:
+    """Merge grouped per-locale strings*.xml source files into staged import_dir."""
+    for dest_rel in sorted(locale_groups):
+        src_rels = sorted(locale_groups[dest_rel])
+        src_paths = [source_dir / rel for rel in src_rels]
+        locale_label = Path(dest_rel).parent.name
+        merged_xml = merge_locale_strings_xml(src_paths, locale_label=locale_label)
+        dst_path = import_dir / dest_rel
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        dst_path.write_text(merged_xml, encoding="utf-8")
+
+
 def export_sync_trees(
     source_dir: Path,
     output_dir: Path,
@@ -375,9 +542,10 @@ def export_sync_trees(
 
     sha = resolve_source_sha(resolved_source, explicit_sha=source_sha)
     try:
-        import_files = enumerate_import_build_files(resolved_source)
+        source_import_files = enumerate_import_build_source_files(resolved_source)
     except RuntimeError as exc:
         raise ExportError(str(exc)) from exc
+    import_files = project_import_build_files(source_import_files)
     all_files = list_source_files(resolved_source)
     tests_files = sorted(f for f in all_files if is_tests_only_path(f))
 
@@ -394,7 +562,17 @@ def export_sync_trees(
     import_dir = resolved_output / IMPORT_BUILD_BRANCH
     tests_dir = resolved_output / TESTS_ONLY_BRANCH
 
-    _copy_selected_files(resolved_source, import_dir, import_files)
+    plain_import_files: list[str] = []
+    locale_string_groups: dict[str, list[str]] = {}
+    for rel in source_import_files:
+        if is_locale_strings_xml_path(rel):
+            projected = project_import_build_path(rel)
+            locale_string_groups.setdefault(projected, []).append(rel)
+        else:
+            plain_import_files.append(rel)
+
+    _copy_selected_files(resolved_source, import_dir, plain_import_files)
+    _write_merged_locale_strings(resolved_source, import_dir, locale_string_groups)
     _tune_import_build_gradle_properties(import_dir)
     _copy_selected_files(resolved_source, tests_dir, tests_files)
 

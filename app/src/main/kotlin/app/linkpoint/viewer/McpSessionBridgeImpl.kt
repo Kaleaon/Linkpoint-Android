@@ -421,7 +421,7 @@ class McpSessionBridgeImpl(
         val clearMore = rawMore == "NONE"
         val effectiveTab = if (!rawMore.isNullOrBlank() && rawTab == null) "MORE" else rawTab
         val effectiveMore = if (clearMore) null else rawMore
-        host.requestAppNavigation(
+        val stamp = host.requestAppNavigation(
             tab = effectiveTab,
             moreScreen = effectiveMore,
             clearMoreScreen = clearMore,
@@ -429,26 +429,36 @@ class McpSessionBridgeImpl(
             zenMode = zenMode,
             startupOverlay = rawOverlay,
         )
-        // Report fresh state: poll briefly until the host flows match the request (the UI
-        // can report a different route back, e.g. while disconnected on the login screen).
+
+        // Wait until Compose consumes the request stamp from each requested pending* flow
+        // and reports the matching active* route (unmounted destinations leave pending*
+        // unconsumed so settled honestly reports false).
         fun settledNow(): Boolean {
-            if (effectiveTab != null && !host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) {
-                return false
+            if (effectiveTab != null) {
+                if (host.pendingTabNavigation.value?.first == stamp) return false
+                if (!host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) return false
             }
-            if (clearMore && host.activeMoreSubscreen.value != null) return false
-            if (effectiveMore != null &&
-                !(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)
-            ) {
-                return false
+            if (clearMore) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (host.activeMoreSubscreen.value != null) return false
             }
-            if (rawTool != null && !host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) {
-                return false
+            if (effectiveMore != null) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (!(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)) {
+                    return false
+                }
             }
-            if (zenMode != null && host.zenModeActive.value != zenMode) return false
-            if (rawOverlay != null &&
-                !host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)
-            ) {
-                return false
+            if (rawTool != null) {
+                if (host.pendingWorldToolNavigation.value?.first == stamp) return false
+                if (!host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) return false
+            }
+            if (zenMode != null) {
+                if (host.pendingZenModeRequest.value?.first == stamp) return false
+                if (host.zenModeActive.value != zenMode) return false
+            }
+            if (rawOverlay != null) {
+                if (host.pendingStartupOverlayNavigation.value?.first == stamp) return false
+                if (!host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)) return false
             }
             return true
         }
@@ -458,15 +468,6 @@ class McpSessionBridgeImpl(
             delay(25L)
             waitedMs += 25L
             settled = settledNow()
-        }
-        // requestAppNavigation writes the requested route into the host flows
-        // immediately, so a flow match alone does not prove the UI consumed it
-        // (e.g. requesting CHAT while disconnected leaves the login screen up).
-        // Only call it settled when the session state can actually show the
-        // requested destination; otherwise report settled=false honestly.
-        val disconnected = host.session.state.value != ConnectionState.CONNECTED
-        if (settled && disconnected && effectiveTab != null && effectiveTab != "MORE") {
-            settled = false
         }
         return McpExecutionResult(
             text = buildJsonObject {

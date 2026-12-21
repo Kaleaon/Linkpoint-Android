@@ -126,11 +126,11 @@ object GridInfoClient {
             statusIndicator = "online",
             statusDescription = "OpenSim Grid Info reachable",
             statusKind = GridLiveStatusKind.OPENSIM_REACHABLE,
-            welcomeUrl = LoginClient.sanitizeOptionalHttpUrl(tag("welcome")),
-            economyUrl = LoginClient.sanitizeOptionalHttpUrl(tag("economy")),
-            helpUrl = LoginClient.sanitizeOptionalHttpUrl(tag("help")),
-            registerUrl = LoginClient.sanitizeOptionalHttpUrl(tag("register")),
-            passwordUrl = LoginClient.sanitizeOptionalHttpUrl(tag("password")),
+            welcomeUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("welcome")),
+            economyUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("economy")),
+            helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("help")),
+            registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("register")),
+            passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("password")),
         )
     }
 
