@@ -42,7 +42,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -59,7 +58,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * is toggled off while connected.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ViewerHostServerDmIncrementalMergeTest {
 
     private class LocalUdpSim(

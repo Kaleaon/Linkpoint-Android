@@ -89,7 +89,7 @@ class ServerSideAppearanceTest {
         circuitCode = 4242,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Bake",
         lastName = "Tester",
         regionX = 256000,
@@ -151,12 +151,12 @@ class ServerSideAppearanceTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> {
+                "https://sim.test/fetch" -> {
                     val call = fetchCount.incrementAndGet()
                     val folderMap: Map<String, Any?> = if (call == 1) {
                         mapOf(
@@ -317,18 +317,18 @@ class ServerSideAppearanceTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "UpdateAvatarAppearance" to "http://sim.test/ssa-bake",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "UpdateAvatarAppearance" to "https://sim.test/ssa-bake",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/fetch" -> {
+                url == "https://sim.test/fetch" -> {
                     val req = Llsd.parseXml(body).asLlsdMap()
                     val requestedId = ((req?.get("folders") as? List<*>)?.firstOrNull().asLlsdMap()?.get("folder_id") as? UUID) ?: cofId
                     if (requestedId == cofId) {
@@ -386,7 +386,7 @@ class ServerSideAppearanceTest {
                     }
                 }
 
-                url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
                     val newLinkId = UUID.randomUUID().toString()
                     HttpResponse(
@@ -395,7 +395,7 @@ class ServerSideAppearanceTest {
                     )
                 }
 
-                url == "http://sim.test/ssa-bake" -> {
+                url == "https://sim.test/ssa-bake" -> {
                     val map = Llsd.parseXml(body).asLlsdMap()
                     val postedVer = (map?.get("cof_version") as? Number)?.toInt() ?: -1
                     bakePosts += postedVer
@@ -422,7 +422,7 @@ class ServerSideAppearanceTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
                     HttpResponse(
                         200,
@@ -643,18 +643,18 @@ class ServerSideAppearanceTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "UpdateAvatarAppearance" to "http://sim.test/ssa-bake",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "UpdateAvatarAppearance" to "https://sim.test/ssa-bake",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/fetch" -> {
+                url == "https://sim.test/fetch" -> {
                     val ver = serverCofVersion.get()
                     events += "FETCH_COF:$ver"
                     HttpResponse(
@@ -674,7 +674,7 @@ class ServerSideAppearanceTest {
                     )
                 }
 
-                url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
                     events += "AIS_ADD:$nextVer"
                     serverCofItems += mapOf(
@@ -694,7 +694,7 @@ class ServerSideAppearanceTest {
                     )
                 }
 
-                url == "http://sim.test/ssa-bake" -> {
+                url == "https://sim.test/ssa-bake" -> {
                     val map = Llsd.parseXml(body).asLlsdMap()
                     val postedVer = (map?.get("cof_version") as? Number)?.toInt() ?: -1
                     events += "SSA_BAKE:$postedVer"
@@ -715,7 +715,7 @@ class ServerSideAppearanceTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val deletedId = url.substringAfterLast('/')
                     serverCofItems.removeIf { it["item_id"].toString() == deletedId }
                     val nextVer = serverCofVersion.incrementAndGet()

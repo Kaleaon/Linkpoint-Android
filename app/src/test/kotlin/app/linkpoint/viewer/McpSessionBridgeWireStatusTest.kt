@@ -18,12 +18,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class McpSessionBridgeWireStatusTest {
 
     @After
@@ -96,5 +94,34 @@ class McpSessionBridgeWireStatusTest {
             val localGridObj = accountsJson["localGrid"]?.jsonObject
             assertEquals(expectedWireName, localGridObj?.get("status")?.jsonPrimitive?.content)
         }
+    }
+
+    @Test
+    fun renderStatsEmitsFullSceneDiagnosticsSchemaAlongsideLegacyTopLevelKeys() {
+        val bridge = newBridge()
+
+        val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse(result.isError)
+        val json = Json.parseToJsonElement(result.text).jsonObject
+
+        // Full SceneDiagnostics schema v1 keys
+        assertEquals("1", json["schemaVersion"]?.jsonPrimitive?.content)
+        assertTrue("Expected frameTelemetry object", json["frameTelemetry"] is JsonObject)
+        assertTrue("Expected assetTelemetry object", json["assetTelemetry"] is JsonObject)
+        assertTrue("Expected networkTelemetry key", json.containsKey("networkTelemetry"))
+        assertTrue("Expected simTelemetry key", json.containsKey("simTelemetry"))
+        assertTrue("Expected thermalGovernor key", json.containsKey("thermalGovernor"))
+
+        // Legacy top-level keys preserved
+        assertTrue("Expected legacy fps key", json.containsKey("fps"))
+        assertTrue("Expected legacy targetFps key", json.containsKey("targetFps"))
+        assertTrue("Expected legacy frameTimeMs key", json.containsKey("frameTimeMs"))
+        assertTrue("Expected legacy activeBackend key", json.containsKey("activeBackend"))
+        assertTrue("Expected legacy engineLabel key", json.containsKey("engineLabel"))
+        assertTrue("Expected legacy objectsInRegion key", json.containsKey("objectsInRegion"))
+        assertTrue("Expected legacy drawn key", json.containsKey("drawn"))
+        assertTrue("Expected legacy vramUsedMb key", json.containsKey("vramUsedMb"))
+        assertTrue("Expected legacy vsyncStatus key", json.containsKey("vsyncStatus"))
+        assertTrue("Expected legacy maxRenderScalePercent key", json.containsKey("maxRenderScalePercent"))
     }
 }

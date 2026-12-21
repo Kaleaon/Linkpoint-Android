@@ -585,7 +585,7 @@ class InventoryRepositoryTest {
     fun testAisClientCopyCategoryNeverEmulatesUdpMove() = runBlocking {
         val aisClient = AisClient(
             FakeAisTransport { _, _, _, _ -> throw AssertionError("copyCategory must not hit transport") },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
         val repository = InventoryRepository(aisClient, udpDataSource)
         try {
@@ -635,7 +635,7 @@ class InventoryRepositoryTest {
         // 3. AIS response omitting link ID throws AisHttpException rather than falling back to targetUuid.
         val aisClient = AisClient(
             FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, "{}") },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
         val aisRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = sender))
         try {
@@ -698,7 +698,7 @@ class InventoryRepositoryTest {
         )
         val aisClient = AisClient(
             FakeAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
         val aisRepo = InventoryRepository(aisClient, liveUdp)
 
@@ -1116,7 +1116,7 @@ class InventoryRepositoryTest {
                 aisCalls++
                 throw AssertionError("copyItem must not invoke AIS transport")
             },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
         val aisNoSenderRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = null))
         assertNull(aisNoSenderRepo.copyItem(itemUuid, folderUuid))
@@ -1247,7 +1247,7 @@ class InventoryRepositoryTest {
                     AisHttpResponse(403, "Forbidden")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxLinksPerBatch = 2,
         )
 
@@ -1443,7 +1443,7 @@ class InventoryRepositoryTest {
                     AisHttpResponse(410, "Gone")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxLinksPerBatch = 2,
         )
 

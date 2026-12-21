@@ -1315,7 +1315,6 @@ private fun ColumnScope.LoginBrandHeader(
                 shape = look.tileShape,
                 containerColor = look.headerBackground,
                 border = look.cardBorder,
-                tonalElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_skeuomorph"),

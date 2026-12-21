@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import org.junit.Assert.assertEquals
@@ -22,10 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class SlurlWebViewGridCacheKeyComposeRobolectricTest {
 
     @get:Rule

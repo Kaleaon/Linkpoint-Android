@@ -69,7 +69,7 @@ class TeleportEventQueueRecoveryTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/clove/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/clove/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> eqEvents.pollResponse()
@@ -80,7 +80,7 @@ class TeleportEventQueueRecoveryTest {
             val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(clove, "http://caps.test/clove/seed"))
+                s.connect(login(clove, "https://caps.test/clove/seed"))
                 val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
                 val _ = s.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
 
@@ -155,7 +155,7 @@ class TeleportEventQueueRecoveryTest {
                             if (seedFetches.incrementAndGet() == 1) {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/origin/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/origin/eq")).toByteArray(),
                                 )
                             } else {
                                 HttpResponse(404, ByteArray(0))
@@ -164,7 +164,7 @@ class TeleportEventQueueRecoveryTest {
 
                         url.endsWith("/target/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/target/eq")).toByteArray(),
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/target/eq")).toByteArray(),
                         )
 
                         url.endsWith("/origin/eq") -> {
@@ -202,7 +202,7 @@ class TeleportEventQueueRecoveryTest {
                                                                     mapOf(
                                                                         "SimIP" to loopback,
                                                                         "SimPort" to target.socket.localPort,
-                                                                        "SeedCapability" to "http://caps.test/target/seed",
+                                                                        "SeedCapability" to "https://caps.test/target/seed",
                                                                     ),
                                                                 ),
                                                             ),
@@ -226,7 +226,7 @@ class TeleportEventQueueRecoveryTest {
 
                 val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 try {
-                    s.connect(login(origin, "http://caps.test/origin/seed"))
+                    s.connect(login(origin, "https://caps.test/origin/seed"))
                     val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
                     withTimeout(3_000) { stalledPollStarted.await() }
 
@@ -240,7 +240,7 @@ class TeleportEventQueueRecoveryTest {
                     assertEquals("Single-use seed must not be re-POSTed on handover", 1, seedFetches.get())
                     assertTrue("Expected restarted EventQueue poll to preserve ack=7: $seenAcksOnOrigin", seenAcksOnOrigin.drop(2).contains(7))
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
-                    val _ = s.capabilities.awaitStateValue(what = "target EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/target/eq" } }
+                    val _ = s.capabilities.awaitStateValue(what = "target EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/target/eq" } }
                 } finally {
                     s.logout()
                     sc.cancel()
@@ -260,7 +260,7 @@ class TeleportEventQueueRecoveryTest {
                     when {
                         url.endsWith("/s1/seed") -> {
                             if (session1SeedFetches.incrementAndGet() == 1) {
-                                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/s1/eq")).toByteArray())
+                                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/s1/eq")).toByteArray())
                             } else {
                                 // Session 1 capabilities expired (exact Issue #89 sequence).
                                 HttpResponse(404, ByteArray(0))
@@ -271,14 +271,14 @@ class TeleportEventQueueRecoveryTest {
 
                         url.endsWith("/s2/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/s2/eq")).toByteArray(),
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/s2/eq")).toByteArray(),
                         )
 
                         url.endsWith("/s2/eq") -> session2EqEvents.pollResponse()
 
                         url.endsWith("/arrival/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/arrival/eq")).toByteArray(),
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/arrival/eq")).toByteArray(),
                         )
 
                         url.endsWith("/arrival/eq") -> awaitCancellation()
@@ -300,7 +300,7 @@ class TeleportEventQueueRecoveryTest {
                 val notices = s.notices.recordIn(sc)
                 try {
                     // 1) Initial session disconnects due to expired capabilities.
-                    s.connect(login(clove, "http://caps.test/s1/seed"))
+                    s.connect(login(clove, "https://caps.test/s1/seed"))
                     val _ = notices.awaitStateValue(timeoutMs = 5_000, what = "expired capability disconnect notice") { list ->
                         list.filterIsInstance<ViewerNotice.Disconnected>()
                             .firstOrNull { it.reason.contains("expired", ignoreCase = true) }
@@ -311,9 +311,9 @@ class TeleportEventQueueRecoveryTest {
                     val noticesCountBeforeReconnect = notices.value.size
 
                     // 2) Auto-reconnect into Clove with a fresh seed and complete a teleport.
-                    s.connect(login(clove, "http://caps.test/s2/seed"))
+                    s.connect(login(clove, "https://caps.test/s2/seed"))
                     val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
-                    val _ = s.capabilities.awaitStateValue(what = "s2 EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/s2/eq" } }
+                    val _ = s.capabilities.awaitStateValue(what = "s2 EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/s2/eq" } }
 
                     s.teleportHome()
                     val _ = clove.awaitState(what = "landmark request") { it.landmarkRequests.firstOrNull() }
@@ -333,7 +333,7 @@ class TeleportEventQueueRecoveryTest {
                                     mapOf(
                                         "SimIP" to loopback,
                                         "SimPort" to arrival.socket.localPort,
-                                        "SeedCapability" to "http://caps.test/arrival/seed",
+                                        "SeedCapability" to "https://caps.test/arrival/seed",
                                     ),
                                 ),
                             ),
@@ -342,7 +342,7 @@ class TeleportEventQueueRecoveryTest {
 
                     val _ = s.region.awaitStateValue(what = "Arrival region") { it?.takeIf { r -> r.name == "Arrival" } }
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
-                    val _ = s.capabilities.awaitStateValue(what = "arrival EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/arrival/eq" } }
+                    val _ = s.capabilities.awaitStateValue(what = "arrival EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/arrival/eq" } }
                     val postReconnectNotices = notices.value.drop(noticesCountBeforeReconnect)
                     assertTrue("No error notices expected after clean post-reconnect teleport: $postReconnectNotices", postReconnectNotices.none { it is ViewerNotice.Error })
                 } finally {
@@ -379,7 +379,7 @@ class TeleportEventQueueRecoveryTest {
         val sc = scope()
         try {
             val exit = withTimeout(5_000) {
-                EventQueue(http = http, url = "http://caps.test/eq", baseBackoffMs = 1L).run(
+                EventQueue(http = http, url = "https://caps.test/eq", baseBackoffMs = 1L).run(
                     scope = sc,
                     onEvent = { ev: SimEvent ->
                         if (ev.message == "BrokenEvent") throw IllegalStateException("malformed payload")
@@ -407,14 +407,14 @@ class TeleportEventQueueRecoveryTest {
                         when {
                             url.endsWith("/origin/seed") -> HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/origin/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/origin/eq")).toByteArray(),
                             )
 
                             url.endsWith("/origin/eq") -> originEvents.pollResponse()
 
                             url.endsWith("/seed") -> HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/dest/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/dest/eq")).toByteArray(),
                             )
 
                             url.endsWith("/dest/eq") -> awaitCancellation()
@@ -432,7 +432,7 @@ class TeleportEventQueueRecoveryTest {
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                     )
                     try {
-                        s.connect(login(origin, "http://caps.test/origin/seed"))
+                        s.connect(login(origin, "https://caps.test/origin/seed"))
                         val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
                         val _ = s.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
 
@@ -457,7 +457,7 @@ class TeleportEventQueueRecoveryTest {
                                         mapOf(
                                             "SimIP" to loopbackIntLe,
                                             "SimPort" to llsdDest.socket.localPort.toString(),
-                                            "SeedCapability" to "http://caps.test/llsd/seed",
+                                            "SeedCapability" to "https://caps.test/llsd/seed",
                                         ),
                                     ),
                                 ),
@@ -473,7 +473,7 @@ class TeleportEventQueueRecoveryTest {
                             .u8((udpDest.socket.localPort ushr 8) and 0xFF)
                             .u8(udpDest.socket.localPort and 0xFF)
                             .u64((3000L * 256 shl 32) or (3001L * 256))
-                            .str2("http://caps.test/udp/seed")
+                            .str2("https://caps.test/udp/seed")
                             .u8(13)
                             .u32(0)
                             .toByteArray()
@@ -499,7 +499,7 @@ class TeleportEventQueueRecoveryTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> {
@@ -525,7 +525,7 @@ class TeleportEventQueueRecoveryTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(login(clove, "http://caps.test/seed"))
+                s.connect(login(clove, "https://caps.test/seed"))
                 val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
                 val _ = s.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
                 withTimeout(5_000) { firstEq499Sent.await() }

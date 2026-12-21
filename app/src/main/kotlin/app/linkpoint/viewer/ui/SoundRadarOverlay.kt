@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -31,6 +33,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -47,6 +51,104 @@ internal const val SOUND_RADAR_CANVAS_TEST_TAG = "world_sound_radar_canvas"
 
 /** Elevation threshold (`30°` in radians) above which vertical offset chevrons are rendered. */
 internal const val SOUND_RADAR_ELEVATION_THRESHOLD_RAD: Float = (PI / 6.0).toFloat()
+
+/** Minimum foreground and halo alpha floors maintaining >= 3.0:1 non-text contrast over any 3D backdrop. */
+internal const val SOUND_RADAR_GUIDE_IDLE_ALPHA: Float = 0.84f
+internal const val SOUND_RADAR_GUIDE_ACTIVE_ALPHA: Float = 0.94f
+internal const val SOUND_RADAR_FRONT_TICK_ALPHA: Float = 1.0f
+internal const val SOUND_RADAR_SIDE_TICK_ALPHA: Float = 0.88f
+internal const val SOUND_RADAR_BLIP_MIN_ALPHA: Float = 0.88f
+internal const val SOUND_RADAR_BLIP_MAX_ALPHA: Float = 1.0f
+internal const val SOUND_RADAR_HALO_ALPHA: Float = 0.94f
+
+/** Resolved dual-layer foreground and halo colors for all [SoundRadarOverlay] drawing passes. */
+internal data class SoundRadarContrastColors(
+    val guideRingIdle: Color,
+    val guideRingActive: Color,
+    val guideRingHalo: Color,
+    val frontTick: Color,
+    val sideTick: Color,
+    val tickHalo: Color,
+    val voiceBlip: Color,
+    val voiceBlipHalo: Color,
+    val avatarSoundBlip: Color,
+    val avatarSoundBlipHalo: Color,
+    val objectSoundBlip: Color,
+    val objectSoundBlipHalo: Color,
+    val voiceMidpoint: Color,
+    val voiceMidpointHalo: Color,
+    val avatarMidpoint: Color,
+    val avatarMidpointHalo: Color,
+    val voiceChevron: Color,
+    val voiceChevronHalo: Color,
+    val avatarChevron: Color,
+    val avatarChevronHalo: Color,
+    val objectChevron: Color,
+    val objectChevronHalo: Color,
+)
+
+/**
+ * Computes the foreground alpha for a directional blip of [intensity] in `[0, 1]`, preserving
+ * intensity progression while enforcing [SOUND_RADAR_BLIP_MIN_ALPHA] for WCAG 2.1 AA 3.0:1 legibility.
+ */
+internal fun soundRadarBlipAlpha(intensity: Float): Float {
+    val visual = sqrt(intensity.coerceIn(0f, 1f)).coerceIn(0.22f, 1f)
+    val normalized = ((visual - 0.22f) / (1f - 0.22f)).coerceIn(0f, 1f)
+    return (SOUND_RADAR_BLIP_MIN_ALPHA + normalized * (SOUND_RADAR_BLIP_MAX_ALPHA - SOUND_RADAR_BLIP_MIN_ALPHA))
+        .coerceIn(SOUND_RADAR_BLIP_MIN_ALPHA, SOUND_RADAR_BLIP_MAX_ALPHA)
+}
+
+/**
+ * Resolves contrasting dual-layer foreground and halo colors for [SoundRadarOverlay] so every
+ * guide ring, cardinal tick, directional arc, midpoint marker, and elevation chevron maintains
+ * >= 3.0:1 non-text contrast over both pure black and pure white 3D scenes across all 128 palette modes.
+ */
+internal fun resolveSoundRadarContrastColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+): SoundRadarContrastColors {
+    fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
+        container = foreground,
+        preferred = extra.reticleHalo,
+        alternate = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    ).copy(alpha = SOUND_RADAR_HALO_ALPHA)
+
+    val guideBase = colorScheme.onSurface.copy(alpha = 1f)
+    val voiceBase = extra.info.copy(alpha = 1f)
+    val avatarBase = extra.warn.copy(alpha = 1f)
+    val objectBase = extra.ok.copy(alpha = 1f)
+
+    val guideHalo = resolveHalo(guideBase)
+    val voiceHalo = resolveHalo(voiceBase)
+    val avatarHalo = resolveHalo(avatarBase)
+    val objectHalo = resolveHalo(objectBase)
+
+    return SoundRadarContrastColors(
+        guideRingIdle = guideBase.copy(alpha = SOUND_RADAR_GUIDE_IDLE_ALPHA),
+        guideRingActive = guideBase.copy(alpha = SOUND_RADAR_GUIDE_ACTIVE_ALPHA),
+        guideRingHalo = guideHalo,
+        frontTick = guideBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
+        sideTick = guideBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
+        tickHalo = guideHalo,
+        voiceBlip = voiceBase,
+        voiceBlipHalo = voiceHalo,
+        avatarSoundBlip = avatarBase,
+        avatarSoundBlipHalo = avatarHalo,
+        objectSoundBlip = objectBase,
+        objectSoundBlipHalo = objectHalo,
+        voiceMidpoint = guideBase,
+        voiceMidpointHalo = guideHalo,
+        avatarMidpoint = avatarBase,
+        avatarMidpointHalo = avatarHalo,
+        voiceChevron = voiceBase,
+        voiceChevronHalo = voiceHalo,
+        avatarChevron = avatarBase,
+        avatarChevronHalo = avatarHalo,
+        objectChevron = objectBase,
+        objectChevronHalo = objectHalo,
+    )
+}
 
 /**
  * Pure-layout calculation of the peripheral radar ring diameter inside the HUD-cleared safe box.
@@ -114,10 +216,7 @@ internal fun SoundRadarOverlayContent(
 ) {
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
-    val voiceBlipColor = lp.info
-    val avatarSoundBlipColor = lp.warn
-    val objectSoundBlipColor = lp.ok
-    val ringGuideColor = cs.onSurface
+    val colors = resolveSoundRadarContrastColors(cs, lp)
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -143,10 +242,7 @@ internal fun SoundRadarOverlayContent(
         ) {
             drawSoundRadarRing(
                 blips = blips,
-                voiceBlipColor = voiceBlipColor,
-                avatarSoundBlipColor = avatarSoundBlipColor,
-                objectSoundBlipColor = objectSoundBlipColor,
-                ringGuideColor = ringGuideColor,
+                colors = colors,
             )
         }
     }
@@ -154,10 +250,7 @@ internal fun SoundRadarOverlayContent(
 
 private fun DrawScope.drawSoundRadarRing(
     blips: List<SoundRadarBlip>,
-    voiceBlipColor: Color,
-    avatarSoundBlipColor: Color,
-    objectSoundBlipColor: Color,
-    ringGuideColor: Color,
+    colors: SoundRadarContrastColors,
 ) {
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val paddingPx = 14.dp.toPx()
@@ -165,32 +258,51 @@ private fun DrawScope.drawSoundRadarRing(
     val arcTopLeft = Offset(center.x - radius, center.y - radius)
     val arcSize = Size(radius * 2f, radius * 2f)
 
-    // Subtle peripheral guide ring + cardinal ticks (top tick slightly stronger for front azimuth 0)
-    val guideAlpha = if (blips.isEmpty()) 0.14f else 0.22f
+    // Dual-layer peripheral guide ring + cardinal ticks (top tick stronger for front azimuth 0)
+    val guideStrokePx = 1.25.dp.toPx()
+    val guideHaloPadPx = 2.dp.toPx()
+    val guideColor = if (blips.isEmpty()) colors.guideRingIdle else colors.guideRingActive
     drawCircle(
-        color = ringGuideColor.copy(alpha = guideAlpha),
+        color = colors.guideRingHalo,
         radius = radius,
         center = center,
-        style = Stroke(width = 1.25.dp.toPx()),
+        style = Stroke(width = guideStrokePx + guideHaloPadPx),
+    )
+    drawCircle(
+        color = guideColor,
+        radius = radius,
+        center = center,
+        style = Stroke(width = guideStrokePx),
     )
 
     val cardinalAnglesDeg = floatArrayOf(-90f, 0f, 90f, 180f)
+    val tickHaloPadPx = 2.dp.toPx()
     for (deg in cardinalAnglesDeg) {
         val isFront = deg == -90f
         val rad = Math.toRadians(deg.toDouble())
         val tickInner = radius - (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
         val tickOuter = radius + (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
+        val tickStart = Offset(
+            x = center.x + (cos(rad) * tickInner).toFloat(),
+            y = center.y + (sin(rad) * tickInner).toFloat(),
+        )
+        val tickEnd = Offset(
+            x = center.x + (cos(rad) * tickOuter).toFloat(),
+            y = center.y + (sin(rad) * tickOuter).toFloat(),
+        )
+        val tickStrokePx = if (isFront) 2.dp.toPx() else 1.25.dp.toPx()
         drawLine(
-            color = ringGuideColor.copy(alpha = if (isFront) 0.45f else 0.22f),
-            start = Offset(
-                x = center.x + (cos(rad) * tickInner).toFloat(),
-                y = center.y + (sin(rad) * tickInner).toFloat(),
-            ),
-            end = Offset(
-                x = center.x + (cos(rad) * tickOuter).toFloat(),
-                y = center.y + (sin(rad) * tickOuter).toFloat(),
-            ),
-            strokeWidth = if (isFront) 2.dp.toPx() else 1.25.dp.toPx(),
+            color = colors.tickHalo,
+            start = tickStart,
+            end = tickEnd,
+            strokeWidth = tickStrokePx + tickHaloPadPx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = if (isFront) colors.frontTick else colors.sideTick,
+            start = tickStart,
+            end = tickEnd,
+            strokeWidth = tickStrokePx,
             cap = StrokeCap.Round,
         )
     }
@@ -198,10 +310,10 @@ private fun DrawScope.drawSoundRadarRing(
     for (blip in blips) {
         val visual = sqrt(blip.intensity.coerceIn(0f, 1f)).coerceIn(0.22f, 1f)
         val centerDeg = soundRadarAzimuthToCanvasDeg(blip.azimuthRad)
-        val baseColor = when (blip.kind) {
-            SoundRadarBlipKind.VOICE -> voiceBlipColor
-            SoundRadarBlipKind.AVATAR_SOUND -> avatarSoundBlipColor
-            SoundRadarBlipKind.OBJECT_SOUND -> objectSoundBlipColor
+        val (baseColor, haloColor) = when (blip.kind) {
+            SoundRadarBlipKind.VOICE -> colors.voiceBlip to colors.voiceBlipHalo
+            SoundRadarBlipKind.AVATAR_SOUND -> colors.avatarSoundBlip to colors.avatarSoundBlipHalo
+            SoundRadarBlipKind.OBJECT_SOUND -> colors.objectSoundBlip to colors.objectSoundBlipHalo
         }
         val sweepDeg = when (blip.kind) {
             SoundRadarBlipKind.VOICE -> 22f + visual * 24f
@@ -213,18 +325,18 @@ private fun DrawScope.drawSoundRadarRing(
             SoundRadarBlipKind.AVATAR_SOUND -> (2.8f + visual * 2.0f).dp.toPx()
             SoundRadarBlipKind.OBJECT_SOUND -> (2.2f + visual * 1.8f).dp.toPx()
         }
-        val alpha = (0.35f + visual * 0.60f).coerceIn(0.25f, 0.95f)
+        val alpha = soundRadarBlipAlpha(blip.intensity)
         val startDeg = centerDeg - sweepDeg * 0.5f
 
-        // Soft outer halo for legibility over bright or dark 3D scenes
+        // Contrasting reticle halo under-stroke for legibility over bright or dark 3D scenes
         drawArc(
-            color = baseColor.copy(alpha = alpha * 0.28f),
-            startAngle = startDeg - 2f,
-            sweepAngle = sweepDeg + 4f,
+            color = haloColor,
+            startAngle = startDeg,
+            sweepAngle = sweepDeg,
             useCenter = false,
             topLeft = arcTopLeft,
             size = arcSize,
-            style = Stroke(width = strokePx + 5.dp.toPx(), cap = StrokeCap.Round),
+            style = Stroke(width = strokePx + 3.dp.toPx(), cap = StrokeCap.Round),
         )
 
         // Primary directional arc
@@ -243,12 +355,18 @@ private fun DrawScope.drawSoundRadarRing(
         val dirY = sin(midRad).toFloat()
         val midPoint = Offset(center.x + dirX * radius, center.y + dirY * radius)
 
-        // Distinct shape accent at arc midpoint for colorblind accessibility
+        // Distinct shape accent at arc midpoint for colorblind accessibility, backed by contrasting halo
         when (blip.kind) {
             SoundRadarBlipKind.VOICE -> {
+                val dotRadiusPx = 3.2.dp.toPx()
                 drawCircle(
-                    color = ringGuideColor.copy(alpha = alpha),
-                    radius = 3.2.dp.toPx(),
+                    color = colors.voiceMidpointHalo,
+                    radius = dotRadiusPx + 1.5.dp.toPx(),
+                    center = midPoint,
+                )
+                drawCircle(
+                    color = colors.voiceMidpoint.copy(alpha = alpha),
+                    radius = dotRadiusPx,
                     center = midPoint,
                 )
             }
@@ -262,13 +380,21 @@ private fun DrawScope.drawSoundRadarRing(
                     lineTo(midPoint.x - r, midPoint.y)
                     close()
                 }
-                drawPath(path = diamond, color = baseColor.copy(alpha = alpha))
+                drawPath(
+                    path = diamond,
+                    color = colors.avatarMidpointHalo,
+                    style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = diamond,
+                    color = colors.avatarMidpoint.copy(alpha = alpha),
+                )
             }
 
             SoundRadarBlipKind.OBJECT_SOUND -> Unit
         }
 
-        // Subtle elevation chevron when vertical offset exceeds 30 degrees
+        // Elevation chevron with contrasting halo when vertical offset exceeds 30 degrees
         if (abs(blip.elevationRad) > SOUND_RADAR_ELEVATION_THRESHOLD_RAD) {
             val isAbove = blip.elevationRad > 0f
             val radialOffset = if (isAbove) radius + 8.5.dp.toPx() else radius - 8.5.dp.toPx()
@@ -280,10 +406,29 @@ private fun DrawScope.drawSoundRadarRing(
                 lineTo(chevronCenter.x, chevronCenter.y + tipDelta)
                 lineTo(chevronCenter.x + halfSpan, chevronCenter.y)
             }
+            val (chevronColor, chevronHalo) = when (blip.kind) {
+                SoundRadarBlipKind.VOICE -> colors.voiceChevron to colors.voiceChevronHalo
+                SoundRadarBlipKind.AVATAR_SOUND -> colors.avatarChevron to colors.avatarChevronHalo
+                SoundRadarBlipKind.OBJECT_SOUND -> colors.objectChevron to colors.objectChevronHalo
+            }
+            val chevronStrokePx = 1.8.dp.toPx()
             drawPath(
                 path = chevron,
-                color = baseColor.copy(alpha = alpha),
-                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+                color = chevronHalo,
+                style = Stroke(
+                    width = chevronStrokePx + 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+            drawPath(
+                path = chevron,
+                color = chevronColor.copy(alpha = alpha),
+                style = Stroke(
+                    width = chevronStrokePx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
             )
         }
     }

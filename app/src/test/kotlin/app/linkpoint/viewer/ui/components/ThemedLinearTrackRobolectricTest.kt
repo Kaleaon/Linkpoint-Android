@@ -27,7 +27,6 @@ import org.robolectric.annotation.Config
  * (WCAG 2.2 SC 4.1.2 Name, Role, Value and SC 1.3.1 Info and Relationships).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ThemedLinearTrackRobolectricTest {
 
     @get:Rule

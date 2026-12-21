@@ -42,10 +42,13 @@ fragment {
             emissive += c.rgb * tex.a;
         }
         material.emissive = vec4(emissive, 1.0);
+#define PBR_LIT_ALPHA_SCALE_POST_ADD 1
+//!include pbr_lit_normal_and_post.glsl
         // Water fog for translucent PBR: scale diffuse baseColor, emissive,
-        // and dielectric reflectance by transmittance D before lighting so
-        // translucent alpha stays intact, then add premultiplied fog in-scatter
-        // via postLightingColor (alpha 0.0 under postLightingBlending : add).
+        // dielectric reflectance, and postAdd by transmittance D so
+        // translucent alpha stays intact and every postAdd term attenuates by
+        // D once, then add premultiplied fog in-scatter via postLightingColor
+        // (alpha 0.0 under postLightingBlending : add).
         vec3 waterFogAdd = vec3(0.0);
         vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) {
@@ -55,9 +58,9 @@ fragment {
             material.baseColor.rgb *= D;
             material.emissive.rgb *= D;
             material.reflectance *= sqrt(D);
+            postAdd *= D;
             waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
         }
-//!include pbr_lit_normal_and_post.glsl
         material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);
     }
 }
