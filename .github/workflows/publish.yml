@@ -395,6 +395,8 @@ jobs:
       - name: Set up Android SDK 37
         id: android-sdk
         uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
 
       - name: Compute version for this publish
         id: version
