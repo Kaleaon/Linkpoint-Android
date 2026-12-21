@@ -83,7 +83,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -1548,7 +1547,7 @@ private fun LslScriptEditorDialogContent(
                             Text(
                                 text = lineNumbersText,
                                 style = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp,
                                     fontFeatureSettings = "tnum",
@@ -1577,7 +1576,7 @@ private fun LslScriptEditorDialogContent(
                                 readOnly = readOnly,
                                 onTextLayout = { textLayoutResult = it },
                                 textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp,
                                     color = cs.onSurface,
@@ -1678,7 +1677,7 @@ private fun LslScriptEditorDialogContent(
                             ) {
                                 Text(
                                     text = err,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                     color = cs.error,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -1692,7 +1691,7 @@ private fun LslScriptEditorDialogContent(
                         } else {
                             Text(
                                 text = err,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 color = cs.error,
                             )
                         }
@@ -2101,7 +2100,7 @@ private fun LslFindSection(
         Text(
             text = LslScriptEditorLogic.formatMatchCounter(resolvedMatchIndex, matchCount),
             style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontFeatureSettings = "tnum",
             ),
             color = cs.onSurfaceVariant,
@@ -2354,7 +2353,7 @@ private fun ScriptEditorToolbar(
                                         Text(
                                             text = snippet.label,
                                             style = MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = FontFamily.Monospace,
+                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                             ),
                                         )
                                     },
@@ -2471,7 +2470,7 @@ private fun SymbolAccessoryKey(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = cs.onSurface,
