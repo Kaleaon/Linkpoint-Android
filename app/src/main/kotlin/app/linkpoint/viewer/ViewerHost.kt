@@ -4541,13 +4541,12 @@ class ViewerHost(
                 appInForeground,
                 activeGridCacheKey,
             ) { region, parcel, telemetry, inForeground, gridScope ->
-                AutomationContextSnapshot(
+                buildAutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
                     parcelLocalId = parcel?.localId,
                     parcelName = parcel?.name,
-                    batterySaverActive = telemetry.powerState.osPowerSaveMode || telemetry.powerState.appBatterySaver,
-                    thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
+                    powerState = telemetry.powerState,
                     appInForeground = inForeground,
                     gridScope = gridScope,
                 )
@@ -15209,4 +15208,23 @@ data class PendingBuildStudioEditRequest(
     val requestId: Long,
     val localId: Long,
     val initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
+)
+
+internal fun buildAutomationContextSnapshot(
+    regionName: String? = null,
+    regionHandle: Long? = null,
+    parcelLocalId: Int? = null,
+    parcelName: String? = null,
+    powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
+    appInForeground: Boolean = true,
+    gridScope: String? = null,
+): AutomationContextSnapshot = AutomationContextSnapshot(
+    regionName = regionName,
+    regionHandle = regionHandle,
+    parcelLocalId = parcelLocalId,
+    parcelName = parcelName,
+    batterySaverActive = powerState.effectiveBatterySaver,
+    thermalThrottlingActive = powerState.isThermalProtectionActive,
+    appInForeground = appInForeground,
+    gridScope = gridScope,
 )
