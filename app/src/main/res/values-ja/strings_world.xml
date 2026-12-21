@@ -588,6 +588,8 @@
     <string name="visual_lens_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">文字認識に失敗しました — QR の結果のみ表示しています。</string>
     <string name="visual_lens_partial_qr_failed">QR コードの読み取りに失敗しました — テキストの結果のみ表示しています。</string>
+    <string name="visual_lens_qr_source">QRコード</string>
+    <string name="visual_lens_qr_source_with_title">QRコード（%1$s）</string>
     <string name="visual_lens_scanning">端末上でスキャン中…</string>
     <string name="visual_lens_section_links">検出されたリンクとQR</string>
     <string name="visual_lens_section_text">抽出されたテキスト</string>
@@ -612,6 +614,12 @@
     <string name="world_a11y_target_label">%1$s、%2$s、%3$s</string>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="other">ARC %1$d · 添付 %2$d 件</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="other">ARC %1$d · 添付 %2$d 件 (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -624,6 +632,9 @@
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_render_override_always_render">常に表示</string>
+    <string name="world_action_render_override_auto">自動</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">住人をブロックしました</string>
     <string name="world_action_resident_unblocked">住人のブロックを解除しました</string>
     <string name="world_action_scan_sign">看板をスキャン</string>
@@ -1476,7 +1487,7 @@
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
-    <string name="world_chat_channel_label">Ch %1$d</string>
+    <string name="world_chat_channel_label">チャンネル %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">3Dカメラの位置を取得できません</string>
     <string name="world_chat_error_command_failed">コマンドの実行に失敗しました</string>
     <string name="world_chat_error_invalid_expression">無効な式: %1$s</string>
@@ -1762,6 +1773,7 @@
     <string name="world_gestures_loading_asset">アセットを読み込み中…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
     <string name="world_gestures_no_search_matches">「%1$s」に一致するジェスチャーはありません。</string>
+    <string name="world_gestures_open_manager">ジェスチャーマネージャーを開く</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
     <string name="world_gestures_play_cd">%1$s を再生</string>
     <string name="world_gestures_search_placeholder">ジェスチャーやトリガーを検索</string>
@@ -1994,10 +2006,12 @@
     <string name="world_map_bookmark_save">保存</string>
     <string name="world_map_canvas_cd">ワールドマップ</string>
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
+    <string name="world_map_center_badge_you">あなた</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl をコピーしました: %1$s</string>
+    <string name="world_map_destination_invalid">有効なリージョン名、Region/x/y/z、またはSLurlを入力してください</string>
     <string name="world_map_destination_label">目的地: %1$s</string>
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
@@ -2009,11 +2023,23 @@
     <string name="world_map_fwd">フィフッド</string>
     <string name="world_map_go">ふるさと</string>
     <string name="world_map_grid_coords_fallback">グリッド %1$d, %2$d</string>
+    <string name="world_map_grid_description">現在のリージョン %1$s を中心とした 5×5 リージョンマップ</string>
     <string name="world_map_ground_default_hint">地表既定 (%1$d m)</string>
     <string name="world_map_home_set_failed">ホーム地点を設定できませんでした</string>
     <string name="world_map_home_set_success">現在地をホームに設定しました</string>
     <string name="world_map_hud_coords">グリッド %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">無効な数値</string>
+    <string name="world_map_item_type_adult_event">アダルトイベント</string>
+    <string name="world_map_item_type_adult_land_for_sale">販売中のアダルト土地</string>
+    <string name="world_map_item_type_classified">クラシファイド</string>
+    <string name="world_map_item_type_general_event">一般イベント</string>
+    <string name="world_map_item_type_infohub">インフォハブ</string>
+    <string name="world_map_item_type_land_for_sale">販売中の土地</string>
+    <string name="world_map_item_type_moderate_event">モデレートイベント</string>
+    <string name="world_map_item_type_popular_place">人気スポット</string>
+    <string name="world_map_item_type_residents">住民</string>
+    <string name="world_map_item_type_telehub">テレハブ</string>
+    <string name="world_map_item_type_unknown">マップ項目</string>
     <string name="world_map_jump_dialog_title">グリッド座標へ移動</string>
     <string name="world_map_jump_go">移動</string>
     <string name="world_map_jump_grid_x">グリッド X（0–65535）</string>
@@ -2091,10 +2117,26 @@
     <string name="world_map_set_home">セットホーム</string>
     <string name="world_map_sim_clear_beacon">ビーコンを解除</string>
     <string name="world_map_sim_copy_slurl">SLurlをコピー</string>
+    <string name="world_map_sim_flag_allow_landmark">ランドマーク許可</string>
+    <string name="world_map_sim_flag_allow_set_home">ホーム設定許可</string>
+    <string name="world_map_sim_flag_damage">ダメージ</string>
+    <string name="world_map_sim_flag_direct_tp">直接TP</string>
+    <string name="world_map_sim_flag_fixed_sun">太陽固定</string>
+    <string name="world_map_sim_flag_no_collisions">衝突なし</string>
+    <string name="world_map_sim_flag_no_fly">飛行禁止</string>
+    <string name="world_map_sim_flag_no_physics">物理なし</string>
+    <string name="world_map_sim_flag_no_push">プッシュ禁止</string>
+    <string name="world_map_sim_flag_no_scripts">スクリプト禁止</string>
+    <string name="world_map_sim_flag_sandbox">サンドボックス</string>
+    <string name="world_map_sim_flag_voice">ボイス</string>
     <string name="world_map_sim_flags_heading">リージョンフラグ</string>
     <string name="world_map_sim_grid_coords">グリッド %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">このリージョンにはテレハブ、インフォハブ、イベント、掲載情報がありません。</string>
     <string name="world_map_sim_items_heading">マップ項目</string>
+    <string name="world_map_sim_rating_adult">アダルト</string>
+    <string name="world_map_sim_rating_general">一般</string>
+    <string name="world_map_sim_rating_moderate">モデレート</string>
+    <string name="world_map_sim_rating_unknown">不明</string>
     <string name="world_map_sim_refresh_info">更新</string>
     <string name="world_map_sim_set_beacon">ビーコンを設定</string>
     <string name="world_map_sim_status_offline">オフライン</string>
@@ -2109,6 +2151,10 @@
     <string name="world_map_teleport_to_region_or_slurl">地域またはSLurlへの通信</string>
     <string name="world_map_teleporting_to">%1$s へテレポート中</string>
     <string name="world_map_teleporting_to_friend">%2$s の %1$s へテレポート中</string>
+    <string name="world_map_tile_current_region">%1$s、現在のリージョン</string>
+    <string name="world_map_tile_named">%1$s、グリッド %2$d、%3$d</string>
+    <string name="world_map_tile_offline_water">%1$d、%2$d のオフライン水タイル</string>
+    <string name="world_map_tile_unnamed">グリッド %1$d、%2$d のリージョン</string>
     <string name="world_map_waiting_region_data">リージョンデータを待機しています。</string>
     <string name="world_minimap_about_land">土地情報</string>
     <string name="world_minimap_action_inspect_target">%1$sを調べる</string>
@@ -2188,6 +2234,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">内容物（読み込み中…）</string>
     <string name="world_object_buy_contents_unavailable">内容物（利用不可）</string>
+    <string name="world_object_buy_delivery_contents_default">「購入したコンテンツ」フォルダーに直接届けます</string>
+    <string name="world_object_buy_delivery_contents_named">「%1$s」フォルダーに直接届けます</string>
+    <string name="world_object_buy_delivery_original">元のオブジェクトをワールド内で譲渡します</string>
+    <string name="world_object_buy_delivery_received_items">受け取ったアイテムフォルダーに直接届けます</string>
     <string name="world_object_buy_error_balance_timeout">L$残高を確認できませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
     <string name="world_object_buy_error_contents_timeout">オブジェクトの内容を読み込めませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
     <string name="world_object_buy_error_missing_id">オブジェクトの内容を読み込めませんでした。識別子が見つかりません。</string>
@@ -2248,6 +2298,20 @@
     <string name="world_outfit_lookbook_wear">着用</string>
     <string name="world_outfit_replace_chip">置換</string>
     <string name="world_outfits_refresh_cd">アウトフィットを更新</string>
+    <string name="world_parcel_flag_allow_all_object_entry">オブジェクトの入場を許可</string>
+    <string name="world_parcel_flag_allow_damage">ダメージを許可（戦闘）</string>
+    <string name="world_parcel_flag_allow_fly">飛行を許可</string>
+    <string name="world_parcel_flag_allow_group_object_entry">グループオブジェクトの入場を許可</string>
+    <string name="world_parcel_flag_allow_group_scripts">グループスクリプトを許可</string>
+    <string name="world_parcel_flag_allow_landmark">ランドマーク作成を許可</string>
+    <string name="world_parcel_flag_allow_other_scripts">スクリプトを許可（全員）</string>
+    <string name="world_parcel_flag_allow_terraform">地形編集を許可</string>
+    <string name="world_parcel_flag_allow_voice_chat">パーセルボイスを有効化</string>
+    <string name="world_parcel_flag_create_group_objects">グループの建築を許可</string>
+    <string name="world_parcel_flag_create_objects">誰でも建築を許可</string>
+    <string name="world_parcel_flag_restrict_pushobject">プッシュを制限</string>
+    <string name="world_parcel_flag_use_access_list">アクセスを許可リストに制限</string>
+    <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
@@ -2536,7 +2600,9 @@
     <string name="world_poser_section_body_group_joint">部位グループと関節</string>
     <string name="world_poser_section_publish_capture">公開・書き出し・取得</string>
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
+    <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">常に走る</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>
     <string name="world_quick_prefs_audio_im_groups">IMとグループ</string>
@@ -2624,6 +2690,12 @@
     <string name="world_screen_banner_unable_to_pay">%1$sへの支払いができません</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s に座れません</string>
     <string name="world_screen_banner_unable_to_touch">%1$s に触れません</string>
+    <string name="world_screen_parcel_media_no_media_on">%1$s に利用可能なメディアはありません</string>
+    <string name="world_screen_parcel_media_none_available">区画メディアは利用できません</string>
+    <string name="world_screen_parcel_media_opening">区画メディアを開いています</string>
+    <string name="world_screen_parcel_media_playing">区画メディアを再生中</string>
+    <string name="world_screen_parcel_media_stopped">区画メディアを停止しました</string>
+    <string name="world_screen_parcel_media_unable_open">区画メディアを開けませんでした</string>
     <string name="world_script_debug_action_clear_all_cd">すべてのスクリプトデバッグログを消去</string>
     <string name="world_script_debug_action_clear_tab">タブを消去</string>
     <string name="world_script_debug_action_copy">コピー</string>
@@ -2656,6 +2728,7 @@
     <string name="world_shared_media_detail_state">メディアの状態</string>
     <string name="world_shared_media_details_heading">オブジェクトとメディアの詳細</string>
     <string name="world_shared_media_dismiss_banner_cd">ステータス通知を閉じる</string>
+    <string name="world_shared_media_error_https_downgrade">安全なHTTPSページから暗号化されていないHTTPアドレスへの移動はブロックされました。</string>
     <string name="world_shared_media_error_navigation_blocked">このオブジェクトのメディア権限または許可リストによりナビゲーションがブロックされました。</string>
     <string name="world_shared_media_error_navigation_disabled">このオブジェクトのメディア権限によりナビゲーションが無効になっています。</string>
     <string name="world_shared_media_error_no_browser">このリンクを開くためのブラウザアプリがありません。</string>
@@ -2665,6 +2738,7 @@
     <string name="world_shared_media_error_touch_rlva">%1$.1f m を超えるタッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">この距離では、タッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_unsupported_scheme">このリンクは非対応のアドレス形式を使用しているためブロックされました。</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">このメディアストリームは暗号化されていないHTTPを使用しているため、セキュリティポリシーによりブロックされています。</string>
     <string name="world_shared_media_error_video_generic">このメディアストリームを再生できませんでした。再試行をタップしてください。</string>
     <string name="world_shared_media_error_video_http_auth">このメディアストリームには権限が必要か、アクセスが拒否されました（HTTP %1$d）。</string>
     <string name="world_shared_media_error_video_http_not_found">このメディアストリームが見つかりませんでした（HTTP %1$d）。</string>
@@ -2796,6 +2870,14 @@
     <string name="world_sound_state_stopped">止まり</string>
     <string name="world_sound_stereo_test">ステレオ L→R テスト</string>
     <string name="world_sound_stop_media">メディアを停止</string>
+    <string name="world_sound_stream_access_denied_http">ストリームへのアクセスが拒否されました (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">非公開ストリーム URL がブロックされました</string>
+    <string name="world_sound_stream_blocked_policy">ネットワークセキュリティポリシーによりストリームがブロックされました</string>
+    <string name="world_sound_stream_error_detail">ストリームエラー: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">再生可能なストリーム URL が見つかりません</string>
+    <string name="world_sound_stream_offline_http">ストリームがオフラインです (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">再接続中 (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">ストリームを解決中…</string>
     <string name="world_sound_stream_status">ストリームステータス: %1$s</string>
     <string name="world_sound_stream_status_connecting">接続中…</string>
     <string name="world_sound_stream_status_could_not_play">再生できません</string>
@@ -2803,6 +2885,8 @@
     <string name="world_sound_stream_status_off_muted">オフ / ミュート</string>
     <string name="world_sound_stream_status_paused">一時停止中</string>
     <string name="world_sound_stream_status_playing">再生中</string>
+    <string name="world_sound_stream_unavailable_http">ストリームを利用できません (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">サポートされていないストリーム URL です (http:// または https:// が必要です)</string>
     <string name="world_sound_streaming_media">ストリーミングメディア: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(テクスチャのみ、URLなし)</string>
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
@@ -2867,7 +2951,6 @@
     <string name="world_tools_more_area_search">エリア検索</string>
     <string name="world_tools_more_asset_blacklist">資産ブラックリスト</string>
     <string name="world_tools_more_diagnostics">診断</string>
-    <string name="world_tools_more_gestures">ゲスチャーズ</string>
     <string name="world_tools_more_mcp_agent">MCP 代理店</string>
     <string name="world_tools_panic_stop">パニックストップ</string>
     <string name="world_tools_photo">プロフィール</string>
@@ -3046,7 +3129,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">タップ:ウォーク・ホールド:TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s・%5$sPS%6$s・%7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">アバター:%1$s・アット:%2$s・GPU-Skin:%3$s・ゼリー:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s・UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s・HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">描画: %1$s コール・%2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s)・PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s・Jank: %4$s</string>
@@ -3054,8 +3137,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">フェーズ: sync %1$s・skin %2$s・ui %3$s・swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">キュー: %1$sm/%2$st(%3$s 失敗)・Ptcl: %4$s・プリロード: %5$s/%6$s・3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">シーン: %1$s/%2$s 描画(%3$s culled)・%4$s ライト・%5$s 水</string>
-    <string name="world_world_performance_source_fallback">フォールバック</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">レンダーループ</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB・Sync: %3$s・CSM=%4$s・IBL=%5$s</string>
     <string name="world_world_sit">シット</string>
     <string name="world_world_tap_any_3d_object_or">任意の3Dオブジェクトまたは添付ファイルをタップして、検査</string>

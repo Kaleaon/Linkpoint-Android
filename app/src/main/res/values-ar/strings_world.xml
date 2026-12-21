@@ -648,6 +648,8 @@
     <string name="visual_lens_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">فشل التعرّف على النص — يتم عرض نتائج رمز QR فقط.</string>
     <string name="visual_lens_partial_qr_failed">فشل مسح رمز QR — يتم عرض نتائج النص فقط.</string>
+    <string name="visual_lens_qr_source">رمز QR</string>
+    <string name="visual_lens_qr_source_with_title">رمز QR (%1$s)</string>
     <string name="visual_lens_scanning">جارٍ المسح على الجهاز…</string>
     <string name="visual_lens_section_links">الروابط ورموز QR المكتشفة</string>
     <string name="visual_lens_section_text">النص المستخرج</string>
@@ -672,6 +674,22 @@
     <string name="world_a11y_target_label">%1$s، %2$s، %3$s</string>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="zero">ARC %1$d · %2$d مرفق</item>
+        <item quantity="one">ARC %1$d · مرفق واحد: %2$d</item>
+        <item quantity="two">ARC %1$d · مرفقان: %2$d</item>
+        <item quantity="few">ARC %1$d · %2$d مرفقات</item>
+        <item quantity="many">ARC %1$d · %2$d مرفقًا</item>
+        <item quantity="other">ARC %1$d · %2$d مرفق</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="zero">ARC %1$d · %2$d مرفق (JellyDoll)</item>
+        <item quantity="one">ARC %1$d · مرفق واحد: %2$d (JellyDoll)</item>
+        <item quantity="two">ARC %1$d · مرفقان: %2$d (JellyDoll)</item>
+        <item quantity="few">ARC %1$d · %2$d مرفقات (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d مرفقًا (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d مرفق (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>
@@ -684,6 +702,9 @@
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
+    <string name="world_action_render_override_always_render">عرض دائمًا</string>
+    <string name="world_action_render_override_auto">تلقائي</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">تم حظر المقيم</string>
     <string name="world_action_resident_unblocked">تم إلغاء حظر المقيم</string>
     <string name="world_action_scan_sign">مسح اللافتة</string>
@@ -2057,6 +2078,7 @@
     <string name="world_gestures_loading_asset">جارٍ تحميل الأصل…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">لا لفتات نشطة حتى الآن، حفزت لفتة من قائمة جردك أدناه</string>
     <string name="world_gestures_no_search_matches">لا توجد إيماءات تطابق \"%1$s\".</string>
+    <string name="world_gestures_open_manager">فتح مدير الإيماءات</string>
     <string name="world_gestures_open_your_gestures_folder_in">افتح ملفك في المخزن إذا لم تُحمّل إشاراتك بعد</string>
     <string name="world_gestures_play_cd">تشغيل %1$s</string>
     <string name="world_gestures_search_placeholder">ابحث في الإيماءات أو المشغلات</string>
@@ -2309,10 +2331,12 @@
     <string name="world_map_bookmark_save">حفظ</string>
     <string name="world_map_canvas_cd">الخريطة العالمية</string>
     <string name="world_map_canvas_state">%1$s · تكبير %2$d%%</string>
+    <string name="world_map_center_badge_you">أنت</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">تم نسخ SLurl: %1$s</string>
+    <string name="world_map_destination_invalid">أدخل اسم منطقة صالحًا أو Region/x/y/z أو SLurl</string>
     <string name="world_map_destination_label">الوجهة: %1$s</string>
     <string name="world_map_enter_valid_destination">أدخل اسم منطقة صالحاً أو Region/x/y/z أو SLurl</string>
     <string name="world_map_find">اعثروا على</string>
@@ -2324,11 +2348,23 @@
     <string name="world_map_fwd">أمام</string>
     <string name="world_map_go">إذهب</string>
     <string name="world_map_grid_coords_fallback">الشبكة %1$d، %2$d</string>
+    <string name="world_map_grid_description">خريطة منطقة 5×5 تتمحور حول المنطقة الحالية %1$s</string>
     <string name="world_map_ground_default_hint">السطح الافتراضي (%1$d م)</string>
     <string name="world_map_home_set_failed">تعذّر تعيين موقع المنزل</string>
     <string name="world_map_home_set_success">تم تعيين الموقع الحالي كمنزل</string>
     <string name="world_map_hud_coords">الشبكة %1$d، %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">رقم غير صالح</string>
+    <string name="world_map_item_type_adult_event">فعالية للبالغين</string>
+    <string name="world_map_item_type_adult_land_for_sale">أرض للبالغين للبيع</string>
+    <string name="world_map_item_type_classified">إعلان مبوب</string>
+    <string name="world_map_item_type_general_event">فعالية عامة</string>
+    <string name="world_map_item_type_infohub">مركز معلومات</string>
+    <string name="world_map_item_type_land_for_sale">أرض للبيع</string>
+    <string name="world_map_item_type_moderate_event">فعالية متوسطة</string>
+    <string name="world_map_item_type_popular_place">مكان شائع</string>
+    <string name="world_map_item_type_residents">السكان</string>
+    <string name="world_map_item_type_telehub">مركز نقل</string>
+    <string name="world_map_item_type_unknown">عنصر خريطة</string>
     <string name="world_map_jump_dialog_title">الانتقال إلى إحداثيات الشبكة</string>
     <string name="world_map_jump_go">انتقال</string>
     <string name="world_map_jump_grid_x">الشبكة X (0–65535)</string>
@@ -2426,10 +2462,26 @@
     <string name="world_map_set_home">\"المنزل\"</string>
     <string name="world_map_sim_clear_beacon">مسح المنارة</string>
     <string name="world_map_sim_copy_slurl">نسخ SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">السماح بالمعالم</string>
+    <string name="world_map_sim_flag_allow_set_home">السماح بتعيين المنزل</string>
+    <string name="world_map_sim_flag_damage">الضرر</string>
+    <string name="world_map_sim_flag_direct_tp">الانتقال المباشر</string>
+    <string name="world_map_sim_flag_fixed_sun">شمس ثابتة</string>
+    <string name="world_map_sim_flag_no_collisions">لا تصادمات</string>
+    <string name="world_map_sim_flag_no_fly">لا طيران</string>
+    <string name="world_map_sim_flag_no_physics">لا فيزياء</string>
+    <string name="world_map_sim_flag_no_push">لا دفع</string>
+    <string name="world_map_sim_flag_no_scripts">لا نصوص برمجية</string>
+    <string name="world_map_sim_flag_sandbox">صندوق رمل</string>
+    <string name="world_map_sim_flag_voice">الصوت</string>
     <string name="world_map_sim_flags_heading">علامات المنطقة</string>
     <string name="world_map_sim_grid_coords">الشبكة %1$d، %2$d</string>
     <string name="world_map_sim_items_empty">لم يتم الإبلاغ عن أي مراكز انتقال أو مراكز معلومات أو فعاليات أو قوائم لهذه المنطقة.</string>
     <string name="world_map_sim_items_heading">عناصر الخريطة</string>
+    <string name="world_map_sim_rating_adult">للبالغين</string>
+    <string name="world_map_sim_rating_general">عام</string>
+    <string name="world_map_sim_rating_moderate">معتدل</string>
+    <string name="world_map_sim_rating_unknown">غير معروف</string>
     <string name="world_map_sim_refresh_info">تحديث</string>
     <string name="world_map_sim_set_beacon">تعيين منارة</string>
     <string name="world_map_sim_status_offline">غير متصل</string>
@@ -2444,6 +2496,10 @@
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
     <string name="world_map_teleporting_to">جارٍ الانتقال إلى %1$s</string>
     <string name="world_map_teleporting_to_friend">جارٍ الانتقال إلى %1$s في %2$s</string>
+    <string name="world_map_tile_current_region">%1$s، المنطقة الحالية</string>
+    <string name="world_map_tile_named">%1$s، الشبكة %2$d، %3$d</string>
+    <string name="world_map_tile_offline_water">مربع ماء غير متصل عند %1$d، %2$d</string>
+    <string name="world_map_tile_unnamed">منطقة عند الشبكة %1$d، %2$d</string>
     <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_minimap_about_land">حول الأرض</string>
     <string name="world_minimap_action_inspect_target">فحص %1$s</string>
@@ -2543,6 +2599,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">المحتويات (جارٍ التحميل…)</string>
     <string name="world_object_buy_contents_unavailable">المحتويات (غير متاحة)</string>
+    <string name="world_object_buy_delivery_contents_default">يسلّم مباشرة إلى مجلد \"المحتويات المشتراة\"</string>
+    <string name="world_object_buy_delivery_contents_named">يسلّم مباشرة إلى مجلد \"%1$s\"</string>
+    <string name="world_object_buy_delivery_original">ينقل الجسم الأصلي داخل العالم</string>
+    <string name="world_object_buy_delivery_received_items">يسلّم مباشرة إلى مجلد العناصر المستلمة</string>
     <string name="world_object_buy_error_balance_timeout">تعذر التحقق من رصيد L$. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_contents_timeout">تعذر تحميل محتويات الكائن. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_missing_id">تعذر تحميل محتويات الكائن. معرّف الكائن مفقود.</string>
@@ -2608,6 +2668,20 @@
     <string name="world_outfit_lookbook_wear">ارتداء</string>
     <string name="world_outfit_replace_chip">استبدال</string>
     <string name="world_outfits_refresh_cd">تحديث الأزياء</string>
+    <string name="world_parcel_flag_allow_all_object_entry">السماح بدخول الأجسام</string>
+    <string name="world_parcel_flag_allow_damage">السماح بالضرر (قتال)</string>
+    <string name="world_parcel_flag_allow_fly">السماح بالطيران</string>
+    <string name="world_parcel_flag_allow_group_object_entry">السماح بدخول أجسام المجموعة</string>
+    <string name="world_parcel_flag_allow_group_scripts">السماح بسكربتات المجموعة</string>
+    <string name="world_parcel_flag_allow_landmark">السماح بإنشاء العلامات</string>
+    <string name="world_parcel_flag_allow_other_scripts">السماح بالسكربتات (للجميع)</string>
+    <string name="world_parcel_flag_allow_terraform">السماح بتحرير التضاريس</string>
+    <string name="world_parcel_flag_allow_voice_chat">تفعيل صوت القطعة</string>
+    <string name="world_parcel_flag_create_group_objects">السماح للمجموعة بالبناء</string>
+    <string name="world_parcel_flag_create_objects">السماح لأي شخص بالبناء</string>
+    <string name="world_parcel_flag_restrict_pushobject">تقييد الدفع</string>
+    <string name="world_parcel_flag_use_access_list">تقييد الوصول إلى قائمة المسموح لهم</string>
+    <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
@@ -2931,7 +3005,9 @@
     <string name="world_poser_section_body_group_joint">مجموعة الجسم والمفصل</string>
     <string name="world_poser_section_publish_capture">النشر والتصدير والالتقاط</string>
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
+    <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>
     <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>
@@ -3019,6 +3095,12 @@
     <string name="world_screen_banner_unable_to_pay">تعذر الدفع لـ %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">تعذر الجلوس على %1$s</string>
     <string name="world_screen_banner_unable_to_touch">تعذر لمس %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">لا توجد وسائط متاحة على %1$s</string>
+    <string name="world_screen_parcel_media_none_available">لا توجد وسائط قطعة أرض متاحة</string>
+    <string name="world_screen_parcel_media_opening">جارٍ فتح وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
+    <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
     <string name="world_script_debug_action_clear_all_cd">مسح جميع سجلات تصحيح البرامج النصية</string>
     <string name="world_script_debug_action_clear_tab">مسح التبويب</string>
     <string name="world_script_debug_action_copy">نسخ</string>
@@ -3056,6 +3138,7 @@
     <string name="world_shared_media_detail_state">حالة الوسائط</string>
     <string name="world_shared_media_details_heading">التفاصيل المتعلقة بوسائط الإعلام</string>
     <string name="world_shared_media_dismiss_banner_cd">إغلاق إشعار الحالة</string>
+    <string name="world_shared_media_error_https_downgrade">تم حظر التنقل من صفحة HTTPS آمنة إلى عنوان HTTP غير مشفر.</string>
     <string name="world_shared_media_error_navigation_blocked">تم حظر التنقل بواسطة أذونات وسائط هذا الكائن أو القائمة البيضاء.</string>
     <string name="world_shared_media_error_navigation_disabled">التنقل معطل بواسطة أذونات وسائط هذا الكائن.</string>
     <string name="world_shared_media_error_no_browser">لا يوجد تطبيق متصفح متاح لفتح هذا الرابط.</string>
@@ -3065,6 +3148,7 @@
     <string name="world_shared_media_error_touch_rlva">اللمس محظور بواسطة RLVa لمسافة تتجاوز %1$.1f م.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">اللمس محظور بواسطة RLVa على هذه المسافة.</string>
     <string name="world_shared_media_error_unsupported_scheme">يستخدم هذا الرابط نوع عنوان غير مدعوم وتم حظره.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">يستخدم بث الوسائط هذا بروتوكول HTTP غير مشفر وهو محظور بموجب سياسة الأمان.</string>
     <string name="world_shared_media_error_video_generic">تعذر تشغيل بث الوسائط هذا. اضغط على إعادة المحاولة للمحاولة مجدداً.</string>
     <string name="world_shared_media_error_video_http_auth">يتطلب بث الوسائط هذا إذناً أو تم رفض الوصول (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">تعذر العثور على بث الوسائط هذا (HTTP %1$d).</string>
@@ -3206,6 +3290,14 @@
     <string name="world_sound_state_stopped">توقف</string>
     <string name="world_sound_stereo_test">اختبار ستيريو يسار←يمين</string>
     <string name="world_sound_stop_media">إيقاف الوسائط</string>
+    <string name="world_sound_stream_access_denied_http">تم رفض الوصول إلى البث (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">تم حظر عنوان URL لبث غير عام</string>
+    <string name="world_sound_stream_blocked_policy">تم حظر البث بواسطة سياسة أمان الشبكة</string>
+    <string name="world_sound_stream_error_detail">خطأ في البث: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">لم يتم العثور على عنوان URL لبث قابل للتشغيل</string>
+    <string name="world_sound_stream_offline_http">البث غير متصل (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">جارٍ إعادة الاتصال (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">جارٍ حل البث…</string>
     <string name="world_sound_stream_status">حالة البث: %1$s</string>
     <string name="world_sound_stream_status_connecting">جارٍ الاتصال…</string>
     <string name="world_sound_stream_status_could_not_play">تعذّر التشغيل</string>
@@ -3213,6 +3305,8 @@
     <string name="world_sound_stream_status_off_muted">إيقاف / كتم الصوت</string>
     <string name="world_sound_stream_status_paused">متوقف مؤقتًا</string>
     <string name="world_sound_stream_status_playing">جارٍ التشغيل</string>
+    <string name="world_sound_stream_unavailable_http">البث غير متاح (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">عنوان URL للبث غير مدعوم (يجب أن يكون http:// أو https://)</string>
     <string name="world_sound_streaming_media">الوسائط المتدفقة: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
     <string name="world_sound_this_parcel_has_no_media">هذا الطرد ليس له مجرى إعلامي</string>
@@ -3287,7 +3381,6 @@
     <string name="world_tools_more_area_search">البحث في المنطقة</string>
     <string name="world_tools_more_asset_blacklist">الأصول البلاستيكية</string>
     <string name="world_tools_more_diagnostics">التشخيص</string>
-    <string name="world_tools_more_gestures">الإيداعات</string>
     <string name="world_tools_more_mcp_agent">وكيل MCP</string>
     <string name="world_tools_panic_stop">توقف عن العمل</string>
     <string name="world_tools_photo">الصورة</string>
@@ -3476,7 +3569,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI←Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI←Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">الرسم: %1$s نداءات · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · تعثر: %4$s</string>
@@ -3484,8 +3577,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">المراحل: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">الانتظار: %1$sm/%2$st (%3$s فشل) · جسيمات: %4$s · تحميل مسبق: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">المشهد: %1$s/%2$s مرسوم (%3$s مستبعد) · %4$s أضواء · %5$s ماء</string>
-    <string name="world_world_performance_source_fallback">بديل</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">حلقة التصيير</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · مزامنة: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">اجلس</string>
     <string name="world_world_tap_any_3d_object_or">تصاميم أي شيء من 3D أو ملحق بالتفتيش</string>

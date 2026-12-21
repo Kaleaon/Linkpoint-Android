@@ -612,6 +612,8 @@
     <string name="visual_lens_model_download_title">Pack de langue hors ligne requis (%1$s → %2$s, ~%3$d Mo)</string>
     <string name="visual_lens_partial_ocr_failed">Échec de la reconnaissance de texte — affichage des résultats QR uniquement.</string>
     <string name="visual_lens_partial_qr_failed">Échec de la lecture du code QR — affichage du texte uniquement.</string>
+    <string name="visual_lens_qr_source">Code QR</string>
+    <string name="visual_lens_qr_source_with_title">Code QR (%1$s)</string>
     <string name="visual_lens_scanning">Analyse sur l\'appareil…</string>
     <string name="visual_lens_section_links">Liens et QR détectés</string>
     <string name="visual_lens_section_text">Texte extrait</string>
@@ -636,6 +638,16 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Replié</string>
     <string name="world_action_accordion_expanded">Déplié</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d pièce jointe</item>
+        <item quantity="many">ARC %1$d · %2$d pièces jointes</item>
+        <item quantity="other">ARC %1$d · %2$d pièces jointes</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d pièce jointe (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d pièces jointes (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d pièces jointes (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Attachement bloqué par RLVa</string>
     <string name="world_action_attached_object">%1$s attaché</string>
     <string name="world_action_build_chip">Construire</string>
@@ -648,6 +660,9 @@
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
+    <string name="world_action_render_override_always_render">Toujours afficher</string>
+    <string name="world_action_render_override_auto">Auto</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">Résident bloqué</string>
     <string name="world_action_resident_unblocked">Résident débloqué</string>
     <string name="world_action_scan_sign">Scanner le panneau</string>
@@ -1880,6 +1895,7 @@
     <string name="world_gestures_loading_asset">chargement de la ressource…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Pas encore de gestes actifs. Activez un geste de votre inventaire ci-dessous.</string>
     <string name="world_gestures_no_search_matches">Aucun geste ne correspond à \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Ouvrir le gestionnaire de gestes</string>
     <string name="world_gestures_open_your_gestures_folder_in">Ouvrez votre dossier Gestures dans Inventory si vos gestes n\'ont pas encore été chargés.</string>
     <string name="world_gestures_play_cd">Lire %1$s</string>
     <string name="world_gestures_search_placeholder">Rechercher des gestes ou déclencheurs</string>
@@ -2120,10 +2136,12 @@
     <string name="world_map_bookmark_save">Enregistrer</string>
     <string name="world_map_canvas_cd">Carte du monde</string>
     <string name="world_map_canvas_state">Zoom %1$s · %2$d%%</string>
+    <string name="world_map_center_badge_you">VOUS</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl copiée : %1$s</string>
+    <string name="world_map_destination_invalid">Saisissez un nom de région valide, Région/x/y/z ou une SLurl</string>
     <string name="world_map_destination_label">Destination : %1$s</string>
     <string name="world_map_enter_valid_destination">Saisissez un nom de région valide, Région/x/y/z ou une SLurl</string>
     <string name="world_map_find">Rechercher</string>
@@ -2135,11 +2153,23 @@
     <string name="world_map_fwd">Av.</string>
     <string name="world_map_go">Allez.</string>
     <string name="world_map_grid_coords_fallback">Grille %1$d, %2$d</string>
+    <string name="world_map_grid_description">Carte de régions 5 sur 5 centrée sur la région actuelle %1$s</string>
     <string name="world_map_ground_default_hint">Sol par défaut (%1$d m)</string>
     <string name="world_map_home_set_failed">Impossible de définir le domicile</string>
     <string name="world_map_home_set_success">Domicile défini sur la position actuelle</string>
     <string name="world_map_hud_coords">Grille %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Nombre non valide</string>
+    <string name="world_map_item_type_adult_event">Événement adulte</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terrain adulte à vendre</string>
+    <string name="world_map_item_type_classified">Petite annonce</string>
+    <string name="world_map_item_type_general_event">Événement général</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terrain à vendre</string>
+    <string name="world_map_item_type_moderate_event">Événement modéré</string>
+    <string name="world_map_item_type_popular_place">Lieu populaire</string>
+    <string name="world_map_item_type_residents">Résidents</string>
+    <string name="world_map_item_type_telehub">Téléhub</string>
+    <string name="world_map_item_type_unknown">Élément de la carte</string>
     <string name="world_map_jump_dialog_title">Aller aux coordonnées de la grille</string>
     <string name="world_map_jump_go">Aller</string>
     <string name="world_map_jump_grid_x">Grille X (0–65535)</string>
@@ -2225,10 +2255,26 @@
     <string name="world_map_set_home">Régler la page</string>
     <string name="world_map_sim_clear_beacon">Effacer la balise</string>
     <string name="world_map_sim_copy_slurl">Copier le SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">Repères autorisés</string>
+    <string name="world_map_sim_flag_allow_set_home">Domicile autorisé</string>
+    <string name="world_map_sim_flag_damage">Dégâts</string>
+    <string name="world_map_sim_flag_direct_tp">TP direct</string>
+    <string name="world_map_sim_flag_fixed_sun">Soleil fixe</string>
+    <string name="world_map_sim_flag_no_collisions">Pas de collisions</string>
+    <string name="world_map_sim_flag_no_fly">Vol interdit</string>
+    <string name="world_map_sim_flag_no_physics">Pas de physique</string>
+    <string name="world_map_sim_flag_no_push">Pas de poussée</string>
+    <string name="world_map_sim_flag_no_scripts">Pas de scripts</string>
+    <string name="world_map_sim_flag_sandbox">Bac à sable</string>
+    <string name="world_map_sim_flag_voice">Voix</string>
     <string name="world_map_sim_flags_heading">Indicateurs de région</string>
     <string name="world_map_sim_grid_coords">Grille %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">Aucun telehub, infohub, événement ou annonce signalé pour cette région.</string>
     <string name="world_map_sim_items_heading">Éléments de la carte</string>
+    <string name="world_map_sim_rating_adult">Adulte</string>
+    <string name="world_map_sim_rating_general">Général</string>
+    <string name="world_map_sim_rating_moderate">Modéré</string>
+    <string name="world_map_sim_rating_unknown">Inconnu</string>
     <string name="world_map_sim_refresh_info">Actualiser</string>
     <string name="world_map_sim_set_beacon">Définir une balise</string>
     <string name="world_map_sim_status_offline">Hors ligne</string>
@@ -2243,6 +2289,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Téléport vers la région ou SLurl</string>
     <string name="world_map_teleporting_to">Téléportation vers %1$s</string>
     <string name="world_map_teleporting_to_friend">Téléportation vers %1$s à %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, région actuelle</string>
+    <string name="world_map_tile_named">%1$s, grille %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Tuile d\'eau hors ligne à %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Région à la grille %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">En attente des données de la région.</string>
     <string name="world_minimap_about_land">À propos du terrain</string>
     <string name="world_minimap_action_inspect_target">Inspecter %1$s</string>
@@ -2330,6 +2380,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Contenu (chargement…)</string>
     <string name="world_object_buy_contents_unavailable">Contenu (indisponible)</string>
+    <string name="world_object_buy_delivery_contents_default">Livre en direct dans le dossier \"Contenu acheté\"</string>
+    <string name="world_object_buy_delivery_contents_named">Livre en direct dans le dossier \"%1$s\"</string>
+    <string name="world_object_buy_delivery_original">Transfère l\'objet original dans le monde</string>
+    <string name="world_object_buy_delivery_received_items">Livre en direct dans le dossier des objets reçus</string>
     <string name="world_object_buy_error_balance_timeout">Impossible de vérifier le solde L$. Le simulateur n\'a pas répondu sous 10 secondes.</string>
     <string name="world_object_buy_error_contents_timeout">Impossible de charger le contenu de l\'objet. Le simulateur n\'a pas répondu sous 10 secondes.</string>
     <string name="world_object_buy_error_missing_id">Impossible de charger le contenu de l\'objet. Identifiant manquant.</string>
@@ -2392,6 +2446,20 @@
     <string name="world_outfit_lookbook_wear">Porter</string>
     <string name="world_outfit_replace_chip">Remplacer</string>
     <string name="world_outfits_refresh_cd">Actualiser les tenues</string>
+    <string name="world_parcel_flag_allow_all_object_entry">Autoriser l\'entrée des objets</string>
+    <string name="world_parcel_flag_allow_damage">Autoriser les dégâts (combat)</string>
+    <string name="world_parcel_flag_allow_fly">Autoriser le vol</string>
+    <string name="world_parcel_flag_allow_group_object_entry">Autoriser l\'entrée des objets du groupe</string>
+    <string name="world_parcel_flag_allow_group_scripts">Autoriser les scripts du groupe</string>
+    <string name="world_parcel_flag_allow_landmark">Autoriser la création de repères</string>
+    <string name="world_parcel_flag_allow_other_scripts">Autoriser les scripts (tout le monde)</string>
+    <string name="world_parcel_flag_allow_terraform">Autoriser la modification du terrain</string>
+    <string name="world_parcel_flag_allow_voice_chat">Activer la voix de la parcelle</string>
+    <string name="world_parcel_flag_create_group_objects">Autoriser le groupe à construire</string>
+    <string name="world_parcel_flag_create_objects">Autoriser tout le monde à construire</string>
+    <string name="world_parcel_flag_restrict_pushobject">Restreindre la poussée</string>
+    <string name="world_parcel_flag_use_access_list">Restreindre l\'accès à la liste autorisée</string>
+    <string name="world_parcel_flag_use_ban_list">Appliquer la liste d\'interdiction</string>
     <string name="world_parcel_section_allowed_banned">Résidents autorisés et bannis</string>
     <string name="world_parcel_section_rights_flags">Droits et options de parcelle</string>
     <string name="world_parcel_section_terraform_brush">Pinceau de terraformation (autour de l\'avatar)</string>
@@ -2694,7 +2762,9 @@
     <string name="world_poser_section_body_group_joint">Groupe corporel et articulation</string>
     <string name="world_poser_section_publish_capture">Publier, exporter et capturer</string>
     <string name="world_poser_section_quick_presets">Préréglages de pose rapides</string>
+    <string name="world_posture_controls_cd">Commandes de posture</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · échelle %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">Toujours courir</string>
     <string name="world_quick_prefs_audio_camera">Caméra</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI et groupes</string>
@@ -2782,6 +2852,12 @@
     <string name="world_screen_banner_unable_to_pay">Impossible de payer %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Impossible de s\'asseoir sur %1$s</string>
     <string name="world_screen_banner_unable_to_touch">Impossible de toucher %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">Aucun média disponible sur %1$s</string>
+    <string name="world_screen_parcel_media_none_available">Aucun média de parcelle disponible</string>
+    <string name="world_screen_parcel_media_opening">Ouverture du média de la parcelle</string>
+    <string name="world_screen_parcel_media_playing">Lecture du média de la parcelle</string>
+    <string name="world_screen_parcel_media_stopped">Média de la parcelle arrêté</string>
+    <string name="world_screen_parcel_media_unable_open">Impossible d\'ouvrir le média de la parcelle</string>
     <string name="world_script_debug_action_clear_all_cd">Effacer tous les journaux de débogage de script</string>
     <string name="world_script_debug_action_clear_tab">Vider l\'onglet</string>
     <string name="world_script_debug_action_copy">Copier</string>
@@ -2816,6 +2892,7 @@
     <string name="world_shared_media_detail_state">État du média</string>
     <string name="world_shared_media_details_heading">Détails de l\'objet et des médias</string>
     <string name="world_shared_media_dismiss_banner_cd">Ignorer l’avis d’état</string>
+    <string name="world_shared_media_error_https_downgrade">La navigation d’une page HTTPS sécurisée vers une adresse HTTP non chiffrée a été bloquée.</string>
     <string name="world_shared_media_error_navigation_blocked">La navigation a été bloquée par les autorisations multimédias ou la liste autorisée de cet objet.</string>
     <string name="world_shared_media_error_navigation_disabled">La navigation est désactivée par les autorisations multimédias de cet objet.</string>
     <string name="world_shared_media_error_no_browser">Aucune application de navigateur n’est disponible pour ouvrir ce lien.</string>
@@ -2825,6 +2902,7 @@
     <string name="world_shared_media_error_touch_rlva">Le toucher est bloqué par RLVa au-delà de %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Le toucher est bloqué par RLVa à cette distance.</string>
     <string name="world_shared_media_error_unsupported_scheme">Ce lien utilise un type d’adresse non pris en charge et a été bloqué.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Ce flux multimédia utilise un protocole HTTP non chiffré et est bloqué par la politique de sécurité.</string>
     <string name="world_shared_media_error_video_generic">Impossible de lire ce flux multimédia. Appuyez sur Réessayer.</string>
     <string name="world_shared_media_error_video_http_auth">Ce flux multimédia nécessite une autorisation ou l’accès a été refusé (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Ce flux multimédia est introuvable (HTTP %1$d).</string>
@@ -2960,6 +3038,14 @@
     <string name="world_sound_state_stopped">arrêté</string>
     <string name="world_sound_stereo_test">Test stéréo G→D</string>
     <string name="world_sound_stop_media">Arrêter le média</string>
+    <string name="world_sound_stream_access_denied_http">Accès au flux refusé (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">URL de flux non publique bloquée</string>
+    <string name="world_sound_stream_blocked_policy">Flux bloqué par la politique de sécurité réseau</string>
+    <string name="world_sound_stream_error_detail">Erreur de flux : %1$s</string>
+    <string name="world_sound_stream_no_playable_url">Aucune URL de flux lisible trouvée</string>
+    <string name="world_sound_stream_offline_http">Flux hors ligne (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">Reconnexion (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">Résolution du flux…</string>
     <string name="world_sound_stream_status">État du flux : %1$s</string>
     <string name="world_sound_stream_status_connecting">Connexion…</string>
     <string name="world_sound_stream_status_could_not_play">Lecture impossible</string>
@@ -2967,6 +3053,8 @@
     <string name="world_sound_stream_status_off_muted">Désactivé / Muet</string>
     <string name="world_sound_stream_status_paused">En pause</string>
     <string name="world_sound_stream_status_playing">Lecture en cours</string>
+    <string name="world_sound_stream_unavailable_http">Flux indisponible (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">URL de flux non prise en charge (doit être http:// ou https://)</string>
     <string name="world_sound_streaming_media">Médias de streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture uniquement, sans URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Ce colis n\'a pas de flux médiatique.</string>
@@ -3035,7 +3123,6 @@
     <string name="world_tools_more_area_search">Recherche dans la zone</string>
     <string name="world_tools_more_asset_blacklist">Liste noire des actifs</string>
     <string name="world_tools_more_diagnostics">Diagnostic</string>
-    <string name="world_tools_more_gestures">Gestuelles</string>
     <string name="world_tools_more_mcp_agent">Agent MCP</string>
     <string name="world_tools_panic_stop">Arrêt de panique</string>
     <string name="world_tools_photo">Photo</string>
@@ -3218,7 +3305,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Touche : Marche · Maintenez : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Atta: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU : %1$s · GPU : %2$s · UI→Swap : %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU : %1$s · GPU : %2$s · HUD UI→Swap : %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Rendu : %1$s appels · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU : %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS : %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99 : %1$s/%2$s/%3$s · Jank : %4$s</string>
@@ -3226,8 +3313,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phases : sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Date de réponse: %1$sm/%2$st (faut %3$s) · Ptcl: %4$s · Précharge: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scène : %1$s/%2$s tiré (exterminé par %3$s) · Feux %4$s · Eau %5$s</string>
-    <string name="world_world_performance_source_fallback">Secours</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Boucle de rendu</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchronisation: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Asseyez-vous</string>
     <string name="world_world_tap_any_3d_object_or">Tapez sur tout objet 3D ou pièce jointe à inspecter</string>

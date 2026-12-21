@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
@@ -47,6 +46,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -524,8 +524,11 @@ fun ChatScreen(host: ViewerHost) {
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
             if (!isThreadOpen) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    shape = RectangleShape,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -540,29 +543,63 @@ fun ChatScreen(host: ViewerHost) {
                             onOpenSettings = { showPresenceDialog = true },
                         )
                         Spacer(Modifier.weight(1f))
+                        // Declutter slice 3 (#2444): the global chat bar keeps
+                        // presence + search visible; auto-translate and logs
+                        // collapse into one overflow menu instead of two
+                        // permanent chips stacking chrome above the transcript.
+                        val chromeActions: List<OverflowMenuAction> = buildList {
+                            if (activeSubView == "local") {
+                                val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+                                val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                                val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+                                val detectedSourceLanguage: String? =
+                                    detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
+                                val autoTranslateLabel = when {
+                                    localAuto && !detectedSourceLanguage.isNullOrBlank() &&
+                                        detectedSourceLanguage != targetLang ->
+                                        stringResource(
+                                            R.string.social_chat_auto_translate_pair,
+                                            detectedSourceLanguage.uppercase(),
+                                            targetLang.uppercase(),
+                                        )
+
+                                    localAuto ->
+                                        stringResource(
+                                            R.string.social_chat_auto_translate_target,
+                                            targetLang.uppercase(),
+                                        )
+
+                                    else -> stringResource(R.string.social_chat_auto_translate_chip)
+                                }
+                                add(
+                                    OverflowMenuAction(
+                                        label = autoTranslateLabel,
+                                        icon = Icons.Filled.Translate,
+                                        onClick = { host.setChatTranslationLocalAuto(!localAuto) },
+                                        testTag = "local_chat_auto_translate_chip",
+                                    ),
+                                )
+                            }
+                            add(
+                                OverflowMenuAction(
+                                    label = stringResource(R.string.social_chat_logs_chip),
+                                    icon = Icons.Filled.History,
+                                    onClick = { openLogsSheet() },
+                                    testTag = "chat_open_logs_chip",
+                                ),
+                            )
+                        }
                         if (activeSubView == "local") {
-                            val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
-                            val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-                            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                             TranscriptSearchHeaderButton(
                                 isOpen = localSearchState.isOpen,
                                 onClick = { localSearchState.toggle() },
                                 testTag = "local_chat_search_button",
                             )
-                            AutoTranslateHeaderChip(
-                                enabled = localAuto,
-                                targetLanguage = targetLang,
-                                detectedSourceLanguage = detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID],
-                                onToggle = { host.setChatTranslationLocalAuto(!localAuto) },
-                                testTag = "local_chat_auto_translate_chip",
-                            )
                         }
-                        ThemedHudChip(
-                            label = stringResource(R.string.social_chat_logs_chip),
-                            icon = Icons.Filled.History,
-                            checked = showLogsSheet,
-                            onClick = { openLogsSheet() },
-                            modifier = Modifier.testTag("chat_open_logs_chip"),
+                        ThemedOverflowActionMenu(
+                            actions = chromeActions,
+                            contentDescription = stringResource(R.string.tab_more),
+                            triggerTestTag = "chat_chrome_more_button",
                         )
                     }
                 }
@@ -816,8 +853,11 @@ internal fun BubbleChatPanel(
             .fillMaxSize()
             .testTag("bubble_chat_panel"),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -846,9 +886,12 @@ internal fun BubbleChatPanel(
         }
         ThemedHorizontalDivider()
         if (connectionState == ConnectionState.DISCONNECTED) {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bubble_chat_disconnected_banner"),
@@ -1174,10 +1217,11 @@ private fun LocalChat(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = pillShape,
-                        color = pillBg,
-                        border = BorderStroke(layout.borderWidth, pillBorder),
+                        containerColor = pillBg,
+                        border = LocalLinkpointLook.current.borderStroke(pillBorder, width = layout.borderWidth),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(pillShape)
@@ -1576,8 +1620,11 @@ private fun Messages(
         val switcherTotalEntries = sortedConferences.size + threads.size
         val switcherInThread = id != null || activeConfId != null
         if (imSwitcherStripVisible(switcherTotalEntries, switcherInThread, look.look.chips)) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val partitioned = partitionImSwitcherIndices(
@@ -2788,8 +2835,8 @@ internal fun ConferenceConversationView(
                                 else -> null
                             },
                             border = when {
-                                isActiveSearchMessage -> BorderStroke(2.dp, confCs.secondary)
-                                isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
+                                isActiveSearchMessage -> LocalLinkpointLook.current.borderStroke(confCs.secondary, width = 2.dp)
+                                isKeywordMatch -> LocalLinkpointLook.current.borderStroke(keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
                         ) {
@@ -3690,8 +3737,11 @@ private fun GroupsChat(
                     )
 
                     if (showNotices) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = RectangleShape,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 260.dp)
@@ -3964,8 +4014,11 @@ private fun GroupThreadSwitcherStrip(
     onSelectGroup: (GroupInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        useDefaultBorder = false,
         modifier = modifier.fillMaxWidth(),
     ) {
         val activeGroupIndex = openGroupId?.let { activeId ->
@@ -4697,13 +4750,13 @@ internal fun TranscriptList(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = bubbleBg,
-                        border = BorderStroke(
+                        border = bubbleLook.borderStroke(
+                            color = if (isActiveSearchMessage) cs.secondary else bubbleBorder,
                             width = if (isActiveSearchMessage) {
                                 bubbleLook.controlBorderWidth.coerceAtLeast(2.dp)
                             } else {
                                 bubbleLook.controlBorderWidth.coerceAtLeast(1.dp)
                             },
-                            color = if (isActiveSearchMessage) cs.secondary else bubbleBorder,
                         ),
                         modifier = Modifier
                             .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
@@ -4857,11 +4910,10 @@ private fun QueuedChatBubble(
                 softWrap = false,
             )
         }
-        val queuedLook = LocalLinkpointLook.current
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = bubbleBg,
-            border = BorderStroke(queuedLook.controlBorderWidth.coerceAtLeast(1.dp), bubbleBorder),
+            borderColor = bubbleBorder,
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Column(
@@ -5079,8 +5131,11 @@ private fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    Surface(
-        color = cs.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainerLow,
+        useDefaultBorder = false,
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()

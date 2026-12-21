@@ -358,9 +358,25 @@
     <string name="offline_dressing_room_light_soft_studio">استوديو ناعم</string>
     <string name="offline_dressing_room_light_warm_portrait">بورتريه دافئ</string>
     <string name="offline_dressing_room_lighting_label">إضاءة الاستوديو</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="zero">%1$d مجسمات</item>
+        <item quantity="one">مجسم واحد (%1$d)</item>
+        <item quantity="two">مجسمان (%1$d)</item>
+        <item quantity="few">%1$d مجسمات</item>
+        <item quantity="many">%1$d مجسمًا</item>
+        <item quantity="other">%1$d مجسم</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="zero">%1$d خامات/مواد</item>
+        <item quantity="one">خامة/مادة واحدة (%1$d)</item>
+        <item quantity="two">خامتان/مادتان (%1$d)</item>
+        <item quantity="few">%1$d خامات/مواد</item>
+        <item quantity="many">%1$d خامة/مادة</item>
+        <item quantity="other">%1$d خامة/مادة</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">لا توجد لقطة مظهر ثلاثية الأبعاد مخزنة مؤقتاً لهذا الزي بعد. ارتده أو احفظه أثناء الاتصال لتفعيل المعاينة ثلاثية الأبعاد دون اتصال.</string>
     <string name="offline_dressing_room_open_preview_cd">فتح معاينة ثلاثية الأبعاد لـ %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$d مجسمات، %2$d خامات/مواد). يتم عرض الأجزاء المتاحة.</string>
+    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$s، %2$s). يتم عرض الأجزاء المتاحة.</string>
     <string name="offline_dressing_room_portrait_failed">تعذر التقاط صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_portrait_saved">تم حفظ صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_pose_editorial">تحريري</string>
@@ -768,6 +784,7 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">تعذر تشغيل مطالبة القياسات الحيوية.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">تقرير اصطدام مُقَوَّل جاهز، أرسله إلى نقطة نهاية التقرير، قضايا جيت هوب، حمولات، أو فحص التفاصيل.</string>
     <string name="shell_bug_report_all_count">الكل (%1$d)</string>
@@ -1068,6 +1085,7 @@
         <item quantity="many">تم إرسال %1$d تقريرًا؛ يتبقى %2$d في قائمة الانتظار.</item>
         <item quantity="other">تم إرسال %1$d تقرير؛ يتبقى %2$d في قائمة الانتظار.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">تم تعطيل تحميل تقارير الأخطاء عن بُعد في بيئة الاختبار.</string>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
     <string name="shell_cancel_action">إلغاء</string>
@@ -1143,6 +1161,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">عرض مباشر للرسوميات والذاكرة مفعّل في شاشة العالم</string>
     <string name="shell_dev_perf_overlay_enabled_summary">مفعّل — يعرض FPS المباشر وزمن الإطار (مللي ثانية) والأجسام المرسومة واستهلاك VRAM وتحريك GPU وتحميل Mipmap.</string>
     <string name="shell_dev_perf_overlay_title">طبقة مراقبة الأداء</string>
+    <string name="shell_dialog_pane_title">مربع حوار</string>
     <string name="shell_error_recovery_connection_recovery">استعادة الثقة</string>
     <string name="shell_error_recovery_issue">المسألة: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">إعادة المحاولة</string>
@@ -1153,6 +1172,7 @@
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
+    <string name="shell_grid_splash_checking">جارٍ التحقق…</string>
     <string name="shell_grid_splash_endpoint_destinations">الوجهات</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI تسجيل الدخول</string>
@@ -1160,6 +1180,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL صفحة البداية</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
+    <string name="shell_grid_splash_error_info_http">أعادت معلومات الشبكة HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">تعذر الوصول إلى معلومات الشبكة</string>
+    <string name="shell_grid_splash_error_status_http">أعادت حالة الشبكة HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">تعذر الوصول إلى حالة الشبكة</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
@@ -1175,10 +1199,14 @@
     <string name="shell_grid_splash_reload">إعادة التحميل</string>
     <string name="shell_grid_splash_start_destination_selected">نقطة البداية المختارة</string>
     <string name="shell_grid_splash_status">الحالة: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">شبكة مخصصة / تطوير محلية</string>
+    <string name="shell_grid_splash_status_opensim_reachable">معلومات شبكة OpenSim قابلة للوصول</string>
+    <string name="shell_grid_splash_status_received">تم استلام الحالة</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">اربطوا اي مقصد او وصلة (سلورل) في الاسفل لتضعوا منطقتكم</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">اضغط على \"زيارة هذا الموقع\" أو أي رابط secondlife:// أو hop:// للبدء هناك عند تسجيل الدخول.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">هذه الشبكة لا تُنشر صفحة على شبكة الإنترنت تحقق من كتاب (غريد إنفو) من أجل نقاط نهاية الشبكة الحية</string>
+    <string name="shell_grid_splash_unavailable">غير متاح</string>
     <string name="shell_grid_splash_web_dialog_subtitle">اضغط على أي رابط SLurl لاختيار موقع البداية</string>
     <string name="shell_grid_splash_webview_cd">صفحة البداية لـ %1$s</string>
     <string name="shell_help_about_system_info_title">حول ومعلومات النظام</string>
@@ -1424,7 +1452,6 @@
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
-    <string name="shell_notification_bell_unread_cd">%1$d غير مقروءة</string>
     <string name="shell_notification_center_accept">قبول</string>
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
@@ -1528,6 +1555,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
+    <string name="shell_saf_open_destination_failed">تعذر فتح ملف الوجهة</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
     <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
     <string name="shell_side_pane_show">إظهار اللوحة الجانبية</string>
@@ -1619,6 +1647,8 @@
     <string name="shell_update_retry">إعادة المحاولة</string>
     <string name="shell_update_skip_version">دق هذه النسخة</string>
     <string name="shell_update_up_to_date">أنت تستخدم أحدث إصدار — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">تعذّر حفظ اللقطة على الهاتف</string>
+    <string name="shell_wear_snapshot_viewport_inactive">افتح العرض ثلاثي الأبعاد على هاتفك لالتقاط لقطة</string>
     <string name="state_block_loading_progress_cd">تقدم التحميل</string>
     <string name="system_dialog_experience_allow">سماح</string>
     <string name="system_dialog_experience_allow_cd">السماح للتجربة %1$s (المالك: %2$s)</string>

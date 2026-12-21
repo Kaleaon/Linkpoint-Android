@@ -342,9 +342,21 @@
     <string name="offline_dressing_room_light_soft_studio">Мягкая студия</string>
     <string name="offline_dressing_room_light_warm_portrait">Тёплый портрет</string>
     <string name="offline_dressing_room_lighting_label">Студийный свет</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d меш</item>
+        <item quantity="few">%1$d меша</item>
+        <item quantity="many">%1$d мешей</item>
+        <item quantity="other">%1$d мешей</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d текстура/материал</item>
+        <item quantity="few">%1$d текстуры/материала</item>
+        <item quantity="many">%1$d текстур/материалов</item>
+        <item quantity="other">%1$d текстур/материалов</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Для этого образа ещё нет кэшированного 3D-снимка. Наденьте или сохраните его в сети, чтобы включить офлайн 3D-просмотр.</string>
     <string name="offline_dressing_room_open_preview_cd">Открыть 3D-просмотр для %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$d мешей, %2$d текстур/материалов). Показаны доступные части.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$s, %2$s). Показаны доступные части.</string>
     <string name="offline_dressing_room_portrait_failed">Не удалось сохранить новую портретную миниатюру.</string>
     <string name="offline_dressing_room_portrait_saved">Новая портретная миниатюра сохранена.</string>
     <string name="offline_dressing_room_pose_editorial">Подиум</string>
@@ -724,6 +736,7 @@
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Не удалось запустить биометрический запрос.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Очищенный отчёт о сбое готов. Отправьте его на сервер отчётов, в GitHub Issues, сохраните в Загрузки или просмотрите детали.</string>
     <string name="shell_bug_report_all_count">Все (%1$d)</string>
@@ -994,6 +1007,7 @@
         <item quantity="many">Отправлено %1$d отчётов; в очереди осталось: %2$d.</item>
         <item quantity="other">Отправлено %1$d отчёта; в очереди осталось: %2$d.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Удалённая загрузка отчётов об ошибках отключена в тестовой среде.</string>
     <string name="shell_bug_report_viewer">Вьювер: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Что вы делали? (необязательно)</string>
     <string name="shell_cancel_action">Отмена</string>
@@ -1063,6 +1077,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">Живой HUD рендера и памяти включён в окне Мира</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Включено — показывает FPS в реальном времени, время кадра (мс), отрисованные/отсечённые объекты, VRAM, скиннинг GPU и мипмапы.</string>
     <string name="shell_dev_perf_overlay_title">Оверлей монитора производительности</string>
+    <string name="shell_dialog_pane_title">Диалоговое окно</string>
     <string name="shell_error_recovery_connection_recovery">Восстановление соединения</string>
     <string name="shell_error_recovery_issue">Проблема: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Повторить</string>
@@ -1073,6 +1088,7 @@
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
+    <string name="shell_grid_splash_checking">Проверка…</string>
     <string name="shell_grid_splash_endpoint_destinations">Направления</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI входа</string>
@@ -1080,6 +1096,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL начальной страницы</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
+    <string name="shell_grid_splash_error_info_http">Информация о сетке вернула HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Не удалось получить информацию о сетке</string>
+    <string name="shell_grid_splash_error_status_http">Статус сетки вернул HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Не удалось получить статус сетки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
     <string name="shell_grid_splash_live_status_load_failed">Не удалось загрузить живой статус сетки.</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
@@ -1095,10 +1115,14 @@
     <string name="shell_grid_splash_reload">Обновить</string>
     <string name="shell_grid_splash_start_destination_selected">Выбрано стартовое место</string>
     <string name="shell_grid_splash_status">Статус: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Пользовательская / локальная сетка разработки</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Информация о сетке OpenSim доступна</string>
+    <string name="shell_grid_splash_status_received">Статус получен</string>
     <string name="shell_grid_splash_subtitle">Стартовый экран сети и популярные места</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Нажмите на любое место или ссылку SLurl ниже, чтобы задать регион входа.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Нажмите «Посетить это место» или любую ссылку secondlife:// / hop://, чтобы начать там при входе.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Этот грид не публикует веб-заставку. Проверьте вкладку «Инфо грида» для актуальных адресов.</string>
+    <string name="shell_grid_splash_unavailable">Недоступно</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Нажмите на любую ссылку SLurl, чтобы выбрать начальную локацию</string>
     <string name="shell_grid_splash_webview_cd">Стартовая страница %1$s</string>
     <string name="shell_help_about_system_info_title">О программе и сведения о системе</string>
@@ -1336,7 +1360,6 @@
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
-    <string name="shell_notification_bell_unread_cd">непрочитанных: %1$d</string>
     <string name="shell_notification_center_accept">Принять</string>
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
@@ -1434,6 +1457,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
+    <string name="shell_saf_open_destination_failed">Не удалось открыть файл назначения</string>
     <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
     <string name="shell_side_pane_hide">Скрыть боковую панель</string>
     <string name="shell_side_pane_show">Показать боковую панель</string>
@@ -1521,6 +1545,8 @@
     <string name="shell_update_retry">Повторить</string>
     <string name="shell_update_skip_version">Пропустить эту версию</string>
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Не удалось сохранить снимок на телефоне</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Откройте 3D-вид на телефоне, чтобы сделать снимок</string>
     <string name="state_block_loading_progress_cd">Ход загрузки</string>
     <string name="system_dialog_experience_allow">Разрешить</string>
     <string name="system_dialog_experience_allow_cd">Разрешить опыт %1$s (Владелец: %2$s)</string>

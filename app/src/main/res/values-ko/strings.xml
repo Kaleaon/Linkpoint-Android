@@ -719,6 +719,10 @@
     <string name="inventory_action_share_disabled_no_transfer">전송할 수 없습니다 — 공유할 수 없습니다</string>
     <string name="inventory_action_share_disabled_trash">공유하기 전에 Trash에서 이동</string>
     <string name="inventory_action_share_subtitle">친구 또는 인근 주민에게 보내기</string>
+    <string name="inventory_asset_type_folder_link">폴더 링크</string>
+    <string name="inventory_asset_type_item_with_code">항목 (%1$d)</string>
+    <string name="inventory_asset_type_link">링크</string>
+    <string name="inventory_asset_type_link_suffix">%1$s 링크</string>
     <string name="inventory_attach_failed">%1$s을(를) 부착할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="inventory_bulk_delete">삭제</string>
     <plurals name="inventory_bulk_delete_body">
@@ -902,6 +906,8 @@
     <string name="inventory_share_empty_search">디렉터리를 검색하려면 2자 이상 입력하거나 아래에 주민 UUID를 입력하세요.</string>
     <string name="inventory_share_empty_search_no_matches">검색과 일치하는 주민이 없습니다.</string>
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
+    <string name="inventory_share_friend_status_offline">오프라인</string>
+    <string name="inventory_share_friend_status_online">온라인</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
@@ -1212,7 +1218,9 @@
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
     <string name="outfits_tag_editor_add_cd">태그 추가</string>
-    <string name="outfits_tag_editor_count_hint">태그 %1$d / %2$d</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">태그 %1$d / %2$d</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">아직 태그가 없습니다. 위에서 항목을 선택해 태그를 추가하세요.</string>
     <string name="outfits_tag_editor_placeholder">예: Maitreya, EvoX, Addams, 캐주얼</string>
     <string name="outfits_tag_editor_remove_cd">태그 %1$s 제거</string>
@@ -1468,6 +1476,7 @@
     <string name="settings_local_region_clipboard_login_url_label">로컬 리전 로그인 URL</string>
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
+    <string name="shell_more_back_cd">뒤로</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>

@@ -78,6 +78,7 @@ fun QuickPrefsDrawer(
     val look = LocalLinkpointLook.current
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
@@ -101,6 +102,9 @@ fun QuickPrefsDrawer(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
+    val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
     val audioCfg by host.audioSettings.collectAsState()
@@ -382,6 +386,16 @@ fun QuickPrefsDrawer(
                 }
             }
 
+            // Always Run toggle (2-tap access from Quick HUD chip)
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_always_run),
+                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+                checked = alwaysRun,
+                enabled = rlvaCanAlwaysRun,
+                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
+                modifier = Modifier.testTag("quick_prefs_always_run"),
+            )
+
             // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
             ThemedFlowActionRow(
@@ -434,14 +448,14 @@ fun QuickPrefsDrawer(
                         .testTag("quick_prefs_my_environments"),
                 )
                 for (
-                    (preset, presetLabelRes) in listOf(
-                        "Region" to R.string.world_quick_prefs_sky_preset_region,
-                        "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-                        "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-                        "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
-                        "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-                        "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-                    )
+                (preset, presetLabelRes) in listOf(
+                    "Region" to R.string.world_quick_prefs_sky_preset_region,
+                    "Midday" to R.string.world_quick_prefs_sky_preset_midday,
+                    "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
+                    "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
+                    "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
+                    "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
+                )
                 ) {
                     ThemedChip(
                         selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,

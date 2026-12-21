@@ -1,0 +1,243 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Parameterized catalog form-factor matrix Robolectric suite covering all 23 canonical screens in
+ * `linkpoint-design/docs/screen-catalog.json` across:
+ * 1. `360dp` compact phone (`w360dp-h800dp-port`)
+ * 2. `600dp` foldable `BOOK` posture (`w600dp-h900dp-port`) with realistic hinge bounds via
+ *    [LocalWindowPosture] and [NonWorldSplitHost]
+ * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-land`) with realistic horizontal hinge
+ *    bounds via [LocalWindowPosture]
+ * 4. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification
+ * 5. `1.5x` and `2.0x` font scales via [LocalDensity]
+ *
+ * Groups tests by shared Robolectric qualifier bucket and swaps the active screen inside a single
+ * `key(activeScreen.id)` composition per bucket to keep CI execution fast without sacrificing
+ * per-screen diagnostic failure reporting.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class CatalogFormFactorMatrixComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun advanceDeterministicFrames() {
+        repeat(4) {
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    private fun runMatrixAcrossAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entries = CatalogScreenRegistry.ENTRIES
+        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
+
+        composeRule.mainClock.autoAdvance = false
+        var activeEntry by mutableStateOf(entries.first())
+        entries.first().setup(app)
+
+        composeRule.setContent {
+            key(activeEntry.id) {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = activeEntry,
+                    config = config,
+                )
+            }
+        }
+
+        val allFailures = mutableListOf<String>()
+        for ((index, entry) in entries.withIndex()) {
+            try {
+                if (index > 0) {
+                    composeRule.runOnUiThread {
+                        entry.setup(app)
+                        activeEntry = entry
+                    }
+                }
+                advanceDeterministicFrames()
+                allFailures += CatalogScreenRegistry.collectInvariantFailures(
+                    composeRule = composeRule,
+                    entry = entry,
+                    config = config,
+                )
+            } catch (t: Throwable) {
+                allFailures += "[screen=${entry.id} (${entry.displayName}), config=${config.name}, " +
+                    "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
+                    "posture=${config.postureKind}, fontScale=${config.fontScale}x]: " +
+                    "threw ${t::class.java.simpleName}: ${t.message}"
+            }
+        }
+
+        assertTrue(
+            "Catalog form-factor matrix failures for ${config.name} (${allFailures.size} issue(s)):\n" +
+                allFailures.joinToString(separator = "\n"),
+            allFailures.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun compactPhone360dpAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpAll23CanonicalScreensRespectHingeAndSplitHost() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpAll23CanonicalScreensRespectHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun fontScale150PercentAll23CanonicalScreensRenderWithoutCrashOrOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "font_scale_1.5x_360dp",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun fontScale200PercentAll23CanonicalScreensRenderWithoutCrashOrOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "font_scale_2.0x_360dp",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun consolidatedObjectsAreaSearchPanelRendersAcrossLargeFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        var activeFontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale),
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("consolidated_objects_area_search_root"),
+                    ) {
+                        AreaSearchPanel(host = app.host)
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnUiThread { activeFontScale = scale }
+            advanceDeterministicFrames()
+            val nodes = composeRule
+                .onAllNodesWithTag("consolidated_objects_area_search_root", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            assertTrue("Expected AreaSearchPanel root at fontScale=$scale", nodes.isNotEmpty())
+            val bounds = composeRule
+                .onNodeWithTag("consolidated_objects_area_search_root", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected non-zero AreaSearchPanel bounds within 360dp at fontScale=$scale (bounds=$bounds)",
+                bounds.width.value > 0f && bounds.height.value > 0f && bounds.right.value <= 361.5f,
+            )
+        }
+    }
+}

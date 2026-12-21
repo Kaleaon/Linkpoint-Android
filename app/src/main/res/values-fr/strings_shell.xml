@@ -334,9 +334,19 @@
     <string name="offline_dressing_room_light_soft_studio">Studio doux</string>
     <string name="offline_dressing_room_light_warm_portrait">Portrait chaud</string>
     <string name="offline_dressing_room_lighting_label">Éclairage de studio</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d maillage</item>
+        <item quantity="many">%1$d maillages</item>
+        <item quantity="other">%1$d maillages</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d texture/matériau</item>
+        <item quantity="many">%1$d textures/matériaux</item>
+        <item quantity="other">%1$d textures/matériaux</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Aucun instantané d\'apparence 3D n\'est encore en cache pour cette tenue. Portez-la ou enregistrez-la en ligne pour activer l\'inspection 3D hors ligne.</string>
     <string name="offline_dressing_room_open_preview_cd">Ouvrir l\'aperçu 3D de %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Certains éléments en cache sont manquants (%1$d maillages, %2$d textures/matériaux). Affichage des éléments disponibles.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Certains éléments en cache sont manquants (%1$s, %2$s). Affichage des éléments disponibles.</string>
     <string name="offline_dressing_room_portrait_failed">Impossible de capturer une nouvelle miniature portrait.</string>
     <string name="offline_dressing_room_portrait_saved">Nouvelle miniature portrait enregistrée.</string>
     <string name="offline_dressing_room_pose_editorial">Éditorial</string>
@@ -652,8 +662,8 @@
     <string name="service_action_mute_audio">Couper l\'audio du monde</string>
     <string name="service_action_unmute_audio">Rétablir l\'audio du monde</string>
     <string name="service_live_update_chip_event">Évén.</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_region_restart_mins">Rég %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Rég &lt;1m</string>
     <string name="service_live_update_chip_teleport">Télép…</string>
     <string name="service_live_update_chip_unpack">Déball.</string>
     <string name="service_live_update_chip_upload">Envoi</string>
@@ -702,6 +712,7 @@
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Impossible de lancer l’invite biométrique.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un rapport d\'accident désinfecté est prêt. Envoyez-le au point d\'arrivée du rapport, aux problèmes GitHub, aux téléchargements ou aux inspections de détails.</string>
     <string name="shell_bug_report_all_count">Tous (%1$d)</string>
@@ -957,6 +968,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d rapports envoyés ; %2$d restent en file.</item>
         <item quantity="other">%1$d rapports envoyés ; %2$d restent en file.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Envoi à distance des rapports de bug désactivé dans l’environnement de test.</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
     <string name="shell_cancel_action">Annuler</string>
@@ -1023,6 +1035,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">HUD de rendu et mémoire en direct activé sur la vue Monde</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Activé — affiche les FPS en temps réel, le temps d\'image (ms), les objets rendus/éliminés, l\'usage VRAM, le skinning GPU et les mipmaps.</string>
     <string name="shell_dev_perf_overlay_title">Superposition du moniteur de performances</string>
+    <string name="shell_dialog_pane_title">Dialogue</string>
     <string name="shell_error_recovery_connection_recovery">Récupération de connexion</string>
     <string name="shell_error_recovery_issue">Numéro: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Réessayer</string>
@@ -1033,6 +1046,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_error_recovery_view_chat">Affichage du dialogue</string>
     <string name="shell_grid_console_logs_clipboard_label">Journaux de la console de grille</string>
     <string name="shell_grid_destinations_webview_cd">Guide des destinations de %1$s</string>
+    <string name="shell_grid_splash_checking">Vérification…</string>
     <string name="shell_grid_splash_endpoint_destinations">Guide des destinations</string>
     <string name="shell_grid_splash_endpoint_help">Aide</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI de connexion</string>
@@ -1040,6 +1054,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscription</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL de la page d\'accueil</string>
     <string name="shell_grid_splash_endpoints">Points de terminaison</string>
+    <string name="shell_grid_splash_error_info_http">Les infos de la grille ont renvoyé HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Impossible de joindre les infos de la grille</string>
+    <string name="shell_grid_splash_error_status_http">L\'état de la grille a renvoyé HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Impossible de joindre l\'état de la grille</string>
     <string name="shell_grid_splash_link_clipboard_label">Lien de grille</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossible de charger l\'état en direct de la grille.</string>
     <string name="shell_grid_splash_live_status_unavailable">Statut en direct indisponible</string>
@@ -1055,10 +1073,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_reload">Recharger</string>
     <string name="shell_grid_splash_start_destination_selected">Démarrer la destination sélectionnée</string>
     <string name="shell_grid_splash_status">État : %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Grille personnalisée / de développement local</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Infos de grille OpenSim joignables</string>
+    <string name="shell_grid_splash_status_received">État reçu</string>
     <string name="shell_grid_splash_subtitle">Accueil en direct de la grille et destinations</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Appuyez sur n\'importe quelle destination ou sur le lien SLurl ci-dessous pour définir votre région de connexion.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Appuyez sur \"Visiter cet emplacement\" ou sur n\'importe quel lien secondlife:// ou hop:// pour y démarrer à la connexion.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Cette grille ne publie pas de page de projection web. Cochez l\'onglet Info de grille pour les paramètres de grille en direct.</string>
+    <string name="shell_grid_splash_unavailable">Indisponible</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Appuyez sur n\'importe quel lien SLurl pour choisir votre lieu de départ</string>
     <string name="shell_grid_splash_webview_cd">Page d\'accueil de %1$s</string>
     <string name="shell_help_about_system_info_title">À propos et infos système</string>
@@ -1292,7 +1314,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_where_region_slurl">Où (région / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
-    <string name="shell_notification_bell_unread_cd">%1$d non lues</string>
     <string name="shell_notification_center_accept">Accepter</string>
     <string name="shell_notification_center_blocked_unsafe_link">Lien non sécurisé bloqué : %1$s</string>
     <string name="shell_notification_center_call_back">Rappeler</string>
@@ -1387,6 +1408,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voix (%1$s)</string>
     <string name="shell_root_voice_status_cd">Commandes vocales</string>
+    <string name="shell_saf_open_destination_failed">Impossible d’ouvrir le fichier de destination</string>
     <string name="shell_script_debug_clipboard_label">Débogage de script</string>
     <string name="shell_side_pane_hide">Masquer le panneau latéral</string>
     <string name="shell_side_pane_show">Afficher le panneau latéral</string>
@@ -1472,6 +1494,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>
     <string name="shell_update_up_to_date">Vous êtes sur la dernière version — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Impossible d’enregistrer la capture sur le téléphone</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Ouvrez la vue 3D sur votre téléphone pour capturer une image</string>
     <string name="state_block_loading_progress_cd">Progression du chargement</string>
     <string name="system_dialog_experience_allow">Autoriser</string>
     <string name="system_dialog_experience_allow_cd">Autoriser l\'expérience %1$s (Propriétaire : %2$s)</string>

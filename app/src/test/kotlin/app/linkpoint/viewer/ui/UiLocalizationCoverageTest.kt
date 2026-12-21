@@ -642,6 +642,55 @@ class UiLocalizationCoverageTest {
         return if (i > start) src.slice(start until i).trim() else ""
     }
 
+    private fun isInsideStringLiteral(src: String, index: Int): Boolean {
+        var i = 0
+        var inStr = false
+        var inTriple = false
+        while (i < index && i < src.length) {
+            when {
+                inTriple -> {
+                    if (src.startsWith("\"\"\"", i)) {
+                        inTriple = false
+                        i += 3
+                    } else {
+                        i++
+                    }
+                }
+
+                inStr -> {
+                    when {
+                        src[i] == '\\' -> i += 2
+
+                        src[i] == '"' -> {
+                            inStr = false
+                            i++
+                        }
+
+                        src[i] == '\n' -> {
+                            inStr = false
+                            i++
+                        }
+
+                        else -> i++
+                    }
+                }
+
+                src.startsWith("\"\"\"", i) -> {
+                    inTriple = true
+                    i += 3
+                }
+
+                src[i] == '"' -> {
+                    inStr = true
+                    i++
+                }
+
+                else -> i++
+            }
+        }
+        return inStr || inTriple
+    }
+
     internal fun findWrapperAndAccessibilityHardcodedLiterals(src: String): Map<String, List<String>> {
         val hits = linkedMapOf<String, MutableList<String>>()
         for (spec in monitoredWrapperSpecs) {
@@ -663,12 +712,19 @@ class UiLocalizationCoverageTest {
             }
         }
         for (match in generateSequence(semanticsPropertyAssignRegex.find(src)) { it.next() }) {
+            // Skip matches inside string literals (e.g. MCP error messages that
+            // embed "contentDescription=${...}" as diagnostic text, not semantics).
+            if (isInsideStringLiteral(src, match.range.first)) continue
             val prefixStart = (match.range.first - 20).coerceAtLeast(0)
             val prefix = src.slice(prefixStart until match.range.first)
             if (valVarDeclPrefixRegex.find(prefix) != null) continue
             val prop = match.groupValues[1]
             val expr = extractAssignedExpression(src, match.range.last + 1)
-            val badLiterals = extractStringLiterals(expr).filter(::isNonExemptEnglishLiteral)
+            // A literal equal to the property name is an argument-key lookup
+            // (e.g. argNonBlank("contentDescription")), not user-facing text.
+            val badLiterals = extractStringLiterals(expr)
+                .filter { it != prop }
+                .filter(::isNonExemptEnglishLiteral)
             if (badLiterals.isNotEmpty()) {
                 hits.getOrPut(prop) { mutableListOf() } += badLiterals.first()
             }

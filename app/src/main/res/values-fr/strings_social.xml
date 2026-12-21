@@ -897,7 +897,6 @@
     <string name="social_inventory_complete_failed">Impossible de terminer %1$s</string>
     <string name="social_inventory_notecard_load_failed">Impossible de charger la note.</string>
     <string name="social_inventory_notecard_no_asset_id">Cette note intégrée ne possède pas d\'ID de ressource lisible.</string>
-    <string name="social_inventory_save_outfit_failed">Impossible d\'enregistrer la tenue.</string>
     <string name="social_inventory_save_outfit_not_connected">Non connecté à Second Life. Connectez-vous d\'abord pour enregistrer une tenue.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Tenue « %1$s » enregistrée (%2$d élément)</item>
@@ -1224,6 +1223,7 @@
     <string name="social_profile_no_description">(Aucune description)</string>
     <string name="social_profile_notes_private_hint">Notes privées stockées sur la grille (visibles uniquement par vous)</string>
     <string name="social_profile_notes_unsaved">Modifications non enregistrées · visibles uniquement par vous</string>
+    <string name="social_profile_pick_default_name">Mon choix</string>
     <string name="social_profile_pick_detail_failed">Impossible de charger les détails de %1$s.</string>
     <string name="social_profile_pick_details">Détails du favori</string>
     <string name="social_profile_pick_fallback_name">Sélection</string>

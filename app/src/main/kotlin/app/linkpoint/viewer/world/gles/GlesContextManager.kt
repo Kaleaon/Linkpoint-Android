@@ -104,6 +104,7 @@ internal object GlesEglErrorPolicy {
  */
 internal object GlesVersionPolicy {
     const val EGL_OPENGL_ES3_BIT_KHR: Int = 0x0040
+    const val EXT_ELEMENT_INDEX_UINT: String = "GL_OES_element_index_uint"
 
     fun engineLabel(majorVersion: Int): String = when {
         majorVersion >= 3 -> "GLES 3.0"
@@ -111,6 +112,15 @@ internal object GlesVersionPolicy {
     }
 
     fun supportsGpuSkinning(majorVersion: Int, maxVertexUniformVectors: Int): Boolean = majorVersion >= 3 && maxVertexUniformVectors >= 256
+
+    fun hasExtension(extensions: String?, extensionName: String): Boolean {
+        if (extensions.isNullOrEmpty() || extensionName.isEmpty()) return false
+        return extensions
+            .split(' ', '\t', '\n', '\r')
+            .any { it == extensionName }
+    }
+
+    fun supportsUintIndices(majorVersion: Int, extensions: String?): Boolean = majorVersion >= 3 || hasExtension(extensions, EXT_ELEMENT_INDEX_UINT)
 }
 
 /**
@@ -285,6 +295,8 @@ internal class GlesContextManager {
     var maxVertexUniformVectors: Int = 128
         private set
     var compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED
+        private set
+    var supportsUintIndices: Boolean = false
         private set
     var supportsAnisotropicFiltering: Boolean = false
         private set
@@ -488,6 +500,7 @@ internal class GlesContextManager {
         }
         config = null
         compressionProfile = TextureCompressionProfile.UNCOMPRESSED
+        supportsUintIndices = false
         supportsAnisotropicFiltering = false
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         supportsPresentationTime = false
@@ -546,6 +559,7 @@ internal class GlesContextManager {
         GLES20.glGetIntegerv(GLES20.GL_MAX_VERTEX_UNIFORM_VECTORS, tmp, 0)
         if (tmp[0] > 0) maxVertexUniformVectors = tmp[0]
         val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS)
+        supportsUintIndices = GlesVersionPolicy.supportsUintIndices(glMajorVersion, extensions)
         tmp[0] = 0
         GLES20.glGetIntegerv(GLES20.GL_NUM_COMPRESSED_TEXTURE_FORMATS, tmp, 0)
         val numCompressed = tmp[0].coerceAtLeast(0)

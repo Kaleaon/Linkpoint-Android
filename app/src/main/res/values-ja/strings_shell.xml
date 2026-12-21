@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">ソフトスタジオ</string>
     <string name="offline_dressing_room_light_warm_portrait">ウォームポートレート</string>
     <string name="offline_dressing_room_lighting_label">スタジオ照明</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">メッシュ %1$d 件</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">テクスチャ/マテリアル %1$d 件</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">このアウトフィットの3D外観スナップショットはまだキャッシュされていません。オンライン中に着用または保存するとオフライン3D確認が有効になります。</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s の3Dプレビューを開く</string>
-    <string name="offline_dressing_room_partial_assets_banner">一部のキャッシュアセットが不足しています（メッシュ %1$d 件、テクスチャ/マテリアル %2$d 件）。利用可能なパーツを表示しています。</string>
+    <string name="offline_dressing_room_partial_assets_banner">一部のキャッシュアセットが不足しています（%1$s、%2$s）。利用可能なパーツを表示しています。</string>
     <string name="offline_dressing_room_portrait_failed">新しいポートレートサムネイルを撮影できませんでした。</string>
     <string name="offline_dressing_room_portrait_saved">新しいルックブック用ポートレートを保存しました。</string>
     <string name="offline_dressing_room_pose_editorial">エディトリアル</string>
@@ -658,6 +664,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">未読 %1$d 件</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">生体認証プロンプトを起動できません。</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">認可されたクラッシュレポートが準備完了です。 レポートエンドポイント、GitHubの問題、ダウンロード、または詳細を調べるために送信してください。</string>
     <string name="shell_bug_report_all_count">すべて (%1$d)</string>
@@ -883,6 +890,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">%1$d 件のレポートを送信しました。%2$d 件がキューに残っています。</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">テスト環境ではリモートのバグレポートアップロードが無効です。</string>
     <string name="shell_bug_report_viewer">ビューア: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">何をしたの?(オプション)</string>
     <string name="shell_cancel_action">キャンセル</string>
@@ -943,6 +951,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">ワールド画面に描画とメモリのライブHUDを表示中</string>
     <string name="shell_dev_perf_overlay_enabled_summary">有効 — リアルタイムFPS、フレーム時間(ms)、描画/カリング数、VRAM使用量、GPUスキニング、ミップ先読みを表示します。</string>
     <string name="shell_dev_perf_overlay_title">パフォーマンスモニターオーバーレイ</string>
+    <string name="shell_dialog_pane_title">ダイアログ</string>
     <string name="shell_error_recovery_connection_recovery">接続の回復</string>
     <string name="shell_error_recovery_issue">発行: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">再試行</string>
@@ -953,6 +962,7 @@
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_console_logs_clipboard_label">グリッドコンソールログ</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
+    <string name="shell_grid_splash_checking">確認中…</string>
     <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
     <string name="shell_grid_splash_endpoint_login_uri">ログインURI</string>
@@ -960,6 +970,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
     <string name="shell_grid_splash_endpoint_splash_url">スプラッシュURL</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
+    <string name="shell_grid_splash_error_info_http">グリッド情報が HTTP %1$d を返しました</string>
+    <string name="shell_grid_splash_error_info_unreachable">グリッド情報に到達できません</string>
+    <string name="shell_grid_splash_error_status_http">グリッド状態が HTTP %1$d を返しました</string>
+    <string name="shell_grid_splash_error_status_unreachable">グリッド状態に到達できません</string>
     <string name="shell_grid_splash_link_clipboard_label">グリッドリンク</string>
     <string name="shell_grid_splash_live_status_load_failed">ライブグリッドのステータスを読み込めませんでした。</string>
     <string name="shell_grid_splash_live_status_unavailable">ライブステータスを取得できません</string>
@@ -975,10 +989,14 @@
     <string name="shell_grid_splash_reload">リロード</string>
     <string name="shell_grid_splash_start_destination_selected">選択した目的地の開始</string>
     <string name="shell_grid_splash_status">ステータス: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">カスタム／ローカル開発グリッド</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim グリッド情報に到達可能</string>
+    <string name="shell_grid_splash_status_received">状態を受信しました</string>
     <string name="shell_grid_splash_subtitle">グリッド最新情報とおすすめスポット</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">任意の宛先またはSLurlリンクをタップして、ログイン領域を設定します。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">「この場所を訪れる」または任意の secondlife:// / hop:// リンクをタップして、ログイン時にその場所から開始します。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">このグリッドは、Webスプラッシュページを公開しません。 ライブグリッドエンドポイントのグリッド情報タブを確認してください。</string>
+    <string name="shell_grid_splash_unavailable">利用不可</string>
     <string name="shell_grid_splash_web_dialog_subtitle">任意のSLurlリンクをタップして開始位置を選択してください</string>
     <string name="shell_grid_splash_webview_cd">%1$s スプラッシュページ</string>
     <string name="shell_help_about_system_info_title">バージョンとシステム情報</string>
@@ -1204,7 +1222,6 @@
     <string name="shell_more_where_region_slurl">どこ (region / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
-    <string name="shell_notification_bell_unread_cd">未読 %1$d 件</string>
     <string name="shell_notification_center_accept">承認</string>
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>
@@ -1293,6 +1310,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">音声(%1$s)</string>
     <string name="shell_root_voice_status_cd">音声制御</string>
+    <string name="shell_saf_open_destination_failed">宛先ファイルを開けません</string>
     <string name="shell_script_debug_clipboard_label">スクリプトデバッグ</string>
     <string name="shell_side_pane_hide">サイドパネルを隠す</string>
     <string name="shell_side_pane_show">サイドパネルを表示</string>
@@ -1374,6 +1392,8 @@
     <string name="shell_update_retry">再試行</string>
     <string name="shell_update_skip_version">このバージョンをスキップする</string>
     <string name="shell_update_up_to_date">最新バージョン - v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">電話にスナップショットを保存できませんでした</string>
+    <string name="shell_wear_snapshot_viewport_inactive">スナップショットを撮影するには電話で3Dビューを開いてください</string>
     <string name="state_block_loading_progress_cd">読み込みの進行状況</string>
     <string name="system_dialog_experience_allow">許可</string>
     <string name="system_dialog_experience_allow_cd">エクスペリエンス %1$s を許可（オーナー: %2$s）</string>

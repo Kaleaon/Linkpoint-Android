@@ -72,7 +72,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -80,6 +79,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -172,8 +172,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -454,6 +456,15 @@ private fun syncMoreSubscreenState(
 }
 
 @Composable
+private fun rememberCollapsedMoreSectionNames(): MutableState<List<String>> = rememberSaveable(
+    stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+) {
+    mutableStateOf(
+        MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+    )
+}
+
+@Composable
 fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
@@ -464,6 +475,7 @@ fun MoreScreen(
     ) { mutableStateOf(emptyList()) }
     val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
     val screen = routeStack.lastOrNull()
+    var collapsedSectionNames by rememberCollapsedMoreSectionNames()
 
     fun openRoute(
         target: MoreScreen,
@@ -988,9 +1000,9 @@ fun MoreScreen(
                                             )
                                         }
                                         if (idx < sectionItems.lastIndex) {
-                                            HorizontalDivider(
-                                                color = cs.outlineVariant.copy(alpha = 0.55f),
+                                            ThemedHorizontalDivider(
                                                 modifier = Modifier.padding(start = 48.dp),
+                                                style = ThemedDividerStyle.SUBTLE,
                                             )
                                         }
                                     }
@@ -1016,7 +1028,7 @@ fun MoreScreen(
                     Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("more_back_button"),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
                 Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
                 if (returnDestination != null && routeStack.size == 1) {
                     Spacer(Modifier.weight(1f))
@@ -1034,7 +1046,7 @@ fun MoreScreen(
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedHorizontalDivider()
             MoreSubscreenContent(
                 host = host,
                 screen = s,
@@ -1223,9 +1235,9 @@ private fun PendingOutboxMoreRow(
         )
     }
     if (showDivider) {
-        HorizontalDivider(
-            color = cs.outlineVariant.copy(alpha = 0.55f),
+        ThemedHorizontalDivider(
             modifier = Modifier.padding(start = 48.dp),
+            style = ThemedDividerStyle.SUBTLE,
         )
     }
 }
@@ -1295,7 +1307,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
 }
 
 @Composable
-private fun DiagnosticsScreen(host: ViewerHost) {
+internal fun DiagnosticsScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeGridProfile = subViewSelections[ScreenSubViewRegistry.SCREEN_DIAGNOSTICS] ?: "agni"
     DiagnosticsAndBugReportsContent(host = host, gridProfileFilter = activeGridProfile)

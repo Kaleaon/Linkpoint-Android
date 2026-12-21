@@ -719,6 +719,10 @@
     <string name="inventory_action_share_disabled_no_transfer">不可转让——不能共享</string>
     <string name="inventory_action_share_disabled_trash">共享前退出回收站</string>
     <string name="inventory_action_share_subtitle">寄给朋友或附近居民</string>
+    <string name="inventory_asset_type_folder_link">文件夹链接</string>
+    <string name="inventory_asset_type_item_with_code">物品 (%1$d)</string>
+    <string name="inventory_asset_type_link">链接</string>
+    <string name="inventory_asset_type_link_suffix">%1$s链接</string>
     <string name="inventory_attach_failed">无法附加 %1$s，请重试。</string>
     <string name="inventory_bulk_delete">删除</string>
     <plurals name="inventory_bulk_delete_body">
@@ -902,6 +906,8 @@
     <string name="inventory_share_empty_search">请输入至少 2 个字符以搜索目录，或在下方输入居民 UUID。</string>
     <string name="inventory_share_empty_search_no_matches">没有匹配您搜索的居民。</string>
     <string name="inventory_share_failed">无法共享项目 。</string>
+    <string name="inventory_share_friend_status_offline">离线</string>
+    <string name="inventory_share_friend_status_online">在线</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_nocopy_title">没有复制品吗?</string>
@@ -1212,7 +1218,9 @@
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
     <string name="outfits_tag_editor_add_cd">添加标签</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d 个标签</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">%1$d / %2$d 个标签</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">暂无标签。请在上方选择分类并添加标签。</string>
     <string name="outfits_tag_editor_placeholder">例如：Maitreya、EvoX、Addams、休闲</string>
     <string name="outfits_tag_editor_remove_cd">移除标签 %1$s</string>
@@ -1468,6 +1476,7 @@
     <string name="settings_local_region_clipboard_login_url_label">本地区域登录 URL</string>
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
+    <string name="shell_more_back_cd">返回</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>

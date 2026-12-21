@@ -857,7 +857,6 @@
     <string name="social_inventory_complete_failed">Could not complete %1$s</string>
     <string name="social_inventory_notecard_load_failed">Could not load notecard.</string>
     <string name="social_inventory_notecard_no_asset_id">This embedded notecard has no readable asset ID.</string>
-    <string name="social_inventory_save_outfit_failed">Could not save outfit.</string>
     <string name="social_inventory_save_outfit_not_connected">Not connected to Second Life. Connect first to save an outfit.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Saved outfit \"%1$s\" (%2$d item)</item>
@@ -1176,6 +1175,7 @@
     <string name="social_profile_no_description">(No description)</string>
     <string name="social_profile_notes_private_hint">Private notes stored on the grid (visible only to you)</string>
     <string name="social_profile_notes_unsaved">Unsaved changes · visible only to you</string>
+    <string name="social_profile_pick_default_name">My Pick</string>
     <string name="social_profile_pick_detail_failed">Could not load details for %1$s.</string>
     <string name="social_profile_pick_details">Pick Details</string>
     <string name="social_profile_pick_fallback_name">Pick</string>

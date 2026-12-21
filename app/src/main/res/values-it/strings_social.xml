@@ -897,7 +897,6 @@
     <string name="social_inventory_complete_failed">Impossibile completare %1$s</string>
     <string name="social_inventory_notecard_load_failed">Impossibile caricare la notecard.</string>
     <string name="social_inventory_notecard_no_asset_id">Questa notecard incorporata non ha un ID risorsa leggibile.</string>
-    <string name="social_inventory_save_outfit_failed">Impossibile salvare l\'outfit.</string>
     <string name="social_inventory_save_outfit_not_connected">Non connesso a Second Life. Connettiti prima per salvare un outfit.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Outfit \"%1$s\" salvato (%2$d elemento)</item>
@@ -1224,6 +1223,7 @@
     <string name="social_profile_no_description">(Nessuna descrizione)</string>
     <string name="social_profile_notes_private_hint">Note private salvate sulla griglia (visibili solo a te)</string>
     <string name="social_profile_notes_unsaved">Modifiche non salvate · visibili solo a te</string>
+    <string name="social_profile_pick_default_name">La mia scelta</string>
     <string name="social_profile_pick_detail_failed">Impossibile caricare i dettagli di %1$s.</string>
     <string name="social_profile_pick_details">Dettagli luogo preferito</string>
     <string name="social_profile_pick_fallback_name">Preferito</string>

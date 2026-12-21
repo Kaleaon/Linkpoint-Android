@@ -17,6 +17,8 @@ import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.activeAccentForeground
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
@@ -24,6 +26,7 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
+import app.linkpoint.viewer.ui.resolveLayoutPackTileTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -36,7 +39,7 @@ import kotlin.math.abs
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
  * 64 canonical Ktheme palettes × 21 canonical layout packs = 1,344 combinations,
- * all build-time generated from `canonical-tokens.json` (schema v4).
+ * all build-time generated from `canonical-tokens.json` (schema v5).
  */
 class ThemeAndLayoutTest {
 
@@ -1481,6 +1484,71 @@ class ThemeAndLayoutTest {
 
         assertEquals(previouslyFailingSubtleTintPalettes.keys, seenSubtlePalettes)
         assertEquals(previouslyFailingSearchPalettes, seenSearchPalettes)
+    }
+
+    @Test
+    fun monoFontFamilyAndLayoutPackTileTypographyMatchEachCanonicalPack() {
+        val palette = Palettes.byKey("ink")
+        val jetBrainsMonoKeys = setOf("terminal", "cyberpunk", "winamp")
+
+        assertEquals(PackFontRegistry.SHARE_TECH_MONO, LayoutPacks.PIP_BOY.monoFontFamily)
+        assertEquals(PackFontRegistry.JETBRAINS_MONO, LayoutPacks.TERMINAL.monoFontFamily)
+        assertEquals(PackFontRegistry.JETBRAINS_MONO, LayoutPacks.CYBERPUNK.monoFontFamily)
+        assertEquals(PackFontRegistry.JETBRAINS_MONO, LayoutPacks.WINAMP.monoFontFamily)
+
+        val activeTypography = LayoutPacks.typographyFor(LayoutPacks.POLISHED, largeTypeEnabled = false)
+        for (pack in LayoutPacks.ALL) {
+            val expectedMono = when (pack.key) {
+                "pipboy" -> PackFontRegistry.SHARE_TECH_MONO
+                in jetBrainsMonoKeys -> PackFontRegistry.JETBRAINS_MONO
+                else -> PackFontRegistry.MONOSPACE
+            }
+            assertEquals("${pack.key} monoFontFamily", expectedMono, pack.monoFontFamily)
+            val resolved = LookResolver.resolve(
+                pack,
+                buildLinkpointColorScheme(palette, pack),
+                buildLinkpointExtraColors(palette, pack),
+            )
+            assertEquals("${pack.key} ResolvedLook.monoFontFamily", expectedMono, resolved.monoFontFamily)
+
+            val tile = resolveLayoutPackTileTypography(
+                pack = pack,
+                baseTitleStyle = activeTypography.labelLarge,
+                baseSubtitleStyle = activeTypography.labelSmall,
+            )
+            assertEquals(SettingsThemeStyle.formatTitle(pack.name, pack), tile.formattedTitle)
+            assertEquals(pack.displayFontFamily, tile.titleStyle.fontFamily)
+            assertEquals(pack.headerLetterSpacing.sp, tile.titleStyle.letterSpacing)
+            assertEquals(pack.bodyFontFamily, tile.subtitleStyle.fontFamily)
+        }
+
+        // Spot-check flagship packs against an active Polished layout (uppercaseHeaders = false)
+        val lcarsTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.LCARS,
+            baseTitleStyle = activeTypography.labelLarge,
+            baseSubtitleStyle = activeTypography.labelSmall,
+        )
+        assertEquals("LCARS", lcarsTile.formattedTitle)
+        assertEquals(PackFontRegistry.ANTONIO, lcarsTile.titleStyle.fontFamily)
+        assertEquals(PackFontRegistry.NUNITO_SANS, lcarsTile.subtitleStyle.fontFamily)
+
+        val pressTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.PRESS,
+            baseTitleStyle = activeTypography.labelLarge,
+            baseSubtitleStyle = activeTypography.labelSmall,
+        )
+        assertEquals("Press", pressTile.formattedTitle)
+        assertEquals(PackFontRegistry.JOST, pressTile.titleStyle.fontFamily)
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, pressTile.subtitleStyle.fontFamily)
+
+        val pipBoyTile = resolveLayoutPackTileTypography(
+            pack = LayoutPacks.PIP_BOY,
+            baseTitleStyle = activeTypography.labelLarge,
+            baseSubtitleStyle = activeTypography.labelSmall,
+        )
+        assertEquals("PIP-BOY", pipBoyTile.formattedTitle)
+        assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.titleStyle.fontFamily)
+        assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

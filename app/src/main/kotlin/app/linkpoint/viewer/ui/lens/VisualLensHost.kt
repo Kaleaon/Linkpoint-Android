@@ -479,6 +479,8 @@ fun VisualLensHost(
                 modifier = modifier,
             )
         } else {
+            val qrSourceFallback = stringResource(R.string.visual_lens_qr_source)
+            val qrSourceWithTitle = stringResource(R.string.visual_lens_qr_source_with_title, title)
             Box(
                 modifier = modifier
                     .fillMaxSize()
@@ -525,7 +527,7 @@ fun VisualLensHost(
                             }
 
                             is VisualLensActionItem.Pairing -> {
-                                val qrSource = if (title.isNotBlank()) "QR ($title)" else "QR"
+                                val qrSource = if (title.isNotBlank()) qrSourceWithTitle else qrSourceFallback
                                 val routed = uriRouter.route(item.rawUri, sourceLabel = qrSource)
                                 if (routed) {
                                     onDismiss()

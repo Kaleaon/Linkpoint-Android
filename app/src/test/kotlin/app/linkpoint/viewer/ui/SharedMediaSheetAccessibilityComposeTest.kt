@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -194,6 +195,7 @@ class SharedMediaSheetAccessibilityComposeTest {
         val _ = composeRule.onNodeWithTag("shared_media_status_banner")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         composeRule.onNodeWithTag("shared_media_banner_retry").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_action_open_external").assertDoesNotExist()
         val dismissBtn = composeRule.onNodeWithTag("shared_media_banner_dismiss")
         val _ = dismissBtn
             .assertExists()
@@ -1104,6 +1106,10 @@ class SharedMediaSheetAccessibilityComposeTest {
                     onDismiss = {},
                 )
             }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("shared_media_scrubber").fetchSemanticsNodes().isNotEmpty()
         }
 
         val _ = composeRule.onNodeWithTag("shared_media_video_overlay")

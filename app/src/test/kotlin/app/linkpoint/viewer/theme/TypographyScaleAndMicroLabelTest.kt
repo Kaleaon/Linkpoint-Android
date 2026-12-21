@@ -3,8 +3,10 @@ package app.linkpoint.viewer.theme
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import app.linkpoint.viewer.ui.computeAdaptiveRailWidth
+import app.linkpoint.viewer.ui.resolveLayoutPackTileTypography
 import app.linkpoint.viewer.ui.shouldCollapseHeaderActions
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import org.junit.Assert.assertEquals
@@ -109,8 +111,8 @@ class TypographyScaleAndMicroLabelTest {
         assertFalse(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.0f, largeTypeEnabled = false))
         assertTrue(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.0f, largeTypeEnabled = true))
 
-        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.0f, largeTypeEnabled = false))
-        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.0f, largeTypeEnabled = true))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f, largeTypeEnabled = false))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f, largeTypeEnabled = true))
 
         assertFalse(
             shouldScrollSegmentedSubViewBar(
@@ -179,5 +181,73 @@ class TypographyScaleAndMicroLabelTest {
             "Found hardcoded sub-11sp fontSize overrides in viewer/ui:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun monoFontFamilyResolvesForAll21PacksOnLayoutPackAndResolvedLook() {
+        assertEquals(21, LayoutPacks.ALL.size)
+        val palette = Palettes.ALL.first()
+        val jetBrainsMonoKeys = setOf("terminal", "cyberpunk", "winamp")
+
+        for (pack in LayoutPacks.ALL) {
+            val expectedMono = when (pack.key) {
+                "pipboy" -> PackFontRegistry.SHARE_TECH_MONO
+                in jetBrainsMonoKeys -> PackFontRegistry.JETBRAINS_MONO
+                else -> PackFontRegistry.MONOSPACE
+            }
+            assertEquals("${pack.key} LayoutPack.monoFontFamily", expectedMono, pack.monoFontFamily)
+
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} ResolvedLook.monoFontFamily", expectedMono, look.monoFontFamily)
+        }
+    }
+
+    @Test
+    fun layoutPackTileTypographyUsesEachPacksOwnContractAndPreservesLargeTypeSizing() {
+        val activeLayouts = listOf(LayoutPacks.POLISHED, LayoutPacks.LCARS, LayoutPacks.PIP_BOY)
+        for (activeLayout in activeLayouts) {
+            for (largeTypeEnabled in listOf(false, true)) {
+                val activeTypography = LayoutPacks.typographyFor(activeLayout, largeTypeEnabled = largeTypeEnabled)
+                for (pack in LayoutPacks.ALL) {
+                    val tile = resolveLayoutPackTileTypography(
+                        pack = pack,
+                        baseTitleStyle = activeTypography.labelLarge,
+                        baseSubtitleStyle = activeTypography.labelSmall,
+                    )
+                    assertEquals(
+                        "${pack.key} title casing (active=${activeLayout.key})",
+                        SettingsThemeStyle.formatTitle(pack.name, pack),
+                        tile.formattedTitle,
+                    )
+                    assertEquals(
+                        "${pack.key} displayFontFamily",
+                        pack.displayFontFamily,
+                        tile.titleStyle.fontFamily,
+                    )
+                    assertEquals(
+                        "${pack.key} headerLetterSpacing",
+                        pack.headerLetterSpacing.sp,
+                        tile.titleStyle.letterSpacing,
+                    )
+                    assertEquals(
+                        "${pack.key} bodyFontFamily",
+                        pack.bodyFontFamily,
+                        tile.subtitleStyle.fontFamily,
+                    )
+                    assertEquals(
+                        "${pack.key} preserves Large Type labelLarge fontSize",
+                        activeTypography.labelLarge.fontSize,
+                        tile.titleStyle.fontSize,
+                    )
+                    assertEquals(
+                        "${pack.key} preserves Large Type labelSmall fontSize",
+                        activeTypography.labelSmall.fontSize,
+                        tile.subtitleStyle.fontSize,
+                    )
+                }
+            }
+        }
     }
 }

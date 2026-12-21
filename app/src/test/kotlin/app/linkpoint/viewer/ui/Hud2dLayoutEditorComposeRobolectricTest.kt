@@ -30,6 +30,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -175,7 +176,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                             thumbstickPlacement = ThumbstickPlacement.LEFT,
                             protectedTopEndBounds = null,
                             defaultAlignment = Alignment.TopStart,
-                            defaultModifier = Modifier,
+                            modifier = Modifier,
                             onCommitPosition = { id, pos ->
                                 committedCluster = id
                                 committedPosition = pos
@@ -208,5 +209,68 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         }
         assertEquals(Hud2dClusterId.TOP_ESSENTIALS, committedCluster)
         assertEquals(1 to 0, committedPosition!!.cellIndices())
+    }
+
+    @Test
+    fun resolveHud2dEditorCornerRadiusClampsSharpAndExpressivePacks() {
+        val sharpPack = LayoutPacks.METRO
+        assertEquals(0.dp, resolveHud2dEditorCornerRadius(sharpPack.cornerSmall, 6.dp))
+        assertEquals(0.dp, resolveHud2dEditorCornerRadius(sharpPack.cornerSmall, 4.dp))
+        assertEquals(0.dp, resolveHud2dEditorCornerRadius(sharpPack.cornerSmall, 3.dp))
+        assertEquals(0.dp, resolveHud2dEditorCornerRadius(sharpPack.cornerMedium, 12.dp))
+        assertEquals(0.dp, resolveHud2dEditorCornerRadius(sharpPack.cornerMedium, 10.dp))
+
+        val pillPack = LayoutPacks.LCARS
+        assertEquals(6.dp, resolveHud2dEditorCornerRadius(pillPack.cornerSmall, 6.dp))
+        assertEquals(4.dp, resolveHud2dEditorCornerRadius(pillPack.cornerSmall, 4.dp))
+        assertEquals(3.dp, resolveHud2dEditorCornerRadius(pillPack.cornerSmall, 3.dp))
+        assertEquals(12.dp, resolveHud2dEditorCornerRadius(pillPack.cornerMedium, 12.dp))
+        assertEquals(10.dp, resolveHud2dEditorCornerRadius(pillPack.cornerMedium, 10.dp))
+
+        assertEquals(2.dp, resolveHud2dEditorCornerRadius(2.dp, 6.dp))
+    }
+
+    @Test
+    fun hud2dEditorPreviewBadgeAndSnapGridRenderUnderSharpAndLcarsPacks() {
+        val customPaddingSettings = HudOverlayLayoutSettings.DEFAULT.copy(horizontalPadding = 0.08f)
+        val activeGuide = Hud2dActiveDragGuide(
+            clusterId = Hud2dClusterId.MINIMAP,
+            snappedPosition = Hud2dClusterPosition(0.5f, 0.5f),
+        )
+
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
+                    HudOverlayLayoutControls(
+                        settings = customPaddingSettings,
+                        onGlobalScaleChange = {},
+                        onHorizontalPaddingChange = {},
+                        onTopPaddingChange = {},
+                        onBottomPaddingChange = {},
+                        onSelectPreset = {},
+                        onReset = {},
+                        tagPrefix = "metro_hud",
+                    )
+                }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        Hud2dSnapGridOverlay(
+                            layoutSettings = customPaddingSettings,
+                            activeDragGuide = activeGuide,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("metro_hud_preview")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("metro_hud_padding_custom_badge")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }

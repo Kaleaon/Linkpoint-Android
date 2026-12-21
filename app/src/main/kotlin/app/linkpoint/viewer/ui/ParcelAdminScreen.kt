@@ -4,13 +4,14 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,10 +40,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -112,6 +111,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -136,6 +136,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -696,7 +697,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+        val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
+        val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -1217,10 +1219,11 @@ private fun ParcelAdminScreenState.GeneralTabContent(
     val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
     val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1434,10 +1437,12 @@ private fun ParcelAdminScreenState.MediaTabContent(
             ?: stringResource(R.string.parcel_audio_no_stream)
     val externalMediaUrl = validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = look.cardSurface,
-        border = look.cardBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = look.cardSurface,
+        border = look.cardBorder,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1460,10 +1465,11 @@ private fun ParcelAdminScreenState.MediaTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        containerColor = cs.surfaceContainer,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1656,10 +1662,11 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     isConnected: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1820,20 +1827,20 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
         listOf(
-            ParcelFlags.ALLOW_FLY to "Allow Flying",
-            ParcelFlags.ALLOW_TERRAFORM to "Allow Edit Terrain",
-            ParcelFlags.CREATE_OBJECTS to "Allow Anyone to Build",
-            ParcelFlags.CREATE_GROUP_OBJECTS to "Allow Group to Build",
-            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to "Allow Object Entry",
-            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to "Allow Group Object Entry",
-            ParcelFlags.ALLOW_OTHER_SCRIPTS to "Allow Scripts (Everyone)",
-            ParcelFlags.ALLOW_GROUP_SCRIPTS to "Allow Group Scripts",
-            ParcelFlags.ALLOW_LANDMARK to "Allow Creating Landmarks",
-            ParcelFlags.ALLOW_VOICE_CHAT to "Enable Parcel Voice",
-            ParcelFlags.RESTRICT_PUSHOBJECT to "Restrict Push",
-            ParcelFlags.ALLOW_DAMAGE to "Allow Damage (Combat)",
-            ParcelFlags.USE_ACCESS_LIST to "Restrict Access to Allowed List",
-            ParcelFlags.USE_BAN_LIST to "Enforce Ban List",
+            ParcelFlags.ALLOW_FLY to stringResource(R.string.world_parcel_flag_allow_fly),
+            ParcelFlags.ALLOW_TERRAFORM to stringResource(R.string.world_parcel_flag_allow_terraform),
+            ParcelFlags.CREATE_OBJECTS to stringResource(R.string.world_parcel_flag_create_objects),
+            ParcelFlags.CREATE_GROUP_OBJECTS to stringResource(R.string.world_parcel_flag_create_group_objects),
+            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_all_object_entry),
+            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_group_object_entry),
+            ParcelFlags.ALLOW_OTHER_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_other_scripts),
+            ParcelFlags.ALLOW_GROUP_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_group_scripts),
+            ParcelFlags.ALLOW_LANDMARK to stringResource(R.string.world_parcel_flag_allow_landmark),
+            ParcelFlags.ALLOW_VOICE_CHAT to stringResource(R.string.world_parcel_flag_allow_voice_chat),
+            ParcelFlags.RESTRICT_PUSHOBJECT to stringResource(R.string.world_parcel_flag_restrict_pushobject),
+            ParcelFlags.ALLOW_DAMAGE to stringResource(R.string.world_parcel_flag_allow_damage),
+            ParcelFlags.USE_ACCESS_LIST to stringResource(R.string.world_parcel_flag_use_access_list),
+            ParcelFlags.USE_BAN_LIST to stringResource(R.string.world_parcel_flag_use_ban_list),
         )
     for ((bit, label) in flagDefs) {
         val checked = (activeDraft.flags and bit) != 0L
@@ -1953,10 +1960,11 @@ private fun ParcelAdminScreenState.AccessTabContent(
     val sellPasses = (activeDraft.flags and ParcelFlags.USE_PASS_LIST) != 0L
     val passPriceErrorText = passPriceErrorRes?.let { stringResource(it) }
     val passHoursErrorText = passHoursErrorRes?.let { stringResource(it) }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -2510,9 +2518,9 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                     actionFeedback =
                         AsyncActionFeedback.Success(
                             if (banTargetToConfirm.clearManualInputs) {
-                                "Requested adding resident to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested)
                             } else {
-                                "Requested adding ${banTargetToConfirm.displayName} to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested_named, banTargetToConfirm.displayName)
                             },
                         )
                 } else {
@@ -2642,10 +2650,11 @@ private fun ParcelObjectsSection(
     val cs = MaterialTheme.colorScheme
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
     ) {
         Column(
@@ -2810,7 +2819,7 @@ private fun ParcelObjectsSection(
         Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
     }
 
-    HorizontalDivider(color = cs.outlineVariant)
+    ThemedHorizontalDivider()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedButton(
             onClick = onRequestReturnOthers,
@@ -3053,6 +3062,7 @@ internal fun parcelCanvasPointToRegionMeters(
     return rx to ry
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ParcelBoundsSelectorSection(
     host: ViewerHost,
@@ -3265,43 +3275,48 @@ internal fun ParcelBoundsSelectorSection(
             }
         }
 
-        Row(
+        val zoomBarSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
+            verticalArrangement = Arrangement.spacedBy(zoomBarSpacing),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedButton(
-                onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
-                enabled = zoom > PARCEL_GRID_MIN_ZOOM,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_grid_zoom_out"),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
-            }
-            Text(
-                text = stringResource(
-                    R.string.settings_parcel_bounds_zoom_level,
-                    LocaleFormatters.formatDecimal(zoom, decimals = 1),
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .testTag("parcel_grid_zoom_label"),
-            )
-            ThemedButton(
-                onClick = { zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM) },
-                enabled = zoom < PARCEL_GRID_MAX_ZOOM,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_grid_zoom_in"),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
+                ThemedButton(
+                    onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
+                    enabled = zoom > PARCEL_GRID_MIN_ZOOM,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("parcel_grid_zoom_out"),
+                ) {
+                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
+                }
+                Text(
+                    text = stringResource(
+                        R.string.settings_parcel_bounds_zoom_level,
+                        LocaleFormatters.formatDecimal(zoom, decimals = 1),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .testTag("parcel_grid_zoom_label"),
+                )
+                ThemedButton(
+                    onClick = { zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM) },
+                    enabled = zoom < PARCEL_GRID_MAX_ZOOM,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("parcel_grid_zoom_in"),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
+                }
             }
             ThemedButton(
                 onClick = {
@@ -3313,13 +3328,12 @@ internal fun ParcelBoundsSelectorSection(
                 },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("parcel_grid_reset"),
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.settings_parcel_bounds_reset), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.settings_parcel_bounds_reset))
             }
         }
 
@@ -3424,10 +3438,11 @@ internal fun ParcelBoundsSelectorSection(
         val selectActionLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
         val resetActionLabel = stringResource(R.string.settings_parcel_bounds_reset)
 
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerHigh,
+            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -3679,12 +3694,14 @@ internal fun ParcelBoundsSelectorSection(
                 )
 
                 // North indicator badge
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    useDefaultBorder = false,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = cs.inverseSurface.copy(alpha = 0.82f),
+                    containerColor = cs.inverseSurface.copy(alpha = 0.82f),
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
@@ -3709,10 +3726,11 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // Selected bounds and area readout
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("parcel_selection_summary"),
@@ -3953,7 +3971,7 @@ private fun ParcelAccessResidentSuggestions(
                                 ).distinctBy { it.agentId },
                         )
                     ) {
-                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Allowed list.")
+                        onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
                     } else {
                         onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
                     }
@@ -4281,7 +4299,7 @@ private fun ParcelMediaConfigCard(
                     enabled = canManage,
                     modifier = Modifier.testTag("parcel_media_auto_scale_switch"),
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_parcel_admin_media_loop),
                     checked = draft.mediaLoop,
@@ -4466,10 +4484,11 @@ private fun ParcelAudioPrivacyCard(
     val parcelVoiceEnabled = (draft.flags and ParcelFlags.ALLOW_VOICE_CHAT) != 0L
     val voiceRestrictedToParcel =
         parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -4567,10 +4586,11 @@ private fun ParcelGroupAccessCard(
     onApply: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -4643,10 +4663,11 @@ private fun ParcelAccountVerificationGatesCard(
     val cs = MaterialTheme.colorScheme
     val denyAnonymous = (draft.flags and ParcelFlags.DENY_ANONYMOUS) != 0L
     val denyAgeUnverified = (draft.flags and ParcelFlags.DENY_AGEUNVERIFIED) != 0L
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()

@@ -1023,7 +1023,6 @@
     <string name="social_inventory_complete_failed">تعذر إكمال %1$s</string>
     <string name="social_inventory_notecard_load_failed">تعذر تحميل بطاقة الملاحظات.</string>
     <string name="social_inventory_notecard_no_asset_id">بطاقة الملاحظات المضمنة هذه لا تحتوي على معرف أصل قابل للقراءة.</string>
-    <string name="social_inventory_save_outfit_failed">تعذر حفظ الزي.</string>
     <string name="social_inventory_save_outfit_not_connected">غير متصل بـ Second Life. اتصل أولًا لحفظ الزي.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="zero">تم حفظ الزي \"%1$s\" (%2$d عنصر)</item>
@@ -1377,6 +1376,7 @@
     <string name="social_profile_no_description">(بدون وصف)</string>
     <string name="social_profile_notes_private_hint">ملاحظات خاصة محفوظة على الشبكة (مرئية لك فقط)</string>
     <string name="social_profile_notes_unsaved">تغييرات غير محفوظة · مرئية لك فقط</string>
+    <string name="social_profile_pick_default_name">اختياري</string>
     <string name="social_profile_pick_detail_failed">تعذر تحميل تفاصيل %1$s.</string>
     <string name="social_profile_pick_details">تفاصيل المكان المميز</string>
     <string name="social_profile_pick_fallback_name">اختيار</string>

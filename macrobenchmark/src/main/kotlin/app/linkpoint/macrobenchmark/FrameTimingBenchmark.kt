@@ -1,5 +1,6 @@
 package app.linkpoint.macrobenchmark
 
+import android.util.Log
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,9 +97,27 @@ class FrameTimingBenchmark {
     }
 
     @Test
+    fun viewportGlesSparseBaselineFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.SPARSE_BASELINE,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
     fun viewportFilamentCrowdedAvatarsFrameTiming() {
         measureViewportWorkload(
             backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.CROWDED_AVATARS,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportGlesCrowdedAvatarsFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
             workload = BenchmarkWorkload.CROWDED_AVATARS,
             tier = BenchmarkSuiteTier.FULL,
         )
@@ -291,6 +310,24 @@ class FrameTimingBenchmark {
                     BenchmarkConfig.triggerBenchmarkTeleport(device, nextRegion.name)
                 }
                 BenchmarkConfig.performViewportCameraPan(device)
+            }
+            if (server != null) {
+                Log.i(
+                    "FrameTimingBenchmark",
+                    "Completed ${backend.argValue}/${workload.argValue}: ${server.diagnosticSummary()}",
+                )
+                assertTrue(
+                    "Expected zero PBR material 404 responses for ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.pbrMaterialNotFoundCount == 0,
+                )
+                if (workload == BenchmarkWorkload.DENSE_PBR || workload == BenchmarkWorkload.TELEPORT_CHURN) {
+                    assertTrue(
+                        "Expected non-zero ViewerAsset PBR material fetches during " +
+                            "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
+                        server.pbrMaterialFetchCount > 0,
+                    )
+                }
             }
         } finally {
             server?.close()

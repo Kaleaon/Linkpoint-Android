@@ -761,6 +761,10 @@
     <string name="inventory_action_share_disabled_no_transfer">No transferible – no se puede compartir</string>
     <string name="inventory_action_share_disabled_trash">Salir de la basura antes de compartir</string>
     <string name="inventory_action_share_subtitle">Enviar a un amigo o residente cercano</string>
+    <string name="inventory_asset_type_folder_link">Enlace de carpeta</string>
+    <string name="inventory_asset_type_item_with_code">Elemento (%1$d)</string>
+    <string name="inventory_asset_type_link">Enlace</string>
+    <string name="inventory_asset_type_link_suffix">Enlace: %1$s</string>
     <string name="inventory_attach_failed">No se pudo adjuntar %1$s. Inténtalo de nuevo.</string>
     <string name="inventory_bulk_delete">Eliminar</string>
     <plurals name="inventory_bulk_delete_body">
@@ -972,6 +976,8 @@
     <string name="inventory_share_empty_search">Escribe al menos 2 caracteres para buscar en el directorio o introduce un UUID de residente abajo.</string>
     <string name="inventory_share_empty_search_no_matches">Ningún residente coincide con tu búsqueda.</string>
     <string name="inventory_share_failed">No podía compartir el artículo.</string>
+    <string name="inventory_share_friend_status_offline">Desconectado</string>
+    <string name="inventory_share_friend_status_online">En línea</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" no es una copia. Dársela a %2$s la eliminará permanentemente de su inventario.</string>
     <string name="inventory_share_nocopy_confirm">Dar el artículo</string>
     <string name="inventory_share_nocopy_title">¿Desea no copiar el artículo?</string>
@@ -1312,7 +1318,11 @@
     <string name="outfits_search_clear_cd">Borrar búsqueda de atuendos</string>
     <string name="outfits_search_placeholder">Buscar atuendos y objetos puestos…</string>
     <string name="outfits_tag_editor_add_cd">Añadir etiqueta</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d etiquetas</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d etiqueta</item>
+        <item quantity="many">%1$d / %2$d etiquetas</item>
+        <item quantity="other">%1$d / %2$d etiquetas</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">Aún no hay etiquetas. Elige una categoría y añade una arriba.</string>
     <string name="outfits_tag_editor_placeholder">p. ej. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Quitar etiqueta %1$s</string>
@@ -1578,6 +1588,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de inicio de sesión de la región local</string>
     <string name="settings_local_region_entity_invite_code">Código de invitación</string>
     <string name="settings_local_region_entity_login_url">URL de inicio de sesión</string>
+    <string name="shell_more_back_cd">Atrás</string>
     <string name="shortcut_run_routine_long">Ejecutar rutina: %1$s</string>
     <string name="shortcut_switch_account_long">Cambiar a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletransporte a casa</string>
