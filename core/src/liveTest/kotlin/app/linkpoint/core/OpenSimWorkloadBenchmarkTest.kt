@@ -259,19 +259,24 @@ class OpenSimWorkloadBenchmarkTest {
         maxWaitMs: Long = 60_000,
     ): Long {
         val t0 = System.currentTimeMillis()
+        var lastChangeAtMs = t0
         var last = -1
         var stable = 0
         while (stable < minStableSeconds && System.currentTimeMillis() - t0 < maxWaitMs) {
             delay(1_000)
+            val now = System.currentTimeMillis()
             val current = session.scene.size
             if (current == last && current > 0) {
                 stable++
             } else {
                 stable = 0
-                last = current
+                if (current != last) {
+                    last = current
+                    lastChangeAtMs = now
+                }
             }
         }
-        return System.currentTimeMillis() - t0
+        return (lastChangeAtMs - t0).coerceAtLeast(0L)
     }
 
     private fun extractDistinctTextures(objs: List<SimObject>): List<UUID> {
@@ -718,6 +723,24 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Expected high-density scene (>= 120 prims), got ${report.nonAvatarObjectsCount}", report.nonAvatarObjectsCount >= 120)
                     assertTrue("Expected multi-LOD meshes decoded", report.multiLodVerifiedCount >= 4)
                     assertTrue("Expected sculpt decoded", report.sculptsDecoded >= 1)
+                    assertEquals("Expected zero PBR material 404s", 0, report.material404Count)
+                    assertEquals("Expected zero PBR material decode failures", 0, report.materialsFailed)
+                    if (report.pbrMaterialObjectsCount > 0) {
+                        assertTrue(
+                            "Expected >= 6 PBR materials requested when OpenSim echoes PARAMS_RENDER_MATERIAL, got ${report.materialsRequested}",
+                            report.materialsRequested >= 6,
+                        )
+                        assertEquals(
+                            "Expected all requested PBR materials to decode cleanly",
+                            report.materialsRequested,
+                            report.materialsDecoded,
+                        )
+                    } else {
+                        println(
+                            "[OpenSimWorkloadBenchmarkTest] dense-pbr: OpenSim omitted PARAMS_RENDER_MATERIAL " +
+                                "echo blocks on OAR load (pbrMaterialObjectsCount=0); verified material404Count=0 and materialsFailed=0.",
+                        )
+                    }
                 }
 
                 "crowded-avatars" -> {

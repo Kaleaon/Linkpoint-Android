@@ -4972,7 +4972,9 @@ class ViewerHost(
         session.typingAnimationOverrideProvider = {
             val profile = aoProfile.value
             if (profile.enabled && !aoRuntime.value.yieldedToHudAo) {
-                profile.activeSet().animationsFor(AoSlot.TYPING).firstOrNull()?.assetId
+                val typingAnims = profile.activeSet().animationsFor(AoSlot.TYPING)
+                typingAnims.getOrNull(selectedAoIndexForSlot(AoSlot.TYPING))?.assetId
+                    ?: typingAnims.firstOrNull()?.assetId
             } else {
                 null
             }

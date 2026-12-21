@@ -3831,7 +3831,12 @@ class SharedHudCoordinatorTest {
     fun `SharedViewportPickCoordinator blocks world pick on DISABLED SIT ZOOM HUD prims and passes through IGNORE`() {
         val scene = SceneStore()
         val multiHudState = MultiHudState()
-        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val avatar = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(0f, -3f, 0f),
+        )
         val worldBox = SimObject(
             localId = 951L,
             fullId = UUID.randomUUID(),

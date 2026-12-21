@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,6 +41,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -185,7 +185,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 Text(
                     text = stringResource(R.string.world_world_performance_perf_fps, stats.engineLabel, fpsText, stats.targetFps, frameTimeText),
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = fpsColor,
@@ -218,7 +218,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     p99Text,
                     jankText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurface,
                 modifier = Modifier.testTag("world_perf_overlay_pacing_row"),
             )
@@ -230,7 +230,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     uiToSwapText,
                     sourceBadge,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurface,
                 modifier = Modifier.testTag("world_perf_overlay_cpu_gpu_row"),
             )
@@ -246,7 +246,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     j2kDecodeText,
                     cacheHitText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_perf_overlay_gpu_sim_net_j2k_row"),
             )
@@ -258,7 +258,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     uiPhaseText,
                     swapPhaseText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_perf_overlay_phases_row"),
             )
@@ -268,18 +268,18 @@ internal fun WorldPerformanceMonitorOverlay(
                     drawCallsText,
                     kTrisText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurface,
                 modifier = Modifier.testTag("world_perf_overlay_draw_load_row"),
             )
             Text(
                 text = stringResource(R.string.world_world_performance_scene_drawn_culled_lights_water, stats.drawn, stats.objectsInRegion, stats.culled, stats.lights, stats.waterPrims),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurface,
             )
             Text(
                 text = stringResource(R.string.world_world_performance_avatars_att_gpu_skin_jelly, stats.avatars, stats.attachments, stats.gpuSkinned, stats.jellyDolls),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurface,
             )
             val onLabel = stringResource(R.string.world_always_run_state_on)
@@ -310,7 +310,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     gfxPssText,
                     totalPssText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_perf_overlay_memory_row"),
             )
@@ -323,7 +323,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     if (stats.sunShadowsActive) onLabel else offLabel,
                     if (stats.dynamicSkyIbl) onLabel else offLabel,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
             )
             Text(
@@ -337,7 +337,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     preloadTelemetry.totalMipsUpgraded,
                     if (diagnosticHudEnabled) onLabel else offLabel,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
             )
 
@@ -404,7 +404,7 @@ private fun PerfOverlaySectionToggle(
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = cs.onSurface,
@@ -456,7 +456,7 @@ private fun PerfOverlayAssetSection(
                 meshDecodeText,
                 matDecodeText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurface,
             modifier = Modifier.testTag("world_perf_overlay_asset_decode_row"),
         )
@@ -480,7 +480,7 @@ private fun PerfOverlayAssetSection(
                 errText,
                 activeHttpText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_cache_row"),
         )
@@ -493,7 +493,7 @@ private fun PerfOverlayAssetSection(
                 gpuMbText,
                 failText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_streamer_row"),
         )
@@ -600,7 +600,7 @@ private fun PerfOverlayNetworkSection(
                 resentText,
                 lostText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurface,
             modifier = Modifier.testTag("world_perf_overlay_network_udp_row"),
         )
@@ -612,7 +612,7 @@ private fun PerfOverlayNetworkSection(
                 eqAvgText,
                 eqMaxText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_eq_row"),
         )
@@ -625,7 +625,7 @@ private fun PerfOverlayNetworkSection(
                 agentsText,
                 scriptsText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_sim_row"),
         )
