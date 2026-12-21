@@ -2831,6 +2831,14 @@
     <string name="world_sound_state_stopped">停止( E)</string>
     <string name="world_sound_stereo_test">立体声 左→右 测试</string>
     <string name="world_sound_stop_media">停止媒体</string>
+    <string name="world_sound_stream_access_denied_http">流访问被拒绝 (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">已阻止非公开流 URL</string>
+    <string name="world_sound_stream_blocked_policy">流被网络安全策略阻止</string>
+    <string name="world_sound_stream_error_detail">流错误：%1$s</string>
+    <string name="world_sound_stream_no_playable_url">未找到可播放的流 URL</string>
+    <string name="world_sound_stream_offline_http">流离线 (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">正在重新连接 (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">正在解析流…</string>
     <string name="world_sound_stream_status">流状态: %1$s</string>
     <string name="world_sound_stream_status_connecting">正在连接…</string>
     <string name="world_sound_stream_status_could_not_play">无法播放</string>
@@ -2838,6 +2846,8 @@
     <string name="world_sound_stream_status_off_muted">关闭 / 静音</string>
     <string name="world_sound_stream_status_paused">已暂停</string>
     <string name="world_sound_stream_status_playing">正在播放</string>
+    <string name="world_sound_stream_unavailable_http">流不可用 (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">不支持的流 URL（必须为 http:// 或 https://）</string>
     <string name="world_sound_streaming_media">流媒体:%1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
     <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>

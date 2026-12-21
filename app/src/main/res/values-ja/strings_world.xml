@@ -2831,6 +2831,14 @@
     <string name="world_sound_state_stopped">止まり</string>
     <string name="world_sound_stereo_test">ステレオ L→R テスト</string>
     <string name="world_sound_stop_media">メディアを停止</string>
+    <string name="world_sound_stream_access_denied_http">ストリームへのアクセスが拒否されました (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">非公開ストリーム URL がブロックされました</string>
+    <string name="world_sound_stream_blocked_policy">ネットワークセキュリティポリシーによりストリームがブロックされました</string>
+    <string name="world_sound_stream_error_detail">ストリームエラー: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">再生可能なストリーム URL が見つかりません</string>
+    <string name="world_sound_stream_offline_http">ストリームがオフラインです (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">再接続中 (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">ストリームを解決中…</string>
     <string name="world_sound_stream_status">ストリームステータス: %1$s</string>
     <string name="world_sound_stream_status_connecting">接続中…</string>
     <string name="world_sound_stream_status_could_not_play">再生できません</string>
@@ -2838,6 +2846,8 @@
     <string name="world_sound_stream_status_off_muted">オフ / ミュート</string>
     <string name="world_sound_stream_status_paused">一時停止中</string>
     <string name="world_sound_stream_status_playing">再生中</string>
+    <string name="world_sound_stream_unavailable_http">ストリームを利用できません (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">サポートされていないストリーム URL です (http:// または https:// が必要です)</string>
     <string name="world_sound_streaming_media">ストリーミングメディア: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(テクスチャのみ、URLなし)</string>
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
