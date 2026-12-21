@@ -1842,6 +1842,10 @@
     <string name="system_dialog_unblock_object">Desbloquear objeto</string>
     <string name="system_dialog_unblock_owner">Desbloquear propietario</string>
     <string name="system_dialog_unknown_fallback">Desconocido</string>
+    <string name="teleport_milestone_state_completed">Completado</string>
+    <string name="teleport_milestone_state_failed">Fallido</string>
+    <string name="teleport_milestone_state_in_progress">En curso</string>
+    <string name="teleport_milestone_state_pending">Pendiente</string>
     <string name="thumbnail_clear_confirm_action">Borrar miniatura</string>
     <string name="thumbnail_clear_confirm_body">¿Eliminar la miniatura actual de %1$s? Esta acción no se puede deshacer.</string>
     <string name="thumbnail_clear_confirm_title">¿Borrar miniatura?</string>
