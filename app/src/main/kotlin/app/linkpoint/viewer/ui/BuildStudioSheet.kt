@@ -161,6 +161,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -2608,7 +2609,9 @@ private fun BuildStudioObjectTab(
             text = lockedNoticeMsg,
             style = MaterialTheme.typography.bodySmall,
             color = cs.error,
-            modifier = Modifier.testTag("build_locked_notice"),
+            modifier = Modifier
+                .linkpointAssertiveAlert()
+                .testTag("build_locked_notice"),
         )
     }
 
@@ -4759,7 +4762,7 @@ internal fun BuildStudioContentsTab(
                 containerColor = cs.errorContainer,
                 shape = MaterialTheme.shapes.small,
                 modifier =
-                Modifier.fillMaxWidth().linkpointPoliteStatus().testTag(
+                Modifier.fillMaxWidth().linkpointAssertiveAlert().testTag(
                     "contents_error_banner",
                 ),
             ) {

@@ -74,6 +74,11 @@ class CommerceAccessibilityComposeRobolectricTest {
         LiveRegionMode.Polite,
     )
 
+    private fun hasAssertiveLiveRegion(): SemanticsMatcher = SemanticsMatcher.expectValue(
+        SemanticsProperties.LiveRegion,
+        LiveRegionMode.Assertive,
+    )
+
     private fun sampleQuote(uploadPrice: Int = 12_500): AssetUploadQuote = AssetUploadQuote(
         assetType = "mesh",
         inventoryType = "object",
@@ -91,7 +96,7 @@ class CommerceAccessibilityComposeRobolectricTest {
     )
 
     @Test
-    fun themedInlineStatusBannerExposesPoliteLiveRegionAndActionSlots() {
+    fun themedInlineStatusBannerExposesAssertiveLiveRegionByDefaultForErrorsAndActionSlots() {
         var retried = false
         var refreshed = false
         composeRule.setContent {
@@ -121,7 +126,7 @@ class CommerceAccessibilityComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("test_banner")
             .assertIsDisplayed()
-            .assert(hasPoliteLiveRegion())
+            .assert(hasAssertiveLiveRegion())
         val _ = composeRule.onNodeWithTag("test_banner_trailing").performClick()
         val _ = composeRule.onNodeWithTag("test_banner_bottom").performClick()
         composeRule.waitForIdle()
@@ -226,7 +231,7 @@ class CommerceAccessibilityComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("quote_insufficient_balance_banner")
             .assertIsDisplayed()
-            .assert(hasPoliteLiveRegion())
+            .assert(hasAssertiveLiveRegion())
         val _ = composeRule.onNodeWithTag("quote_refresh_balance_btn")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -275,7 +280,7 @@ class CommerceAccessibilityComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("buy_land_balance_unavailable")
-            .assert(hasPoliteLiveRegion())
+            .assert(hasAssertiveLiveRegion())
 
         val _ = composeRule.onNodeWithTag("buy_land_mode_group").performClick()
         composeRule.waitForIdle()
