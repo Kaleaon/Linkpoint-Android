@@ -3016,7 +3016,7 @@
     <string name="world_sound_stream_blocked_policy">Stream bloccato dalla policy di sicurezza di rete</string>
     <string name="world_sound_stream_error_detail">Errore stream: %1$s</string>
     <string name="world_sound_stream_no_playable_url">Nessun URL stream riproducibile trovato</string>
-    <string name="world_sound_stream_offline_http">Stream offline (HTTP %1$d)</string>
+    <string name="world_sound_stream_offline_http">Flusso non in linea (HTTP %1$d)</string>
     <string name="world_sound_stream_reconnecting">Riconnessione (%1$d/%2$d)…</string>
     <string name="world_sound_stream_resolving">Risoluzione stream…</string>
     <string name="world_sound_stream_status">Stato stream: %1$s</string>

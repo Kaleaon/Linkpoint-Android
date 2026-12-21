@@ -2178,7 +2178,7 @@
     <string name="world_map_sim_flag_no_push">Kein Schubsen</string>
     <string name="world_map_sim_flag_no_scripts">Keine Skripte</string>
     <string name="world_map_sim_flag_sandbox">Sandbox</string>
-    <string name="world_map_sim_flag_voice">Voice</string>
+    <string name="world_map_sim_flag_voice">Sprache</string>
     <string name="world_map_sim_flags_heading">Regionsflags</string>
     <string name="world_map_sim_grid_coords">Grid %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">Keine Telehubs, Infohubs, Events oder Einträge für diese Region gemeldet.</string>
@@ -2934,7 +2934,7 @@
     <string name="world_sound_stream_blocked_policy">Stream durch Netzwerksicherheitsrichtlinie blockiert</string>
     <string name="world_sound_stream_error_detail">Stream-Fehler: %1$s</string>
     <string name="world_sound_stream_no_playable_url">Keine abspielbare Stream-URL gefunden</string>
-    <string name="world_sound_stream_offline_http">Stream offline (HTTP %1$d)</string>
+    <string name="world_sound_stream_offline_http">Stream nicht erreichbar (HTTP %1$d)</string>
     <string name="world_sound_stream_reconnecting">Verbindung wird wiederhergestellt (%1$d/%2$d)…</string>
     <string name="world_sound_stream_resolving">Stream wird aufgelöst…</string>
     <string name="world_sound_stream_status">Stream-Status: %1$s</string>
