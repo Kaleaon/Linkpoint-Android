@@ -211,7 +211,6 @@ fun ObjectBuySheet(
     val context = LocalContext.current
     val resources = context.resources
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val scope = rememberCoroutineScope()
     val balance by session.balance.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
@@ -368,50 +367,12 @@ fun ObjectBuySheet(
                     .testTag("object_buy_balance_strip"),
                 warningCallout = if (unaffordable) {
                     {
-                        Surface(
-                            color = cs.errorContainer,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus()
-                                .testTag("object_buy_insufficient_balance"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.commerce_object_buy_insufficient_balance,
-                                        priceFormatted,
-                                        balanceFormatted,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onErrorContainer,
-                                )
-                                if (offerBuyLinden && buyCurrencyUrl != null) {
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
-                                        },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("object_buy_buy_l_button"),
-                                    ) {
-                                        Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        ObjectBuyInsufficientBalanceCallout(
+                            priceFormatted = priceFormatted,
+                            balanceFormatted = balanceFormatted,
+                            offerBuyLinden = offerBuyLinden,
+                            buyCurrencyUrl = buyCurrencyUrl,
+                        )
                     }
                 } else {
                     null
@@ -861,6 +822,62 @@ private fun ObjectBuyTaskItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun ObjectBuyInsufficientBalanceCallout(
+    priceFormatted: String,
+    balanceFormatted: String,
+    offerBuyLinden: Boolean,
+    buyCurrencyUrl: String?,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    Surface(
+        color = cs.errorContainer,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("object_buy_insufficient_balance"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.commerce_object_buy_insufficient_balance,
+                    priceFormatted,
+                    balanceFormatted,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onErrorContainer,
+            )
+            if (offerBuyLinden && buyCurrencyUrl != null) {
+                ThemedButton(
+                    onClick = {
+                        val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("object_buy_buy_l_button"),
+                ) {
+                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
     }
 }

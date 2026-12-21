@@ -955,6 +955,7 @@
     <string name="social_profile_card_groups">群组</string>
     <string name="social_profile_card_rezzed">注册日期</string>
     <string name="social_profile_card_second_life">第二人生</string>
+    <string name="social_profile_classified_ad_default_title">分类广告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
     <string name="social_profile_classified_err_invalid_fee">请输入 L$ 0 或更高的整数刊登费。</string>
@@ -1090,6 +1091,7 @@
     <string name="social_profile_request_tp_failed">无法发送传送请求。</string>
     <string name="social_profile_request_tp_sent">已向 %1$s 发送传送请求。</string>
     <string name="social_profile_resident_profile">驻地简介</string>
+    <string name="social_profile_resident_uuid_clip_label">居民 UUID</string>
     <string name="social_profile_save_pick">保存精选地点</string>
     <string name="social_profile_share_profile">分享资料</string>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
