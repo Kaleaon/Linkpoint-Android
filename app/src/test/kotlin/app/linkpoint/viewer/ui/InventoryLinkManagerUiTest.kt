@@ -1159,4 +1159,77 @@ class InventoryLinkManagerUiTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
             .assertTextContains("Cancelled: 1 succeeded, 0 skipped, 0 failed.")
     }
+
+    @Test
+    fun replacementPickerExcludesLibraryItemsWhileSourcePickerIncludesThemAndReplaceTabRejectsLibraryTarget() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000200")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val libraryShirt = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000202"),
+            parentId = libClothingId,
+            name = "Library Starter Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000202"),
+            ownerId = libOwnerId,
+        )
+        val base = sampleState()
+        val initialInv = base.copy(
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+            ),
+            items = base.items + (libClothingId to listOf(libraryShirt)),
+            loaded = base.loaded + setOf(libRootId, libClothingId),
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+        )
+        var currentInv by mutableStateOf(initialInv)
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = currentInv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = linkManagerSourceForItem(currentInv, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // 1. Find tab Source picker keeps Library items selectable so residents can inspect existing links.
+        val _ = composeRule.onNodeWithTag("link_manager_find_change_source").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${libraryShirt.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_close").performClick()
+
+        // 2. Replace tab Replacement picker excludes all Library items while keeping personal items.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_target_card")
+        val _ = composeRule.onNodeWithTag("link_manager_change_replacement").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_picker_item_${libraryShirt.id}").assertDoesNotExist()
+
+        // 3. Pick valid personal replacement -> primary CTA enables; if state resolves it as Library, validReplacement becomes null and CTA disables.
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsEnabled()
+
+        val movedToLibrary = bodyV60.copy(parentId = libClothingId, ownerId = libOwnerId)
+        currentInv = initialInv.copy(
+            items = initialInv.items +
+                (clothingId to listOf(bodyV53, brokenClothingLink)) +
+                (libClothingId to listOf(libraryShirt, movedToLibrary)),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+    }
 }

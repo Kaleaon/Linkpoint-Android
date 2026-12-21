@@ -263,6 +263,7 @@
     <string name="core_notice_library_folder_read_only">ライブラリフォルダは読み取り専用です。</string>
     <string name="core_notice_library_folder_read_only_named">ライブラリフォルダ %1$s は読み取り専用です。</string>
     <string name="core_notice_library_item_add_object">ライブラリのアイテムはオブジェクトに直接追加できません。先にインベントリへコピーしてください。</string>
+    <string name="core_notice_library_item_create_link">ライブラリのアイテムへのリンクは作成できません。</string>
     <string name="core_notice_library_item_delete">ライブラリからアイテムを削除できません。</string>
     <string name="core_notice_library_item_modify">ライブラリ内のアイテムは変更できません。</string>
     <string name="core_notice_library_item_move">ライブラリからアイテムを移動できません。</string>
