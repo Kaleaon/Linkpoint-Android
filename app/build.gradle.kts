@@ -1130,6 +1130,7 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)
