@@ -2913,6 +2913,7 @@
     <string name="world_sound_track_share_chooser">Compartilhar faixa</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_use_parcel_stream">Use o Parcel Stream.</string>
+    <string name="world_sound_uuid_clip_label">UUID do som</string>
     <string name="world_sound_video_playback_error">Erro de reprodução de vídeo: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Transmissão de vídeo indisponível (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Assista em-App</string>

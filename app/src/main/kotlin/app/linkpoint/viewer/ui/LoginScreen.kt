@@ -940,6 +940,7 @@ private fun LoginStartupOverlay(
                     host = host,
                     onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
                     onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
+                    onEdit2dHudLayout = null,
                 )
 
                 StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
