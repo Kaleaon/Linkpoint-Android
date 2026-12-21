@@ -38,6 +38,7 @@ enum class SwitchControlStyle {
     WINAMP_LED,
     WIN95_BEVEL,
     AQUA_GEL,
+    FROSTED_GLASS,
     XMB_LINE,
     SWISS_HAIRLINE,
     BRUTALIST_BLOCK,
@@ -62,6 +63,7 @@ enum class CheckboxControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    FROSTED_GLASS,
     ART_DECO_DIAMOND,
     XMB_GLOW,
     SWISS_HAIRLINE,
@@ -86,6 +88,7 @@ enum class RadioControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    FROSTED_GLASS,
     ART_DECO_DIAMOND,
     XMB_RING,
     SWISS_SQUARE,
@@ -110,6 +113,7 @@ enum class SliderThumbStyle {
     WINAMP_FADER,
     WIN95_BEVEL,
     AQUA_ORB,
+    FROSTED_GLASS,
     XMB_ORB,
     ART_DECO_DIAMOND,
     EDITORIAL_MARKER,
@@ -941,11 +945,19 @@ object LookResolver {
                 sliderTrackStyle = trackStyle,
             )
 
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> SkinControlProfile(
+            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.AQUA_GEL,
                 checkboxStyle = CheckboxControlStyle.AQUA_GEL,
                 radioStyle = RadioControlStyle.AQUA_GEL,
                 sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.LIQUID_GLASS -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.FROSTED_GLASS,
+                checkboxStyle = CheckboxControlStyle.FROSTED_GLASS,
+                radioStyle = RadioControlStyle.FROSTED_GLASS,
+                sliderThumbStyle = SliderThumbStyle.FROSTED_GLASS,
                 sliderTrackStyle = trackStyle,
             )
 

@@ -135,6 +135,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -2452,12 +2454,13 @@ private fun MinimapResidentCalloutPill(
     )
     val markLabel = stringResource(R.string.world_minimap_mark)
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("minimap_resident_callout"),
         shape = look.tileShape,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.90f),
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(

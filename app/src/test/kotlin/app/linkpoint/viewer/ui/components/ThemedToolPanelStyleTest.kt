@@ -296,13 +296,13 @@ class ThemedToolPanelStyleTest {
                 SurfaceTreatment.FROSTED -> {
                     assertTrue("${pack.key} must use shader backdrop without override", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} panel containerColor must be Color.Transparent", Color.Transparent, style.containerColor)
-                    assertFalse(
-                        "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
+                    assertTrue(
+                        "${pack.key} FROSTED must keep shader backdrop when containerColorOverride is set so themedLiquidGlass paints custom tint",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
                     )
                     assertEquals(
-                        "${pack.key} FROSTED with override must keep opaque override color",
-                        overrideColor,
+                        "${pack.key} FROSTED with override stays transparent so themedLiquidGlass paints custom tint",
+                        Color.Transparent,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
                     )
                 }

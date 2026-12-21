@@ -43,10 +43,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
@@ -96,7 +101,14 @@ fun ThemedSegmentedSubViewBar(
     val look = LocalLinkpointLook.current
     if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
 
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
+
     val segStyle = look.look.seg
+    val isFrostedFill = segStyle == SegStyle.FILL && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedFill && glassEnabled
     val segShape = look.segShape
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
@@ -104,13 +116,26 @@ fun ThemedSegmentedSubViewBar(
     val inactiveContent = look.segInactiveContent
     val dividerColor = look.headerDividerColor
 
-    val containerColor = when (segStyle) {
-        SegStyle.FILL -> inactiveContainer
-        SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
+    val frostedOuterBorder = ColorContrast.ensureMinContrast(
+        fg = cs.outlineVariant,
+        bg = inactiveContainer.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val frostedActiveBorder = ColorContrast.ensureMinContrast(
+        fg = cs.primary,
+        bg = activeContainer.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val containerColor = when {
+        useFrostedGlass -> Color.Transparent
+        isFrostedFill -> inactiveContainer.copy(alpha = 1f)
+        segStyle == SegStyle.FILL -> inactiveContainer
+        else -> Color.Transparent
     }
-    val containerBorder = when (segStyle) {
-        SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
-        SegStyle.PIVOT, SegStyle.TEXT -> null
+    val containerBorder = when {
+        useFrostedGlass -> null
+        segStyle == SegStyle.FILL -> look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
+        else -> null
     }
     val containerShape = when (segStyle) {
         SegStyle.FILL -> segShape
@@ -166,9 +191,24 @@ fun ThemedSegmentedSubViewBar(
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
+        val frostedContainerModifier = if (useFrostedGlass) {
+            Modifier.liquidGlassSurface(
+                tint = inactiveContainer.copy(alpha = 0.72f),
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = layout.cornerLarge,
+                isLight = lp.isLight,
+                refractionStrength = 0.85f,
+                glassEnabled = true,
+                borderColor = frostedOuterBorder,
+            )
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(frostedContainerModifier)
                 .onSizeChanged { size ->
                     measuredWidthDp = with(density) { size.width.toDp() }
                 },
@@ -280,11 +320,29 @@ fun ThemedSegmentedSubViewBar(
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val segBgModifier = when {
+                        useFrostedGlass && selected -> Modifier.liquidGlassSurface(
+                            tint = activeContainer.copy(alpha = 0.78f),
+                            accent = cs.primary,
+                            highlight = lp.specularHighlight,
+                            cornerRadius = layout.cornerLarge,
+                            isLight = lp.isLight,
+                            refractionStrength = 0.85f,
+                            glassEnabled = true,
+                            borderColor = frostedActiveBorder,
+                        )
+
+                        useFrostedGlass -> Modifier
+
+                        isFrostedFill -> Modifier.background(segBg.copy(alpha = 1f))
+
+                        else -> Modifier.background(segBg)
+                    }
                     CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .background(segBg)
+                                .then(segBgModifier)
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,

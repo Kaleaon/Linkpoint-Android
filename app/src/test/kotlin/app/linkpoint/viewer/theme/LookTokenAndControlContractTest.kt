@@ -1281,8 +1281,8 @@ class LookTokenAndControlContractTest {
             )
             if (expected == ChromeSurfaceDecorationKind.FROSTED) {
                 assertEquals(
-                    "${pack.key} frosted decoration must yield to containerColorOverride",
-                    ChromeSurfaceDecorationKind.STANDARD,
+                    "${pack.key} frosted decoration must preserve frosted glass with custom tint override",
+                    ChromeSurfaceDecorationKind.FROSTED,
                     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
                 )
             }
@@ -1297,6 +1297,51 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun liquidGlassResolvesDedicatedFrostedControlProfileWhileAquaPacksStayOnAquaGel() {
+        val liquidGlass = LookResolver.controlProfileFor(LayoutPacks.LIQUID_GLASS)
+        assertEquals(SwitchControlStyle.FROSTED_GLASS, liquidGlass.switchStyle)
+        assertEquals(CheckboxControlStyle.FROSTED_GLASS, liquidGlass.checkboxStyle)
+        assertEquals(RadioControlStyle.FROSTED_GLASS, liquidGlass.radioStyle)
+        assertEquals(SliderThumbStyle.FROSTED_GLASS, liquidGlass.sliderThumbStyle)
+
+        for (pack in listOf(LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA)) {
+            val aqua = LookResolver.controlProfileFor(pack)
+            assertEquals("${pack.key} switch must stay AQUA_GEL", SwitchControlStyle.AQUA_GEL, aqua.switchStyle)
+            assertEquals("${pack.key} checkbox must stay AQUA_GEL", CheckboxControlStyle.AQUA_GEL, aqua.checkboxStyle)
+            assertEquals("${pack.key} radio must stay AQUA_GEL", RadioControlStyle.AQUA_GEL, aqua.radioStyle)
+            assertEquals("${pack.key} slider thumb must stay AQUA_ORB", SliderThumbStyle.AQUA_ORB, aqua.sliderThumbStyle)
+        }
+    }
+
+    @Test
+    fun themedSurfacePolicySupportsOpaqueScrimOptOutUnderLiquidGlass() {
+        val palette = Palettes.ALL.first()
+        val pack = LayoutPacks.LIQUID_GLASS
+        val cs = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val look = LookResolver.resolve(pack, cs, extra)
+
+        val (style, scrimPolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = cs,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = cs.background,
+            contentColor = cs.onBackground,
+            useDefaultBorder = false,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            allowSurfaceTreatment = false,
+        )
+        assertEquals(RectangleShape, style.shape)
+        assertFalse("Opaque scrim opt-out must disable shader backdrop", scrimPolicy.useShaderBackdrop)
+        assertEquals("Opaque scrim opt-out must preserve full opacity background", cs.background, scrimPolicy.surfaceColor)
+        assertEquals(1f, scrimPolicy.surfaceColor.alpha, 0.0001f)
+        assertNull("Opaque scrim opt-out must not add default border", scrimPolicy.surfaceBorder)
     }
 
     @Test

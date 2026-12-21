@@ -596,7 +596,7 @@ fun MoreScreen(
                     when (look.previewCardChrome) {
                         PreviewCardChrome.LIQUID_GLASS -> {
                             Modifier.themedLiquidGlass(
-                                cornerRadius = 26.dp,
+                                cornerRadius = LocalLinkpointLayout.current.cornerLarge,
                                 alpha = 0.80f,
                                 refractionStrength = 0.9f,
                             )
@@ -809,7 +809,7 @@ fun MoreScreen(
                                         when (navChrome) {
                                             NavChrome.LIQUID_GLASS -> {
                                                 Modifier.themedLiquidGlass(
-                                                    cornerRadius = 20.dp,
+                                                    cornerRadius = LocalLinkpointLayout.current.cornerMedium,
                                                     alpha = 0.76f,
                                                     refractionStrength = 0.85f,
                                                 )

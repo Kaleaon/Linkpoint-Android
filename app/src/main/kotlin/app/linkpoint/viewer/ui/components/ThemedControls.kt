@@ -85,6 +85,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -1505,6 +1506,7 @@ internal fun resolveThemedSurfacePolicy(
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    allowSurfaceTreatment: Boolean = true,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
     val effectiveBorder = border ?: borderColor?.let { look.borderStroke(it) }
     val style = resolveThemedSurfaceStyle(
@@ -1535,9 +1537,9 @@ internal fun resolveThemedSurfacePolicy(
         useShaderBackdrop = false,
     )
     val policy = resolveThemedSurfaceBackdropPolicy(
-        surfaceTreatment = look.surfaceTreatment,
+        surfaceTreatment = if (allowSurfaceTreatment) look.surfaceTreatment else SurfaceTreatment.STANDARD,
         colorScheme = colorScheme,
-        glassEnabled = glassEnabled,
+        glassEnabled = glassEnabled && allowSurfaceTreatment,
         resolvedContainerColor = style.containerColor,
         defaultBorder = defaultBorder,
         callerBorder = effectiveBorder,
@@ -1769,6 +1771,7 @@ fun ThemedSurface(
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    allowSurfaceTreatment: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -1789,11 +1792,16 @@ fun ThemedSurface(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowSurfaceTreatment = allowSurfaceTreatment,
     )
-    val cornerRadius = when (role) {
-        ThemedSurfaceRole.BADGE -> layout.cornerSmall
-        ThemedSurfaceRole.PANEL -> layout.cornerLarge
-        ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
+    val cornerRadius = if (style.shape == RectangleShape) {
+        0.dp
+    } else {
+        when (role) {
+            ThemedSurfaceRole.BADGE -> layout.cornerSmall
+            ThemedSurfaceRole.PANEL -> layout.cornerLarge
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
+        }
     }
     val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
         2.dp
@@ -1810,20 +1818,23 @@ fun ThemedSurface(
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
     ) {
+        val treatmentModifier = if (allowSurfaceTreatment) {
+            Modifier.themedSurfaceTreatment(
+                surfaceTreatment = look.surfaceTreatment,
+                resolvedContainer = style.containerColor,
+                isLight = lp.isLight,
+                colorScheme = cs,
+                cornerRadius = cornerRadius,
+                bevelThickness = bevelThickness,
+                glassEnabled = glassEnabled,
+                useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+            )
+        } else {
+            Modifier
+        }
         Box(
-            modifier = Modifier
-                .themedSurfaceTreatment(
-                    surfaceTreatment = look.surfaceTreatment,
-                    resolvedContainer = style.containerColor,
-                    isLight = lp.isLight,
-                    colorScheme = cs,
-                    cornerRadius = cornerRadius,
-                    bevelThickness = bevelThickness,
-                    glassEnabled = glassEnabled,
-                    useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-                    frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                )
-                .padding(contentPadding),
+            modifier = treatmentModifier.padding(contentPadding),
             propagateMinConstraints = true,
         ) {
             content()
@@ -2325,12 +2336,50 @@ fun ThemedFilledTonalIconButton(
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val baseContainer = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val frostedBorderColor = ColorContrast.ensureMinContrast(
+        fg = cs.outlineVariant,
+        bg = baseContainer.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val frostedCornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
+    val frostedModifier = if (useFrostedGlass && baseContainer != Color.Transparent) {
+        Modifier
+            .clip(shape)
+            .liquidGlassSurface(
+                tint = baseContainer.copy(alpha = 0.80f),
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = frostedCornerRadius,
+                isLight = lp.isLight,
+                refractionStrength = 0.85f,
+                glassEnabled = true,
+                borderColor = frostedBorderColor,
+            )
+    } else {
+        Modifier
+    }
+    val effectiveColors = if (useFrostedGlass && baseContainer != Color.Transparent) {
+        colors.copy(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+    } else {
+        colors
+    }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
+        .then(frostedModifier)
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         FilledTonalIconButton(
@@ -2343,7 +2392,7 @@ fun ThemedFilledTonalIconButton(
             modifier = sizedModifier,
             enabled = enabled,
             shape = shape,
-            colors = colors,
+            colors = effectiveColors,
             interactionSource = resolvedInteractionSource,
             content = content,
         )

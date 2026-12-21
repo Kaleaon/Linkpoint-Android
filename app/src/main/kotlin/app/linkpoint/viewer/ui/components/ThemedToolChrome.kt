@@ -665,18 +665,16 @@ internal enum class ChromeSurfaceDecorationKind {
 internal fun resolveChromeSurfaceDecorationKind(
     pack: LayoutPack,
     hasContainerColorOverride: Boolean = false,
-): ChromeSurfaceDecorationKind = when (LookResolver.surfaceTreatmentFor(pack)) {
-    SurfaceTreatment.FROSTED -> if (hasContainerColorOverride) {
-        ChromeSurfaceDecorationKind.STANDARD
-    } else {
-        ChromeSurfaceDecorationKind.FROSTED
+): ChromeSurfaceDecorationKind {
+    // Keep the parameter for API stability; both FROSTED and GLOSS pass containerColorOverride
+    // through as a custom tint instead of skipping their surface decoration.
+    val _ = hasContainerColorOverride
+    return when (LookResolver.surfaceTreatmentFor(pack)) {
+        SurfaceTreatment.FROSTED -> ChromeSurfaceDecorationKind.FROSTED
+        SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+        SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
+        SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
     }
-
-    SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
-
-    SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
-
-    SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
 }
 
 /**
@@ -731,16 +729,13 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     bottomCornerRadius: Dp? = null,
 ): Modifier {
     val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
-        SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
-            themedLiquidGlass(
-                cornerRadius = pack.cornerLarge,
-                alpha = glassAlpha,
-                refractionStrength = 0.95f,
-                bottomCornerRadius = bottomCornerRadius ?: pack.cornerLarge,
-            )
-        } else {
-            this
-        }
+        SurfaceTreatment.FROSTED -> themedLiquidGlass(
+            cornerRadius = pack.cornerLarge,
+            alpha = glassAlpha,
+            refractionStrength = 0.95f,
+            bottomCornerRadius = bottomCornerRadius ?: pack.cornerLarge,
+            tintOverride = containerColorOverride,
+        )
 
         SurfaceTreatment.GLOSS -> {
             val glossCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp

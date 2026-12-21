@@ -6963,6 +6963,7 @@ private fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 useDefaultBorder = false,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
+                allowSurfaceTreatment = false,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("world_panorama_capture_scrim"),

@@ -1203,12 +1203,14 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    tintOverride: Color? = null,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    tintOverride = tintOverride,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -1217,6 +1219,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val tintOverride: Color?,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -1225,6 +1228,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        tintOverride = tintOverride,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -1234,6 +1238,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            tintOverride = tintOverride,
         )
     }
 
@@ -1244,6 +1249,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["tintOverride"] = tintOverride
     }
 }
 
@@ -1253,6 +1259,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var tintOverride: Color?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1275,17 +1282,20 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        tintOverride: Color?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.borderColor != borderColor
+            this.borderColor != borderColor ||
+            this.tintOverride != tintOverride
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.tintOverride = tintOverride
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1295,12 +1305,13 @@ private class ThemedLiquidGlassNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val lp = currentValueOf(LocalLinkpoint)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val baseTint = tintOverride ?: cs.surfaceContainerHigh
+        val tint = if (glassEnabled) baseTint.copy(alpha = alpha) else baseTint.copy(alpha = 1f)
         val highlight = lp.specularHighlight
         val isLight = lp.isLight
         val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
             fg = cs.outlineVariant,
-            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            bg = baseTint.copy(alpha = 1f),
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val topRadiusPx = cornerRadius.toPx()
@@ -1324,6 +1335,19 @@ private class ThemedLiquidGlassNode(
             cachedAsymmetricPath
         } else {
             null
+        }
+
+        if (!glassEnabled) {
+            val rimStroke = Stroke(width = 1.dp.toPx())
+            if (asymmetricPath != null) {
+                drawPath(path = asymmetricPath, color = tint)
+                drawPath(path = asymmetricPath, color = resolvedBorderColor, style = rimStroke)
+            } else {
+                drawRoundRect(color = tint, cornerRadius = topCorner)
+                drawRoundRect(color = resolvedBorderColor, cornerRadius = topCorner, style = rimStroke)
+            }
+            drawContent()
+            return
         }
 
         val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
