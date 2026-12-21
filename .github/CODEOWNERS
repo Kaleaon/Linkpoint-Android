@@ -27,6 +27,7 @@
 /.githooks/ @Kaleaon
 /tools/ci/*.py @Kaleaon
 /tools/ci/*.sh @Kaleaon
+/tools/ci/gradle-cache-retention.init.gradle.kts @Kaleaon
 /tools/ci/filament_matc.sha256 @Kaleaon
 /tools/opensim/ @Kaleaon
 /tools/compile_materials.sh @Kaleaon
