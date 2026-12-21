@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.LiveFacialOverride
@@ -150,8 +149,7 @@ fun rememberWorldLiveFacePuppeteerBinding(
             if (liveFaceState.isStreaming) {
                 controller.setEnabled(false)
             } else {
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
+                val granted = context.checkSelfPermission(
                     Manifest.permission.CAMERA,
                 ) == PackageManager.PERMISSION_GRANTED
                 if (granted) {

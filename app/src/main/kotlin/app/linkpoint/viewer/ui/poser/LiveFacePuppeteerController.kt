@@ -6,7 +6,6 @@ import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
@@ -110,7 +109,7 @@ class CameraXLiveFaceSessionFactory(
     ): LiveFaceCameraSession {
         val closed = AtomicBoolean(false)
         val analysisExecutor = Executors.newSingleThreadExecutor()
-        val mainExecutor = ContextCompat.getMainExecutor(appContext)
+        val mainExecutor = appContext.mainExecutor
         val landmarkerResult = FaceCaptureBridge.createStreamLandmarker(
             context = appContext,
         )
