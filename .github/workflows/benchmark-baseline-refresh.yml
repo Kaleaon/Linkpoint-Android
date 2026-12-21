@@ -14,7 +14,17 @@ on:
       hard_threshold_pct:
         description: 'Hard regression failure threshold (%) to record in candidate baseline defaults'
         required: false
-        default: '100'
+        default: '50'
+        type: string
+      p95_hard_threshold_pct:
+        description: 'Hard p95 regression failure threshold (%) to record in candidate baseline defaults'
+        required: false
+        default: '75'
+        type: string
+      min_samples:
+        description: 'Minimum required sampleCount per benchmark metric'
+        required: false
+        default: '15'
         type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate baseline artifact
@@ -88,7 +98,9 @@ jobs:
       - name: Generate candidate benchmark baseline JSON
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
-          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '100' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '50' }}
+          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '75' }}
+          MIN_SAMPLES: ${{ inputs.min_samples || '15' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -100,6 +112,8 @@ jobs:
             --write-baseline build/reports/benchmark_baseline_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
+            --min-samples "${MIN_SAMPLES}" \
             --no-fail-on-regression
 
       - name: Upload candidate baseline and raw benchmark reports

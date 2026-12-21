@@ -603,6 +603,57 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["import_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
 
+    def test_expanded_core_and_app_rendering_cache_paths_trigger_instrumentation(self) -> None:
+        core_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
+            "core/src/main/kotlin/app/linkpoint/core/cache/AssetDiskCache.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AvatarAppearance.kt",
+            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/MemoryTrimTier.kt",
+            "core/src/main/kotlin/app/linkpoint/core/BackgroundPowerProfile.kt",
+        )
+        for path in core_paths:
+            with self.subTest(core_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["core"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+
+        app_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/BoundedBitmapDecoder.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/CacheOperationCoordinator.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/TerrainTileBitmapPipeline.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/media/ParcelMediaController.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/AndroidHttpTransport.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/search/WorldSearchIndex.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/xr/XrSessionController.kt",
+        )
+        for path in app_paths:
+            with self.subTest(app_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["opensim"], flags)
+
+        non_instrumentation_paths = (
+            "docs/README.md",
+            "README.md",
+            "wear/src/main/kotlin/app/linkpoint/wear/MainActivity.kt",
+            "wear/src/main/res/values/strings.xml",
+            "app/src/main/res/values/strings.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
+        )
+        for path in non_instrumentation_paths:
+            with self.subTest(non_instrumentation_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["app_instrumentation"], flags)
+
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
         instrumentation_paths = [
             "app/src/main/AndroidManifest.xml",
@@ -956,6 +1007,30 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "opensim": expects_opensim,
                     },
                 )
+
+    def test_opensim_workload_baseline_and_report_benchmarks_trigger_opensim(self) -> None:
+        baseline_flags = detector.classify_changed_files(["tools/ci/opensim_workload_baseline.json"])
+        self.assertTrue(baseline_flags["opensim"], baseline_flags)
+        self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
+        self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
+        self.assertFalse(baseline_flags["core"], baseline_flags)
+        self.assertFalse(baseline_flags["app"], baseline_flags)
+
+        reporter_flags = detector.classify_changed_files(["tools/ci/report_benchmarks.py"])
+        self.assertTrue(reporter_flags["opensim"], reporter_flags)
+        self.assertTrue(reporter_flags["app_instrumentation"], reporter_flags)
+        self.assertTrue(reporter_flags["benchmarks"], reporter_flags)
+
+        for path in (
+            "docs/README.md",
+            "wear/src/main/kotlin/app/linkpoint/wear/MainActivity.kt",
+            "app/src/main/res/values/strings.xml",
+            "tools/ci/benchmark_baseline.json",
+            "tools/ci/check_pinned_actions.sh",
+        ):
+            with self.subTest(non_opensim_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["opensim"], flags)
 
     def test_format_job_summary_for_app_instrumentation_and_macrobenchmark(self) -> None:
         skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
@@ -2521,6 +2596,101 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--merge-group-base-sha", decision_run)
         self.assertIn("--job opensim-live", decision_run)
 
+        gate_outputs = workflow["jobs"]["opensim-live-gate"].get("outputs") or {}
+        self.assertEqual(
+            gate_outputs.get("run_opensim"),
+            "${{ steps.decision.outputs.run_opensim }}",
+        )
+
+        workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
+        self.assertEqual(workload_job.get("needs"), ["opensim-live-gate"])
+        workload_if = str(workload_job.get("if") or "")
+        self.assertIn("github.event_name == 'schedule'", workload_if)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none'", workload_if)
+        self.assertIn("github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
+        self.assertIn("!github.event.pull_request.draft && github.event.action != 'closed'", workload_if)
+        self.assertIn("needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')", workload_if)
+
+        gradle_steps = [
+            step
+            for step in workload_job.get("steps", [])
+            if str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(gradle_steps), 1)
+        self.assertEqual(
+            gradle_steps[0].get("with", {}).get("cache-read-only"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+
+    def _run_opensim_workload_select_step(self, env_overrides: dict[str, str]) -> dict[str, str]:
+        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
+        select_steps = [step for step in workload_job.get("steps", []) if step.get("id") == "select"]
+        self.assertEqual(len(select_steps), 1, "Expected a single 'select' step in opensim-workload-benchmarks")
+        script = str(select_steps[0].get("run") or "")
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        out_file = tmpdir / "github_output.txt"
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "GITHUB_OUTPUT": str(out_file),
+            "EVENT_NAME": "",
+            "INPUT_PROFILE": "",
+            "MATRIX_PROFILE": "",
+            **env_overrides,
+        }
+        proc = subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", script],
+            cwd=str(self.REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+        return dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+
+    def test_opensim_workload_select_step_gates_profiles_by_event(self) -> None:
+        all_profiles = ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn")
+        pr_profiles = {"sparse-baseline", "teleport-churn"}
+
+        for event_name in ("pull_request", "merge_group"):
+            for profile in all_profiles:
+                with self.subTest(event=event_name, profile=profile):
+                    out = self._run_opensim_workload_select_step({
+                        "EVENT_NAME": event_name,
+                        "MATRIX_PROFILE": profile,
+                    })
+                    expected = "true" if profile in pr_profiles else "false"
+                    self.assertEqual(out, {"run_profile": expected})
+
+        for profile in all_profiles:
+            with self.subTest(event="schedule", profile=profile):
+                out = self._run_opensim_workload_select_step({
+                    "EVENT_NAME": "schedule",
+                    "MATRIX_PROFILE": profile,
+                })
+                self.assertEqual(out, {"run_profile": "true"})
+
+        for profile in all_profiles:
+            with self.subTest(event="workflow_dispatch_all", profile=profile):
+                out = self._run_opensim_workload_select_step({
+                    "EVENT_NAME": "workflow_dispatch",
+                    "INPUT_PROFILE": "all",
+                    "MATRIX_PROFILE": profile,
+                })
+                self.assertEqual(out, {"run_profile": "true"})
+
+        for profile in all_profiles:
+            with self.subTest(event="workflow_dispatch_single", profile=profile):
+                out = self._run_opensim_workload_select_step({
+                    "EVENT_NAME": "workflow_dispatch",
+                    "INPUT_PROFILE": "dense-pbr",
+                    "MATRIX_PROFILE": profile,
+                })
+                expected = "true" if profile == "dense-pbr" else "false"
+                self.assertEqual(out, {"run_profile": expected})
+
     def test_opensim_live_workflow_opt_in_pr_workload_job_guards_and_baseline_check(self) -> None:
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
         self.assertIn("opensim-workload-pr", workflow["jobs"])
@@ -2532,10 +2702,6 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "&& github.event.action != 'closed' "
             "&& contains(github.event.pull_request.labels.*.name, 'run-opensim-workload')",
         )
-
-        # Ensure nightly/manual matrix remains excluded from pull_request events
-        matrix_job = workflow["jobs"]["opensim-workload-benchmarks"]
-        self.assertNotIn("pull_request", str(matrix_job.get("if") or ""))
 
         steps = pr_job["steps"]
         gradle_steps = [s for s in steps if str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")]
