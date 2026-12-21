@@ -650,20 +650,21 @@ internal fun resolveActiveChatChannel(raw: String): Int {
 internal fun resolveWorldChatChannelLabel(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
+    context: Context? = null,
 ): String {
     val channel = resolveActiveChatChannel(raw)
-    if (channel != 0) return "Ch $channel"
+    if (channel != 0) return context?.getString(R.string.world_chat_channel_label, channel) ?: "Ch $channel"
     val trimmed = raw.trimStart()
     if (trimmed.startsWith("/")) {
         val spaceIdx = trimmed.indexOf(' ')
         val cmd = (if (spaceIdx < 0) trimmed.substring(1) else trimmed.substring(1, spaceIdx)).lowercase()
         when (cmd) {
-            "shout" -> return "Ch 0"
-            "whisper" -> return "Ch 0"
-            "say" -> return "Ch 0"
+            "shout" -> return context?.getString(R.string.world_chat_channel_label, 0) ?: "Ch 0"
+            "whisper" -> return context?.getString(R.string.world_chat_channel_label, 0) ?: "Ch 0"
+            "say" -> return context?.getString(R.string.world_chat_channel_label, 0) ?: "Ch 0"
         }
     }
-    return "Ch 0"
+    return context?.getString(R.string.world_chat_channel_label, 0) ?: "Ch 0"
 }
 
 /**
@@ -673,6 +674,7 @@ internal fun resolveWorldChatChannelLabel(
 internal fun resolveWorldChatInputDescription(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
+    context: Context? = null,
 ): String {
     val channel = resolveActiveChatChannel(raw)
     val trimmed = raw.trimStart()
@@ -688,7 +690,9 @@ internal fun resolveWorldChatInputDescription(
     } else {
         range
     }
-    return "Local chat message on channel $channel (${effectiveRange.shortLabel})"
+    return context?.let {
+        it.getString(R.string.world_chat_input_description_cd, channel, it.getString(effectiveRange.shortLabelRes))
+    } ?: "Local chat message on channel $channel (${effectiveRange.shortLabel})"
 }
 
 /**
@@ -2025,8 +2029,8 @@ fun WorldChatBar(
                     }
                 }
 
-                val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
-                val activeInputDescription = resolveWorldChatInputDescription(text, range)
+                val activeChannelLabel = resolveWorldChatChannelLabel(text, range, context)
+                val activeInputDescription = resolveWorldChatInputDescription(text, range, context)
 
                 // Cycle Say / Shout / Whisper local range (stacked with active channel on narrow phones < 420dp)
                 val rangeAccent = when (range) {
