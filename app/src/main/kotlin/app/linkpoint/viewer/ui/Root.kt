@@ -58,7 +58,6 @@ import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -71,7 +70,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -173,13 +171,16 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -490,6 +491,8 @@ private fun Main(
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+    // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
+    var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
@@ -774,6 +777,7 @@ private fun Main(
                             val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
                                 resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
                             val persistentRadarMapVisible = nonWorldSplitActive &&
+                                sidePaneVisible &&
                                 !currentDestination.isDetailSplitDestination()
                             if (shouldCyclePersistentPaneOnKeyEvent(
                                     key = keyEvent.key,
@@ -902,6 +906,8 @@ private fun Main(
                                         paneMode = persistentSidePaneMode,
                                         onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
                                         onSelectPaneMode = { persistentSidePaneMode = it },
+                                        sidePaneVisible = sidePaneVisible,
+                                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
                                         primaryContent = destinationBody,
                                     )
                                 } else {
@@ -1071,11 +1077,13 @@ private fun Main(
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
+                        val parcelAudioState by host.parcelAudio.state.collectAsState()
                         Column(Modifier.fillMaxSize()) {
                             if (
                                 ParcelAudioBarLogic.shouldShowParcelAudioBar(
                                     imeVisible = imeVisible,
                                     availableHeightDp = shellHeight,
+                                    audioState = parcelAudioState,
                                 )
                             ) {
                                 ParcelAudioBar(
@@ -1108,7 +1116,14 @@ private fun Main(
             AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
         }
         if (!isInPictureInPictureMode && showBalanceDialog) {
-            BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
+            BalanceAndPaymentsDialog(
+                host = host,
+                onDismiss = { showBalanceDialog = false },
+                onOpenTransactions = {
+                    showBalanceDialog = false
+                    handleSelectDestination(NavDestination.TRANSACTIONS)
+                },
+            )
         }
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
@@ -1257,12 +1272,10 @@ private fun RootSplitCockpitContent(
                         .background(MaterialTheme.colorScheme.background)
                         .testTag("posture_hinge_spacer"),
                 ) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ThemedHorizontalDivider(
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ThemedHorizontalDivider(
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -1319,12 +1332,10 @@ private fun RootSplitCockpitContent(
                         .background(MaterialTheme.colorScheme.background)
                         .testTag("posture_hinge_spacer"),
                 ) {
-                    VerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ThemedVerticalDivider(
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
-                    VerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ThemedVerticalDivider(
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
@@ -1355,7 +1366,7 @@ private fun RootSplitCockpitContent(
                         }
                     }
                 }
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ThemedVerticalDivider()
                 AdaptiveSplitCockpitPane(
                     host = host,
                     selected = splitPaneTab,
@@ -2779,7 +2790,7 @@ internal fun HeaderActionIcons(
                     }
                 }
 
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider()
 
                 // Separated safe Log Out footer (never accidentally tapped next to Theme)
                 ThemedButton(
@@ -3212,7 +3223,7 @@ private fun PolishedGlassShell(
                     }
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+            ThemedVerticalDivider(thickness = chromeRuleWidth)
         }
         ShellScaffoldFrame(
             state = state,
@@ -3409,7 +3420,7 @@ private fun TerminalWireframeShell(
                     }
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
         }
 
         ShellScaffoldFrame(
@@ -3434,7 +3445,7 @@ private fun TerminalWireframeShell(
                         titleStyle = MaterialTheme.typography.titleSmall,
                         titleColor = cs.primary,
                     )
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                 }
             },
             bottomBar = {
@@ -3444,7 +3455,7 @@ private fun TerminalWireframeShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -4112,7 +4123,7 @@ private fun MetroPivotShell(
                     }
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth)
         }
 
         ShellScaffoldFrame(
@@ -4351,14 +4362,14 @@ private fun RuleAndRailShell(
                             )
                         }
                     }
-                    HorizontalDivider(
+                    ThemedHorizontalDivider(
                         thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
-                        color = cs.outlineVariant.copy(alpha = 0.5f),
+                        style = ThemedDividerStyle.SUBTLE,
                     )
                 }
             }
 
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+            ThemedVerticalDivider(thickness = chromeRuleWidth)
         }
 
         ShellScaffoldFrame(
@@ -4377,9 +4388,11 @@ private fun RuleAndRailShell(
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
                     // Signature double hairline architectural rule
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
-                    Spacer(Modifier.height(2.dp))
-                    HorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(
+                        thickness = chromeRuleWidth,
+                        color = cs.primary,
+                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                    )
                 }
             },
             bottomBar = {
@@ -4389,9 +4402,11 @@ private fun RuleAndRailShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
-                    Spacer(Modifier.height(2.dp))
-                    HorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(
+                        thickness = chromeRuleWidth,
+                        color = cs.primary,
+                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -4491,7 +4506,7 @@ private fun PressEditorialShell(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
-                HorizontalDivider(
+                ThemedHorizontalDivider(
                     thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
                     color = cs.onBackground,
                     modifier = Modifier.padding(vertical = 6.dp),
@@ -4528,10 +4543,10 @@ private fun PressEditorialShell(
                         )
                         ShellTabBadge(count = badgeCount, destination = dest, active = active)
                     }
-                    HorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp), style = ThemedDividerStyle.SUBTLE)
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+            ThemedVerticalDivider(thickness = chromeRuleWidth)
         }
 
         ShellScaffoldFrame(
@@ -4548,16 +4563,9 @@ private fun PressEditorialShell(
                         modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
                         titleStyle = MaterialTheme.typography.titleLarge,
                     )
-                    HorizontalDivider(
-                        thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
-                        color = cs.onBackground.copy(alpha = 0.75f),
+                    ThemedHorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    HorizontalDivider(
-                        thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
-                        color = cs.outlineVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     )
                 }
             },
@@ -4568,7 +4576,7 @@ private fun PressEditorialShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_press_bar"),
                 ) {
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -4710,7 +4718,7 @@ private fun OrbitalHudShell(
                     }
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
         }
 
         ShellScaffoldFrame(
@@ -4898,7 +4906,7 @@ private fun CompactDockShell(
                     }
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+            ThemedVerticalDivider(thickness = chromeRuleWidth)
         }
 
         ShellScaffoldFrame(
@@ -4915,7 +4923,7 @@ private fun CompactDockShell(
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
             },
             bottomBar = {
@@ -4925,7 +4933,7 @@ private fun CompactDockShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
