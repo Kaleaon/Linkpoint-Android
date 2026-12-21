@@ -546,7 +546,7 @@ object MeshAssetDiagnostics {
             when {
                 sculpt != null && sculpt.kind == SculptKind.MESH -> {
                     seenMeshIds += sculpt.assetId
-                    val decoded = loadedMeshes[sculpt.assetId] ?: meshFetcher.peek(sculpt.assetId)
+                    val decoded = loadedMeshes[sculpt.assetId] ?: meshFetcher.peekCached(sculpt.assetId)
                     if (decoded != null) {
                         reports += analyzeAsset(
                             assetId = sculpt.assetId.toString(),
