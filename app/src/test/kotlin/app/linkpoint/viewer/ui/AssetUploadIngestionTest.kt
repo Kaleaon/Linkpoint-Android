@@ -34,7 +34,6 @@ import java.io.InputStream
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class AssetUploadIngestionTest {
 
     private class CountingInputStream(private val totalSize: Int) : InputStream() {
