@@ -1,18 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,14 +27,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.RenderBackendStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -244,5 +260,396 @@ class HudClusterScaleComposeRobolectricTest {
             multiHudState.transformFor(501L).scaleFactor,
             1e-5f,
         )
+    }
+
+    @Test
+    fun movementPadHorizontalModeToggleScalesWithMovementClusterScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var movementScale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val movementButtonSize = computeScaledTouchTargetDp(scale = movementScale)
+                val movementSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = movementScale)
+                val joystickDiameter = computeJoystickDiameter(
+                    viewportWidthDp = 960.dp,
+                    viewportHeightDp = 720.dp,
+                    scale = movementScale,
+                )
+                val dpadButtonSize = computeDpadButtonSizeDp(
+                    viewportWidthDp = 960.dp,
+                    viewportHeightDp = 720.dp,
+                    scale = movementScale,
+                )
+                val fwd = remember { MutableInteractionSource() }
+                val left = remember { MutableInteractionSource() }
+                val right = remember { MutableInteractionSource() }
+                val back = remember { MutableInteractionSource() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldMovementPadOverlay(
+                        host = app.host,
+                        isConnected = true,
+                        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+                        extraHudPadH = 0.dp,
+                        trailingDrawerClearance = 0.dp,
+                        hudBottomClearance = 0.dp,
+                        hudEditLayoutMode = false,
+                        hardwareInputEnabled = false,
+                        chatMiniFeedExpanded = false,
+                        movementPadRevealed = true,
+                        onMovementPadRevealedChange = {},
+                        movementControlStyle = MovementControlStyle.JOYSTICK,
+                        camMode = CameraMode.ORBIT,
+                        alwaysRun = false,
+                        rlvaCanAlwaysRun = true,
+                        hapticsEnabled = false,
+                        joystickHorizontalMode = JoystickHorizontalMode.TURN,
+                        isNarrowActionStack = false,
+                        isTabletViewport = true,
+                        joystickDiameter = joystickDiameter,
+                        dpadButtonSize = dpadButtonSize,
+                        movementButtonSize = movementButtonSize,
+                        movementSpacing = movementSpacing,
+                        onTouchJoystickStateChange = {},
+                        onPulseForwardStep = {},
+                        onPulseTurnStep = {},
+                        onPulseStrafeStep = {},
+                        fwdInteraction = fwd,
+                        leftInteraction = left,
+                        rightInteraction = right,
+                        backInteraction = back,
+                        onSizeChanged = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val toggleNode = composeRule.onNodeWithTag("world_joystick_horizontal_mode_toggle")
+        val _ = toggleNode.assertIsDisplayed()
+        val _ = toggleNode.assertWidthIsAtLeast(48.dp)
+        val _ = toggleNode.assertHeightIsAtLeast(48.dp)
+        val compactBounds = toggleNode.getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread {
+            movementScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
+        }
+        composeRule.waitForIdle()
+
+        val scaledBounds = toggleNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "world_joystick_horizontal_mode_toggle width must grow above 48.dp at 1.40x (actual=${scaledBounds.width})",
+            scaledBounds.width > 48.dp,
+        )
+        assertTrue(
+            "world_joystick_horizontal_mode_toggle height must grow above 48.dp at 1.40x (actual=${scaledBounds.height})",
+            scaledBounds.height > 48.dp,
+        )
+        assertTrue(
+            "world_joystick_horizontal_mode_toggle must grow from 0.75x to 1.40x (${scaledBounds.height} > ${compactBounds.height})",
+            scaledBounds.height > compactBounds.height,
+        )
+    }
+
+    @Test
+    fun actionClusterControlsScaleAbove48DpAt140PercentAndPreserveFloorAt75Percent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeRenderer = FakeWorldRenderEngine()
+        var actionScale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val actionChipMinHeight = computeScaledTouchTargetDp(scale = actionScale)
+                val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionScale)
+                val up = remember { MutableInteractionSource() }
+                val down = remember { MutableInteractionSource() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldCamFlyActionCluster(
+                        host = app.host,
+                        renderer = fakeRenderer,
+                        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+                        extraHudPadH = 0.dp,
+                        trailingDrawerClearance = 0.dp,
+                        hudBottomClearance = 0.dp,
+                        chatMiniFeedExpanded = false,
+                        displayedHud = 101L,
+                        rlvaCanShowHud = true,
+                        hudPanExpanded = true,
+                        onHudPanExpandedChange = {},
+                        hudEditLayoutMode = true,
+                        onHudEditLayoutModeChange = {},
+                        onHudScalePercentChange = {},
+                        isNarrowActionStack = false,
+                        actionChipMinHeight = actionChipMinHeight,
+                        actionSpacing = actionSpacing,
+                        isSeated = false,
+                        isFlying = false,
+                        isConnected = true,
+                        isGroundSitting = false,
+                        parcelAllowsFly = true,
+                        rlvaCanFly = true,
+                        rlvaCanSitGround = true,
+                        rlvaCanUnsit = true,
+                        hapticsEnabled = false,
+                        scriptControls = ScriptControlState(),
+                        upInteraction = up,
+                        downInteraction = down,
+                        onPulseVerticalStep = {},
+                        onCancelVerticalStep = {},
+                        camMode = CameraMode.ORBIT,
+                        touchFirePressed = false,
+                        onTouchFirePressedChange = {},
+                        camControlsExpanded = false,
+                        onToggleCameraControls = {},
+                        isCameraDecoupled = false,
+                        localHoverHeight = 0f,
+                        visibleHudIds = listOf(101L),
+                        wornHuds = listOf(HudOption(localId = 101L, pointId = 35, label = "HUD", pointName = "Center")),
+                        detachedSessionHuds = emptyList(),
+                        onOpenHudMenu = {},
+                        onSizeChanged = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val scaledTags = listOf(
+            "world_posture_toggle",
+            "world_hud_button",
+            "world_hud_adjust_toggle",
+            "world_hud_pan_toggle",
+            "world_hud_scale_up",
+            "world_hud_pan_up",
+        )
+        val compactHeights = scaledTags.associateWith { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            val _ = node.assertHeightIsAtLeast(48.dp)
+            node.getUnclippedBoundsInRoot().height
+        }
+
+        composeRule.runOnUiThread {
+            actionScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
+        }
+        composeRule.waitForIdle()
+
+        for (tag in scaledTags) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag height must grow above 48.dp at 1.40x scale (actual=${bounds.height})",
+                bounds.height > 48.dp,
+            )
+            assertTrue(
+                "$tag height must grow from 0.75x to 1.40x (${bounds.height} > ${compactHeights.getValue(tag)})",
+                bounds.height > compactHeights.getValue(tag),
+            )
+        }
+        val postureBounds = composeRule.onNodeWithTag("world_posture_toggle").getUnclippedBoundsInRoot()
+        assertTrue(
+            "world_posture_toggle square width must grow above 48.dp at 1.40x (actual=${postureBounds.width})",
+            postureBounds.width > 48.dp,
+        )
+    }
+
+    @Test
+    fun topEssentialsVoiceAndContextualChipsScaleWithTopEssentialsScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val voice = host.session.voice
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = stateField.get(voice) as MutableStateFlow<VoiceSessionState>
+        val originalVoiceState = voiceStateFlow.value
+        val originalLayout = host.hudOverlayLayoutSettings.value
+        val originalFilter = host.renderDebugFilter.value
+
+        try {
+            voiceStateFlow.value = VoiceSessionState.FAILED
+            host.setHighlightTransparent(true)
+            host.hudOverlayLayoutSettings.value = originalLayout.copy(
+                topEssentialsScale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                    Box(modifier = Modifier.width(1024.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                        )
+                    }
+                }
+            }
+
+            val topChipTags = listOf(
+                "voice_cockpit_pill",
+                "voice_mixer_open",
+                "world_clear_overlays_chip",
+            )
+            val compactHeights = topChipTags.associateWith { tag ->
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertIsDisplayed()
+                val _ = node.assertHeightIsAtLeast(48.dp)
+                node.getUnclippedBoundsInRoot().height
+            }
+
+            composeRule.runOnUiThread {
+                host.hudOverlayLayoutSettings.value = originalLayout.copy(
+                    topEssentialsScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+                )
+            }
+            composeRule.waitForIdle()
+
+            for (tag in topChipTags) {
+                val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$tag height must grow above 48.dp at 1.40x topEssentialsScale (actual=${bounds.height})",
+                    bounds.height > 48.dp,
+                )
+                assertTrue(
+                    "$tag height must grow from 0.75x to 1.40x (${bounds.height} > ${compactHeights.getValue(tag)})",
+                    bounds.height > compactHeights.getValue(tag),
+                )
+            }
+        } finally {
+            voiceStateFlow.value = originalVoiceState
+            host.hudOverlayLayoutSettings.value = originalLayout
+            host.renderDebugFilter.value = originalFilter
+        }
+    }
+
+    @Test
+    fun worldScriptDebugHudChipScalesWithTopEssentialsMinHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var chipMinHeight by mutableStateOf(computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldScriptDebugHudChip(
+                    host = app.host,
+                    active = true,
+                    onClick = {},
+                    minHeight = chipMinHeight,
+                )
+            }
+        }
+
+        val chip = composeRule.onNodeWithTag("world_script_debug_chip")
+        val _ = chip.assertIsDisplayed()
+        val _ = chip.assertHeightIsAtLeast(48.dp)
+        val compactBounds = chip.getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread {
+            chipMinHeight = computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE)
+        }
+        composeRule.waitForIdle()
+
+        val scaledBounds = chip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "world_script_debug_chip must grow above 48.dp at 1.40x scale (actual=${scaledBounds.height})",
+            scaledBounds.height > 48.dp,
+        )
+        assertTrue(
+            "world_script_debug_chip must grow from 0.75x to 1.40x (${scaledBounds.height} > ${compactBounds.height})",
+            scaledBounds.height > compactBounds.height,
+        )
+    }
+
+    @Test
+    fun voiceCockpitHoldToTalkPillScalesAbove48DpAt140PercentAndPreservesFloorAt75Percent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val voice = host.session.voice
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        val listenOnlyField = VoiceController::class.java.getDeclaredField("_listenOnly")
+        listenOnlyField.isAccessible = true
+        val moderatorMutedField = VoiceController::class.java.getDeclaredField("_moderatorMuted")
+        moderatorMutedField.isAccessible = true
+        val audioFocusField = VoiceController::class.java.getDeclaredField("_audioFocusSuspended")
+        audioFocusField.isAccessible = true
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = stateField.get(voice) as MutableStateFlow<VoiceSessionState>
+
+        @Suppress("UNCHECKED_CAST")
+        val listenOnlyFlow = listenOnlyField.get(voice) as MutableStateFlow<Boolean>
+
+        @Suppress("UNCHECKED_CAST")
+        val moderatorMutedFlow = moderatorMutedField.get(voice) as MutableStateFlow<Boolean>
+
+        @Suppress("UNCHECKED_CAST")
+        val audioFocusFlow = audioFocusField.get(voice) as MutableStateFlow<Boolean>
+
+        val origState = voiceStateFlow.value
+        val origListenOnly = listenOnlyFlow.value
+        val origModMuted = moderatorMutedFlow.value
+        val origAudioFocus = audioFocusFlow.value
+        val origPttEnabled = voice.pttEnabled.value
+        val origPttToggle = voice.pttToggleMode.value
+
+        try {
+            voiceStateFlow.value = VoiceSessionState.CONNECTED
+            listenOnlyFlow.value = false
+            moderatorMutedFlow.value = false
+            audioFocusFlow.value = false
+            voice.setPttEnabled(true)
+            voice.setPttToggleMode(false)
+
+            var scale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    VoiceCockpitPill(
+                        host = host,
+                        onOpenControls = {},
+                        minHeight = computeScaledTouchTargetDp(scale = scale),
+                        itemSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = scale),
+                    )
+                }
+            }
+
+            val holdPill = composeRule.onNodeWithTag("voice_cockpit_pill")
+            val mixer = composeRule.onNodeWithTag("voice_mixer_open")
+            val _ = holdPill.assertIsDisplayed()
+            val _ = holdPill.assertHeightIsAtLeast(48.dp)
+            val _ = mixer.assertIsDisplayed()
+            val _ = mixer.assertHeightIsAtLeast(48.dp)
+            val compactHoldHeight = holdPill.getUnclippedBoundsInRoot().height
+            val compactMixerHeight = mixer.getUnclippedBoundsInRoot().height
+
+            composeRule.runOnUiThread {
+                scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
+            }
+            composeRule.waitForIdle()
+
+            val scaledHoldHeight = holdPill.getUnclippedBoundsInRoot().height
+            val scaledMixerHeight = mixer.getUnclippedBoundsInRoot().height
+            assertTrue(
+                "Hold-to-talk voice_cockpit_pill must grow above 48.dp at 1.40x (actual=$scaledHoldHeight)",
+                scaledHoldHeight > 48.dp,
+            )
+            assertTrue(
+                "Hold-to-talk voice_cockpit_pill must grow from 0.75x to 1.40x ($scaledHoldHeight > $compactHoldHeight)",
+                scaledHoldHeight > compactHoldHeight,
+            )
+            assertTrue(
+                "voice_mixer_open must grow above 48.dp at 1.40x (actual=$scaledMixerHeight)",
+                scaledMixerHeight > 48.dp,
+            )
+            assertTrue(
+                "voice_mixer_open must grow from 0.75x to 1.40x ($scaledMixerHeight > $compactMixerHeight)",
+                scaledMixerHeight > compactMixerHeight,
+            )
+        } finally {
+            voiceStateFlow.value = origState
+            listenOnlyFlow.value = origListenOnly
+            moderatorMutedFlow.value = origModMuted
+            audioFocusFlow.value = origAudioFocus
+            voice.setPttEnabled(origPttEnabled)
+            voice.setPttToggleMode(origPttToggle)
+        }
     }
 }

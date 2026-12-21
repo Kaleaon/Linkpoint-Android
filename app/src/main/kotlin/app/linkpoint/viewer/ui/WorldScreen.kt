@@ -3323,6 +3323,8 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                     }
                 },
+                minHeight = topEssentialsChipMinHeight,
+                itemSpacing = topEssentialsSpacing,
             )
             if (isTabletViewport || liveFaceState.isStreaming || liveFaceState.userRequested) {
                 LiveFaceHudChip(
@@ -3331,6 +3333,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         performHaptic(HapticEffect.CHIP_TAP)
                         onToggleLiveFace()
                     },
+                    minHeight = topEssentialsChipMinHeight,
                 )
             }
             ThemedHudChip(
@@ -3383,6 +3386,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         openTool(ActiveWorldTool.SCRIPT_DEBUG)
                     }
                 },
+                minHeight = topEssentialsChipMinHeight,
             )
             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
@@ -3397,7 +3401,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         host.toggleTheaterMode()
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .semantics { contentDescription = theaterModeCd }
                         .testTag("world_theater_mode_chip"),
                 )
@@ -3409,7 +3413,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                     accent = cs.tertiary,
                     onClick = { xrManager.recenter() },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_xr_recenter_chip"),
                 )
                 ThemedHudChip(
@@ -3427,7 +3431,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         stereoHeadTrackingPaused = !stereoHeadTrackingPaused
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_xr_head_tracking_toggle"),
                 )
                 ThemedHudChip(
@@ -3435,7 +3439,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                     active = false,
                     onClick = { host.setStereoPreviewEnabled(false) },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_xr_exit_chip"),
                 )
             }
@@ -3453,7 +3457,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         gyroController.recenter()
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_gyro_recenter_chip"),
                 )
             }
@@ -3474,7 +3478,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         }
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_gyro_viewfinder_toggle"),
                 )
                 if (gyroViewfinderState.enabled) {
@@ -3487,7 +3491,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                             gyroViewfinder.recenter()
                         },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                             .testTag("world_gyro_recenter_chip"),
                     )
                     ThemedHudChip(
@@ -3510,7 +3514,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                             gyroViewfinder.setLocked(nextLocked)
                         },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                             .testTag("world_gyro_lock_chip"),
                     )
                     ThemedHudChip(
@@ -3526,7 +3530,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         accent = cs.primary,
                         onClick = { if (!capturingPhoto) trigger2dSnapshot() },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                             .testTag("world_gyro_shutter_chip"),
                     )
                 }
@@ -3543,7 +3547,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         host.session.releaseScriptControls()
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .semantics { contentDescription = releaseKeysCd }
                         .testTag("world_release_keys_chip"),
                 )
@@ -3556,7 +3560,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                     accent = cs.tertiary,
                     onClick = { host.setActiveBeacon(null) },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_clear_beacon_chip"),
                 )
             }
@@ -3572,7 +3576,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                         host.clearDiagnosticOverlays()
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .semantics { contentDescription = clearOverlaysCd }
                         .testTag("world_clear_overlays_chip"),
                 )
@@ -4760,8 +4764,8 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             disabledContentColor = cs.onPrimaryContainer.copy(alpha = 0.85f),
                         ),
                         modifier = Modifier
-                            .size(48.dp)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .size(movementButtonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .border(
                                 width = layout.borderWidth.coerceAtLeast(1.dp),
                                 color = if (isStrafe) {
@@ -5027,6 +5031,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     val cs = MaterialTheme.colorScheme
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
+    val resolvedActionChipMinHeight = actionChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     Column(
         (
             if (useExternalPlacement) {
@@ -5059,7 +5064,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(actionSpacing),
                     modifier = Modifier.testTag("world_hud_pan_cluster"),
                 ) {
                     ThemedFilledTonalIconButton(
@@ -5072,7 +5077,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .size(resolvedActionChipMinHeight)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .testTag("world_hud_pan_up"),
                     ) {
                         Icon(
@@ -5081,7 +5087,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         )
                     }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedFilledTonalIconButton(
@@ -5094,7 +5100,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 contentColor = cs.onSurface,
                             ),
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .size(resolvedActionChipMinHeight)
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                                 .testTag("world_hud_pan_left"),
                         ) {
                             Icon(
@@ -5112,7 +5119,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 contentColor = cs.onSurface,
                             ),
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .size(resolvedActionChipMinHeight)
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                                 .testTag("world_hud_pan_down"),
                         ) {
                             Icon(
@@ -5130,7 +5138,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 contentColor = cs.onSurface,
                             ),
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .size(resolvedActionChipMinHeight)
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                                 .testTag("world_hud_pan_right"),
                         ) {
                             Icon(
@@ -5152,7 +5161,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(resolvedActionChipMinHeight)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .testTag("world_hud_pan_toggle"),
                 ) {
                     Icon(
@@ -5172,7 +5182,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(resolvedActionChipMinHeight)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .testTag("world_hud_scale_down"),
                 ) {
                     Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
@@ -5189,7 +5200,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(resolvedActionChipMinHeight)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .testTag("world_hud_scale_up"),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
@@ -5206,7 +5218,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(resolvedActionChipMinHeight)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .testTag("world_hud_reset_layout"),
                 ) {
                     Icon(Icons.Filled.CenterFocusWeak, contentDescription = stringResource(R.string.world_hud_scale_reset_cd))
@@ -5221,17 +5234,17 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 ) {
                     Column(
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(actionSpacing),
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             renderHudPanToggle()
                             renderHudResetLayout()
                         }
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             renderHudScaleDown()
@@ -5251,12 +5264,12 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     },
                     label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                         .testTag("world_hud_adjust_toggle"),
                 )
             } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(
@@ -5271,7 +5284,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         },
                         label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
                     )
                     renderHudPanToggle()
@@ -5456,7 +5469,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     )
                 },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                     .testTag("world_hud_button"),
             )
         }
@@ -5484,8 +5497,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         contentColor = if (postureExpanded) cs.onPrimaryContainer else cs.onSurface,
                     ),
                     modifier = Modifier
-                        .size(48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(resolvedActionChipMinHeight)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .semantics {
                             stateDescription = postureStateText
                         }
@@ -5511,7 +5524,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             val showHudChip = wornHuds.isNotEmpty() || detachedSessionHuds.isNotEmpty()
             if (showSitRow || showHudChip) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showSitRow) renderSitChip()
@@ -5519,7 +5532,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 renderPostureToggleButton()
@@ -5528,7 +5541,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             }
         } else {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 renderPostureToggleButton()
@@ -9536,10 +9549,11 @@ internal fun CameraPassthroughPreviewLayer(
 }
 
 @Composable
-private fun WorldScriptDebugHudChip(
+internal fun WorldScriptDebugHudChip(
     host: ViewerHost,
     active: Boolean,
     onClick: () -> Unit,
+    minHeight: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
     if (!active && state.entries.isEmpty()) return
@@ -9555,7 +9569,7 @@ private fun WorldScriptDebugHudChip(
         playInteractionSound = false,
         onClick = onClick,
         modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
             .semantics { contentDescription = chipCd }
             .testTag("world_script_debug_chip"),
     )

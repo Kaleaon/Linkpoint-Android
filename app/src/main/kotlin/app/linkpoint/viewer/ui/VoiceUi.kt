@@ -184,7 +184,10 @@ fun VoiceCockpitPill(
     host: ViewerHost,
     onOpenControls: () -> Unit,
     modifier: Modifier = Modifier,
+    minHeight: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+    itemSpacing: Dp = 6.dp,
 ) {
+    val effectiveMinHeight = minHeight.coerceAtLeast(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
@@ -289,7 +292,7 @@ fun VoiceCockpitPill(
 
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (directHoldToTalk) {
@@ -358,7 +361,12 @@ fun VoiceCockpitPill(
                 contentColor = fg,
                 border = border,
                 pointerInputKey = voice,
-                modifier = Modifier.testTag("voice_cockpit_pill"),
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = effectiveMinHeight,
+                    )
+                    .testTag("voice_cockpit_pill"),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -499,7 +507,7 @@ fun VoiceCockpitPill(
                 modifier = Modifier
                     .defaultMinSize(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = effectiveMinHeight,
                     )
                     .testTag("voice_cockpit_pill"),
             )
@@ -512,7 +520,7 @@ fun VoiceCockpitPill(
                 modifier = Modifier
                     .defaultMinSize(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = effectiveMinHeight,
                     )
                     .testTag("voice_mixer_open"),
             )
