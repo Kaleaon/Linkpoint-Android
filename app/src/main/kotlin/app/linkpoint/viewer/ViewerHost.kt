@@ -4836,8 +4836,10 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
-                            session.clearVoiceContinuity()
-                            parcelAudio.clearReconnectMediaContinuity()
+                            if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
+                                session.clearVoiceContinuity()
+                                parcelAudio.clearReconnectMediaContinuity()
+                            }
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
