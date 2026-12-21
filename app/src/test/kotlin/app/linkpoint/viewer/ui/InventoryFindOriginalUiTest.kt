@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h2400dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w480dp-h1400dp")
 class InventoryFindOriginalUiTest {
 
     @get:Rule
