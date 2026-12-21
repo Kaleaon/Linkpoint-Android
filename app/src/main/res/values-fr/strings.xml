@@ -286,6 +286,10 @@
     <string name="camera_mode_free_orbit">Orbite libre</string>
     <string name="camera_mode_mouselook">Souris look</string>
     <string name="camera_mode_pan_only">Pan seulement</string>
+    <string name="camera_permission_recovery_live_face_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de diffuser vos expressions faciales en direct sur votre avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accès à la caméra pour l\'animation faciale en direct</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'utiliser le retour caméra en direct dans les outils photo.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accès à la caméra pour le retour caméra</string>
     <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
     <string name="camera_permission_recovery_pose_title">Accès à la caméra pour la capture de poses</string>
     <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
@@ -5960,6 +5964,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d prims exportés (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Impossible d\'ouvrir l\'archive OAR sélectionnée</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
         <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>

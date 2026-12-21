@@ -272,6 +272,10 @@
     <string name="camera_mode_free_orbit">自由轨道</string>
     <string name="camera_mode_mouselook">鼠标外观</string>
     <string name="camera_mode_pan_only">仅泛</string>
+    <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
+    <string name="camera_permission_recovery_live_face_title">用于实时面部驱动的相机权限</string>
+    <string name="camera_permission_recovery_passthrough_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在摄影工具中使用相机透视。</string>
+    <string name="camera_permission_recovery_passthrough_title">用于相机透视的相机权限</string>
     <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
     <string name="camera_permission_recovery_pose_title">用于姿势捕捉的相机权限</string>
     <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
@@ -5622,6 +5626,7 @@
         <item quantity="other">已导出 %1$d 个图元（%2$s）。</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
+    <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
     </plurals>

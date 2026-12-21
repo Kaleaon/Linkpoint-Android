@@ -279,6 +279,10 @@
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>
     <string name="camera_mode_pan_only">Nur Pfanne</string>
+    <string name="camera_permission_recovery_live_face_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für das Live-Streaming von Gesichtsausdrücken auf deinen Avatar zuzulassen.</string>
+    <string name="camera_permission_recovery_live_face_title">Kamerazugriff für Live-Gesichtssteuerung</string>
+    <string name="camera_permission_recovery_passthrough_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für Kamera-Passthrough in den Fotowerkzeugen zuzulassen.</string>
+    <string name="camera_permission_recovery_passthrough_title">Kamerazugriff für Kamera-Passthrough</string>
     <string name="camera_permission_recovery_pose_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für die Live-Erfassung von Körperposen und Gesichtsausdrücken zuzulassen.</string>
     <string name="camera_permission_recovery_pose_title">Kamerazugriff für Posenerfassung</string>
     <string name="camera_permission_recovery_texture_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Texturfotos zuzulassen.</string>
@@ -5791,6 +5795,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d Prims exportiert (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR-Import fehlgeschlagen: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Ausgewähltes OAR-Archiv konnte nicht geöffnet werden</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
         <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>

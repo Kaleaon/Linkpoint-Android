@@ -307,6 +307,10 @@
     <string name="camera_mode_free_orbit">المدار الحر</string>
     <string name="camera_mode_mouselook">منظور الشخص الأول</string>
     <string name="camera_mode_pan_only">بان</string>
+    <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
+    <string name="camera_permission_recovery_live_face_title">الوصول إلى الكاميرا لتحريك الوجه المباشر</string>
+    <string name="camera_permission_recovery_passthrough_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من استخدام تمرير الكاميرا في أدوات التصوير.</string>
+    <string name="camera_permission_recovery_passthrough_title">الوصول إلى الكاميرا لتمرير الكاميرا</string>
     <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
     <string name="camera_permission_recovery_pose_title">الوصول إلى الكاميرا لالتقاط الوضعيات</string>
     <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
@@ -6467,6 +6471,7 @@
         <item quantity="other">تم تصدير %1$d مجسم (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
         <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>

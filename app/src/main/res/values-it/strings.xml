@@ -286,6 +286,10 @@
     <string name="camera_mode_free_orbit">Orbita libera</string>
     <string name="camera_mode_mouselook">Sguardo libero</string>
     <string name="camera_mode_pan_only">Solo panoramica</string>
+    <string name="camera_permission_recovery_live_face_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e trasmettere le espressioni facciali dal vivo al tuo avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accesso alla fotocamera per espressioni facciali dal vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e usare il passthrough fotocamera negli Strumenti foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accesso alla fotocamera per passthrough fotocamera</string>
     <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
     <string name="camera_permission_recovery_pose_title">Accesso alla fotocamera per acquisizione pose</string>
     <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
@@ -5960,6 +5964,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Esportati %1$d prim (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Importazione OAR non riuscita: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Impossibile aprire l\'archivio OAR selezionato</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">Importato %1$d prim (%2$d voci archivio) da %3$s.</item>
         <item quantity="many">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>

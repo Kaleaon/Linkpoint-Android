@@ -272,6 +272,10 @@
     <string name="camera_mode_free_orbit">無料の軌道</string>
     <string name="camera_mode_mouselook">マウスルック</string>
     <string name="camera_mode_pan_only">パンのみ</string>
+    <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_live_face_title">ライブ表情トラッキング用のカメラアクセス</string>
+    <string name="camera_permission_recovery_passthrough_body">カメラの権限がオフになっています。フォトツールでカメラパススルーを使用するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_passthrough_title">カメラパススルー用のカメラアクセス</string>
     <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_pose_title">ポーズキャプチャ用のカメラアクセス</string>
     <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -5622,6 +5626,7 @@
         <item quantity="other">%1$d個のプリムをエクスポートしました（%2$s）。</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
     </plurals>

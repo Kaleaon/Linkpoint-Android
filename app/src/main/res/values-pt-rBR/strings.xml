@@ -286,6 +286,10 @@
     <string name="camera_mode_free_orbit">Órbita Livre</string>
     <string name="camera_mode_mouselook">Visão em 1ª pessoa</string>
     <string name="camera_mode_pan_only">Só Pan.</string>
+    <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Acesso à câmera para expressões faciais ao vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e usar o passthrough de câmera nas Ferramentas de foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Acesso à câmera para passthrough de câmera</string>
     <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
     <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
@@ -5960,6 +5964,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prims exportados (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Falha ao importar OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Não foi possível abrir o arquivo OAR selecionado</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">%1$d prim importado (%2$d entradas de arquivo) de %3$s.</item>
         <item quantity="many">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
