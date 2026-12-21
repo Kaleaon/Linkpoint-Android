@@ -102,6 +102,7 @@ import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
@@ -3977,8 +3978,10 @@ internal fun MapInspectorSubtitle(
     modifier: Modifier = Modifier,
     resolvedX: Float? = null,
     resolvedY: Float? = null,
+    resolvedY: Float? = null,
     resolvedZ: Float? = null,
     onComposed: (() -> Unit)? = null,
+    ratingLabel: @Composable (RegionRatingKind) -> String = { localizedRegionRatingLabel(it) },
     content: @Composable (String) -> Unit = { subtitle ->
         Text(
             text = subtitle,
@@ -3999,12 +4002,14 @@ internal fun MapInspectorSubtitle(
     }
     val headerSubtitle = if (selectedTarget != null) {
         val sx = (resolvedX ?: selectedTarget.localX).toInt()
+    val headerSubtitle = if (selectedTarget != null) {
+        val sx = (resolvedX ?: selectedTarget.localX).toInt()
         val sy = (resolvedY ?: selectedTarget.localY).toInt()
         val sz = resolvedZ?.toInt() ?: (integerCoords?.third ?: SlurlParser.DEFAULT_Z)
-        "${selectedTarget.regionName} ($sx, $sy, $sz) · ${localizedRegionRatingLabel(MapTiles.ratingKind(selectedTarget.access))} · region ${selectedTarget.gridX}, ${selectedTarget.gridY}"
+        "${selectedTarget.regionName} ($sx, $sy, $sz) · ${ratingLabel(MapTiles.ratingKind(selectedTarget.access))} · region ${selectedTarget.gridX}, ${selectedTarget.gridY}"
     } else {
         val posText = integerCoords?.let { (ix, iy, iz) -> " ($ix, $iy, $iz)" }.orEmpty()
-        "${region.name ?: "—"}$posText · ${localizedRegionRatingLabel(MapTiles.ratingKind(region.access))} · region ${region.gridX}, ${region.gridY}"
+        "${region.name ?: "—"}$posText · ${ratingLabel(MapTiles.ratingKind(region.access))} · region ${region.gridX}, ${region.gridY}"
     }
     content(headerSubtitle)
 }
