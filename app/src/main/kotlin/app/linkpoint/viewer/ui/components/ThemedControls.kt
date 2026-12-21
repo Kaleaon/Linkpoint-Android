@@ -451,53 +451,6 @@ internal fun resolveThemedOutlinedButtonBorder(
     )
 }
 
-@Composable
-internal fun themedContainerOutlinedButtonColors(
-    contentColor: Color,
-    look: ResolvedLook = LocalLinkpointLook.current,
-    colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): ButtonColors = ButtonDefaults.outlinedButtonColors(
-    containerColor = Color.Transparent,
-    contentColor = contentColor,
-    disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
-    disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
-)
-
-internal fun resolveThemedContainerOutlinedButtonBorder(
-    borderColor: Color,
-    enabled: Boolean = true,
-    isRetroBevel: Boolean,
-    look: ResolvedLook,
-    stateTokens: ThemedControlStateTokens,
-): BorderStroke? = if (isRetroBevel) {
-    null
-} else {
-    BorderStroke(
-        width = look.controlBorderWidth,
-        color = if (enabled) {
-            borderColor
-        } else {
-            stateTokens.buttonOutlinedDisabledBorderColor
-        },
-    )
-}
-
-@Composable
-internal fun themedContainerOutlinedButtonBorder(
-    borderColor: Color,
-    enabled: Boolean = true,
-    look: ResolvedLook = LocalLinkpointLook.current,
-    colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
-    borderColor = borderColor,
-    enabled = enabled,
-    isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC,
-    look = look,
-    stateTokens = stateTokens,
-)
-
 /**
  * Semantic look-driven text field wrapper replacing raw Material 3 `OutlinedTextField` / `TextField`
  * across screen files. Applies [LocalLinkpointLook] input shape, surface container, and WCAG 2.2 AA

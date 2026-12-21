@@ -11308,23 +11308,15 @@ internal fun GroupNoticeCard(
                             Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("notice_accept_attachment_${notice.id}"),
-                                ) {
-                                    Text(stringResource(R.string.social_info_save_attachment))
-                                }
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notice_accept_attachment_${notice.id}"),
+                                ) { Text(stringResource(R.string.social_info_save_attachment)) }
                                 ThemedButton(
                                     onClick = { host.session.declineGroupNoticeAttachment(notice) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("notice_decline_attachment_${notice.id}"),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notice_decline_attachment_${notice.id}"),
                                     variant = ThemedButtonVariant.OUTLINED,
                                     colors = themedContainerOutlinedButtonColors(contentColor = onSecondaryContainer),
                                     border = themedContainerOutlinedButtonBorder(borderColor = onSecondaryContainer),
-                                ) {
-                                    Text(stringResource(R.string.social_info_decline))
-                                }
+                                ) { Text(stringResource(R.string.social_info_decline)) }
                             }
                         }
                     }
