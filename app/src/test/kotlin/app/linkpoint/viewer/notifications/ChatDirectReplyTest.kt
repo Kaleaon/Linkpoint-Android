@@ -25,7 +25,6 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationIdAllocator
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadSummarySnapshot
 import app.linkpoint.viewer.ViewerHost
@@ -45,7 +44,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 
@@ -1401,7 +1399,6 @@ class ChatDirectReplyTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ChatDirectReplyReconnectBehaviorTest {
 
     private fun createHost(name: String): ViewerHost {

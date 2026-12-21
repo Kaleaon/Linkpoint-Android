@@ -335,6 +335,7 @@
     <string name="commerce_upload_error_empty_payload">Закодированные данные пусты; выберите файл ресурса снова.</string>
     <string name="commerce_upload_error_invalid_material_json">Недействительный JSON материала glTF PBR.</string>
     <string name="commerce_upload_error_load_selected_asset">Не удалось загрузить выбранный актив.</string>
+    <string name="commerce_upload_error_mesh_packaging_incomplete">Упаковка меша не завершена</string>
     <string name="commerce_upload_error_open_image_file">Не удалось открыть файл изображения \"%1$s\".</string>
     <string name="commerce_upload_error_open_output_stream">Не удалось открыть поток вывода.</string>
     <string name="commerce_upload_error_parse_gltf">Не удалось разобрать 3D-модель glTF.</string>
