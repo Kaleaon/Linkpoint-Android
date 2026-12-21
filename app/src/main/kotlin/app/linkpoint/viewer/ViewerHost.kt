@@ -1415,10 +1415,14 @@ class ViewerHost(
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(assetHttp, caches.downloads)
 
-    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [caches]'s `map_tiles` disk cache. */
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
-        diskCacheProvider = streamingCache::mapTileDiskCache,
+        diskCacheProvider = {
+            caches.mapTiles.takeIf {
+                it.enabled && it.maxBytes() >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES
+            }
+        },
         maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())

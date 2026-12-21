@@ -801,6 +801,14 @@ class AssetCacheManager(
         val meshesAssets: Long,
         val gltfAssets: Long,
         val downloads: Long,
+        val mapTiles: Long,
+    )
+
+    internal data class ManagedDiskCache(
+        val bucket: CacheBucket,
+        val dirName: String,
+        val label: String,
+        val cache: DiskByteCache,
     )
 
     // Lock ordering: `purgeLock` -> `mutationLock` -> `lock`.
@@ -878,6 +886,12 @@ class AssetCacheManager(
         initialEnabled = bucketEnabled[CacheBucket.DOWNLOADS] != false,
         eagerScan = eagerScan,
     )
+    val mapTiles = DiskByteCache(
+        initialDir = File(rootDir, MAP_TILES_DIR_NAME),
+        initialMaxBytes = mapTilesDiskLimitBytesLocked(),
+        initialEnabled = bucketEnabled[CacheBucket.DOWNLOADS] != false,
+        eagerScan = eagerScan,
+    )
 
     init {
         val pressureCheck: () -> Boolean = { diskPressureState }
@@ -886,6 +900,7 @@ class AssetCacheManager(
         meshesAssets.isDiskPressureActive = pressureCheck
         gltfAssets.isDiskPressureActive = pressureCheck
         downloads.isDiskPressureActive = pressureCheck
+        mapTiles.isDiskPressureActive = pressureCheck
     }
 
     /** True while free disk headroom is in the low-space hysteresis band and new cache writes are paused. */
@@ -893,8 +908,8 @@ class AssetCacheManager(
 
     /** Ensures every managed disk cache bucket has completed directory indexing and limit enforcement. */
     fun ensureIndexed() {
-        for ((_, cache) in allDiskCaches()) {
-            cache.ensureIndexed()
+        for (managed in allManagedDiskCaches()) {
+            managed.cache.ensureIndexed()
         }
     }
 
@@ -904,6 +919,15 @@ class AssetCacheManager(
         CacheBucket.MESHES_ASSETS to meshesAssets,
         CacheBucket.TEXTURES to textures,
         CacheBucket.GLTF_ASSETS to gltfAssets,
+    )
+
+    internal fun allManagedDiskCaches(): List<ManagedDiskCache> = listOf(
+        ManagedDiskCache(CacheBucket.DOWNLOADS, CacheBucket.DOWNLOADS.dirName, CacheBucket.DOWNLOADS.label, downloads),
+        ManagedDiskCache(CacheBucket.DOWNLOADS, MAP_TILES_DIR_NAME, "Map Tiles", mapTiles),
+        ManagedDiskCache(CacheBucket.SOUNDS, CacheBucket.SOUNDS.dirName, CacheBucket.SOUNDS.label, sounds),
+        ManagedDiskCache(CacheBucket.MESHES_ASSETS, CacheBucket.MESHES_ASSETS.dirName, CacheBucket.MESHES_ASSETS.label, meshesAssets),
+        ManagedDiskCache(CacheBucket.TEXTURES, CacheBucket.TEXTURES.dirName, CacheBucket.TEXTURES.label, textures),
+        ManagedDiskCache(CacheBucket.GLTF_ASSETS, CacheBucket.GLTF_ASSETS.dirName, CacheBucket.GLTF_ASSETS.label, gltfAssets),
     )
 
     /** Active per-grid cache namespace key (`<baseRoot>/grids/<activeGridKey>`). */
@@ -976,11 +1000,9 @@ class AssetCacheManager(
                 dir
             }
             nextDir.mkdirs()
-            sounds.switchDirectory(File(nextDir, CacheBucket.SOUNDS.dirName), clearPreviousDir = false)
-            textures.switchDirectory(File(nextDir, CacheBucket.TEXTURES.dirName), clearPreviousDir = false)
-            meshesAssets.switchDirectory(File(nextDir, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = false)
-            gltfAssets.switchDirectory(File(nextDir, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = false)
-            downloads.switchDirectory(File(nextDir, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = false)
+            for (managed in allManagedDiskCaches()) {
+                managed.cache.switchDirectory(File(nextDir, managed.dirName), clearPreviousDir = false)
+            }
             val limits = synchronized(lock) {
                 invalidateInactiveGridSummaryLocked()
                 computeBucketLimitsLocked()
@@ -1050,7 +1072,9 @@ class AssetCacheManager(
     fun setBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
         val limits = synchronized(lock) {
             bucketEnabled[bucket] = enabled
-            diskCacheFor(bucket)?.enabled = enabled
+            for (cache in diskCachesFor(bucket)) {
+                cache.enabled = enabled
+            }
             computeBucketLimitsLocked()
         }
         applyBucketLimits(limits)
@@ -1080,13 +1104,13 @@ class AssetCacheManager(
             ensureWritableDirectory(newRootDir, "cache directory")
             val nextGridRoot = File(File(newRootDir, GRIDS_DIR_NAME), activeKeySnapshot)
             ensureWritableDirectory(nextGridRoot, "grid cache directory")
-            for ((bucket, _) in allDiskCaches()) {
-                ensureWritableDirectory(File(nextGridRoot, bucket.dirName), "${bucket.label} cache directory")
+            for (managed in allManagedDiskCaches()) {
+                ensureWritableDirectory(File(nextGridRoot, managed.dirName), "${managed.label} cache directory")
             }
 
             onTargetPrepared()
 
-            // Phase 2: Commit new root state and switch all five buckets atomically without old-dir deletion.
+            // Phase 2: Commit new root state and switch all managed caches atomically without old-dir deletion.
             val oldBaseRoot = synchronized(lock) {
                 val previousBase = baseRootDir
                 baseRootDir = newRootDir
@@ -1095,8 +1119,8 @@ class AssetCacheManager(
                 invalidateInactiveGridSummaryLocked()
                 previousBase
             }
-            for ((bucket, cache) in allDiskCaches()) {
-                cache.switchDirectory(File(nextGridRoot, bucket.dirName), clearPreviousDir = false)
+            for (managed in allManagedDiskCaches()) {
+                managed.cache.switchDirectory(File(nextGridRoot, managed.dirName), clearPreviousDir = false)
             }
 
             onBeforeDeleteOldRoot(nextGridRoot)
@@ -1139,10 +1163,12 @@ class AssetCacheManager(
     fun clearBucket(bucket: CacheBucket) {
         synchronized(mutationLock) {
             val errors = mutableListOf<String>()
-            try {
-                diskCacheFor(bucket)?.clear()
-            } catch (e: IOException) {
-                errors += e.message ?: "Failed to clear ${bucket.label} cache"
+            for (cache in diskCachesFor(bucket)) {
+                try {
+                    cache.clear()
+                } catch (e: IOException) {
+                    errors += e.message ?: "Failed to clear ${bucket.label} cache"
+                }
             }
             try {
                 externalClearer(bucket)
@@ -1243,7 +1269,7 @@ class AssetCacheManager(
      */
     fun initialOverview(): CacheOverview = synchronized(lock) {
         val buckets = CacheBucket.entries.map { bucket ->
-            val disk = diskCacheFor(bucket)?.statsSnapshot()
+            val disk = aggregateDiskStats(bucket)
             BucketStats(
                 bucket = bucket,
                 bytesUsed = disk?.bytesUsed ?: 0L,
@@ -1299,7 +1325,7 @@ class AssetCacheManager(
             val bucketSnapshots = CacheBucket.entries.map { bucket ->
                 BucketOverviewSnapshot(
                     bucket = bucket,
-                    disk = diskCacheFor(bucket)?.statsSnapshot(),
+                    disk = aggregateDiskStats(bucket),
                     limitBytes = bucketLimitBytesLocked(bucket),
                     enabled = bucketEnabled[bucket] ?: true,
                 )
@@ -1501,8 +1527,8 @@ class AssetCacheManager(
             val cutoff = nowMs - currentPolicy.maxAssetAgeMs
             if (cutoff > 0L) {
                 reclaimed += purgeStaleInactiveGrids(cutoff)
-                for ((_, cache) in allDiskCaches()) {
-                    reclaimed += synchronized(mutationLock) { cache.purgeOlderThan(cutoff) }
+                for (managed in allManagedDiskCaches()) {
+                    reclaimed += synchronized(mutationLock) { managed.cache.purgeOlderThan(cutoff) }
                 }
                 if (reclaimed.filesRemoved > 0) {
                     reason = PurgeReason.STALE_AGE
@@ -1855,15 +1881,15 @@ class AssetCacheManager(
         if (bytesToFree <= 0L) return PurgeResult()
         var remaining = bytesToFree
         var total = PurgeResult()
-        // Reclaim lower-priority buckets (downloads, sounds) first, protecting hot avatar glTF & textures longest.
-        val ordered = allDiskCaches().sortedBy { it.first.purgePriority }
-        for ((_, cache) in ordered) {
+        // Reclaim lower-priority buckets (downloads, map_tiles, sounds) first, protecting hot avatar glTF & textures longest.
+        val ordered = allManagedDiskCaches().sortedBy { it.bucket.purgePriority }
+        for (managed in ordered) {
             if (remaining <= 0L) break
             val res = synchronized(mutationLock) {
-                val used = cache.bytesUsed()
+                val used = managed.cache.bytesUsed()
                 if (used <= 0L) return@synchronized PurgeResult()
                 val take = minOf(used, remaining)
-                cache.evictOldest(take)
+                managed.cache.evictOldest(take)
             }
             total += res
             remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
@@ -1872,7 +1898,7 @@ class AssetCacheManager(
     }
 
     private fun totalBytesUsedOffLock(): Long = CacheBucket.entries.sumOf { b ->
-        val diskUsed = diskCacheFor(b)?.bytesUsed() ?: 0L
+        val diskUsed = diskCachesFor(b).sumOf { it.bytesUsed() }
         val ext = externalBytesProvider(b).coerceAtLeast(0L)
         diskUsed + ext
     }
@@ -1940,11 +1966,11 @@ class AssetCacheManager(
 
     private fun clearActiveGridBucketsOffLock() {
         val errors = mutableListOf<String>()
-        for ((bucket, cache) in allDiskCaches()) {
+        for (managed in allManagedDiskCaches()) {
             try {
-                cache.clear()
+                managed.cache.clear()
             } catch (e: IOException) {
-                errors += e.message ?: "Failed to clear ${bucket.label} cache"
+                errors += e.message ?: "Failed to clear ${managed.label} cache"
             }
         }
         for (b in CacheBucket.entries) {
@@ -2010,6 +2036,7 @@ class AssetCacheManager(
         meshesAssets = bucketLimitBytesLocked(CacheBucket.MESHES_ASSETS),
         gltfAssets = bucketLimitBytesLocked(CacheBucket.GLTF_ASSETS),
         downloads = downloadsDiskLimitBytesLocked(),
+        mapTiles = mapTilesDiskLimitBytesLocked(),
     )
 
     private fun applyBucketLimits(limits: BucketLimits) {
@@ -2018,17 +2045,32 @@ class AssetCacheManager(
         meshesAssets.setMaxBytes(limits.meshesAssets)
         gltfAssets.setMaxBytes(limits.gltfAssets)
         downloads.setMaxBytes(limits.downloads)
+        mapTiles.setMaxBytes(limits.mapTiles)
     }
 
     /**
-     * Reserve non-overlapping thirds of [CacheBucket.DOWNLOADS] for [downloads], `downloads_http`,
-     * and `downloads_coil` so their combined cap equals 100% of the DOWNLOADS bucket budget.
+     * Reserve non-overlapping quarters of [CacheBucket.DOWNLOADS] for [downloads], [mapTiles],
+     * `downloads_http`, and `downloads_coil`, assigning any integer-division remainder (0..3 bytes)
+     * to [downloads] so their combined cap equals 100% of the DOWNLOADS bucket budget. When the
+     * quarter share falls below [MIN_DOWNLOAD_CACHE_BYTES], `downloads_http` and `downloads_coil`
+     * are disabled (0 bytes) and their unused shares remain available to [downloads].
      */
     private fun downloadsDiskLimitBytesLocked(): Long {
         val totalDownloads = bucketLimitBytesLocked(CacheBucket.DOWNLOADS)
         if (totalDownloads <= 0L) return 0L
-        val externalShare = totalDownloads / 3L
-        return (totalDownloads - (externalShare * 2L)).coerceAtLeast(0L)
+        val quarterShare = totalDownloads / 4L
+        val reservedOtherShares = if (quarterShare >= MIN_DOWNLOAD_CACHE_BYTES) {
+            quarterShare * 3L // mapTiles + downloads_http + downloads_coil
+        } else {
+            quarterShare // mapTiles only; downloads_http and downloads_coil are 0 below threshold
+        }
+        return (totalDownloads - reservedOtherShares).coerceAtLeast(0L)
+    }
+
+    private fun mapTilesDiskLimitBytesLocked(): Long {
+        val totalDownloads = bucketLimitBytesLocked(CacheBucket.DOWNLOADS)
+        if (totalDownloads <= 0L) return 0L
+        return (totalDownloads / 4L).coerceAtLeast(0L)
     }
 
     private fun bucketLimitBytesLocked(bucket: CacheBucket): Long {
@@ -2051,8 +2093,48 @@ class AssetCacheManager(
         CacheBucket.STREAMING -> null
     }
 
+    private fun diskCachesFor(bucket: CacheBucket): List<DiskByteCache> = when (bucket) {
+        CacheBucket.SOUNDS -> listOf(sounds)
+        CacheBucket.TEXTURES -> listOf(textures)
+        CacheBucket.MESHES_ASSETS -> listOf(meshesAssets)
+        CacheBucket.GLTF_ASSETS -> listOf(gltfAssets)
+        CacheBucket.DOWNLOADS -> listOf(downloads, mapTiles)
+        CacheBucket.STREAMING -> emptyList()
+    }
+
+    private fun aggregateDiskStats(bucket: CacheBucket): DiskByteCache.StatsSnapshot? {
+        val caches = diskCachesFor(bucket)
+        if (caches.isEmpty()) return null
+        if (caches.size == 1) return caches[0].statsSnapshot()
+        var bytesUsed = 0L
+        var limitBytes = 0L
+        var entryCount = 0
+        var hits = 0L
+        var misses = 0L
+        var anyEnabled = false
+        for (cache in caches) {
+            val stats = cache.statsSnapshot()
+            bytesUsed += stats.bytesUsed
+            limitBytes += stats.limitBytes
+            entryCount += stats.entryCount
+            hits += stats.hits
+            misses += stats.misses
+            anyEnabled = anyEnabled || stats.enabled
+        }
+        return DiskByteCache.StatsSnapshot(
+            bytesUsed = bytesUsed,
+            limitBytes = limitBytes,
+            entryCount = entryCount,
+            hits = hits,
+            misses = misses,
+            enabled = anyEnabled,
+        )
+    }
+
     companion object {
         const val GRIDS_DIR_NAME: String = "grids"
+        const val MAP_TILES_DIR_NAME: String = "map_tiles"
+        const val MIN_DOWNLOAD_CACHE_BYTES: Long = 1L * 1024L * 1024L
         const val CONTRIBUTOR_WEBVIEW_PROFILES: String = "webview_profiles"
         const val CONTRIBUTOR_TRANSLATION_MODELS: String = "translation_models"
         const val CONTRIBUTOR_FILAMAT_CACHE: String = "filamat_cache"
@@ -2069,6 +2151,7 @@ class AssetCacheManager(
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,
+            MAP_TILES_DIR_NAME to CacheBucket.DOWNLOADS.purgePriority,
             CacheBucket.SOUNDS.dirName to CacheBucket.SOUNDS.purgePriority,
             "sound_stage" to CacheBucket.SOUNDS.purgePriority,
             CacheBucket.MESHES_ASSETS.dirName to CacheBucket.MESHES_ASSETS.purgePriority,
@@ -2087,6 +2170,7 @@ class AssetCacheManager(
             CacheBucket.MESHES_ASSETS.dirName,
             CacheBucket.GLTF_ASSETS.dirName,
             CacheBucket.DOWNLOADS.dirName,
+            MAP_TILES_DIR_NAME,
             "downloads_http",
             "downloads_coil",
             "sound_stage",
