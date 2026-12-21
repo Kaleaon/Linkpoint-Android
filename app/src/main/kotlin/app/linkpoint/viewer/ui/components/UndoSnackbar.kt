@@ -49,8 +49,6 @@ import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibility
 /** Default 5-second Undo window for local state resets and reversible removals. */
 const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
 
-private const val FALLBACK_UNDO_ACTION_LABEL: String = "Undo"
-
 /**
  * Shell-level [SnackbarHostState] provided by `Root` so Undo snackbars survive
  * recompositions and empty-state transitions within child screens.
@@ -215,7 +213,8 @@ internal object UndoSnackbarLabelRegistry {
         }
     }
 
-    fun resolve(hostState: SnackbarHostState): String? = synchronized(lock) { labels[hostState]?.lastOrNull() }
+    fun resolve(hostState: SnackbarHostState): String? =
+        synchronized(lock) { labels[hostState]?.lastOrNull() }
 }
 
 /**
@@ -231,6 +230,7 @@ suspend fun showUndoSnackbar(
     undoLabel: String? = null,
     timeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     accessibilityManager: ComposeAccessibilityManager? = null,
+    defaultUndoLabel: String = "Undo",
     onUndo: () -> Unit,
 ): Boolean = coroutineScope {
     val effectiveTimeoutMs =
@@ -241,9 +241,10 @@ suspend fun showUndoSnackbar(
             )
         } else {
             UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
+            UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
         }
     val withDismissAction = effectiveTimeoutMs > UNDO_SNACKBAR_TIMEOUT_MS
-    val resolvedUndoLabel = undoLabel ?: UndoSnackbarLabelRegistry.resolve(hostState) ?: FALLBACK_UNDO_ACTION_LABEL
+    val resolvedUndoLabel = undoLabel ?: UndoSnackbarLabelRegistry.resolve(hostState) ?: defaultUndoLabel
     hostState.currentSnackbarData?.dismiss()
     val dismissJob =
         if (effectiveTimeoutMs < Long.MAX_VALUE) {
