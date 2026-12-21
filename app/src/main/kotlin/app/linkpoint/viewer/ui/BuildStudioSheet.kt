@@ -82,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -138,6 +139,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -149,6 +151,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
@@ -1060,6 +1063,9 @@ fun BuildStudioSheet(
     val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val capabilities by session.capabilities.collectAsState()
     val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
 
     var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     var hasLoadedAssetNames by remember { mutableStateOf(false) }
@@ -1749,6 +1755,7 @@ fun BuildStudioSheet(
                         session = session,
                         selectedObject = selectedObject,
                         isConnected = isConnected,
+                        rlvaAllowsRez = rlvaAllowsRez,
                         disconnectedMsg = disconnectedMsg,
                         multiSelectEnabled = multiSelectEnabled,
                         canLink = canLink,
@@ -2341,10 +2348,11 @@ private class BuildStudioTransformFields(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BuildStudioCreateTab(
+internal fun BuildStudioCreateTab(
     session: ViewerSession,
     selectedObject: SimObject?,
     isConnected: Boolean,
+    rlvaAllowsRez: Boolean = true,
     disconnectedMsg: String,
     multiSelectEnabled: Boolean,
     canLink: Boolean,
@@ -2358,6 +2366,14 @@ private fun BuildStudioCreateTab(
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
+    val canRez = isConnected && rlvaAllowsRez
+    if (!rlvaAllowsRez) {
+        ThemedInlineStatusBanner(
+            message = stringResource(R.string.core_notice_rlva_rez_restricted),
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("build_rlva_rez_restricted_banner"),
+        )
+    }
     ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -2368,15 +2384,16 @@ private fun BuildStudioCreateTab(
             ThemedHudChip(
                 label = presetLabel,
                 icon = Icons.Filled.AddBox,
-                enabled = isConnected,
+                enabled = canRez,
                 onClick = {
+                    var rezzed = false
                     if (runConnectedSessionAction(
                             session = session,
                             disconnectedMessage = disconnectedMsg,
                             onDisconnected = { onStatus(it, true) },
                         ) {
-                            session.rezPrim(preset)
-                        }
+                            rezzed = session.rezPrim(preset)
+                        } && rezzed
                     ) {
                         onStatus(resources.getString(R.string.world_build_studio_status_rezzed_preset, presetLabel), false)
                     }
@@ -2470,15 +2487,16 @@ private fun BuildStudioCreateTab(
             ThemedHudChip(
                 label = stringResource(R.string.automation_duplicate_button),
                 icon = Icons.Filled.ContentCopy,
-                enabled = isConnected,
+                enabled = canRez,
                 onClick = {
+                    var duplicated = false
                     if (runConnectedSessionAction(
                             session = session,
                             disconnectedMessage = disconnectedMsg,
                             onDisconnected = { onStatus(it, true) },
                         ) {
-                            session.duplicateObject(selectedObject.localId)
-                        }
+                            duplicated = session.duplicateObject(selectedObject.localId)
+                        } && duplicated
                     ) {
                         onStatus(resources.getString(R.string.world_build_studio_status_duplicated_object), false)
                     }
