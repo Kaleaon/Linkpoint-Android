@@ -2811,6 +2811,12 @@
     <string name="world_screen_banner_unable_to_pay">Impossibile pagare %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Impossibile sedersi su %1$s</string>
     <string name="world_screen_banner_unable_to_touch">Impossibile toccare %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">Nessun media disponibile su %1$s</string>
+    <string name="world_screen_parcel_media_none_available">Nessun media della parcella disponibile</string>
+    <string name="world_screen_parcel_media_opening">Apertura media della parcella</string>
+    <string name="world_screen_parcel_media_playing">Riproduzione media della parcella</string>
+    <string name="world_screen_parcel_media_stopped">Media della parcella fermato</string>
+    <string name="world_screen_parcel_media_unable_open">Impossibile aprire il media della parcella</string>
     <string name="world_script_debug_action_clear_all_cd">Cancella tutti i log di debug degli script</string>
     <string name="world_script_debug_action_clear_tab">Svuota scheda</string>
     <string name="world_script_debug_action_copy">Copia</string>

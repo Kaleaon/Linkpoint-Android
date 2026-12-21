@@ -2732,6 +2732,12 @@
     <string name="world_screen_banner_unable_to_pay">Zahlung an %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_sit_on">Sitzen auf %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_touch">Berühren von %1$s nicht möglich</string>
+    <string name="world_screen_parcel_media_no_media_on">Keine Medien verfügbar auf %1$s</string>
+    <string name="world_screen_parcel_media_none_available">Keine Parcel-Medien verfügbar</string>
+    <string name="world_screen_parcel_media_opening">Parcel-Medien werden geöffnet</string>
+    <string name="world_screen_parcel_media_playing">Parcel-Medien werden abgespielt</string>
+    <string name="world_screen_parcel_media_stopped">Parcel-Medien gestoppt</string>
+    <string name="world_screen_parcel_media_unable_open">Parcel-Medien konnten nicht geöffnet werden</string>
     <string name="world_script_debug_action_clear_all_cd">Alle Skript-Debug-Protokolle löschen</string>
     <string name="world_script_debug_action_clear_tab">Tab leeren</string>
     <string name="world_script_debug_action_copy">Kopieren</string>

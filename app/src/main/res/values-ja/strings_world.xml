@@ -2653,6 +2653,12 @@
     <string name="world_screen_banner_unable_to_pay">%1$sへの支払いができません</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s に座れません</string>
     <string name="world_screen_banner_unable_to_touch">%1$s に触れません</string>
+    <string name="world_screen_parcel_media_no_media_on">%1$s に利用可能なメディアはありません</string>
+    <string name="world_screen_parcel_media_none_available">区画メディアは利用できません</string>
+    <string name="world_screen_parcel_media_opening">区画メディアを開いています</string>
+    <string name="world_screen_parcel_media_playing">区画メディアを再生中</string>
+    <string name="world_screen_parcel_media_stopped">区画メディアを停止しました</string>
+    <string name="world_screen_parcel_media_unable_open">区画メディアを開けませんでした</string>
     <string name="world_script_debug_action_clear_all_cd">すべてのスクリプトデバッグログを消去</string>
     <string name="world_script_debug_action_clear_tab">タブを消去</string>
     <string name="world_script_debug_action_copy">コピー</string>

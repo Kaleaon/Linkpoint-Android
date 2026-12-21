@@ -2811,6 +2811,12 @@
     <string name="world_screen_banner_unable_to_pay">No se puede pagar a %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">No se puede sentar en %1$s</string>
     <string name="world_screen_banner_unable_to_touch">No se puede tocar %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">No hay medios disponibles en %1$s</string>
+    <string name="world_screen_parcel_media_none_available">No hay medios de parcela disponibles</string>
+    <string name="world_screen_parcel_media_opening">Abriendo medios de la parcela</string>
+    <string name="world_screen_parcel_media_playing">Reproduciendo medios de la parcela</string>
+    <string name="world_screen_parcel_media_stopped">Medios de la parcela detenidos</string>
+    <string name="world_screen_parcel_media_unable_open">No se pudieron abrir los medios de la parcela</string>
     <string name="world_script_debug_action_clear_all_cd">Borrar todos los registros de depuración de scripts</string>
     <string name="world_script_debug_action_clear_tab">Limpiar pestaña</string>
     <string name="world_script_debug_action_copy">Copiar</string>
