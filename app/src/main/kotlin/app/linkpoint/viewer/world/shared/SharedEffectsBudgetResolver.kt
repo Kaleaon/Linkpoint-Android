@@ -30,6 +30,11 @@ data class ResolvedEffectsBudget(
     val maxFlexiDistanceMeters: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
     val maxCategoryBeacons: Int = BeaconClassifier.DEFAULT_MAX_BEACONS,
     val categoryBeaconRefreshIntervalNs: Long = SharedEffectsBudgetResolver.DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS,
+    val worldLabelUpdateIntervalNs: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+    val maxVisibleWorldLabels: Int = WorldLabelProjector.MAX_VISIBLE_LABELS,
+    val maxVisibleScriptErrorBadges: Int = WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
+    val maxWorldLabelDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
+    val worldLabelPositionThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
 )
 
 /**
@@ -43,6 +48,9 @@ object SharedEffectsBudgetResolver {
     const val DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS = 250_000_000L
     const val MIN_LOCAL_LIGHTS = 1
     const val MIN_CATEGORY_BEACONS = 4
+    const val MIN_VISIBLE_WORLD_LABELS = 8
+    const val MIN_VISIBLE_SCRIPT_ERROR_BADGES = 4
+    const val MIN_WORLD_LABEL_DISTANCE_METERS = 16f
     private const val CONSERVE_LOCAL_LIGHT_SCALE = 0.25f
     private const val CONSERVE_MAX_PARTICLES = 384
     private const val CONSERVE_PARTICLE_STEP_DIVISOR = 3
@@ -52,6 +60,17 @@ object SharedEffectsBudgetResolver {
     private const val CONSTRAINED_BEACON_INTERVAL_SCALE = 2L
     private const val BALANCED_BEACON_INTERVAL_SCALE = 2L
     private const val CONSERVE_BEACON_INTERVAL_SCALE = 4L
+    private const val CONSTRAINED_BASE_WORLD_LABELS = 24
+    private const val CONSTRAINED_BASE_SCRIPT_ERROR_BADGES = 12
+    private const val CONSTRAINED_BASE_WORLD_LABEL_DISTANCE_METERS = 32f
+    private const val CONSTRAINED_WORLD_LABEL_INTERVAL_SCALE = 2L
+    private const val BALANCED_WORLD_LABEL_INTERVAL_SCALE = 2L
+    private const val CONSERVE_WORLD_LABEL_INTERVAL_SCALE = 4L
+    private const val BALANCED_WORLD_LABEL_CAP_SCALE = 0.75f
+    private const val CONSERVE_WORLD_LABEL_CAP_SCALE = 0.5f
+    private const val CONSTRAINED_WORLD_LABEL_THRESHOLD_SCALE = 1.5f
+    private const val BALANCED_WORLD_LABEL_THRESHOLD_SCALE = 2.0f
+    private const val CONSERVE_WORLD_LABEL_THRESHOLD_SCALE = 3.0f
 
     fun resolve(
         preset: GraphicsPreset,
@@ -195,6 +214,64 @@ object SharedEffectsBudgetResolver {
         val categoryBeaconRefreshIntervalNs =
             baseCategoryBeaconRefreshIntervalNs.coerceAtLeast(1L) * tierIntervalScale * loadIntervalScale
 
+        val baseWorldLabels = if (applyTierCeiling) {
+            CONSTRAINED_BASE_WORLD_LABELS
+        } else {
+            WorldLabelProjector.MAX_VISIBLE_LABELS
+        }
+        val baseScriptErrorBadges = if (applyTierCeiling) {
+            CONSTRAINED_BASE_SCRIPT_ERROR_BADGES
+        } else {
+            WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES
+        }
+        val baseWorldLabelDistanceMeters = if (applyTierCeiling) {
+            CONSTRAINED_BASE_WORLD_LABEL_DISTANCE_METERS
+        } else {
+            WorldLabelProjector.MAX_DISTANCE_METERS
+        }
+        val worldLabelCapScale = when {
+            hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
+                CONSERVE_WORLD_LABEL_CAP_SCALE
+
+            governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ->
+                BALANCED_WORLD_LABEL_CAP_SCALE
+
+            else -> 1.0f
+        }
+        val worldLabelTierIntervalScale = if (applyTierCeiling) CONSTRAINED_WORLD_LABEL_INTERVAL_SCALE else 1L
+        val worldLabelLoadIntervalScale = when {
+            hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
+                CONSERVE_WORLD_LABEL_INTERVAL_SCALE
+
+            governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ->
+                BALANCED_WORLD_LABEL_INTERVAL_SCALE
+
+            else -> 1L
+        }
+        val worldLabelUpdateIntervalNs =
+            WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS * worldLabelTierIntervalScale * worldLabelLoadIntervalScale
+        val maxVisibleWorldLabels = (baseWorldLabels * worldLabelCapScale)
+            .roundToInt()
+            .coerceIn(MIN_VISIBLE_WORLD_LABELS, WorldLabelProjector.MAX_VISIBLE_LABELS)
+        val maxVisibleScriptErrorBadges = (baseScriptErrorBadges * worldLabelCapScale)
+            .roundToInt()
+            .coerceIn(MIN_VISIBLE_SCRIPT_ERROR_BADGES, WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES)
+        val maxWorldLabelDistanceMeters = (baseWorldLabelDistanceMeters * worldLabelCapScale)
+            .coerceIn(MIN_WORLD_LABEL_DISTANCE_METERS, WorldLabelProjector.MAX_DISTANCE_METERS)
+            .coerceAtMost(effectiveDrawDistance)
+        val worldLabelTierThresholdScale = if (applyTierCeiling) CONSTRAINED_WORLD_LABEL_THRESHOLD_SCALE else 1.0f
+        val worldLabelLoadThresholdScale = when {
+            hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
+                CONSERVE_WORLD_LABEL_THRESHOLD_SCALE
+
+            governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ->
+                BALANCED_WORLD_LABEL_THRESHOLD_SCALE
+
+            else -> 1.0f
+        }
+        val worldLabelPositionThresholdPx =
+            WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX * worldLabelTierThresholdScale * worldLabelLoadThresholdScale
+
         return ResolvedEffectsBudget(
             maxFilamentLocalLights = maxFilamentLocalLights,
             maxGlesLocalLights = maxGlesLocalLights,
@@ -210,6 +287,11 @@ object SharedEffectsBudgetResolver {
             maxFlexiDistanceMeters = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
             maxCategoryBeacons = maxCategoryBeacons,
             categoryBeaconRefreshIntervalNs = categoryBeaconRefreshIntervalNs,
+            worldLabelUpdateIntervalNs = worldLabelUpdateIntervalNs,
+            maxVisibleWorldLabels = maxVisibleWorldLabels,
+            maxVisibleScriptErrorBadges = maxVisibleScriptErrorBadges,
+            maxWorldLabelDistanceMeters = maxWorldLabelDistanceMeters,
+            worldLabelPositionThresholdPx = worldLabelPositionThresholdPx,
         )
     }
 }

@@ -524,7 +524,7 @@
     <string name="settings_cache_buckets_panel_subtitle">Lokale Sounds, Streaming-Medien, Texturen, Meshes, glTF &amp; Downloads</string>
     <string name="settings_cache_buckets_panel_title">Cache-Bereiche</string>
     <string name="settings_cache_cached_grids_active_badge">Aktiv</string>
-    <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien auf dem Datenträger für %1$s (%2$s) gelöscht. Dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien und Schnappschuss-Vorschaubilder auf dem Datenträger für %1$s (%2$s) gelöscht. Reisetagebuch-Einträge, Weltkarten-Fotopins, dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
     <string name="settings_cache_cached_grids_preserved_label">%1$s geschützt (wird nicht gelöscht)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s in %2$d Grid gespeichert</item>
@@ -585,11 +585,11 @@
     <string name="settings_cache_settings_clear">klar</string>
     <string name="settings_cache_settings_clear_all">Alles klar</string>
     <string name="settings_cache_settings_clear_all_grids">Löschen Sie alle Gitter</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Dadurch werden zwischengespeicherte Assets, WebView-Profile pro Grid und freigebbare gemeinsame Caches über alle Grids (%1$s gesamt) gelöscht sowie ältere Cache-Dateien entfernt.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Dadurch werden zwischengespeicherte Assets, Schnappschuss-Vorschaubilder, WebView-Profile pro Grid und freigebbare gemeinsame Caches über alle Grids (%1$s gesamt) gelöscht sowie ältere Cache-Dateien entfernt. Reisetagebuch-Einträge und Weltkarten-Fotopins bleiben erhalten.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Klare Caches für alle Gitter?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Löschen Sie alle gespeicherten Passwörter (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Grid-Cache leeren</string>
-    <string name="settings_cache_settings_clear_current_grid_body">Dadurch werden zwischengespeicherte Sounds, Streaming-Segmente, Texturen, Meshes, glTF PBR-Assets, Animationen und Downloads für %1$s (%2$s) gelöscht.</string>
+    <string name="settings_cache_settings_clear_current_grid_body">Dadurch werden zwischengespeicherte Sounds, Streaming-Segmente, Texturen, Meshes, glTF PBR-Assets, Animationen, Downloads und Schnappschuss-Vorschaubilder für %1$s (%2$s) gelöscht. Reisetagebuch-Einträge, Weltkarten-Fotopins und andere Grids bleiben erhalten.</string>
     <string name="settings_cache_settings_clear_current_grid_title">Klarer Cache für %1$s?</string>
     <string name="settings_cache_settings_clear_grid_confirm">Klargitter</string>
     <string name="settings_cache_settings_clear_saved_passwords">Gespeicherte Passwörter löschen?</string>
@@ -606,8 +606,12 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
+    <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notizkarten-Entwürfe</string>
+    <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
+    <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
+    <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>

@@ -1698,9 +1698,10 @@ class Prefs(
 
     /**
      * Purges ephemeral per-grid session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`) for
-     * [gridCacheKey] only (covering both canonical and legacy key variants) while preserving
-     * shared app preferences, credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_people_v1_*`,
+     * `recent_teleports_*`) for [gridCacheKey] only (covering both canonical and legacy key
+     * variants) while preserving shared app preferences, credentials, ToS flags, and user-authored
+     * settings.
      */
     fun clearGridSessionCaches(gridCacheKey: String) {
         val customGrids = loadCustomGrids()
@@ -1729,6 +1730,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
@@ -1771,9 +1773,9 @@ class Prefs(
 
     /**
      * Purges ephemeral session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`)
-     * across ALL grids while preserving shared app preferences, credentials, ToS flags, and
-     * user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_people_v1_*`,
+     * `recent_teleports_*`) across ALL grids while preserving shared app preferences, credentials,
+     * ToS flags, and user-authored settings.
      */
     fun clearAllGridSessionCaches() {
         val keysToRemove = sp.all.keys.filter { storedKey ->
@@ -1785,6 +1787,7 @@ class Prefs(
                 storedKey.startsWith("notifications_") ||
                 storedKey.startsWith("cached_favorites_") ||
                 storedKey.startsWith(KEY_OUTFIT_METADATA_PREFIX) ||
+                storedKey.startsWith(KEY_RECENT_PEOPLE_V1_PREFIX) ||
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
@@ -3099,7 +3102,9 @@ class Prefs(
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
+        val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
+        val favoriteLandmarkOrderKey = favoriteLandmarkOrderStorageKey(gridKey, residentName)
         val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
         val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
         val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
@@ -3119,8 +3124,14 @@ class Prefs(
             if (contactSetsKey != null) {
                 remove(contactSetsKey)
             }
+            if (recentPeopleKey != null) {
+                remove(recentPeopleKey)
+            }
             if (outfitMetadataKey != null) {
                 remove(outfitMetadataKey)
+            }
+            if (favoriteLandmarkOrderKey != null) {
+                remove(favoriteLandmarkOrderKey)
             }
             if (spendGuardrailsKey != null) {
                 remove(spendGuardrailsKey)
@@ -3266,6 +3277,14 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    private fun recentPeopleStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_RECENT_PEOPLE_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     /** Per-account bounded snapshot of recently encountered residents (capped at 200 entries). */

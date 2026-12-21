@@ -1212,6 +1212,100 @@ class WorldInputTest {
         assertFalse(controller.axes.value.primaryFire)
     }
 
+    @Test
+    fun analogTriggerReleaseSweepIsMonotonicWithoutDigitalFallbackSpike() {
+        val releaseSamples = listOf(1.0f, 0.75f, 0.55f, 0.45f, 0.41f, 0.40f, 0.39f, 0.25f, 0.15f, 0.0f)
+        for (deadzone in listOf(0.15f, 0.40f)) {
+            val controller = WorldInputController(InputConfig.DEFAULT.copy(stickDeadzone = deadzone))
+            controller.worldActive = true
+            controller.viewportFocused = true
+
+            // Analog R2 press-through at 0.55f (where virtual hold engages with shaped output <= 0.1f at 0.40f deadzone)
+            // and release sweep from 1.0f down through 0.41f and 0.40f to 0.0f.
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.55f))
+            val expectedPressR2 = InputConfig.shapeAxis(0.55f, deadzone)
+            assertEquals(expectedPressR2, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+            var prevRightZoom = Float.POSITIVE_INFINITY
+            for (raw in releaseSamples) {
+                val _ = controller.dispatchMotionDirect(rawRightTrigger = raw)
+                val axes = controller.axes.value
+                val expected = InputConfig.shapeAxis(raw, deadzone)
+                assertEquals(
+                    "R2 zoomDelta mismatch at deadzone=$deadzone raw=$raw",
+                    expected,
+                    axes.zoomDelta,
+                    1e-4f,
+                )
+                assertTrue(
+                    "R2 zoomDelta must decrease monotonically at deadzone=$deadzone raw=$raw (prev=$prevRightZoom, cur=${axes.zoomDelta})",
+                    axes.zoomDelta <= prevRightZoom + 1e-6f,
+                )
+                assertEquals(
+                    "R2 must not affect zoomDeltaWithoutRightTrigger at deadzone=$deadzone raw=$raw",
+                    0f,
+                    axes.zoomDeltaWithoutRightTrigger,
+                    1e-4f,
+                )
+                prevRightZoom = axes.zoomDelta
+            }
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+            // Analog L2 press-through at 0.55f and release sweep from 1.0f down through 0.41f and 0.40f to 0.0f.
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.55f))
+            val expectedPressL2 = -InputConfig.shapeAxis(0.55f, deadzone)
+            assertEquals(expectedPressL2, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(expectedPressL2, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+            var prevLeftZoom = Float.NEGATIVE_INFINITY
+            var prevLeftZoomWithoutR2 = Float.NEGATIVE_INFINITY
+            for (raw in releaseSamples) {
+                val _ = controller.dispatchMotionDirect(rawLeftTrigger = raw)
+                val axes = controller.axes.value
+                val expected = -InputConfig.shapeAxis(raw, deadzone)
+                assertEquals(
+                    "L2 zoomDelta mismatch at deadzone=$deadzone raw=$raw",
+                    expected,
+                    axes.zoomDelta,
+                    1e-4f,
+                )
+                assertEquals(
+                    "L2 zoomDeltaWithoutRightTrigger mismatch at deadzone=$deadzone raw=$raw",
+                    expected,
+                    axes.zoomDeltaWithoutRightTrigger,
+                    1e-4f,
+                )
+                assertTrue(
+                    "L2 zoomDelta must increase monotonically toward 0 at deadzone=$deadzone raw=$raw (prev=$prevLeftZoom, cur=${axes.zoomDelta})",
+                    axes.zoomDelta >= prevLeftZoom - 1e-6f,
+                )
+                assertTrue(
+                    "L2 zoomDeltaWithoutRightTrigger must increase monotonically toward 0 at deadzone=$deadzone raw=$raw (prev=$prevLeftZoomWithoutR2, cur=${axes.zoomDeltaWithoutRightTrigger})",
+                    axes.zoomDeltaWithoutRightTrigger >= prevLeftZoomWithoutR2 - 1e-6f,
+                )
+                prevLeftZoom = axes.zoomDelta
+                prevLeftZoomWithoutR2 = axes.zoomDeltaWithoutRightTrigger
+            }
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+            // Physical digital L2 and R2 key presses still emit +/-1f fallback when analog travel is 0.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+            assertEquals(-1f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun hardwareActiveExpiresAfterTenSecondsOfKeyboardAndAnalogInactivity() = runTest {

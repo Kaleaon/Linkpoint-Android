@@ -1036,9 +1036,13 @@ class WorldInputController(
         }
     }
 
+    /** Optional callback invoked synchronously whenever [setPointerCaptured] updates pointer capture state. */
+    var onPointerCaptureChangedListener: ((hasCapture: Boolean) -> Unit)? = null
+
     /** Synchronize Android pointer capture state from `Window.Callback.onPointerCaptureChanged` or `WorldSurfaceView`. */
     fun setPointerCaptured(captured: Boolean) {
         _pointerCaptured.value = captured
+        onPointerCaptureChangedListener?.invoke(captured)
     }
 
     fun refreshConnectedGamepads() {
@@ -1973,7 +1977,11 @@ class WorldInputController(
         if (isActionHeld(WorldAction.ORBIT_DOWN)) lookPitch -= 1f * lookYSign * cfg.lookSensitivity
         val nonRightTriggerZoomInHeld = heldSources[WorldAction.ZOOM_IN]
             ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_R2) } == true
-        if (isActionHeld(WorldAction.ZOOM_IN) && (r2Action != WorldAction.ZOOM_IN || rightTrigger <= 0.1f || nonRightTriggerZoomInHeld)) {
+        val digitalRightTriggerHeld = KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons
+        if (
+            isActionHeld(WorldAction.ZOOM_IN) &&
+            (r2Action != WorldAction.ZOOM_IN || (digitalRightTriggerHeld && rightTrigger <= 0.1f) || nonRightTriggerZoomInHeld)
+        ) {
             zoom += 1f
         }
         if (nonRightTriggerZoomInHeld) {
@@ -1981,7 +1989,11 @@ class WorldInputController(
         }
         val nonLeftTriggerZoomOutHeld = heldSources[WorldAction.ZOOM_OUT]
             ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_L2) } == true
-        if (isActionHeld(WorldAction.ZOOM_OUT) && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f || nonLeftTriggerZoomOutHeld)) {
+        val digitalLeftTriggerHeld = KeyEvent.KEYCODE_BUTTON_L2 in digitalHeldPadButtons
+        if (
+            isActionHeld(WorldAction.ZOOM_OUT) &&
+            (l2Action != WorldAction.ZOOM_OUT || (digitalLeftTriggerHeld && leftTrigger <= 0.1f) || nonLeftTriggerZoomOutHeld)
+        ) {
             zoom -= 1f
             zoomWithoutRightTrigger -= 1f
         }

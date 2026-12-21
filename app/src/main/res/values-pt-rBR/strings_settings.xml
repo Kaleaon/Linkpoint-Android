@@ -537,7 +537,7 @@
     <string name="settings_cache_buckets_panel_subtitle">Sons locais, mídia em streaming, texturas, malhas, glTF e downloads</string>
     <string name="settings_cache_buckets_panel_title">Compartimentos de cache</string>
     <string name="settings_cache_cached_grids_active_badge">Ativo</string>
-    <string name="settings_cache_cached_grids_clear_inactive_body">Isso exclui os arquivos em cache armazenados em disco para %1$s (%2$s). Seu grid ativo e os outros grids em cache permanecem intactos.</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Isso exclui os arquivos em cache e as miniaturas de capturas armazenados em disco para %1$s (%2$s). Os registros do Diário de Viagem, os marcadores de fotos no Mapa-Múndi, seu grid ativo e os outros grids em cache permanecem intactos.</string>
     <string name="settings_cache_cached_grids_preserved_label">%1$s preservados (não limpos)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s armazenados em %2$d grid</item>
@@ -601,11 +601,11 @@
     <string name="settings_cache_settings_clear">Afastem-se.</string>
     <string name="settings_cache_settings_clear_all">Tudo limpo.</string>
     <string name="settings_cache_settings_clear_all_grids">Limpar todas as grades</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Isso exclui recursos em cache, perfis WebView por grid e caches compartilhados recuperáveis de todos os grids (%1$s no total) e remove arquivos de cache antigos.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Isso exclui recursos em cache, miniaturas de capturas, perfis WebView por grid e caches compartilhados recuperáveis de todos os grids (%1$s no total) e remove arquivos de cache antigos. Os registros do Diário de Viagem e os marcadores de fotos no Mapa-Múndi permanecem preservados.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Limpar esconderijos para todas as grades?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Limpar todas as senhas salvas (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Limpar o cache da grade</string>
-    <string name="settings_cache_settings_clear_current_grid_body">Isso exclui sons em cache, segmentos de streaming, texturas, malhas, recursos glTF PBR, animações e downloads para %1$s (%2$s).</string>
+    <string name="settings_cache_settings_clear_current_grid_body">Isso exclui sons em cache, segmentos de streaming, texturas, malhas, recursos glTF PBR, animações, downloads e miniaturas de capturas para %1$s (%2$s). Os registros do Diário de Viagem, os marcadores de fotos no Mapa-Múndi e outros grids permanecem preservados.</string>
     <string name="settings_cache_settings_clear_current_grid_title">Um cache limpo para %1$s?</string>
     <string name="settings_cache_settings_clear_grid_confirm">Grelha limpa.</string>
     <string name="settings_cache_settings_clear_saved_passwords">Limpar senhas salvas?</string>
@@ -622,8 +622,12 @@
     <string name="settings_cache_shared_bug_reports_label">Relatórios de diagnóstico de erros</string>
     <string name="settings_cache_shared_chat_logs_label">Transcrições de chat legadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
+    <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Rascunhos de notas</string>
+    <string name="settings_cache_shared_offline_outbox_label">Fila de saída offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas do catálogo de visuais</string>
+    <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>
+    <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
     <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
     <string name="settings_cache_shared_translation_models_label">Pacotes de idiomas de tradução offline (ML Kit)</string>

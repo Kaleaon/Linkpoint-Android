@@ -59,10 +59,15 @@ class OpenSimLiveSocialTest {
         scope.cancel()
     }
 
-    /** Both avatars in the home region; always logged out afterwards. */
-    private fun pair(body: suspend (Who, Who) -> Any?): Unit = runBlocking {
+    /** Both avatars in the home region; always logged out afterwards, recording live-latency metrics. */
+    private fun pair(
+        testName: String,
+        body: suspend (Who, Who, LiveLatencyRecorder) -> Any?,
+    ): Unit = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("second account not configured (OPENSIM_USER2)", !user2.isNullOrBlank() && !pass2.isNullOrBlank())
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSocialTest", testName = testName)
+        val loginStart = System.currentTimeMillis()
         val a = enter(user1, pass1)
         val b =
             try {
@@ -71,59 +76,96 @@ class OpenSimLiveSocialTest {
                 a.leave()
                 throw e
             }
+        recorder.recordOperation("social_pair_login", System.currentTimeMillis() - loginStart, recorder.budgets.loginMs * 2)
         try {
-            val _ = body(a, b)
+            val _ = body(a, b, recorder)
+            recorder.recordCircuit(a.s.currentCircuit)
         } finally {
             b.leave()
             a.leave()
+            val _ = recorder.writeReportIfNeeded()
         }
+        val _ = recorder.finishAndEnforce()
     }
 
-    @Test fun theOtherAvatarShowsUpOnTheRadarWithItsName() = pair { a, b ->
-        val seen = eventually(what = "${b.name} on ${a.name}'s radar") { a.s.nearby.value.firstOrNull { it.id == b.s.selfId } }
+    @Test fun theOtherAvatarShowsUpOnTheRadarWithItsName() = pair("theOtherAvatarShowsUpOnTheRadarWithItsName") { a, b, recorder ->
+        val seen =
+            recorder.measure("radar_presence", recorder.budgets.objectStreamingMs) {
+                eventually(what = "${b.name} on ${a.name}'s radar") { a.s.nearby.value.firstOrNull { it.id == b.s.selfId } }
+            }
         println("LIVE radar: sees the other avatar, distance=${seen.distance?.let { "%.1f".format(it) }}, name known=${seen.name != null}")
-        val named = eventually(what = "radar name resolved") { a.s.nearby.value.firstOrNull { it.id == b.s.selfId && it.name != null } }
+        val named =
+            recorder.measure("radar_name_resolve", recorder.budgets.objectStreamingMs) {
+                eventually(what = "radar name resolved") { a.s.nearby.value.firstOrNull { it.id == b.s.selfId && it.name != null } }
+            }
         assertEquals(b.name, named.name)
         // and the other way round
-        eventually(what = "${a.name} on ${b.name}'s radar") { b.s.nearby.value.firstOrNull { it.id == a.s.selfId } }
+        val _ =
+            recorder.measure("radar_reciprocal", recorder.budgets.objectStreamingMs) {
+                eventually(what = "${a.name} on ${b.name}'s radar") { b.s.nearby.value.firstOrNull { it.id == a.s.selfId } }
+            }
     }
 
-    @Test fun instantMessagesTravelBothWays() = pair { a, b ->
-        a.s.sendInstantMessage(b.s.selfId!!, "hello from A ${System.nanoTime()}")
-        val got = eventually(what = "IM arriving at B") { b.s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.text.startsWith("hello from A") } }
+    @Test fun instantMessagesTravelBothWays() = pair("instantMessagesTravelBothWays") { a, b, recorder ->
+        val got =
+            recorder.measure("im_send_a_to_b", recorder.budgets.chatEchoMs) {
+                a.s.sendInstantMessage(b.s.selfId!!, "hello from A ${System.nanoTime()}")
+                eventually(what = "IM arriving at B") { b.s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.text.startsWith("hello from A") } }
+            }
         assertEquals(a.name, got.fromName)
-        b.s.sendInstantMessage(a.s.selfId!!, "reply from B")
-        eventually(what = "IM reply arriving at A") { a.s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.text == "reply from B" && !it.outgoing } }
+        val _ =
+            recorder.measure("im_reply_b_to_a", recorder.budgets.chatEchoMs) {
+                b.s.sendInstantMessage(a.s.selfId!!, "reply from B")
+                eventually(what = "IM reply arriving at A") { a.s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.text == "reply from B" && !it.outgoing } }
+            }
         println("LIVE IM exchanged both ways")
     }
 
-    @Test fun aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends() = pair { a, b ->
-        a.s.sendFriendRequest(b.s.selfId!!, "friends?")
-        val offer = eventually(what = "friend offer arriving at B") { b.s.offers.value.filterIsInstance<PendingOffer.Friend>().firstOrNull() }
+    @Test fun aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends() = pair("aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends") { a, b, recorder ->
+        val offer =
+            recorder.measure("friend_offer_delivery", recorder.budgets.chatEchoMs) {
+                a.s.sendFriendRequest(b.s.selfId!!, "friends?")
+                eventually(what = "friend offer arriving at B") { b.s.offers.value.filterIsInstance<PendingOffer.Friend>().firstOrNull() }
+            }
         assertEquals(a.name, offer.fromName)
-        b.s.acceptOffer(offer)
-        assertTrue(b.s.offers.value.isEmpty())
-        eventually(what = "A told the request was accepted") { a.s.chat.value.firstOrNull { it.text.contains("accepted your friendship") } }
-        eventually(what = "B in A's friend list") { a.s.friends.value.firstOrNull { it.id == b.s.selfId } }
+        val _ =
+            recorder.measure("friend_accept_sync", recorder.budgets.chatEchoMs) {
+                b.s.acceptOffer(offer)
+                assertTrue(b.s.offers.value.isEmpty())
+                val _ = eventually(what = "A told the request was accepted") { a.s.chat.value.firstOrNull { it.text.contains("accepted your friendship") } }
+                eventually(what = "B in A's friend list") { a.s.friends.value.firstOrNull { it.id == b.s.selfId } }
+            }
         println("LIVE friendship formed; A's friends=${a.s.friends.value.size}")
     }
 
-    @Test fun aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder() = pair { a, b ->
+    @Test fun aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder() = pair("aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder") { a, b, recorder ->
         assumeTrue("OPENSIM_NEIGHBOUR not set", System.getenv("OPENSIM_NEIGHBOUR") == neighbour)
-        b.s.teleport(neighbour, 128f, 128f, 40f)
-        eventually(60_000, "B arrives in $neighbour") { b.s.region.value?.takeIf { it.name == neighbour } }
-        a.s.offerTeleport(b.s.selfId!!, "come to the home region")
-        val lure = eventually(what = "lure arriving at B") { b.s.offers.value.filterIsInstance<PendingOffer.Lure>().firstOrNull() }
+        val _ =
+            recorder.measure("teleport_to_neighbour", recorder.budgets.interRegionTeleportMs) {
+                b.s.teleport(neighbour, 128f, 128f, 40f)
+                eventually(60_000, "B arrives in $neighbour") { b.s.region.value?.takeIf { it.name == neighbour } }
+            }
+        val lure =
+            recorder.measure("teleport_offer_delivery", recorder.budgets.chatEchoMs) {
+                a.s.offerTeleport(b.s.selfId!!, "come to the home region")
+                eventually(what = "lure arriving at B") { b.s.offers.value.filterIsInstance<PendingOffer.Lure>().firstOrNull() }
+            }
         assertEquals(a.name, lure.fromName)
-        b.s.acceptOffer(lure)
-        eventually(60_000, "B teleported to A in $home") { b.s.region.value?.takeIf { it.name == home } }
-        eventually(what = "A sees B again") { a.s.nearby.value.firstOrNull { it.id == b.s.selfId } }
+        val _ =
+            recorder.measure("teleport_offer_arrival", recorder.budgets.interRegionTeleportMs) {
+                b.s.acceptOffer(lure)
+                val _ = eventually(60_000, "B teleported to A in $home") { b.s.region.value?.takeIf { it.name == home } }
+                eventually(what = "A sees B again") { a.s.nearby.value.firstOrNull { it.id == b.s.selfId } }
+            }
         println("LIVE teleport offer accepted: B crossed to A's region")
     }
 
-    @Test fun anotherResidentsProfileIsAnswered() = pair { a, b ->
+    @Test fun anotherResidentsProfileIsAnswered() = pair("anotherResidentsProfileIsAnswered") { a, b, recorder ->
         assumeTrue("profile service not enabled", System.getenv("OPENSIM_PROFILES") == "1")
-        val p = a.s.requestProfile(b.s.selfId!!)
+        val p =
+            recorder.measure("profile_request", recorder.budgets.inventoryFetchMs) {
+                a.s.requestProfile(b.s.selfId!!)
+            }
         println("LIVE other avatar's profile answered=${p != null}")
         assertNotNull(p)
         assertEquals(b.s.selfId, p!!.id)
