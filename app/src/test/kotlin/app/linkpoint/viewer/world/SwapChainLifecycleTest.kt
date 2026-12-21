@@ -845,6 +845,193 @@ class SwapChainLifecycleTest {
     }
 
     @Test
+    fun `destroyFilamentRendererBounded runs full synchronous teardown when backend flushes cleanly`() {
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroySwapChain:${it.id}" },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                events += "flush:$timeoutNs"
+                true
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout:$it" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { coordinator.destroyAll() },
+            abandonAllSwapChains = { coordinator.abandonAll() },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        val timeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertTrue("Healthy teardown must return true", completed)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertEquals(
+            listOf(
+                "flush:$timeout",
+                "destroySceneResources",
+                "flushAllTextures",
+                "destroySwapChain:win-1",
+                "flush:$timeout",
+                "releaseScratchBuffers",
+                "destroyEngineAndCoreHandles",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded skips post-swapchain flush when no SwapChain is active`() {
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroySwapChain:${it.id}" },
+        )
+
+        val completed = destroyFilamentRendererBounded(
+            flushAndWait = {
+                events += "flush"
+                true
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            destroyAllSwapChains = { coordinator.destroyAll() },
+            abandonAllSwapChains = { coordinator.abandonAll() },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        assertTrue(completed)
+        assertEquals(
+            listOf(
+                "flush",
+                "destroySceneResources",
+                "releaseScratchBuffers",
+                "destroyEngineAndCoreHandles",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded abandons SwapChains and skips native destroy on initial flush timeout`() {
+        val events = mutableListOf<String>()
+        var cancelCalls = 0
+        val destroyedSwapChains = mutableListOf<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { false },
+            destroySwapChain = { destroyedSwapChains += it },
+            cancelDeferredDrain = { cancelCalls++ },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-pending") }
+        assertFalse(coordinator.onSurfaceDestroyed())
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-active") }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                events += "flush:$timeoutNs"
+                false
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout:$it" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = {
+                events += "destroyAllSwapChains"
+                coordinator.destroyAll()
+            },
+            abandonAllSwapChains = {
+                events += "abandonAllSwapChains"
+                coordinator.abandonAll()
+            },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        val timeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertFalse("Initial flush timeout must abandon teardown", completed)
+        assertEquals(1, cancelCalls)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertTrue("No SwapChain may be synchronously destroyed on initial flush timeout", destroyedSwapChains.isEmpty())
+        assertEquals(
+            listOf(
+                "flush:$timeout",
+                "initialTimeout:$timeout",
+                "abandonResourcesCpuOnly",
+                "abandonAllSwapChains",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded skips engine destroy and logs stage on post-swapchain flush timeout`() {
+        val events = mutableListOf<String>()
+        var flushAttempt = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroySwapChain:${it.id}" },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                flushAttempt++
+                events += "flush#$flushAttempt:$timeoutNs"
+                flushAttempt == 1
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout:$it" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { coordinator.destroyAll() },
+            abandonAllSwapChains = { coordinator.abandonAll() },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        val timeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertFalse("Post-swapchain flush timeout must skip engine.destroy()", completed)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertEquals(
+            listOf(
+                "flush#1:$timeout",
+                "destroySceneResources",
+                "flushAllTextures",
+                "destroySwapChain:win-1",
+                "flush#2:$timeout",
+                "postTimeout:$timeout",
+                "releaseScratchBuffers",
+                "abandon:swapchain-flush-timeout",
+            ),
+            events,
+        )
+    }
+
+    @Test
     fun `software GLES defers SwapChain creation until surfaceChanged caps dimensions`() {
         assertTrue(
             "Software OpenGL ES must defer SwapChain creation until surfaceChanged checks fixed-size cap",

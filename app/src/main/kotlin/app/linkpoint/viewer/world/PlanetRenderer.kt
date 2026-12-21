@@ -436,6 +436,9 @@ class PlanetRenderer(
     private var destroyed = false
 
     @Volatile
+    internal var teardownAbandoned: Boolean = false
+
+    @Volatile
     var pictureInPictureMode: Boolean = false
 
     private val trimDispatcher = RenderThreadTrimDispatcher(
@@ -1080,56 +1083,110 @@ class PlanetRenderer(
         attachedHolder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
-        val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-        val sc = scene
-        entities.forEach { e ->
-            sc?.remove(e)
-            engine.destroyEntity(e)
-            EntityManager.get().destroy(e)
-        }
+        val _ = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { ns -> engine.flushAndWait(ns) },
+            hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { waitedNanos ->
+                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during planet renderer destroy")
+            },
+            onPostSwapChainFlushTimeout = { waitedNanos ->
+                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during planet renderer swapchain destroy")
+            },
+            destroySceneResources = {
+                val sc = scene
+                entities.forEach { e ->
+                    sc?.remove(e)
+                    engine.destroyEntity(e)
+                    EntityManager.get().destroy(e)
+                }
+                entities.clear()
+                vertexBuffers.forEach { engine.destroyVertexBuffer(it) }
+                vertexBuffers.clear()
+                indexBuffers.forEach { engine.destroyIndexBuffer(it) }
+                indexBuffers.clear()
+                instances.forEach { engine.destroyMaterialInstance(it) }
+                instances.clear()
+                sc?.skybox = null
+                skybox?.let { engine.destroySkybox(it) }
+                skybox = null
+                sc?.indirectLight = null
+                indirectLight?.let { engine.destroyIndirectLight(it) }
+                indirectLight = null
+                if (sunEntity != 0) {
+                    sc?.remove(sunEntity)
+                    engine.destroyEntity(sunEntity)
+                    EntityManager.get().destroy(sunEntity)
+                    sunEntity = 0
+                }
+                avatarEntity = 0
+                view?.colorGrading = null
+                colorGrading?.let { engine.destroyColorGrading(it) }
+                colorGrading = null
+                val materials = this.materials
+                if (materials != null) {
+                    materials.destroy()
+                    this.materials = null
+                }
+            },
+            abandonResourcesCpuOnly = {
+                abandonPlanetResourcesCpuOnly()
+            },
+            destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
+            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+            destroyEngineAndCoreHandles = {
+                view?.let {
+                    it.scene = null
+                    it.camera = null
+                    engine.destroyView(it)
+                }
+                view = null
+                scene?.let { engine.destroyScene(it) }
+                scene = null
+                renderer?.let { engine.destroyRenderer(it) }
+                renderer = null
+                if (cameraEntity != 0) {
+                    if (camera != null) {
+                        engine.destroyCameraComponent(cameraEntity)
+                        camera = null
+                    }
+                    EntityManager.get().destroy(cameraEntity)
+                    cameraEntity = 0
+                }
+                engine.destroy()
+            },
+            onAbandonStalledBackend = { stage ->
+                teardownAbandoned = true
+                clearCoreHandleReferences()
+                Log.e(
+                    TAG,
+                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+                )
+            },
+        )
+    }
+
+    private fun abandonPlanetResourcesCpuOnly() {
         entities.clear()
-        vertexBuffers.forEach { engine.destroyVertexBuffer(it) }
         vertexBuffers.clear()
-        indexBuffers.forEach { engine.destroyIndexBuffer(it) }
         indexBuffers.clear()
-        instances.forEach { engine.destroyMaterialInstance(it) }
         instances.clear()
-        sc?.skybox = null
-        skybox?.let { engine.destroySkybox(it) }
         skybox = null
-        sc?.indirectLight = null
-        indirectLight?.let { engine.destroyIndirectLight(it) }
         indirectLight = null
-        if (sunEntity != 0) {
-            sc?.remove(sunEntity)
-            engine.destroyEntity(sunEntity)
-            EntityManager.get().destroy(sunEntity)
-            sunEntity = 0
-        }
-        view?.colorGrading = null
-        colorGrading?.let { engine.destroyColorGrading(it) }
+        sunEntity = 0
+        avatarEntity = 0
         colorGrading = null
-        val materials = this.materials
-        if (materials != null) {
-            materials.destroy()
-            this.materials = null
-        }
-        swapChainCoordinator.destroyAll()
-        view?.let { engine.destroyView(it) }
+        materials = null
+        clearCoreHandleReferences()
+    }
+
+    private fun clearCoreHandleReferences() {
         view = null
-        scene?.let { engine.destroyScene(it) }
         scene = null
-        renderer?.let { engine.destroyRenderer(it) }
         renderer = null
-        if (cameraEntity != 0) {
-            if (camera != null) {
-                engine.destroyCameraComponent(cameraEntity)
-                camera = null
-            }
-            EntityManager.get().destroy(cameraEntity)
-            cameraEntity = 0
-        }
-        engine.destroy()
+        camera = null
+        cameraEntity = 0
     }
     companion object {
         private const val TAG = "PlanetRenderer"

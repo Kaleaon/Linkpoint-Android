@@ -186,4 +186,119 @@ class OfflineDressingRoomRendererTest {
         val agniAudit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot.copy(gridKey = "agni"), "agni", cache)
         assertEquals(0, agniAudit.cachedTextures)
     }
+
+    @Test
+    fun dressingRoomBoundedTeardownHandlesHealthyInitialTimeoutAndPostSwapChainTimeout() {
+        data class FakeSwapChain(val id: String)
+
+        fun runDressingRoomTeardownScenario(
+            flushResults: ArrayDeque<Boolean>,
+        ): Triple<Boolean, Boolean, List<String>> {
+            val events = mutableListOf<String>()
+            val drawnEntities = mutableListOf(10, 20)
+            val uploadedTextures = linkedMapOf(UUID.randomUUID() to "tex")
+            var teardownAbandoned = false
+            var coreHandlesCleared = false
+            val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+                flushAndWait = { false },
+                destroySwapChain = { events += "destroySwapChain:${it.id}" },
+            )
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-pending") }
+            val _ = coordinator.onSurfaceDestroyed()
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-window") }
+
+            val completed = destroyFilamentRendererBounded(
+                timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                flushAndWait = {
+                    val ok = flushResults.removeFirst()
+                    events += "flush:$ok"
+                    ok
+                },
+                hasAnySwapChain = { coordinator.hasAnySwapChain },
+                onInitialFlushTimeout = { events += "initialTimeout" },
+                onPostSwapChainFlushTimeout = { events += "postTimeout" },
+                destroySceneResources = {
+                    drawnEntities.clear()
+                    uploadedTextures.clear()
+                    events += "destroySceneResources"
+                },
+                abandonResourcesCpuOnly = {
+                    drawnEntities.clear()
+                    uploadedTextures.clear()
+                    coreHandlesCleared = true
+                    events += "abandonDressingRoomResourcesCpuOnly"
+                },
+                destroyAllSwapChains = { coordinator.destroyAll() },
+                abandonAllSwapChains = { coordinator.abandonAll() },
+                releaseScratchBuffers = { events += "releaseScratchBuffers" },
+                destroyEngineAndCoreHandles = {
+                    coreHandlesCleared = true
+                    events += "engine.destroy"
+                },
+                onAbandonStalledBackend = { stage ->
+                    teardownAbandoned = true
+                    coreHandlesCleared = true
+                    events += "abandon:$stage"
+                },
+            )
+            assertTrue("Drawn entities must always be cleared on teardown", drawnEntities.isEmpty())
+            assertTrue("Uploaded textures map must always be cleared on teardown", uploadedTextures.isEmpty())
+            assertTrue("Core handle references must always be cleared on teardown", coreHandlesCleared)
+            assertFalse("SwapChain coordinator must have no retained handles after teardown", coordinator.hasAnySwapChain)
+            return Triple(completed, teardownAbandoned, events)
+        }
+
+        // 1. Healthy backend: destroys scene resources, swapchains, flushes, and calls engine.destroy().
+        val (healthyCompleted, healthyAbandoned, healthyEvents) =
+            runDressingRoomTeardownScenario(ArrayDeque(listOf(true, true)))
+        assertTrue(healthyCompleted)
+        assertFalse(healthyAbandoned)
+        assertEquals(
+            listOf(
+                "flush:true",
+                "destroySceneResources",
+                "destroySwapChain:dressing-window",
+                "destroySwapChain:dressing-pending",
+                "flush:true",
+                "releaseScratchBuffers",
+                "engine.destroy",
+            ),
+            healthyEvents,
+        )
+
+        // 2. Initial flush timeout: abandons resources and SwapChains, skips native destroy and engine.destroy().
+        val (initialTimeoutCompleted, initialTimeoutAbandoned, initialTimeoutEvents) =
+            runDressingRoomTeardownScenario(ArrayDeque(listOf(false)))
+        assertFalse(initialTimeoutCompleted)
+        assertTrue(initialTimeoutAbandoned)
+        assertEquals(
+            listOf(
+                "flush:false",
+                "initialTimeout",
+                "abandonDressingRoomResourcesCpuOnly",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            initialTimeoutEvents,
+        )
+
+        // 3. Post-swapchain flush timeout: skips engine.destroy() and records swapchain-flush-timeout stage.
+        val (postTimeoutCompleted, postTimeoutAbandoned, postTimeoutEvents) =
+            runDressingRoomTeardownScenario(ArrayDeque(listOf(true, false)))
+        assertFalse(postTimeoutCompleted)
+        assertTrue(postTimeoutAbandoned)
+        assertEquals(
+            listOf(
+                "flush:true",
+                "destroySceneResources",
+                "destroySwapChain:dressing-window",
+                "destroySwapChain:dressing-pending",
+                "flush:false",
+                "postTimeout",
+                "releaseScratchBuffers",
+                "abandon:swapchain-flush-timeout",
+            ),
+            postTimeoutEvents,
+        )
+    }
 }
