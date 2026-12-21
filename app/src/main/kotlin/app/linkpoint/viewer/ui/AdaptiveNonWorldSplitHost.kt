@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -200,7 +201,7 @@ internal fun NonWorldSplitHost(
             ) {
                 primaryContent()
             }
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             sidePaneToggleRail()
         }
         return

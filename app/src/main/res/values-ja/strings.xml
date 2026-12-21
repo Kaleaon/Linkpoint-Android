@@ -1722,6 +1722,12 @@
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="uri_routine_confirm_body">%1$s から起動されたこのルーチンを実行する前に確認してください:</string>
+    <string name="uri_routine_confirm_run">ルーチンを実行</string>
+    <string name="uri_routine_confirm_steps_header">ステップ (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">ソース: %1$s</string>
+    <string name="uri_routine_confirm_title">ルーチンを実行しますか？</string>
+    <string name="uri_routine_confirm_unknown_body">「%1$s」に一致する保存済みルーチンがありません（ソース: %2$s）。</string>
     <string name="voice_action_busy_calling">音声通話に接続中…</string>
     <string name="voice_action_busy_moderating">音声モデレーションを更新中…</string>
     <string name="voice_action_busy_switching">音声チャンネルを更新中…</string>

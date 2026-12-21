@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -300,7 +301,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 color = cs.onSurfaceVariant,
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             PerfOverlaySectionToggle(
                 title = stringResource(R.string.world_perf_overlay_section_asset_pipeline),
@@ -315,7 +316,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             PerfOverlaySectionToggle(
                 title = stringResource(R.string.world_perf_overlay_section_network_sim),

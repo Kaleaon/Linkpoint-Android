@@ -2384,7 +2384,7 @@ internal fun HeaderActionIcons(
                     .minimumInteractiveComponentSize()
                     .clip(voiceShape)
                     .background(voiceContainerColor, voiceShape)
-                    .border(BorderStroke(1.dp, voiceBorderColor), voiceShape)
+                    .border(width = LocalLinkpointLook.current.controlBorderWidth, color = voiceBorderColor, shape = voiceShape)
                     .audioClickable(
                         role = Role.Button,
                         onClick = { showVoiceControls = true },

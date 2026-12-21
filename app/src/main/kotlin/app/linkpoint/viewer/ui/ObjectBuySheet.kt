@@ -418,32 +418,11 @@ fun ObjectBuySheet(
                 },
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .testTag("object_buy_daily_spend_summary"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (spendGuardrails.dailyCapLinden > 0) {
-                        stringResource(
-                            R.string.commerce_spend_today_with_cap,
-                            guardrailEvaluation.todayOutflowLinden,
-                            spendGuardrails.dailyCapLinden,
-                        )
-                    } else {
-                        stringResource(
-                            R.string.commerce_spend_today_summary,
-                            guardrailEvaluation.todayOutflowLinden,
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (guardrailEvaluation.exceedsDailyCap) cs.error else cs.onSurfaceVariant,
-                )
-            }
+            ObjectBuyDailySpendSummaryRow(
+                todayOutflowLinden = guardrailEvaluation.todayOutflowLinden,
+                dailyCapLinden = spendGuardrails.dailyCapLinden,
+                exceedsDailyCap = guardrailEvaluation.exceedsDailyCap,
+            )
 
             // Middle Section: Contents preview
             Column(
@@ -845,6 +824,41 @@ fun ObjectBuySheet(
                 guardrailAcknowledged = false
                 showGuardrailsDialog = false
             },
+        )
+    }
+}
+
+@Composable
+private fun ObjectBuyDailySpendSummaryRow(
+    todayOutflowLinden: Int,
+    dailyCapLinden: Int,
+    exceedsDailyCap: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("object_buy_daily_spend_summary"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (dailyCapLinden > 0) {
+                stringResource(
+                    R.string.commerce_spend_today_with_cap,
+                    todayOutflowLinden,
+                    dailyCapLinden,
+                )
+            } else {
+                stringResource(
+                    R.string.commerce_spend_today_summary,
+                    todayOutflowLinden,
+                )
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = if (exceedsDailyCap) cs.error else cs.onSurfaceVariant,
         )
     }
 }

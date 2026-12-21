@@ -220,8 +220,10 @@ string:world_touch_cockpit_tab_chat
 string:world_touch_cockpit_tab_radar
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
+string:world_world_performance_source_frame_metrics
 [values-pt-rBR]
 plurals:inventory_clipboard_count[one]
 plurals:social_inventory_bulk_succeeded[one]
@@ -286,9 +288,11 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_world_menu
 string:world_world_objs_fps_mb
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
+string:world_world_performance_source_frame_metrics
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
 plurals:chat_ai_digest_mentions_badge[many]
@@ -417,10 +421,12 @@ string:world_touch_cockpit_tab_radar
 string:world_world_cam
 string:world_world_menu
 string:world_world_objs_fps_mb
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 string:world_world_performance_phases_sync_skin_ui_swap
+string:world_world_performance_source_frame_metrics
 [values-de]
 plurals:social_radar_meters[one]
 plurals:social_radar_meters[other]
@@ -553,9 +559,12 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
+string:world_world_performance_source_fallback
+string:world_world_performance_source_frame_metrics
 [values-it]
 plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
@@ -654,12 +663,17 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_world_cam
 string:world_world_menu
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
+string:world_world_performance_source_fallback
+string:world_world_performance_source_frame_metrics
 string:world_world_performance_vram_mb_sync_csm_ibl
 [values-ru]
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
+string:world_world_performance_source_frame_metrics
 [values-ja]
 
 string:diagnostics_sim_fps_label
@@ -667,6 +681,7 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
+string:world_world_performance_source_frame_metrics
 [values-ko]
 
 string:diagnostics_sim_fps_label
@@ -674,10 +689,16 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
+string:world_world_performance_source_frame_metrics
 [values-zh-rCN]
 
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
+string:world_world_performance_source_frame_metrics
 [values-ar]
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
+string:world_world_performance_source_frame_metrics
