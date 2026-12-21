@@ -55,12 +55,12 @@ class BackgroundPowerProfileTest {
 
         fun queue(sim: String) = queues.queue(sim)
 
-        fun seed(sim: String) = "http://caps.test/$sim/seed"
+        fun seed(sim: String) = "https://caps.test/$sim/seed"
 
-        fun eq(sim: String) = "http://caps.test/$sim/eq"
+        fun eq(sim: String) = "https://caps.test/$sim/eq"
 
         fun http() = FakeHttp { url, _ ->
-            val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+            val sim = url.removePrefix("https://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> {
                     HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(sim))).toByteArray())

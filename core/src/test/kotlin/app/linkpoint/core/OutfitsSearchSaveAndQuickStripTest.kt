@@ -79,7 +79,7 @@ class OutfitsSearchSaveAndQuickStripTest {
         circuitCode = 99,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Test",
         lastName = "Resident",
         regionX = 256000,
@@ -138,17 +138,17 @@ class OutfitsSearchSaveAndQuickStripTest {
             val bodyStr = body?.toString(Charsets.UTF_8)
             calls += RecordedCall(method, url, bodyStr)
             return when {
-                method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
                         ),
                     ).toByteArray(),
                 )
 
-                method == "POST" && url == "http://sim.test/fetch" -> {
+                method == "POST" && url == "https://sim.test/fetch" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                     val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
                         (entry as? Map<*, *>)?.get("folder_id") as? UUID
@@ -188,7 +188,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                     }
                 }
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
                     when {
                         createLinkStatus != null -> HttpResponse(createLinkStatus, "Error $createLinkStatus".toByteArray())
 
@@ -248,7 +248,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                     }
                 }
 
-                method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = url.substringAfterLast('/')
                     HttpResponse(
                         200,
@@ -1018,7 +1018,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse {
-                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$activeOutfitId")) {
+                        if (method == "POST" && url.startsWith("https://sim.test/ais/category/$activeOutfitId")) {
                             calls += RecordedCall(method, url, body?.toString(Charsets.UTF_8))
                             return if (aisLinkPostCount++ == 0) {
                                 val embeddedLinks = LinkedHashMap<String, Any>()
@@ -1055,7 +1055,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                     InventoryRepository(
                         aisClient = AisClient(
                             transport = HttpAisTransport(http),
-                            capabilityUrl = "http://sim.test/ais",
+                            capabilityUrl = "https://sim.test/ais",
                             maxLinksPerBatch = 2,
                             onFolderVersionsUpdated = null,
                         ),
@@ -1782,7 +1782,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val linkPosts = calls.filter {
                     it.method == "POST" &&
-                        it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
+                        it.url.startsWith("https://sim.test/ais/category/$newFolderId") &&
                         it.body?.contains("<key>links</key>") == true
                 }
                 assertEquals("Expected one AISv3 link batch for the new outfit folder", 1, linkPosts.size)
@@ -1867,7 +1867,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val linkPosts = calls.filter {
                     it.method == "POST" &&
-                        it.url.startsWith("http://sim.test/ais/category/$activeOutfitId") &&
+                        it.url.startsWith("https://sim.test/ais/category/$activeOutfitId") &&
                         it.body?.contains("<key>links</key>") == true
                 }
                 assertEquals(1, linkPosts.size)
@@ -1938,7 +1938,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val linkPosts = calls.filter {
                     it.method == "POST" &&
-                        it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
+                        it.url.startsWith("https://sim.test/ais/category/$newFolderId") &&
                         it.body?.contains("<key>links</key>") == true
                 }
                 assertTrue("Must not send any AISv3 link creation requests when every COF link is broken", linkPosts.isEmpty())

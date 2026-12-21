@@ -19,9 +19,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class RegionHandoffCoordinatorTest {
-    private val targetA = RegionHandoffTarget("127.0.0.1", 9000, "http://caps.test/a/seed")
-    private val targetB = RegionHandoffTarget("127.0.0.1", 9001, "http://caps.test/b/seed")
-    private val targetC = RegionHandoffTarget("127.0.0.1", 9002, "http://caps.test/c/seed")
+    private val targetA = RegionHandoffTarget("127.0.0.1", 9000, "https://caps.test/a/seed")
+    private val targetB = RegionHandoffTarget("127.0.0.1", 9001, "https://caps.test/b/seed")
+    private val targetC = RegionHandoffTarget("127.0.0.1", 9002, "https://caps.test/c/seed")
 
     @Test
     fun duplicateInFlightAndActiveTargetsAreSuppressed() = runBlocking {

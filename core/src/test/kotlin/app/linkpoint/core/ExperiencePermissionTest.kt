@@ -287,16 +287,16 @@ class ExperiencePermissionTest {
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "GetExperienceInfo" to "http://caps.test/exp-info",
-                                "UpdateAgentExperiences" to "http://caps.test/exp-update",
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "UpdateAgentExperiences" to "https://caps.test/exp-update",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
 
-                    url.startsWith("http://caps.test/exp-info") && url.contains(expMismatch.toString()) -> HttpResponse(
+                    url.startsWith("https://caps.test/exp-info") && url.contains(expMismatch.toString()) -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -312,7 +312,7 @@ class ExperiencePermissionTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("http://caps.test/exp-info") && url.contains(expBackfill.toString()) -> HttpResponse(
+                    url.startsWith("https://caps.test/exp-info") && url.contains(expBackfill.toString()) -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -334,7 +334,7 @@ class ExperiencePermissionTest {
 
             val s = createTestViewerSession(http = http, scope = sc)
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
 
                 // 1. Mismatched GetExperienceInfo reply keeps raw prompt with original UUID and object name.
                 eq.enqueue(
@@ -421,16 +421,16 @@ class ExperiencePermissionTest {
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "GetExperienceInfo" to "http://caps.test/exp-info",
-                                "UpdateAgentExperiences" to "http://caps.test/exp-update",
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "UpdateAgentExperiences" to "https://caps.test/exp-update",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
 
-                    url.startsWith("http://caps.test/exp-info") && url.contains(expAllow.toString()) -> HttpResponse(
+                    url.startsWith("https://caps.test/exp-info") && url.contains(expAllow.toString()) -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -447,9 +447,9 @@ class ExperiencePermissionTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("http://caps.test/exp-info") -> HttpResponse(503, ByteArray(0))
+                    url.startsWith("https://caps.test/exp-info") -> HttpResponse(503, ByteArray(0))
 
-                    url == "http://caps.test/exp-update" -> {
+                    url == "https://caps.test/exp-update" -> {
                         val status = nextUpdateStatus.get()
                         if (status in 200..299 && body.isNotEmpty()) {
                             Llsd.parseXml(body).asLlsdMap()?.let { updatePosts.add(it) }
@@ -463,7 +463,7 @@ class ExperiencePermissionTest {
 
             val s = createTestViewerSession(http = http, scope = sc)
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
 
                 // 1. ExperiencePermissionRequest enriched via GetExperienceInfo -> ALLOW
                 eq.enqueue(
@@ -705,17 +705,17 @@ class ExperiencePermissionTest {
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "AgentExperiences" to "http://caps.test/agent-exp",
-                                "GetExperienceInfo" to "http://caps.test/exp-info",
-                                "UpdateAgentExperiences" to "http://caps.test/exp-update",
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "AgentExperiences" to "https://caps.test/agent-exp",
+                                "GetExperienceInfo" to "https://caps.test/exp-info",
+                                "UpdateAgentExperiences" to "https://caps.test/exp-update",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
 
-                    url == "http://caps.test/agent-exp" -> {
+                    url == "https://caps.test/agent-exp" -> {
                         val _ = agentExpHits.incrementAndGet()
                         HttpResponse(
                             200,
@@ -728,7 +728,7 @@ class ExperiencePermissionTest {
                         )
                     }
 
-                    url.startsWith("http://caps.test/exp-info") -> {
+                    url.startsWith("https://caps.test/exp-info") -> {
                         val _ = expInfoHits.incrementAndGet()
                         val keys = buildList<Map<String, Any?>> {
                             if (url.contains(expAllowed.toString())) {
@@ -772,7 +772,7 @@ class ExperiencePermissionTest {
                         )
                     }
 
-                    url == "http://caps.test/exp-update" -> {
+                    url == "https://caps.test/exp-update" -> {
                         val status = nextUpdateStatus.get()
                         if (status in 200..299 && body.isNotEmpty()) {
                             Llsd.parseXml(body).asLlsdMap()?.let { updatePosts.add(it) }
@@ -786,7 +786,7 @@ class ExperiencePermissionTest {
 
             val s = createTestViewerSession(http = http, scope = sc)
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
 
                 // 1. Lazy sync: AgentExperiences must NOT be fetched at login.
                 val initial = s.agentExperiences.awaitStateValue(what = "experience caps available") {
@@ -911,7 +911,7 @@ class ExperiencePermissionTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(Charsets.UTF_8),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
@@ -925,7 +925,7 @@ class ExperiencePermissionTest {
 
             val s = createTestViewerSession(http = http, scope = sc)
             try {
-                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val refresh = s.refreshAgentExperiences(force = true)
                 assertTrue(refresh.isSuccess)
                 assertFalse(s.agentExperiences.value.capabilitiesAvailable)
@@ -955,7 +955,7 @@ class ExperiencePermissionTest {
                     when {
                         url.endsWith("/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(Charsets.UTF_8),
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(Charsets.UTF_8),
                         )
 
                         url.endsWith("/eq") -> eq.pollResponse()
@@ -966,7 +966,7 @@ class ExperiencePermissionTest {
 
                 val s = createTestViewerSession(http = http, scope = sc)
                 try {
-                    s.connect(testLogin(origin.socket.localPort, origin.agent, "http://caps.test/seed"))
+                    s.connect(testLogin(origin.socket.localPort, origin.agent, "https://caps.test/seed"))
                     val _ = s.capabilitiesSettled.awaitState(what = "origin capabilities settled") { it }
 
                     val wornAttachId = UUID.fromString("60000000-0000-4000-8000-000000000001")

@@ -102,7 +102,7 @@ class MeshFetcherTest {
             }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        return MeshFetcher(http, scope, { "http://sim.test/GetMesh2" }) to scope
+        return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
     }
 
     @Test fun requestDecodesHighestByDefault() = runBlocking {
@@ -151,7 +151,7 @@ class MeshFetcherTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-            val f = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
             assertTrue(f.request(id)!!.await().isFailure)
             assertNull(f.peek(id))
             assertNotNull(f.failure(id))
@@ -208,7 +208,7 @@ class MeshFetcherTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val probeFetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val probeFetcher = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
             val sampleMesh = probeFetcher.request(id)!!.await().getOrThrow()
             val singleMeshBytes = MeshFetcher.estimateDecodedMeshBytes(sampleMesh)
             assertTrue("Estimated decoded mesh bytes must be positive", singleMeshBytes > 96L)
@@ -218,7 +218,7 @@ class MeshFetcherTest {
             val bounded = MeshFetcher(
                 http = http,
                 scope = scope,
-                capability = { "http://sim.test/GetMesh2" },
+                capability = { "https://sim.test/GetMesh2" },
                 maxDecodedEntries = MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
                 maxDecodedCacheBytes = byteCap,
             )
@@ -385,7 +385,7 @@ class MeshFetcherTest {
             }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val f = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+        val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
         try {
             assertFalse("Before decode, peekIsHeadRigged must return false without downloading", f.peekIsHeadRigged(headId))
             assertFalse(f.peekIsHeadRigged(bodyId))
@@ -479,7 +479,7 @@ class MeshFetcherTest {
             assertEquals(0, gets[0])
 
             // Once GetMesh2 arrives from /seed, the very next render-frame retry must download and decode.
-            capRef.set("http://sim.test/GetMesh2")
+            capRef.set("https://sim.test/GetMesh2")
             val decoded = f.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
             assertEquals("high_lod", decoded.lod)
             assertSame(decoded, f.peekNonBlocking(id, "high_lod"))
@@ -501,7 +501,7 @@ class MeshFetcherTest {
                 assertTrue(f.request(regionMeshId, preferredLod = "high_lod")!!.await().isFailure)
                 assertNull("region $regionIndex must not be poisoned by null capability", f.failure(regionMeshId))
 
-                capRef.set("http://sim.test/GetMesh2?region=$regionIndex")
+                capRef.set("https://sim.test/GetMesh2?region=$regionIndex")
                 val regionDecoded = f.request(regionMeshId, preferredLod = "high_lod")!!.await().getOrThrow()
                 assertEquals("high_lod", regionDecoded.lod)
                 assertNull(f.failure(regionMeshId))
@@ -529,7 +529,7 @@ class MeshFetcherTest {
                 }
             }
             val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
-            val f1 = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" }, diskCache = diskCache)
+            val f1 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
 
             val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
             val _ = f1.peek(id, "high_lod")
@@ -546,7 +546,7 @@ class MeshFetcherTest {
 
             // Second fetcher sharing the same disk cache must record a disk hit with no extra HTTP GET.
             val getsBeforeDiskHit = gets[0]
-            val f2 = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" }, diskCache = diskCache)
+            val f2 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
             val _ = f2.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
             assertEquals("Disk cache hit must not issue HTTP GET", getsBeforeDiskHit, gets[0])
             val snap2 = f2.telemetrySnapshot()

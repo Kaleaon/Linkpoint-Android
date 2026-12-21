@@ -67,7 +67,7 @@ class ShapeSaveSessionTest {
         circuitCode = 101,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Shape",
         lastName = "Tester",
         regionX = 256000,
@@ -138,28 +138,28 @@ class ShapeSaveSessionTest {
         ): HttpResponse {
             calls += HttpCall(method, url, body)
             return when {
-                url == "http://sim.test/seed" -> {
+                url == "https://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>().apply {
-                        put("FetchInventoryDescendents2", "http://sim.test/inv")
-                        put("InventoryAPIv3", "http://sim.test/ais")
-                        if (includeViewerAssetCap) put("ViewerAsset", "http://sim.test/asset")
-                        if (includeUpdateCap) put("UpdateAgentInventory", "http://sim.test/update_inv")
+                        put("FetchInventoryDescendents2", "https://sim.test/inv")
+                        put("InventoryAPIv3", "https://sim.test/ais")
+                        if (includeViewerAssetCap) put("ViewerAsset", "https://sim.test/asset")
+                        if (includeUpdateCap) put("UpdateAgentInventory", "https://sim.test/update_inv")
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/asset") -> {
+                url.startsWith("https://sim.test/asset") -> {
                     viewerAssetHandler(url)
                 }
 
-                url == "http://sim.test/update_inv" -> {
+                url == "https://sim.test/update_inv" -> {
                     HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/uploader", "state" to "upload")).toByteArray(),
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/uploader", "state" to "upload")).toByteArray(),
                     )
                 }
 
-                url == "http://sim.test/uploader" -> {
+                url == "https://sim.test/uploader" -> {
                     val assigned = if (createdShapeItems.isNotEmpty()) newShapeAssetId else uploadedAssetId
                     HttpResponse(
                         200,
@@ -167,7 +167,7 @@ class ShapeSaveSessionTest {
                     )
                 }
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items: List<Map<String, Any?>> = when (folderId) {
@@ -221,12 +221,12 @@ class ShapeSaveSessionTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
+                url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                     val createdLinkId = UUID.randomUUID().toString()
                     HttpResponse(200, """{"_embedded":{"links":[{"item_id":"$createdLinkId"}]}}""".toByteArray())
                 }
 
-                url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
+                url.startsWith("https://sim.test/ais/item/") && method == "DELETE" -> {
                     HttpResponse(200, ByteArray(0))
                 }
 
@@ -446,7 +446,7 @@ class ShapeSaveSessionTest {
                 assertFalse(session.canModifyWornShape())
                 val result = session.saveWornShape(VisualParams.defaultParams())
                 assertTrue("Expected NotModifiable, got $result", result is ShapeSaveResult.NotModifiable)
-                assertFalse(calls.any { it.url == "http://sim.test/update_inv" })
+                assertFalse(calls.any { it.url == "https://sim.test/update_inv" })
             } finally {
                 session.logout()
                 scope.cancel()
@@ -632,7 +632,7 @@ class ShapeSaveSessionTest {
                 assertTrue("Expected BlockedByRlva on saveWornShapeAs, got $saveAsRes", saveAsRes is ShapeSaveResult.BlockedByRlva)
 
                 // Neither upload nor COF mutation occurred
-                assertFalse(calls.any { it.url == "http://sim.test/update_inv" })
+                assertFalse(calls.any { it.url == "https://sim.test/update_inv" })
                 assertFalse(calls.any { it.method == "DELETE" && it.url.contains("/ais/item/") })
                 assertEquals(shapeItemId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId)
             } finally {
