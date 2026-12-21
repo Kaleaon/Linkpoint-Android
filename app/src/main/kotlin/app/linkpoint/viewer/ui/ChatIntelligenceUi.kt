@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +32,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.ChatAiCapabilityStatus
 import app.linkpoint.core.chat.ChatDigestBullet
 import app.linkpoint.core.chat.ChatDigestMention
@@ -331,7 +331,10 @@ private fun DigestInteractiveBadgesSection(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(onClickLabel = openSlurlLabel) { onOpenSlurl(slurl) }
+                                .audioClickable(
+                                    onClickLabel = openSlurlLabel,
+                                    role = Role.Button,
+                                ) { onOpenSlurl(slurl) }
                                 .padding(vertical = 6.dp)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         } else {
@@ -357,7 +360,7 @@ private fun DigestInteractiveBadgesSection(
                             if (onOpenSlurl != null) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = openSlurlLabel,
+                                    contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -499,7 +502,6 @@ internal fun SmartReplyChipStrip(
  * Chat Settings panel for on-device AI catch-up digests, smart replies, governance, and
  * per-thread opt-out management.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatIntelligenceSettingsPanel(
     host: ViewerHost,
@@ -513,17 +515,17 @@ internal fun ChatIntelligenceSettingsPanel(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
-    val digestEnabled by host.chatAiDigestEnabled.collectAsState()
-    val smartReplyEnabled by host.chatAiSmartReplyEnabled.collectAsState()
-    val smartReplyAutoSend by host.chatAiSmartReplyAutoSend.collectAsState()
-    val unreadThreshold by host.chatAiDigestUnreadThreshold.collectAsState()
-    val wifiOnly by host.chatAiWifiOnly.collectAsState()
-    val optedOutThreads by host.chatAiOptOutThreadIds.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val knownGroupNames by host.session.knownGroupNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val capability by host.chatIntelligenceController.capabilityStatus.collectAsState()
+    val digestEnabled by host.chatAiDigestEnabled.collectAsStateWithLifecycle()
+    val smartReplyEnabled by host.chatAiSmartReplyEnabled.collectAsStateWithLifecycle()
+    val smartReplyAutoSend by host.chatAiSmartReplyAutoSend.collectAsStateWithLifecycle()
+    val unreadThreshold by host.chatAiDigestUnreadThreshold.collectAsStateWithLifecycle()
+    val wifiOnly by host.chatAiWifiOnly.collectAsStateWithLifecycle()
+    val optedOutThreads by host.chatAiOptOutThreadIds.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val knownGroupNames by host.session.knownGroupNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val capability by host.chatIntelligenceController.capabilityStatus.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         host.chatIntelligenceController.refreshCapabilityStatus()
@@ -852,7 +854,7 @@ internal fun ChatThreadDigestHeader(
             host.chatIntelligenceController.cancelThreadJobs(threadKey, clearState = false)
         }
     }
-    val digestStates by host.chatIntelligenceController.digestStates.collectAsState()
+    val digestStates by host.chatIntelligenceController.digestStates.collectAsStateWithLifecycle()
     val state = digestStates[threadKey] ?: return
     ChatCatchUpDigestCard(
         state = state,
@@ -879,10 +881,10 @@ internal fun ChatThreadSmartReplyStrip(
     onAutoSend: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val smartRepliesMap by host.chatIntelligenceController.smartReplies.collectAsState()
-    val smartReplyEnabled by host.chatAiSmartReplyEnabled.collectAsState()
-    val autoSend by host.chatAiSmartReplyAutoSend.collectAsState()
-    val optedOutThreads by host.chatAiOptOutThreadIds.collectAsState()
+    val smartRepliesMap by host.chatIntelligenceController.smartReplies.collectAsStateWithLifecycle()
+    val smartReplyEnabled by host.chatAiSmartReplyEnabled.collectAsStateWithLifecycle()
+    val autoSend by host.chatAiSmartReplyAutoSend.collectAsStateWithLifecycle()
+    val optedOutThreads by host.chatAiOptOutThreadIds.collectAsStateWithLifecycle()
     val optedOut = threadKey in optedOutThreads
 
     LaunchedEffect(threadKey, messages, isPeerMuted, smartReplyEnabled, optedOut) {
@@ -920,7 +922,7 @@ internal fun ChatAiOptOutMenuItem(
     onAfterClick: () -> Unit,
     testTag: String,
 ) {
-    val optedOutThreads by host.chatAiOptOutThreadIds.collectAsState()
+    val optedOutThreads by host.chatAiOptOutThreadIds.collectAsStateWithLifecycle()
     val isOptedOut = threadKey in optedOutThreads
     app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem(
         text = {

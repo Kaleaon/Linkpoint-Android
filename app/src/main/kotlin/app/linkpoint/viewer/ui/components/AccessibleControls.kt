@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -2451,7 +2450,6 @@ fun ThemedOverflowActionMenu(
  * Shared wrapping action/chip container built on [FlowRow] so button bars and filter strips
  * reflow cleanly onto multiple lines at `320.dp` width and `200%` text scale (Technique C31).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemedFlowActionRow(
     modifier: Modifier = Modifier,
@@ -2481,7 +2479,6 @@ fun ThemedFlowActionRow(
  * - A stacked two-tier layout on compact viewports or high font scales (`>= 1.5x`) with full-width
  *   [summary] above a wrapping [ThemedFlowActionRow] so controls never collapse to zero width.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemedSelectionActionBar(
     summary: @Composable () -> Unit,

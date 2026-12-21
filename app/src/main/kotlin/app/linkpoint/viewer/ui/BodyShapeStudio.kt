@@ -305,6 +305,8 @@ internal fun BodyShapeStudioContent(
             val err = executeShapeSyncAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
+                fallbackError = ctx.getString(R.string.settings_outfits_error_shape_sync_failed),
+                context = ctx,
             ) {
                 syncedOk =
                     saveAndSyncShapeAction(
@@ -350,6 +352,8 @@ internal fun BodyShapeStudioContent(
             executeRebakeAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
+                fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
+                context = ctx,
             ) {
                 rebakeAction()
             }?.let { syncError = it }
