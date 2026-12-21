@@ -588,6 +588,12 @@ private fun Main(
         zenMode = req.second
         host.consumeZenModeRequest(req.first)
     }
+    val hud2dEditReq by host.pendingHud2dEditLayoutRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(hud2dEditReq) {
+        hud2dEditReq ?: return@LaunchedEffect
+        zenMode = false
+        destination = NavDestination.WORLD
+    }
     LaunchedEffect(destination) {
         if (destination != NavDestination.WORLD && zenMode) zenMode = false
         if (destination != NavDestination.MORE && returnDestination != null) returnDestination = null

@@ -1051,6 +1051,7 @@
     <string name="world_build_studio_apply_transform">Applica trasformazione</string>
     <string name="world_build_studio_base_material_load_failed">Impossibile caricare la risorsa materiale base.</string>
     <string name="world_build_studio_blank">Vuoto</string>
+    <string name="world_build_studio_blank_texture_name">Texture vuota</string>
     <string name="world_build_studio_blue">Blu</string>
     <string name="world_build_studio_browse">Sfoglia</string>
     <string name="world_build_studio_bumpiness">Rilievo</string>
@@ -1495,6 +1496,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID texture normale non valido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID texture non valido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Spostato %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Selezione multipla disattivata</string>
+    <string name="world_build_studio_status_multi_select_on">Selezione multipla attiva: tocca i prim nella vista (l'ultimo toccato è la radice)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
@@ -2908,6 +2911,7 @@
     <string name="world_sound_track_share_chooser">Condividi brano</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
     <string name="world_sound_use_parcel_stream">Usa stream del lotto</string>
+    <string name="world_sound_uuid_clip_label">UUID del suono</string>
     <string name="world_sound_video_playback_error">Errore di riproduzione video: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Streaming video non disponibile (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Guarda nell\'app</string>

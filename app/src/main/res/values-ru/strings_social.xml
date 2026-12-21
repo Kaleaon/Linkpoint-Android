@@ -1090,6 +1090,7 @@
     <string name="social_profile_card_groups">Группы</string>
     <string name="social_profile_card_rezzed">Создан</string>
     <string name="social_profile_card_second_life">2-я жизнь</string>
+    <string name="social_profile_classified_ad_default_title">Объявление</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Автопродление"</string>
     <string name="social_profile_classified_details">Подробности объявления</string>
     <string name="social_profile_classified_err_invalid_fee">Введите целую сумму сбора от L$ 0 и выше.</string>
@@ -1231,6 +1232,7 @@
     <string name="social_profile_request_tp_failed">Не удалось отправить запрос на телепорт.</string>
     <string name="social_profile_request_tp_sent">Запрос на телепорт отправлен %1$s.</string>
     <string name="social_profile_resident_profile">Профиль жителя</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID жителя</string>
     <string name="social_profile_save_pick">Сохранить место</string>
     <string name="social_profile_share_profile">Поделиться профилем</string>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
