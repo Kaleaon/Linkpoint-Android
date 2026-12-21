@@ -79,6 +79,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -1232,18 +1233,26 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
+                val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
+                    stringResource(
+                        xrStatus.runtimeKind.labelRes,
+                        xrStatus.runtimePackage ?: xrStatus.runtimeName,
+                    )
+                } else {
+                    stringResource(xrStatus.runtimeKind.labelRes)
+                }
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_openxr_stereo),
                     summary = if (stereoPreview) {
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_active,
-                            xrStatus.runtimeName,
+                            xrRuntimeLabel,
                             LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
                         )
                     } else {
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_off,
-                            xrStatus.runtimeName,
+                            xrRuntimeLabel,
                         )
                     },
                     checked = stereoPreview,

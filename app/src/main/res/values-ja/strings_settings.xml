@@ -1094,6 +1094,14 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">発熱</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz（%3$s）</string>
     <string name="settings_graphics_vsync_badge_thermal">発熱</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR ランタイム</string>
+    <string name="settings_graphics_xr_runtime_cardboard">Cardboard / ステレオ IMU</string>
+    <string name="settings_graphics_xr_runtime_meta">Meta OpenXR ランタイム</string>
+    <string name="settings_graphics_xr_runtime_monado">Monado OpenXR ランタイム</string>
+    <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
+    <string name="settings_graphics_xr_runtime_pico">PICO OpenXR ランタイム</string>
+    <string name="settings_graphics_xr_runtime_stereo_imu">ステレオ + ハードウェア IMU</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">ステレオ サイドバイサイド</string>
     <string name="settings_keyword_alerts_enable_summary">チャットに指定語句が現れたら通知します</string>
     <string name="settings_keyword_alerts_enable_title">キーワード通知を有効にする</string>
     <string name="settings_keyword_alerts_highlight_style_label">強調カラー</string>

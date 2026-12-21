@@ -1144,6 +1144,14 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">thermique</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Thermique</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Runtime Android XR OpenXR</string>
+    <string name="settings_graphics_xr_runtime_cardboard">Cardboard / IMU stéréo</string>
+    <string name="settings_graphics_xr_runtime_meta">Runtime Meta OpenXR</string>
+    <string name="settings_graphics_xr_runtime_monado">Runtime Monado OpenXR</string>
+    <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
+    <string name="settings_graphics_xr_runtime_pico">Runtime PICO OpenXR</string>
+    <string name="settings_graphics_xr_runtime_stereo_imu">Stéréo + IMU matériel</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">Stéréo côte à côte</string>
     <string name="settings_keyword_alerts_enable_summary">Alerter lorsque des mots personnalisés apparaissent dans le chat</string>
     <string name="settings_keyword_alerts_enable_title">Activer les alertes de mots-clés</string>
     <string name="settings_keyword_alerts_highlight_style_label">Couleur de surlignage</string>

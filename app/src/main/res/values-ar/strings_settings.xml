@@ -1219,6 +1219,14 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">حرارة</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d هرتز (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">حراري</string>
+    <string name="settings_graphics_xr_runtime_android_xr">بيئة تشغيل Android XR OpenXR</string>
+    <string name="settings_graphics_xr_runtime_cardboard">Cardboard / IMU ستيريو</string>
+    <string name="settings_graphics_xr_runtime_meta">بيئة تشغيل Meta OpenXR</string>
+    <string name="settings_graphics_xr_runtime_monado">بيئة تشغيل Monado OpenXR</string>
+    <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
+    <string name="settings_graphics_xr_runtime_pico">بيئة تشغيل PICO OpenXR</string>
+    <string name="settings_graphics_xr_runtime_stereo_imu">ستيريو + IMU عتادي</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">ستيريو جنبًا إلى جنب</string>
     <string name="settings_keyword_alerts_enable_summary">التنبيه عند ظهور كلمات مخصصة في الدردشة</string>
     <string name="settings_keyword_alerts_enable_title">تفعيل تنبيهات الكلمات المفتاحية</string>
     <string name="settings_keyword_alerts_highlight_style_label">لون التمييز</string>
