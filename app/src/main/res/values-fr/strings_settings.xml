@@ -625,6 +625,8 @@
         <item quantity="other">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Stockage, caches (jusqu\'à 100 Go) et identifiants</string>
+    <string name="settings_cache_switch_root_target_external">stockage externe privé de l\'application</string>
+    <string name="settings_cache_switch_root_target_internal">cache interne de l\'application</string>
     <string name="settings_cache_unit_gb">Go</string>
     <string name="settings_cache_unit_mb">Mo</string>
     <string name="settings_cellular_data_saver_badge_active">Actif</string>

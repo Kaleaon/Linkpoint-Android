@@ -171,6 +171,34 @@ internal object MapScreenAccessibility {
         return "5 by 5 region map centered on current region $label"
     }
 
+    /** Localized grid description; English resource matches [formatMapGridDescription]. */
+    @Composable
+    fun localizedMapGridDescription(regionName: String?, gridX: Int, gridY: Int): String {
+        val label = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: "$gridX, $gridY"
+        return stringResource(R.string.world_map_grid_description, label)
+    }
+
+    /** Localized tile description; English resources match [formatTileContentDescription]. */
+    @Composable
+    fun localizedTileContentDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int,
+        isCurrent: Boolean,
+        isOnline: Boolean,
+    ): String {
+        if (!isOnline) {
+            return stringResource(R.string.world_map_tile_offline_water, gridX, gridY)
+        }
+        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val base = if (cleanName != null) {
+            stringResource(R.string.world_map_tile_named, cleanName, gridX, gridY)
+        } else {
+            stringResource(R.string.world_map_tile_unnamed, gridX, gridY)
+        }
+        return if (isCurrent) stringResource(R.string.world_map_tile_current_region, base) else base
+    }
+
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
         paneTitle = description
     }
@@ -3550,9 +3578,8 @@ internal fun WorldMapTileLayer(
     val density = LocalDensity.current
     val minTileSizePx = WorldMapViewport.minTileSizePxForDensity(density.density)
     val tileDp = with(density) { displayTileSizePx.coerceAtLeast(minTileSizePx).toDp() }
-    val mapGridDescription = remember(region.name, region.gridX, region.gridY) {
-        MapScreenAccessibility.formatMapGridDescription(region.name, region.gridX, region.gridY)
-    }
+    val mapGridDescription =
+        MapScreenAccessibility.localizedMapGridDescription(region.name, region.gridX, region.gridY)
 
     // mapGridSummarySemantics keeps TalkBack concise instead of clearing descendant tile semantics
     Box(
@@ -3643,7 +3670,7 @@ internal fun WorldMapTile(
     val tileUrl = spec.tileUrl
     val tileRegionName = spec.tileRegionName
     val resolvedAccess = spec.resolvedAccess
-    val tileDescription = MapScreenAccessibility.formatTileContentDescription(
+    val tileDescription = MapScreenAccessibility.localizedTileContentDescription(
         regionName = tileRegionName,
         gridX = gx,
         gridY = gy,
@@ -4067,7 +4094,7 @@ private fun WorldMapLiveOverlayContent(
         borderColor = mapPalette.badgeForeground,
     ) {
         Text(
-            text = MapScreenAccessibility.CENTER_BADGE_LABEL,
+            text = stringResource(R.string.world_map_center_badge_you),
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             maxLines = 1,

@@ -348,6 +348,8 @@
     <string name="outfits_worn_attachment_touch_desc">スクリプトやリサイザーメニューを起動します</string>
     <string name="outfits_worn_attachment_touch_failed">%1$s をタッチできませんでした。</string>
     <string name="outfits_worn_attachment_touched">%1$s をタッチしました。</string>
+    <string name="outfits_worn_layer">%1$s · レイヤー %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 必須のボディパーツ</string>
     <string name="radar_action_derender">非表示</string>
     <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>
@@ -927,6 +929,7 @@
     <string name="social_people_see_online">オンラインで見る</string>
     <string name="social_people_status_unknown">ステータス不明</string>
     <string name="social_people_stop">ストップ</string>
+    <string name="social_people_stopped_following">フォローを停止しました</string>
     <string name="social_people_tap_radar_teleport">レーダータップ: テレポート</string>
     <string name="social_people_tap_radar_walk_to">レーダータップ: 歩いて移動</string>
     <string name="social_people_this_resident_fallback">この住人</string>

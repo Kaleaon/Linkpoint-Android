@@ -970,9 +970,11 @@ private fun Main(
                         },
                     )
                     if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
+                        val autoPilotStoppedMessage =
+                            stringResource(R.string.world_chat_status_autopilot_stopped)
                         AutoPilotFloatingChip(
                             autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
+                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }

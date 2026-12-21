@@ -386,6 +386,8 @@
     <string name="outfits_worn_attachment_touch_desc">Activar scripts del accesorio o menú de tamaño</string>
     <string name="outfits_worn_attachment_touch_failed">No se pudo tocar %1$s.</string>
     <string name="outfits_worn_attachment_touched">Se tocó %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Capa %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte del cuerpo requerida</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
@@ -1025,6 +1027,7 @@
     <string name="social_people_see_online">Ver en línea</string>
     <string name="social_people_status_unknown">Estado desconocido</string>
     <string name="social_people_stop">Para.</string>
+    <string name="social_people_stopped_following">Dejaste de seguir</string>
     <string name="social_people_tap_radar_teleport">Tocar radar: Teletransportar</string>
     <string name="social_people_tap_radar_walk_to">Tocar radar: Caminar hacia</string>
     <string name="social_people_this_resident_fallback">este residente</string>
