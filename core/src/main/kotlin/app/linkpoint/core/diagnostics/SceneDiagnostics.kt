@@ -477,19 +477,46 @@ data class AssetFetcherTelemetry(
 }
 
 /**
- * Unified immutable snapshot of texture, mesh, and material streaming/decoding telemetry.
+ * Lightweight, allocation-free tracing bridge so pure-JVM `:core` hot paths can emit Perfetto /
+ * `androidx.tracing` spans when `:app` registers an Android `Trace` implementation at startup.
+ */
+interface TraceBridge {
+    fun isEnabled(): Boolean
+    fun beginSection(label: String)
+    fun endSection()
+}
+
+object CoreTrace {
+    @Volatile
+    var bridge: TraceBridge? = null
+
+    inline fun <T> section(label: String, block: () -> T): T {
+        val activeBridge = bridge
+        if (activeBridge == null || !activeBridge.isEnabled()) return block()
+        activeBridge.beginSection(label)
+        return try {
+            block()
+        } finally {
+            activeBridge.endSection()
+        }
+    }
+}
+
+/**
+ * Unified immutable snapshot of texture, mesh, material, and sculpt streaming/decoding telemetry.
  */
 data class AssetPipelineTelemetry(
     val textures: AssetFetcherTelemetry = AssetFetcherTelemetry(),
     val meshes: AssetFetcherTelemetry = AssetFetcherTelemetry(),
     val materials: AssetFetcherTelemetry = AssetFetcherTelemetry(),
+    val sculpts: AssetFetcherTelemetry = AssetFetcherTelemetry(),
     val texturePreloadPending: Int = 0,
 ) {
-    val totalRamHits: Long get() = textures.ramHits + meshes.ramHits + materials.ramHits
-    val totalDiskHits: Long get() = textures.diskHits + meshes.diskHits + materials.diskHits
-    val totalMisses: Long get() = textures.misses + meshes.misses + materials.misses
-    val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors
-    val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests
+    val totalRamHits: Long get() = textures.ramHits + meshes.ramHits + materials.ramHits + sculpts.ramHits
+    val totalDiskHits: Long get() = textures.diskHits + meshes.diskHits + materials.diskHits + sculpts.diskHits
+    val totalMisses: Long get() = textures.misses + meshes.misses + materials.misses + sculpts.misses
+    val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors + sculpts.httpErrors
+    val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests + sculpts.activeHttpRequests
 
     /** Aggregate RAM hit ratio in `[0f, 1f]`, or `null` when no lookups have been recorded. */
     val ramHitRate: Float?
@@ -521,9 +548,11 @@ data class AssetPipelineTelemetry(
             textures.decodeCount > 0L ||
             meshes.decodeCount > 0L ||
             materials.decodeCount > 0L ||
+            sculpts.decodeCount > 0L ||
             textures.pending > 0 ||
             meshes.pending > 0 ||
             materials.pending > 0 ||
+            sculpts.pending > 0 ||
             texturePreloadPending > 0
 }
 
@@ -561,6 +590,7 @@ data class NetworkTelemetry(
     val eventQueueLastPollMs: Long? = null,
     val eventQueueAvgPollMs: Float? = null,
     val eventQueueMaxPollMs: Long? = null,
+    val eventQueueIdleTimeouts: Long = 0L,
 ) {
     val hasUdpActivity: Boolean get() = packetsSent > 0L || packetsReceived > 0L || bytesIn > 0L || bytesOut > 0L
     val hasEventQueueSamples: Boolean get() = eventQueuePollCount > 0L
@@ -613,6 +643,8 @@ data class SceneDiagnosticsSnapshot(
     val streamerStats: TextureStreamerTelemetry? = null,
     val simTelemetry: SimTelemetry? = null,
     val thermalGovernor: ThermalGovernorTelemetry? = null,
+    val gpuTextureEvictions: Long = 0L,
+    val gpuTextureEvictedBytes: Long = 0L,
 )
 
 data class RayTestableEntity(
@@ -1163,6 +1195,7 @@ object SceneDiagnosticsFormatter {
                     textures = mapFetcher(at.textures),
                     meshes = mapFetcher(at.meshes),
                     materials = mapFetcher(at.materials),
+                    sculpts = mapFetcher(at.sculpts),
                     texturePreloadPending = at.texturePreloadPending,
                     ramHitRate = at.ramHitRate?.let(::cleanFloat),
                     diskHitRate = at.diskHitRate?.let(::cleanFloat),
@@ -1187,6 +1220,7 @@ object SceneDiagnosticsFormatter {
                     eventQueueLastPollMs = nt.eventQueueLastPollMs,
                     eventQueueAvgPollMs = nt.eventQueueAvgPollMs?.let(::cleanFloat),
                     eventQueueMaxPollMs = nt.eventQueueMaxPollMs,
+                    eventQueueIdleTimeouts = nt.eventQueueIdleTimeouts,
                 )
             },
             streamerStats = snapshot.streamerStats?.let { st ->
@@ -1232,6 +1266,8 @@ object SceneDiagnosticsFormatter {
                     gpuOverloaded = tg.gpuOverloaded,
                 )
             },
+            gpuTextureEvictions = snapshot.gpuTextureEvictions,
+            gpuTextureEvictedBytes = snapshot.gpuTextureEvictedBytes,
             materialStatuses = snapshot.materialStatuses
                 .sortedBy { it.name }
                 .map { m ->
@@ -1394,7 +1430,14 @@ object SceneDiagnosticsFormatter {
                     appendLine(
                         "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}), " +
                             "mesh=`avg ${f2(at.meshes.decodeAvgMs)} ms / max ${f2(at.meshes.decodeMaxMs)} ms` (n=${at.meshes.decodeCount}), " +
-                            "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount})",
+                            "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount}), " +
+                            "sculpt=`avg ${f2(at.sculpts.decodeAvgMs)} ms / max ${f2(at.sculpts.decodeMaxMs)} ms` (n=${at.sculpts.decodeCount})",
+                    )
+                }
+                if (snapshot.gpuTextureEvictions > 0L || snapshot.gpuTextureEvictedBytes > 0L) {
+                    val evictedMb = f2(snapshot.gpuTextureEvictedBytes / (1024f * 1024f))
+                    appendLine(
+                        "- **GPU Texture Evictions:** count=`${snapshot.gpuTextureEvictions}`, evictedBytes=`${snapshot.gpuTextureEvictedBytes}` ($evictedMb MB)",
                     )
                 }
                 snapshot.streamerStats?.let { st ->
@@ -1419,7 +1462,7 @@ object SceneDiagnosticsFormatter {
                             "resent=`${nt.packetsResent}`, lost=`${nt.packetsLost}`, ping=`$ping`",
                     )
                     appendLine(
-                        "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`",
+                        "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`, idleTimeouts=`${nt.eventQueueIdleTimeouts}`",
                     )
                 }
                 snapshot.simTelemetry?.let { sim ->
@@ -1836,6 +1879,20 @@ object SceneDiagnosticsFormatter {
         val textures: JsonAssetFetcherTelemetry,
         val meshes: JsonAssetFetcherTelemetry,
         val materials: JsonAssetFetcherTelemetry,
+        val sculpts: JsonAssetFetcherTelemetry = JsonAssetFetcherTelemetry(
+            ramHits = 0L,
+            diskHits = 0L,
+            misses = 0L,
+            httpErrors = 0L,
+            activeHttpRequests = 0,
+            pending = 0,
+            decodeCount = 0L,
+            decodeAvgMs = 0f,
+            decodeMaxMs = 0f,
+            decodeLastMs = 0f,
+            ramHitRate = null,
+            diskHitRate = null,
+        ),
         val texturePreloadPending: Int,
         val ramHitRate: Float?,
         val diskHitRate: Float?,
@@ -1871,6 +1928,7 @@ object SceneDiagnosticsFormatter {
         val eventQueueLastPollMs: Long?,
         val eventQueueAvgPollMs: Float?,
         val eventQueueMaxPollMs: Long?,
+        val eventQueueIdleTimeouts: Long = 0L,
     )
 
     @Serializable
@@ -1924,6 +1982,8 @@ object SceneDiagnosticsFormatter {
         val streamerStats: JsonTextureStreamerStats? = null,
         val simTelemetry: JsonSimTelemetry? = null,
         val thermalGovernor: JsonThermalGovernorTelemetry? = null,
+        val gpuTextureEvictions: Long = 0L,
+        val gpuTextureEvictedBytes: Long = 0L,
         val materialStatuses: List<JsonMaterialStatus>,
         val labelSummary: List<JsonLabelCount>,
         val objects: List<JsonSceneObject>,

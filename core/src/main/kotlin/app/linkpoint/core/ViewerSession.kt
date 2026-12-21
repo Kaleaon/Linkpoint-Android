@@ -838,6 +838,7 @@ class ViewerSession(
     private val eventQueueElapsedTotalMs = AtomicLong(0L)
     private val eventQueueElapsedLastMs = AtomicLong(-1L)
     private val eventQueueElapsedMaxMs = AtomicLong(-1L)
+    private val eventQueueIdleTimeoutCount = AtomicLong(0L)
 
     private fun recordEventQueuePollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -850,6 +851,10 @@ class ViewerSession(
         }
     }
 
+    private fun recordEventQueueIdleTimeout() {
+        val _ = eventQueueIdleTimeoutCount.incrementAndGet()
+    }
+
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
@@ -858,9 +863,12 @@ class ViewerSession(
     fun networkTelemetrySnapshot(): NetworkTelemetry? {
         val activeCircuit = circuit
         val eqCount = eventQueueElapsedPollCount.get()
-        if (activeCircuit == null && eqCount <= 0L) return null
+        val idleTimeouts = eventQueueIdleTimeoutCount.get()
+        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L) return null
         val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
-        if (eqCount <= 0L) return base
+        if (eqCount <= 0L) {
+            return if (idleTimeouts > 0L) base.copy(eventQueueIdleTimeouts = idleTimeouts) else base
+        }
         val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
         val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
         val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
@@ -869,6 +877,7 @@ class ViewerSession(
             eventQueueLastPollMs = last,
             eventQueueAvgPollMs = avg,
             eventQueueMaxPollMs = max,
+            eventQueueIdleTimeouts = idleTimeouts,
         )
     }
 
@@ -6393,6 +6402,9 @@ class ViewerSession(
                         },
                         onPollElapsed = { elapsedMs, _ ->
                             recordEventQueuePollElapsed(elapsedMs)
+                        },
+                        onIdleTimeout = { _, _ ->
+                            recordEventQueueIdleTimeout()
                         },
                     )
                     when (exit) {

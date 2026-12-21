@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.os.Build
+import androidx.tracing.Trace
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.CoreTrace
+import app.linkpoint.core.diagnostics.TraceBridge
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLanguages
@@ -101,6 +104,11 @@ open class LinkpointApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CoreTrace.bridge = object : TraceBridge {
+            override fun isEnabled(): Boolean = Trace.isEnabled()
+            override fun beginSection(label: String) = Trace.beginSection(label)
+            override fun endSection() = Trace.endSection()
+        }
         val hardwareProfile = probeDeviceHardwareProfile()
         val resolvedTier = classifyDeviceTier(hardwareProfile)
         val tierDefaults = DeviceTierDefaults.forTier(resolvedTier)

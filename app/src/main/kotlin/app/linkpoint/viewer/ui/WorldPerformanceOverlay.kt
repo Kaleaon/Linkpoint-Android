@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -38,6 +40,7 @@ import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
@@ -67,6 +70,7 @@ internal fun WorldPerformanceMonitorOverlay(
     streamerStats: TextureStreamerTelemetry? = null,
     networkTelemetry: NetworkTelemetry? = null,
     simTelemetry: SimTelemetry? = null,
+    thermalGovernor: ThermalGovernorTelemetry? = stats.thermalGovernor,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -166,7 +170,9 @@ internal fun WorldPerformanceMonitorOverlay(
         showTopStrip = true,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(
@@ -281,6 +287,34 @@ internal fun WorldPerformanceMonitorOverlay(
             )
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
+            val thermalTierText = thermalGovernor?.budgetTier ?: "—"
+            val thermalEmaText = thermalGovernor?.let { LocaleFormatters.formatMilliseconds(it.emaFrameTimeMs) } ?: "—"
+            val thermalTargetText = thermalGovernor?.let { LocaleFormatters.formatMilliseconds(it.targetFrameTimeMs) } ?: "—"
+            val thermalPressureText = thermalGovernor?.thermalPressure ?: "—"
+            val thermalHeadroomText = thermalGovernor?.let { gov ->
+                gov.thermalHeadroom?.let {
+                    "${gov.thermalHeadroomTier} ${LocaleFormatters.formatDecimal(it, decimals = 2)}"
+                } ?: gov.thermalHeadroomTier
+            } ?: "—"
+            val thermalBatText = thermalGovernor?.let { if (it.effectiveBatterySaver) onLabel else offLabel } ?: "—"
+            val thermalGameModeText = thermalGovernor?.androidGameMode ?: "—"
+            val thermalGpuOverloadText = thermalGovernor?.let { if (it.gpuOverloaded) onLabel else offLabel } ?: "—"
+            Text(
+                text = stringResource(
+                    R.string.world_perf_overlay_thermal,
+                    thermalTierText,
+                    thermalEmaText,
+                    thermalTargetText,
+                    thermalPressureText,
+                    thermalHeadroomText,
+                    thermalBatText,
+                    thermalGameModeText,
+                    thermalGpuOverloadText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
+            )
             Text(
                 text = stringResource(
                     R.string.world_world_performance_memory_gpu_pss,
@@ -336,6 +370,8 @@ internal fun WorldPerformanceMonitorOverlay(
                 PerfOverlayAssetSection(
                     assetTelemetry = assetTelemetry,
                     streamerStats = streamerStats,
+                    gpuTextureEvictions = stats.gpuTextureEvictions,
+                    gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
                 )
             }
 
@@ -408,11 +444,21 @@ private fun PerfOverlaySectionToggle(
 private fun PerfOverlayAssetSection(
     assetTelemetry: AssetPipelineTelemetry?,
     streamerStats: TextureStreamerTelemetry?,
+    gpuTextureEvictions: Long = 0L,
+    gpuTextureEvictedBytes: Long = 0L,
 ) {
     val cs = MaterialTheme.colorScheme
     val texDecodeText = formatDecodeSummary(assetTelemetry?.textures)
     val meshDecodeText = formatDecodeSummary(assetTelemetry?.meshes)
     val matDecodeText = formatDecodeSummary(assetTelemetry?.materials)
+    val sculptDecodeText = formatDecodeSummary(assetTelemetry?.sculpts)
+    val hasEvictions = gpuTextureEvictions > 0L || gpuTextureEvictedBytes > 0L
+    val evictCountText = if (hasEvictions) LocaleFormatters.formatInteger(gpuTextureEvictions.toInt()) else "—"
+    val evictMbText = if (hasEvictions) {
+        LocaleFormatters.formatDecimal(gpuTextureEvictedBytes / (1024f * 1024f), decimals = 1)
+    } else {
+        "—"
+    }
     val hasCacheStats = assetTelemetry != null && assetTelemetry.hasAnyActivity
     val ramHitText = assetTelemetry?.ramHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val diskHitText = assetTelemetry?.diskHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
@@ -439,6 +485,17 @@ private fun PerfOverlayAssetSection(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = cs.onSurface,
             modifier = Modifier.testTag("world_perf_overlay_asset_decode_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_asset_sculpt_evictions,
+                sculptDecodeText,
+                evictCountText,
+                evictMbText,
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_asset_evictions_row"),
         )
         Text(
             text = stringResource(
@@ -525,6 +582,41 @@ private fun PerfOverlayNetworkSection(
     } else {
         "—"
     }
+    val eqIdleText = if (networkTelemetry != null && (hasEq || networkTelemetry.eventQueueIdleTimeouts > 0L)) {
+        LocaleFormatters.formatInteger(networkTelemetry.eventQueueIdleTimeouts.toInt())
+    } else {
+        "—"
+    }
+    val simFrameMsText = if (hasSim) {
+        simTelemetry.frameTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simNetMsText = if (hasSim) {
+        simTelemetry.netTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simPhysMsText = if (hasSim) {
+        simTelemetry.physicsTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simScriptsMsText = if (hasSim) {
+        simTelemetry.scriptsTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simAgentMsText = if (hasSim) {
+        simTelemetry.agentTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simImageMsText = if (hasSim) {
+        simTelemetry.imageTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
 
     Column(
         modifier = Modifier.testTag("world_perf_overlay_network_section"),
@@ -557,6 +649,15 @@ private fun PerfOverlayNetworkSection(
         )
         Text(
             text = stringResource(
+                R.string.world_perf_overlay_network_eq_idle,
+                eqIdleText,
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_network_eq_idle_row"),
+        )
+        Text(
+            text = stringResource(
                 R.string.world_perf_overlay_network_sim,
                 simFpsText,
                 tdText,
@@ -567,6 +668,20 @@ private fun PerfOverlayNetworkSection(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_sim_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_network_sim_times,
+                simFrameMsText,
+                simNetMsText,
+                simPhysMsText,
+                simScriptsMsText,
+                simAgentMsText,
+                simImageMsText,
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
         )
     }
 }

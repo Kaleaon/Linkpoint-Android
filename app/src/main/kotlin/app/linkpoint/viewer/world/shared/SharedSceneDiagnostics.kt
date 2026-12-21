@@ -173,6 +173,8 @@ object SharedSceneDiagnostics {
         streamerStats: TextureStreamerTelemetry? = null,
         simTelemetry: SimTelemetry? = null,
         thermalGovernor: ThermalGovernorTelemetry? = null,
+        gpuTextureEvictions: Long = 0L,
+        gpuTextureEvictedBytes: Long = 0L,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
@@ -340,6 +342,7 @@ object SharedSceneDiagnostics {
             textures = textureFetcher.telemetrySnapshot(),
             meshes = meshes.telemetrySnapshot(),
             materials = materialFetcher?.telemetrySnapshot() ?: AssetFetcherTelemetry(),
+            sculpts = sculpts.telemetrySnapshot(),
             texturePreloadPending = textureFetcher.preloadPending,
         )
         val resolvedNetworkTelemetry = networkTelemetry ?: session.networkTelemetrySnapshot()
@@ -382,6 +385,8 @@ object SharedSceneDiagnostics {
             streamerStats = resolvedStreamerStats,
             simTelemetry = resolvedSimTelemetry,
             thermalGovernor = thermalGovernor,
+            gpuTextureEvictions = gpuTextureEvictions,
+            gpuTextureEvictedBytes = gpuTextureEvictedBytes,
         )
     }
 

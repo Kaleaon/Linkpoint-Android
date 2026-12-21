@@ -1056,7 +1056,6 @@ class TextureFetcher(
         }
         val key = UsageCacheKey(id, usage)
         val value = fullCache[key]?.completedValueOrNull() ?: return null
-        telemetry.recordRamHit()
         synchronized(decodedLock) { val _ = fullDecodedLru[key] }
         return value
     }
@@ -1205,7 +1204,6 @@ class TextureFetcher(
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val key = UsageCacheKey(id, usage)
         val value = mipCache[key]?.completedValueOrNull() ?: return null
-        telemetry.recordRamHit()
         synchronized(decodedLock) { val _ = mipDecodedLru[key] }
         return value
     }
@@ -1500,11 +1498,13 @@ class TextureFetcher(
                                 discard > fullDiscard
                             }
                             val decodeStartNs = System.nanoTime()
-                            val img = J2kDecoder.decode(
-                                bytesToDecode,
-                                discardLevels = discard,
-                                maxSourcePixels = maxSourcePixels,
-                            )
+                            val img = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.TextureDecode") {
+                                J2kDecoder.decode(
+                                    bytesToDecode,
+                                    discardLevels = discard,
+                                    maxSourcePixels = maxSourcePixels,
+                                )
+                            }
                             if (isPartialTarget && diskCache == null) {
                                 retainedForMemPromotion = bytesToDecode
                             }
@@ -1678,11 +1678,13 @@ class TextureFetcher(
                             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                             val decodeStartNs = System.nanoTime()
                             val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
-                            val img = J2kDecoder.decode(
-                                bytesToDecode,
-                                discardLevels = discard,
-                                maxSourcePixels = maxSourcePixels,
-                            )
+                            val img = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.TextureDecode") {
+                                J2kDecoder.decode(
+                                    bytesToDecode,
+                                    discardLevels = discard,
+                                    maxSourcePixels = maxSourcePixels,
+                                )
+                            }
                             TextureOps.fromImage(
                                 img = img,
                                 isPreviewMip = false,
@@ -1891,11 +1893,13 @@ class TextureFetcher(
                                 mipDiscard > fullDiscard
                             }
                             val decodeStartNs = System.nanoTime()
-                            val img = J2kDecoder.decode(
-                                bytesToDecode,
-                                discardLevels = mipDiscard,
-                                maxSourcePixels = maxSourcePixels,
-                            )
+                            val img = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.TextureDecode") {
+                                J2kDecoder.decode(
+                                    bytesToDecode,
+                                    discardLevels = mipDiscard,
+                                    maxSourcePixels = maxSourcePixels,
+                                )
+                            }
                             if (isPreview && diskCache == null) {
                                 retainedForMemPromotion = bytesToDecode
                             }

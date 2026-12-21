@@ -1324,4 +1324,70 @@ class CapabilityAssetCacheTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun peekAndPeekMipDoNotInflateRamHitsWhileRequestCacheHitsDo() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // 1. CapabilityAssetCache
+            val capId = UUID.randomUUID()
+            val capHttp = RecordingHttp { HttpResponse(200, "asset".toByteArray(Charsets.UTF_8)) }
+            val capCache = CapabilityAssetCache(
+                http = capHttp,
+                scope = scope,
+                capability = { "https://sim.example/cap/ViewerAsset" },
+                queryParam = "asset_id",
+                label = "Asset",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            assertEquals("asset", capCache.request(capId)!!.await().getOrThrow())
+            repeat(10) { assertEquals("asset", capCache.peek(capId)) }
+            assertEquals("peek() must not increment CapabilityAssetCache ramHits", 0L, capCache.telemetrySnapshot().ramHits)
+            assertEquals("asset", capCache.request(capId)!!.await().getOrThrow())
+            assertEquals("request() cache hit must increment CapabilityAssetCache ramHits", 1L, capCache.telemetrySnapshot().ramHits)
+
+            // 2. TextureCache (via TextureFetcher)
+            val texId = UUID.randomUUID()
+            val rgb = ByteArray(16 * 16 * 3) { 0x7F }
+            val j2kBytes = J2kEncoder.encodeCodestream(rgb, 16, 16, components = 3, levels = 1)
+            val texHttp = RecordingHttp { HttpResponse(200, j2kBytes) }
+            val texFetcher = TextureFetcher(
+                http = texHttp,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetTexture" },
+            )
+            val ready = observeFullDeferred(texFetcher, texId, "initial-decode")
+            ready.awaitObserved(texFetcher, texId, "initial-decode")
+            repeat(10) {
+                assertNotNull(texFetcher.peek(texId))
+                val _ = texFetcher.peekMip(texId)
+            }
+            assertEquals("peek()/peekMip() must not increment TextureCache ramHits", 0L, texFetcher.telemetrySnapshot().ramHits)
+            val _ = texFetcher.request(texId)
+            assertEquals("request() cache hit must increment TextureCache ramHits", 1L, texFetcher.telemetrySnapshot().ramHits)
+
+            // 3. SculptFetcher.telemetrySnapshot()
+            val sculptId = UUID.randomUUID()
+            val sculptScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val sculptFetcher = SculptFetcher(
+                    http = texHttp,
+                    scope = sculptScope,
+                    capability = { "https://sim.example/cap/GetTexture" },
+                )
+                assertTrue(sculptFetcher.request(sculptId))
+                withTimeout(5_000L) {
+                    sculptScope.coroutineContext[Job]!!.children.toList().forEach { it.join() }
+                }
+                assertNotNull(sculptFetcher.peek(sculptId))
+                val sculptSnap = sculptFetcher.telemetrySnapshot()
+                assertTrue("Expected SculptFetcher decodeCount >= 1, got ${sculptSnap.decodeCount}", sculptSnap.decodeCount >= 1L)
+                assertTrue("Expected SculptFetcher decodeMaxMs >= decodeAvgMs", sculptSnap.decodeMaxMs >= sculptSnap.decodeAvgMs)
+            } finally {
+                sculptScope.cancel()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
 }

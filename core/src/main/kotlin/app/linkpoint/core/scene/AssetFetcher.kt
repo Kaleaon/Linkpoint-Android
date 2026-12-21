@@ -176,7 +176,6 @@ class MeshFetcher(
             } else {
                 val value = done.completedValueOrNull()
                 if (value != null) {
-                    decodeTelemetry.recordRamHit()
                     synchronized(decodedLruLock) { val _ = decodedLru[key] }
                 }
                 return value
@@ -188,7 +187,11 @@ class MeshFetcher(
         val bytes = downloads.peek(id) ?: return null
         if (generation.get() != reqGen) return null
         val decodeStartNs = System.nanoTime()
-        val result = runCatching { meshDecoder(bytes, preferredLod, maxInflatedBytes) }.onFailure { err ->
+        val result = runCatching {
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
+                meshDecoder(bytes, preferredLod, maxInflatedBytes)
+            }
+        }.onFailure { err ->
             if (err is CancellationException) throw err
         }
         if (result.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
@@ -235,7 +238,6 @@ class MeshFetcher(
             } else {
                 val value = done.completedValueOrNull()
                 if (value != null) {
-                    decodeTelemetry.recordRamHit()
                     synchronized(decodedLruLock) { val _ = decodedLru[key] }
                 }
                 return value
@@ -253,7 +255,9 @@ class MeshFetcher(
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val decodeStartNs = System.nanoTime()
                 val result = runCatching {
-                    meshDecoder(bytes, preferredLod, maxInflatedBytes)
+                    app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
+                        meshDecoder(bytes, preferredLod, maxInflatedBytes)
+                    }
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
                 }
@@ -305,15 +309,19 @@ class MeshFetcher(
         highPriority: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
         val reqGen = generation.get()
-        val download = downloads.request(id, highPriority = highPriority) ?: return null
         val key = id to preferredLod
         decoded[key]?.let {
             if (!it.isCancelled) {
                 it.start()
+                if (it.completedValueOrNull() != null) {
+                    decodeTelemetry.recordRamHit()
+                    synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                }
                 return it
             }
             val _ = decoded.remove(key, it)
         }
+        val download = downloads.request(id, highPriority = highPriority) ?: return null
         decodeFailures.get(key)?.let { err ->
             return CompletableDeferred(Result.failure(err))
         }
@@ -339,7 +347,9 @@ class MeshFetcher(
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val decodeStartNs = System.nanoTime()
                 val result = runCatching {
-                    meshDecoder(bytes, preferredLod, maxInflatedBytes)
+                    app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
+                        meshDecoder(bytes, preferredLod, maxInflatedBytes)
+                    }
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
                 }
@@ -397,9 +407,16 @@ class MeshFetcher(
         for ((id, rawBytes) in downloads.completedEntries()) {
             if (generation.get() != reqGen) break
             if (!result.containsKey(id)) {
-                val dec = runCatching { meshDecoder(rawBytes, null, maxInflatedBytes) }.onFailure { err ->
+                val decodeStartNs = System.nanoTime()
+                val decodeResult = runCatching {
+                    app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
+                        meshDecoder(rawBytes, null, maxInflatedBytes)
+                    }
+                }.onFailure { err ->
                     if (err is CancellationException) throw err
-                }.getOrNull() ?: continue
+                }
+                val dec = decodeResult.getOrNull() ?: continue
+                decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                 if (generation.get() != reqGen) break
                 val key = id to null
                 val entry = CompletableDeferred(Result.success(dec))
@@ -852,12 +869,14 @@ class SculptFetcher(
         sizeOf = { it.data.size.toLong() },
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
     ) { body ->
-        val decoded = J2kDecoder.decode(
-            bytes = body,
-            discardLevels = J2kHeader.discardLevelsFor(body, maxDimension),
-            maxSourcePixels = this.maxSourcePixels,
-        )
-        TextureOps.downsampleToMaxDimension(decoded, maxDimension, TextureUsage.LINEAR_DATA)
+        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.SculptDecode") {
+            val decoded = J2kDecoder.decode(
+                bytes = body,
+                discardLevels = J2kHeader.discardLevelsFor(body, maxDimension),
+                maxSourcePixels = this.maxSourcePixels,
+            )
+            TextureOps.downsampleToMaxDimension(decoded, maxDimension, TextureUsage.LINEAR_DATA)
+        }
     }
 
     val maxConcurrent: Int
@@ -874,6 +893,9 @@ class SculptFetcher(
 
     /** Monotonic counter incremented each time a sculpt map finishes decoding. */
     val completionVersion: Long get() = cache.completionVersion
+
+    /** Snapshot of sculpt cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
+    fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
     fun peek(id: UUID): J2kImage? = cache.peek(id)
 
