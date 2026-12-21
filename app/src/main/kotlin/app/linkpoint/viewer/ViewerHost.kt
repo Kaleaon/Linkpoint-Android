@@ -1073,11 +1073,17 @@ class ViewerHost(
     private var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
-    private var snapshotJournalStoreRef: SnapshotJournalStore? = null
-    private var lindenLedgerStoreRef: LindenLedgerStore? = null
-    private var offlineOutboxStoreRef: OfflineOutboxStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
     private var trackJournalStoreRef: TrackJournalStore? = null
+
+    @Volatile
+    private var snapshotJournalStoreRef: SnapshotJournalStore? = null
+
+    @Volatile
+    private var lindenLedgerStoreRef: LindenLedgerStore? = null
+
+    @Volatile
+    private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1185,8 +1191,17 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS,
                 purgePriority = 4,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridThumbnailBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    snapshotJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 5,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
                 reclaimer = { bytesToFree ->
                     bugReporter.reclaimBytes(bytesToFree)
@@ -1195,7 +1210,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
-                purgePriority = 5,
+                purgePriority = 6,
                 bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
@@ -1205,7 +1220,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 6,
+                purgePriority = 7,
                 bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
                 reclaimer = { bytesToFree ->
                     AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
@@ -1213,17 +1228,24 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL,
-                purgePriority = 7,
-                perGridBytesProvider = { snapshotJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                purgePriority = 8,
+                bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    snapshotJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                    notecardDraftStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX,
+                purgePriority = 9,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridIndexBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
-                purgePriority = 8,
+                purgePriority = 10,
                 bytesUsedProvider = { lindenLedgerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { lindenLedgerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
@@ -1233,7 +1255,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX,
-                purgePriority = 9,
+                purgePriority = 11,
                 perGridBytesProvider = { offlineOutboxStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     offlineOutboxStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
@@ -1241,18 +1263,8 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
-                purgePriority = 10,
-                bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    notecardDraftStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
-                purgePriority = 8,
+                purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
@@ -2351,6 +2363,7 @@ class ViewerHost(
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
+    private var recentPeopleBoundAccountScope: String? = null
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
     private var batchTeleportJob: Job? = null
@@ -2385,6 +2398,7 @@ class ViewerHost(
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
             override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
+            override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun takeObject(localId: Long) = session.takeObject(localId)
@@ -3396,7 +3410,7 @@ class ViewerHost(
         var syncJob: Job? = null
         val _ = reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
-            serviceRunning = ViewerService.isRunning,
+            serviceRunning = ViewerService.isRunning && !ViewerService.stopPending,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
@@ -3655,7 +3669,8 @@ class ViewerHost(
             ?: if (st == ConnectionState.RECONNECTING) autoReconnectState.value.formatStatusLocalized(app) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
-        if (ViewerService.isRunning) {
+        val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
+        if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
                 ViewerService.updateNotification(
                     context = app,
@@ -4879,14 +4894,13 @@ class ViewerHost(
             }
         }
         scope.launch {
-            var reconnectWakeLockHeld = false
             combine(session.state, networkMonitor.isOnline) { state, isOnline ->
                 state to isOnline
             }.distinctUntilChanged().collect { (state, isOnline) ->
-                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                val _ = syncReconnectWakeLockForState(
                     state = state,
                     isOnline = isOnline,
-                    currentlyHeld = reconnectWakeLockHeld,
+                    currentlyHeld = powerAndWifiLocks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
                     locks = powerAndWifiLocks,
                 )
             }
@@ -6488,9 +6502,10 @@ class ViewerHost(
         syncPowerWifiLock(loginInProgress = true)
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
+        val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (shouldSyncForegroundServiceAtLoginStart(
                 appInForeground = appInForeground.value,
-                serviceRunning = ViewerService.isRunning,
+                serviceRunning = serviceRunning,
             )
         ) {
             syncForegroundService()
@@ -6836,6 +6851,24 @@ class ViewerHost(
         }
     }
 
+    /** Wakes any scheduled auto-reconnect backoff immediately and triggers active recovery. */
+    fun retryAutoReconnectNow() {
+        autoReconnectController.wakeScheduledBackoff()
+        if (autoReconnectState.value is AutoReconnectState.Exhausted) {
+            autoReconnectController.resetIfExhausted()
+            if (canAutoReconnect()) {
+                scheduleAutoReconnect()
+            }
+        }
+        retryActiveRecovery()
+    }
+
+    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    fun cancelAutoReconnect() {
+        autoReconnectController.cancel()
+        autoReconnectController.resetIfExhausted()
+    }
+
     fun clearLoginPrompt() {
         if (loginUi.value is LoginUi.NeedsMfa || loginUi.value is LoginUi.Failed) {
             loginUi.value = LoginUi.Idle
@@ -7059,6 +7092,12 @@ class ViewerHost(
         outfitTagsByFolder.value = emptyMap()
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
+        synchronized(recentPeoplePersistenceLock) {
+            recentPeopleBoundAccountScope = null
+            lastPersistedRecentAccountScope = null
+            lastPersistedRecentPeople = null
+        }
+        session.clearRecentPeople()
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
@@ -7392,10 +7431,11 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
-                val _ = snapshotJournalStore.clearGrid(activeKey)
+                val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
+                clearInMemoryRecentPeopleForPurgedStorage()
                 val _ = appSearchIndexManager.clearGrid(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
                 lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
@@ -7427,10 +7467,11 @@ class ViewerHost(
                         chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
-                        val _ = snapshotJournalStore.clearAllGrids()
+                        val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
+                        clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
                         recentTeleportLocations.value = emptyList()
@@ -7485,7 +7526,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
-            val _ = snapshotJournalStore.clearGrid(targetKey)
+            val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
@@ -7592,6 +7633,7 @@ class ViewerHost(
         clearForegroundServiceTimeoutState()
         connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
+        ViewerService.markStopPending()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
@@ -11825,6 +11867,7 @@ class ViewerHost(
             val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
                 Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
             val affectedScopes = LinkedHashSet<String>()
+            val legacyChatKeysByScope = LinkedHashMap<String, String>()
             for (profile in existingSavedAccounts) {
                 val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
                 val removedProfile = if (removedCacheKeyInUse) {
@@ -11833,9 +11876,13 @@ class ViewerHost(
                     profileGrid == cleanKey || prefs.canonicalGridCacheKey(profileGrid, existingCustomGrids) == removedCacheKey
                 }
                 if (removedProfile) {
-                    val _ = affectedScopes.add(
-                        prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids),
-                    )
+                    val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
+                    val _ = affectedScopes.add(accountScope)
+                    val cleanGrid = profile.gridKey.trim()
+                    val cleanName = profile.residentName.trim()
+                    if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+                        legacyChatKeysByScope[accountScope] = "${cleanGrid}_$cleanName"
+                    }
                 }
             }
             val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
@@ -11886,58 +11933,63 @@ class ViewerHost(
                     failureFallback =
                     cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
                 ) {
-                    if (removedCacheKeyInUse) {
-                        if (exclusiveScopesToPurge.isNotEmpty()) {
-                            gridCacheMutex.withLock {
+                    if (!removedCacheKeyInUse || exclusiveScopesToPurge.isNotEmpty()) {
+                        gridCacheMutex.withLock {
+                            if (removedCacheKeyInUse) {
                                 for (accountScope in exclusiveScopesToPurge) {
                                     cancelPendingAppSearchSyncsForAccount(accountScope)
                                     val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    val _ = outfitLookbookStore.clearAccount(accountScope)
+                                    val _ = snapshotJournalStore.clearAccount(accountScope)
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
+                                    val _ = offlineOutboxStore.clearAccount(accountScope)
+                                    chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
+                                    lindenLedger.clearAccount(accountScope)
+                                    notecardDraftStore.clearAccount(accountScope)
                                 }
-                            }
-                        }
-                    } else {
-                        gridCacheMutex.withLock {
-                            cancelPendingAppSearchSyncsForGrid(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                    cancelPendingAppSearchSyncsForAccount(accountScope)
+                                refreshOutfitLookbookState()
+                            } else {
+                                cancelPendingAppSearchSyncsForGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                        cancelPendingAppSearchSyncsForAccount(accountScope)
+                                    }
                                 }
-                            }
-                            val isActiveCache = wasActiveGrid ||
-                                removedCacheKey == caches.activeGridKey() ||
-                                removedCacheKey == activeGridCacheKey.value ||
-                                removedCacheKey == prefs.activeGridCacheKey
-                            if (isActiveCache) {
-                                switchActiveGridCacheLocked(Grid.AGNI)
-                            }
-                            withContext(Dispatchers.Main) {
-                                webViewStorage.deleteGridStorage(removedCacheKey)
-                            }
-                            val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                            val _ = appSearchIndexManager.clearGrid(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                    val _ = appSearchIndexManager.clearAccount(accountScope)
+                                val isActiveCache = wasActiveGrid ||
+                                    removedCacheKey == caches.activeGridKey() ||
+                                    removedCacheKey == activeGridCacheKey.value ||
+                                    removedCacheKey == prefs.activeGridCacheKey
+                                if (isActiveCache) {
+                                    switchActiveGridCacheLocked(Grid.AGNI)
                                 }
-                            }
-                            val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                            val _ = snapshotJournalStore.clearGrid(removedCacheKey)
-                            val _ = trackJournalStore.clearGrid(removedCacheKey)
-                            parcelAudio.clearInMemoryTrackJournalIfGridMatches(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!TrackJournalStore.matchesGrid(accountScope, removedCacheKey)) {
-                                    val _ = trackJournalStore.clearAccount(accountScope)
-                                    parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
+                                withContext(Dispatchers.Main) {
+                                    webViewStorage.deleteGridStorage(removedCacheKey)
                                 }
+                                val _ = runCatching { caches.clearGrid(removedCacheKey) }
+                                val _ = appSearchIndexManager.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                        val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    }
+                                }
+                                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                                val _ = snapshotJournalStore.clearGrid(removedCacheKey)
+                                val _ = trackJournalStore.clearGrid(removedCacheKey)
+                                parcelAudio.clearInMemoryTrackJournalIfGridMatches(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!TrackJournalStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        val _ = trackJournalStore.clearAccount(accountScope)
+                                        parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
+                                    }
+                                }
+                                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
+                                refreshOutfitLookbookState()
+                                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                                lindenLedger.clearGrid(removedCacheKey)
+                                notecardDraftStore.clearGrid(removedCacheKey)
+                                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
-                            val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                            refreshOutfitLookbookState()
-                            chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                            lindenLedger.clearGrid(removedCacheKey)
-                            notecardDraftStore.clearGrid(removedCacheKey)
-                            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             cacheOverview.value = caches.overview()
                         }
                     }
@@ -12987,10 +13039,12 @@ class ViewerHost(
             .ifEmpty { session.selfName?.trim().orEmpty() }
             .ifEmpty { prefs.rememberedName.trim() }
         if (gridKey.isEmpty() || residentName.isEmpty()) return false
-        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        val customGrids = prefs.loadCustomGrids()
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
+        val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
         val snapshot = OutfitAppearanceSnapshot.captureFromScene(
             folderId = folderId,
-            gridKey = gridKey,
+            gridKey = canonicalGridKey,
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
@@ -13279,6 +13333,7 @@ class ViewerHost(
     private fun hydrateRecentPeopleForAccount(accountScope: String) {
         val loaded = prefs.loadRecentPeople(accountScope)
         synchronized(recentPeoplePersistenceLock) {
+            recentPeopleBoundAccountScope = accountScope
             lastPersistedRecentAccountScope = accountScope
             lastPersistedRecentPeople = loaded
         }
@@ -13289,8 +13344,13 @@ class ViewerHost(
         accountScope: String,
         entries: List<app.linkpoint.core.RecentPerson>,
     ) {
+        if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) {
+            return
+        }
         val shouldPersist = synchronized(recentPeoplePersistenceLock) {
-            if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
+            if (recentPeopleBoundAccountScope != accountScope) {
+                false
+            } else if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
                 false
             } else {
                 lastPersistedRecentAccountScope = accountScope
@@ -13303,12 +13363,31 @@ class ViewerHost(
         }
     }
 
+    private fun clearInMemoryRecentPeopleForPurgedStorage() {
+        synchronized(recentPeoplePersistenceLock) {
+            val boundScope = recentPeopleBoundAccountScope
+            if (boundScope != null) {
+                lastPersistedRecentAccountScope = boundScope
+                lastPersistedRecentPeople = emptyList()
+            } else {
+                lastPersistedRecentAccountScope = null
+                lastPersistedRecentPeople = null
+            }
+        }
+        session.clearRecentPeople()
+    }
+
     /** Clears all recently encountered residents from both session state and per-account storage. */
     fun clearRecentPeople() {
         val accountScope = activeAccountKey()
         synchronized(recentPeoplePersistenceLock) {
-            lastPersistedRecentAccountScope = accountScope
-            lastPersistedRecentPeople = emptyList()
+            if (recentPeopleBoundAccountScope == accountScope) {
+                lastPersistedRecentAccountScope = accountScope
+                lastPersistedRecentPeople = emptyList()
+            } else {
+                lastPersistedRecentAccountScope = null
+                lastPersistedRecentPeople = null
+            }
         }
         session.clearRecentPeople()
         prefs.clearRecentPeople(accountScope)
@@ -14240,16 +14319,19 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
+        prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
+            val _ = runCatching { cacheOverview.value = caches.overview() }
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
             contactSetState.value = ContactSetState.EMPTY
             avatarMarkColors.value = emptyMap()
+            clearInMemoryRecentPeopleForPurgedStorage()
             aoProfile.value = AoProfile()
             synchronized(aoLock) {
                 aoController.reset()
@@ -14893,7 +14975,7 @@ internal fun shouldStopForegroundServiceOnLoginAbort(
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
-    serviceRunning: Boolean = ViewerService.isRunning,
+    serviceRunning: Boolean = ViewerService.isRunning && !ViewerService.stopPending,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,

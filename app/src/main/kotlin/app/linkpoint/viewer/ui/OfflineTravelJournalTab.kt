@@ -60,14 +60,18 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,6 +84,7 @@ internal fun OfflineTravelJournalTab(
     host: ViewerHost,
     account: OfflineHubAccountOption,
     onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
+    launchShareIntent: ((Intent) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -91,6 +96,8 @@ internal fun OfflineTravelJournalTab(
 
     var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
     var statusMessage by remember(account.canonicalScope) { mutableStateOf<String?>(null) }
+    var statusIsError by remember(account.canonicalScope) { mutableStateOf(false) }
+    var pendingRemoveEntry by remember(account.canonicalScope) { mutableStateOf<SnapshotJournalEntry?>(null) }
 
     val journalRevision by host.snapshotJournalStore.revision.collectAsState()
     val entries by produceState<List<SnapshotJournalEntry>?>(
@@ -150,7 +157,7 @@ internal fun OfflineTravelJournalTab(
             Text(
                 text = msg,
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
+                color = if (statusIsError) cs.error else cs.primary,
                 modifier = Modifier
                     .linkpointPoliteStatus(msg)
                     .testTag("offline_hub_journal_status"),
@@ -246,6 +253,7 @@ internal fun OfflineTravelJournalTab(
                                             ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry(),
                                         )
                                         statusMessage = slurlCopiedMsg
+                                        statusIsError = false
                                     }
                                 },
                                 onShareSlurl = { slurl ->
@@ -253,25 +261,49 @@ internal fun OfflineTravelJournalTab(
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, slurl)
                                     }
+                                    val chooser = Intent.createChooser(shareIntent, shareChooserTitle)
                                     val _ = runCatching {
-                                        context.startActivity(Intent.createChooser(shareIntent, shareChooserTitle))
+                                        if (launchShareIntent != null) {
+                                            launchShareIntent(chooser)
+                                        } else {
+                                            context.startActivity(chooser)
+                                        }
+                                    }.onFailure { error ->
+                                        if (error is CancellationException) throw error
+                                        statusMessage = context.getString(R.string.offline_hub_journal_share_failed)
+                                        statusIsError = true
                                     }
                                 },
                                 onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
-                                onRemoveEntry = {
-                                    scope.launch {
-                                        val _ = withContext(Dispatchers.IO) {
-                                            host.snapshotJournalStore.removeEntry(account.canonicalScope, entry.id)
-                                        }
-                                        statusMessage = context.getString(R.string.offline_hub_journal_entry_removed)
-                                    }
-                                },
+                                onRemoveEntry = { pendingRemoveEntry = entry },
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingRemoveEntry?.let { entryToRemove ->
+        val targetScope = account.canonicalScope
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.offline_hub_journal_remove_confirm_title),
+            message = stringResource(R.string.offline_hub_journal_remove_confirm_body),
+            confirmLabel = stringResource(R.string.offline_hub_journal_remove),
+            onConfirm = {
+                pendingRemoveEntry = null
+                scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        host.snapshotJournalStore.removeEntry(targetScope, entryToRemove.id)
+                    }
+                    statusMessage = context.getString(R.string.offline_hub_journal_entry_removed)
+                    statusIsError = false
+                }
+            },
+            onDismiss = { pendingRemoveEntry = null },
+            confirmTestTag = "offline_hub_journal_remove_confirm",
+            dismissTestTag = "offline_hub_journal_remove_cancel",
+        )
     }
 }
 
@@ -489,6 +521,11 @@ private fun OfflineJournalEntryCard(
                         )
                     }
                 }
+
+                ThemedHorizontalDivider(
+                    style = ThemedDividerStyle.SUBTLE,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
 
                 ThemedButton(
                     onClick = onRemoveEntry,

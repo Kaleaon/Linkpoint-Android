@@ -147,6 +147,45 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         headers: Map<String, String>,
         timeoutMs: Int,
         maxResponseBytes: Int,
+    ): HttpResponse = executeRequest(
+        method = method,
+        url = url,
+        body = body,
+        contentType = contentType,
+        headers = headers,
+        timeoutMs = timeoutMs,
+        maxResponseBytes = maxResponseBytes,
+        followRedirects = true,
+    )
+
+    override suspend fun requestNoRedirect(
+        method: String,
+        url: String,
+        body: ByteArray?,
+        contentType: String?,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+    ): HttpResponse = executeRequest(
+        method = method,
+        url = url,
+        body = body,
+        contentType = contentType,
+        headers = headers,
+        timeoutMs = timeoutMs,
+        maxResponseBytes = maxResponseBytes,
+        followRedirects = false,
+    )
+
+    private suspend fun executeRequest(
+        method: String,
+        url: String,
+        body: ByteArray?,
+        contentType: String?,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+        followRedirects: Boolean,
     ): HttpResponse = withContext(Dispatchers.IO) {
         require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
         var currentUri: URI = EndpointPolicy.parseHttpUri(url)
@@ -198,7 +237,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                         try {
                             val result = response.use { resp ->
                                 val location = resp.header("Location")
-                                if (resp.code in REDIRECT_STATUSES && !location.isNullOrBlank()) {
+                                if (followRedirects && resp.code in REDIRECT_STATUSES && !location.isNullOrBlank()) {
                                     HopResult.Redirect(resp.code, location)
                                 } else {
                                     val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
@@ -208,7 +247,13 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                                     }
                                     val respHeaders = LinkedHashMap<String, String>()
                                     for (i in 0 until resp.headers.size) {
-                                        respHeaders[resp.headers.name(i).lowercase()] = resp.headers.value(i)
+                                        val key = resp.headers.name(i).lowercase()
+                                        val value = resp.headers.value(i)
+                                        if (key == "set-cookie" && respHeaders.containsKey(key)) {
+                                            respHeaders[key] = respHeaders.getValue(key) + "\n" + value
+                                        } else {
+                                            respHeaders[key] = value
+                                        }
                                     }
                                     HopResult.Final(HttpResponse(resp.code, bytes, respHeaders))
                                 }

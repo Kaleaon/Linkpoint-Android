@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
@@ -10,17 +11,25 @@ import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
+import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotMetadata
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -32,14 +41,18 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.io.File
 import java.net.InetSocketAddress
+import java.time.Instant
 import java.util.UUID
+import javax.crypto.KeyGenerator
 
 /**
  * Behavioral Robolectric tests verifying centralized active grid selection, preference reload,
@@ -60,6 +73,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             done.complete(Unit)
         }
         runBlocking { withTimeout(10_000L) { done.await() } }
+    }
+
+    private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {
+        val _ = runBlocking {
+            withTimeout(10_000L) {
+                host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+        }
     }
 
     private fun awaitActiveGridCacheKey(host: ViewerHost, expectedKey: String) {
@@ -665,5 +686,274 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             server.stop(0)
             host.webViewStorage.backend = originalBackend
         }
+    }
+
+    @Test
+    fun registeredPerGridStoresAppearInOverviewAndInactiveGridsAndManualClearsPreserveJournalIndex() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        val originalOutbox = host.offlineOutboxStore
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val aesKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val testOutboxRoot = File(app.filesDir, "test_outbox_${UUID.randomUUID()}")
+        val testOutbox = OfflineOutboxStore(
+            rootDir = testOutboxRoot,
+            keyProvider = { aesKey },
+            peerFlushScheduler = { _, _ -> },
+        )
+        try {
+            host.offlineOutboxStore = testOutbox
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+
+            val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+            val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+            val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+            val localKey = GridCacheKey.fromGrid(Grid.LOCAL)
+
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+            val aditiScope = host.prefs.canonicalAccountScope(Grid.ADITI.key, "Alice Resident")
+            val osgridScope = host.prefs.canonicalAccountScope(Grid.OSGRID.key, "Alice Resident")
+            val localScope = host.prefs.canonicalAccountScope(Grid.LOCAL.key, "Alice Resident")
+
+            val meta = SnapshotMetadata(
+                regionName = "Ahern",
+                parcelName = "Photo Spot",
+                x = 128,
+                y = 64,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            )
+            // Active grid (agni): snapshot journal (index + thumb), ledger, and outbox.
+            val agniEntry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("agni.jpg", Uri.parse("content://media/1")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(1024) { 1 },
+            )
+            // Inactive grid 1 (aditi): ONLY snapshot journal data.
+            val aditiEntry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                aditiScope,
+                SavedMediaStoreSnapshot("aditi.jpg", Uri.parse("content://media/2")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(2048) { 2 },
+            )
+            // Inactive grid 2 (osgrid): ONLY LindenLedgerStore data.
+            val ledgerRecord = LindenLedgerRecord(
+                recordKey = "tx_osgrid_1",
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = null,
+                targetName = "OpenSim Vendor",
+                isResident = false,
+                amount = 50,
+                timestampMs = 1_700_000_000_000L,
+            )
+            val _ = host.lindenLedgerStore.upsert(osgridScope, ledgerRecord)
+            // Inactive grid 3 (local): ONLY OfflineOutboxStore data.
+            assertTrue(
+                host.offlineOutboxStore.enqueueNotecardDraft(localScope, "Local Draft", "", "Hello Local")
+                    is OfflineOutboxResult.Ok,
+            )
+
+            val overview = host.caches.overview()
+            val expectedThumbs = host.snapshotJournalStore.perGridThumbnailBytesOnDisk()
+            val expectedIndices = host.snapshotJournalStore.perGridIndexBytesOnDisk()
+            val expectedLedger = host.lindenLedgerStore.perGridBytesOnDisk()
+            val expectedOutbox = host.offlineOutboxStore.perGridBytesOnDisk()
+
+            assertEquals(
+                expectedThumbs.values.sum(),
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS],
+            )
+            assertEquals(
+                expectedIndices.values.sum(),
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX],
+            )
+            assertEquals(
+                expectedLedger.values.sum(),
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER],
+            )
+            assertEquals(
+                expectedOutbox.values.sum(),
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX],
+            )
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val agniSummary = byGrid[agniKey]
+            val aditiSummary = byGrid[aditiKey]
+            val osgridSummary = byGrid[osgridKey]
+            val localSummary = byGrid[localKey]
+
+            assertNotNull("Active grid should appear in gridEntries", agniSummary)
+            assertNotNull("Inactive grid with only journal data must appear in gridEntries", aditiSummary)
+            assertNotNull("Inactive grid with only ledger data must appear in gridEntries", osgridSummary)
+            assertNotNull("Inactive grid with only outbox data must appear in gridEntries", localSummary)
+
+            assertTrue(agniSummary!!.reclaimableBytes >= (expectedThumbs[agniKey] ?: 0L))
+            assertTrue(agniSummary.preservedBytes >= (expectedIndices[agniKey] ?: 0L))
+            assertEquals(expectedThumbs[aditiKey] ?: 0L, aditiSummary!!.reclaimableBytes)
+            assertEquals(expectedIndices[aditiKey] ?: 0L, aditiSummary.preservedBytes)
+            assertEquals(0L, osgridSummary!!.reclaimableBytes)
+            assertEquals(expectedLedger[osgridKey] ?: 0L, osgridSummary.preservedBytes)
+            assertEquals(0L, localSummary!!.reclaimableBytes)
+            assertEquals(expectedOutbox[localKey] ?: 0L, localSummary.preservedBytes)
+
+            // 1. Manual active-grid cache clear deletes only agni thumbnails; preserves agni journal.tsv and aditi thumbs.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, agniEntry.id).exists())
+            assertEquals(1, host.snapshotJournalStore.loadEntries(agniScope).size)
+            assertEquals(1, host.snapshotJournalStore.loadGeoTaggedEntries(agniScope).size)
+            assertTrue(host.snapshotJournalStore.thumbnailFile(aditiScope, aditiEntry.id).isFile)
+
+            // 2. Manual inactive-grid cache clear deletes only aditi thumbnails; preserves aditi journal.tsv.
+            host.clearGridCache(aditiKey)
+            awaitCacheOperationIdleBlocking(host)
+            assertFalse(host.snapshotJournalStore.thumbnailFile(aditiScope, aditiEntry.id).exists())
+            assertEquals(1, host.snapshotJournalStore.loadEntries(aditiScope).size)
+            assertEquals(1, host.snapshotJournalStore.loadGeoTaggedEntries(aditiScope).size)
+
+            // 3. Re-add thumbnails on both grids, then clearAllGridCaches() deletes all thumbnails but preserves journal, ledger, outbox.
+            val agniEntry2 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("agni2.jpg", Uri.parse("content://media/3")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(1024) { 3 },
+            )
+            val aditiEntry2 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                aditiScope,
+                SavedMediaStoreSnapshot("aditi2.jpg", Uri.parse("content://media/4")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(1024) { 4 },
+            )
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, agniEntry2.id).exists())
+            assertFalse(host.snapshotJournalStore.thumbnailFile(aditiScope, aditiEntry2.id).exists())
+            assertEquals(2, host.snapshotJournalStore.loadEntries(agniScope).size)
+            assertEquals(2, host.snapshotJournalStore.loadEntries(aditiScope).size)
+            assertEquals(1, host.lindenLedgerStore.loadAll(osgridScope).size)
+            assertEquals(1, host.offlineOutboxStore.loadItems(localScope).size)
+
+            // 4. Account removal still deletes journal.tsv, thumbnails, ledger, and outbox for that account.
+            host.removeSavedAccount(
+                SavedAccountProfile(
+                    gridKey = Grid.AGNI.key,
+                    residentName = "Alice Resident",
+                    gridLabel = "Second Life",
+                ),
+            )
+            assertTrue(host.snapshotJournalStore.loadEntries(agniScope).isEmpty())
+        } finally {
+            val _ = host.snapshotJournalStore.clearAllGrids()
+            host.lindenLedgerStore.clearGrid(GridCacheKey.fromGrid(Grid.OSGRID))
+            val _ = testOutboxRoot.deleteRecursively()
+            host.offlineOutboxStore = originalOutbox
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun tier2aPurgeAndGlobalBudgetReclaimJournalThumbnailsWithoutTouchingIndex() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimit = host.caches.totalLimitBytes()
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Budget Resident")
+        val meta = SnapshotMetadata(
+            regionName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+            gridX = 1000,
+            gridY = 1000,
+            includeLocation = true,
+            capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+        )
+        try {
+            val _ = host.snapshotJournalStore.clearAllGrids()
+            val entry1 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("purge1.jpg", Uri.parse("content://media/101")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 1 },
+            )
+            val entry2 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("purge2.jpg", Uri.parse("content://media/102")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 2 },
+            )
+            assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, entry1.id).isFile)
+            assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, entry2.id).isFile)
+
+            // Lower global budget below thumbnail usage so enforceGlobalBudget triggers Tier-2a reclamation.
+            host.caches.setTotalLimitBytes(1024L)
+            host.caches.enforceGlobalBudget()
+
+            assertTrue(
+                "Tier-2a global budget enforcement must reclaim snapshot journal thumbnails",
+                host.snapshotJournalStore.perGridThumbnailBytesOnDisk().isEmpty(),
+            )
+            assertEquals(2, host.snapshotJournalStore.loadEntries(agniScope).size)
+            assertEquals(2, host.snapshotJournalStore.loadGeoTaggedEntries(agniScope).size)
+
+            // Re-seed thumbnail and verify autoPurgeIfNeeded(forceSweep = true) also reclaims thumbnails only.
+            val entry3 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("purge3.jpg", Uri.parse("content://media/103")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 3 },
+            )
+            assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, entry3.id).isFile)
+            val summary = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertTrue("autoPurgeIfNeeded should reclaim thumbnail bytes", summary.bytesFreed >= 32L * 1024L)
+            assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, entry3.id).exists())
+            assertEquals(3, host.snapshotJournalStore.loadEntries(agniScope).size)
+        } finally {
+            val _ = host.snapshotJournalStore.clearAllGrids()
+            host.caches.setTotalLimitBytes(originalLimit)
+        }
+    }
+
+    @Test
+    fun cacheSettingsDialogCopyAndContributorLabelsCoverRegisteredStores() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val currentGridBody = app.getString(R.string.settings_cache_settings_clear_current_grid_body, "Second Life", "4 MB")
+        val inactiveGridBody = app.getString(R.string.settings_cache_cached_grids_clear_inactive_body, "OSGrid", "2 MB")
+        val allGridsBody = app.getString(R.string.settings_cache_settings_clear_all_grids_body, "6 MB")
+
+        for (body in listOf(currentGridBody, inactiveGridBody, allGridsBody)) {
+            assertTrue("Clear dialog copy must mention snapshot thumbnails: $body", body.contains("snapshot thumbnails", ignoreCase = true))
+            assertTrue("Clear dialog copy must mention Travel Journal: $body", body.contains("Travel Journal", ignoreCase = true))
+            assertTrue("Clear dialog copy must mention World Map photo pins: $body", body.contains("World Map photo pins", ignoreCase = true))
+        }
+
+        val labels = listOf(
+            app.getString(R.string.settings_cache_shared_snapshot_journal_thumbnails_label),
+            app.getString(R.string.settings_cache_shared_snapshot_journal_index_label),
+            app.getString(R.string.settings_cache_shared_linden_ledger_label),
+            app.getString(R.string.settings_cache_shared_offline_outbox_label),
+        )
+        assertTrue(labels.all { it.isNotBlank() })
+        assertEquals(4, labels.toSet().size)
     }
 }

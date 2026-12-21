@@ -48,6 +48,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.login.WebProfileCredentials
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.BanLineKind
@@ -224,15 +225,15 @@ internal const val MAP_STATE_FLUSH_WINDOW_MS = OBJECT_METADATA_FLUSH_WINDOW_MS
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
-internal const val MAX_OBJECT_PROPERTIES_ENTRIES = 4_096
-internal const val MAX_OBJECT_OWNERS_ENTRIES = 4_096
-internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = 4_096
-internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = 8_192
-internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = 512
-internal const val MAX_KNOWN_NAMES_ENTRIES = 8_192
-internal const val MAX_REQUESTED_NAMES_ENTRIES = 8_192
-internal const val MAX_GROUP_NAMES_ENTRIES = 2_048
-internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = 2_048
+internal const val MAX_OBJECT_PROPERTIES_ENTRIES = DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP
+internal const val MAX_OBJECT_OWNERS_ENTRIES = DeviceTierDefaults.DEFAULT_OBJECT_OWNERS_CACHE_CAP
+internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP
+internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP
+internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = DeviceTierDefaults.DEFAULT_LANDMARK_ASSET_CACHE_CAP
+internal const val MAX_KNOWN_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_KNOWN_NAMES_CACHE_CAP
+internal const val MAX_REQUESTED_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_NAMES_CACHE_CAP
+internal const val MAX_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_NAMES_CACHE_CAP
+internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP
 
 /**
  * Thread-safe access-ordered LRU map with synchronized snapshot export so simulator packet
@@ -350,11 +351,32 @@ internal class SynchronizedLruMap<K, V>(
  * snapshot export via [toSet].
  */
 internal class SynchronizedLruSet<E>(
-    private val maxEntries: Int,
+    maxEntries: Int,
 ) {
     private val lock = Any()
-    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > maxEntries
+
+    @Volatile
+    private var maxEntries: Int = maxEntries.coerceAtLeast(1)
+
+    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, this.maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > this@SynchronizedLruSet.maxEntries
+    }
+
+    val capacity: Int get() = maxEntries
+
+    /** Update the maximum entry count in place and immediately evict oldest entries over the new cap. */
+    fun updateMaxEntries(newMaxEntries: Int) {
+        val clamped = newMaxEntries.coerceAtLeast(1)
+        synchronized(lock) {
+            maxEntries = clamped
+            if (map.size > clamped) {
+                val it = map.entries.iterator()
+                while (map.size > clamped && it.hasNext()) {
+                    val _ = it.next()
+                    it.remove()
+                }
+            }
+        }
     }
 
     val size: Int get() = synchronized(lock) { map.size }
@@ -365,11 +387,98 @@ internal class SynchronizedLruSet<E>(
 
     operator fun contains(element: E): Boolean = synchronized(lock) { map.containsKey(element) }
 
+    fun removeWhere(predicate: (E) -> Boolean): Boolean = synchronized(lock) {
+        var removed = false
+        val iterator = map.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (predicate(entry.key)) {
+                iterator.remove()
+                removed = true
+            }
+        }
+        removed
+    }
+
+    fun trimToSize(
+        targetMaxEntries: Int,
+        keepEntry: ((E) -> Boolean)? = null,
+    ): Boolean = synchronized(lock) {
+        val safeTarget = targetMaxEntries.coerceAtLeast(0)
+        if (map.size <= safeTarget) return@synchronized false
+        var removed = false
+        val iterator = map.entries.iterator()
+        while (iterator.hasNext() && map.size > safeTarget) {
+            val entry = iterator.next()
+            if (keepEntry != null && keepEntry(entry.key)) continue
+            iterator.remove()
+            removed = true
+        }
+        removed
+    }
+
     fun clear() {
         synchronized(lock) { map.clear() }
     }
 
     fun toSet(): Set<E> = synchronized(lock) { LinkedHashSet(map.keys) }
+}
+
+/**
+ * Thread-safe bounded LRU [MutableSet] backed by [SynchronizedLruSet] with snapshot iteration so
+ * concurrent readers never observe `ConcurrentModificationException`.
+ */
+internal class BoundedSynchronizedLruSet<E>(
+    maxEntries: Int,
+) : AbstractMutableSet<E>() {
+    private val backing = SynchronizedLruSet<E>(maxEntries)
+
+    val capacity: Int get() = backing.capacity
+
+    override val size: Int get() = backing.size
+
+    fun updateMaxEntries(newMaxEntries: Int) = backing.updateMaxEntries(newMaxEntries)
+
+    fun removeWhere(predicate: (E) -> Boolean): Boolean = backing.removeWhere(predicate)
+
+    fun trimToSize(
+        targetMaxEntries: Int,
+        keepEntry: ((E) -> Boolean)? = null,
+    ): Boolean = backing.trimToSize(targetMaxEntries, keepEntry)
+
+    override fun add(element: E): Boolean = backing.add(element)
+
+    override fun remove(element: E): Boolean = backing.remove(element)
+
+    override operator fun contains(element: E): Boolean = backing.contains(element)
+
+    override fun clear() = backing.clear()
+
+    override fun iterator(): MutableIterator<E> {
+        val snapshot = backing.toSet().iterator()
+        return object : MutableIterator<E> {
+            private var last: E? = null
+            private var hasLast = false
+
+            override fun hasNext(): Boolean = snapshot.hasNext()
+
+            override fun next(): E {
+                val next = snapshot.next()
+                last = next
+                hasLast = true
+                return next
+            }
+
+            override fun remove() {
+                check(hasLast) { "next() has not been called" }
+                val target = last
+                hasLast = false
+                if (target != null) {
+                    val _ = backing.remove(target)
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -551,6 +660,59 @@ class ViewerSession(
     internal val currentGroupTitlesCacheCap: Int get() = groupTitlesBacking.capacity
     internal val currentGroupNoticeSummariesCacheCap: Int get() = groupNoticeSummariesBacking.capacity
     internal val currentScriptRunningStatesCacheCap: Int get() = scriptRunningStatesBacking.capacity
+    internal val currentObjectPropertiesCacheCap: Int get() = objectPropertiesBacking.capacity
+    internal val currentObjectOwnersCacheCap: Int get() = objectOwnersBacking.capacity
+    internal val currentGroupOwnedObjectsCacheCap: Int get() = groupOwnedObjectsBacking.capacity
+    internal val currentRequestedObjectPropsCacheCap: Int get() = requestedObjectProps.capacity
+    internal val currentLandmarkAssetCacheCap: Int get() = landmarkAssetCache.capacity
+    internal val currentResolvedLandmarksCacheCap: Int get() = effectiveResolvedLandmarksCap
+    internal val currentKnownNamesCacheCap: Int get() = names.capacity
+    internal val currentRequestedNamesCacheCap: Int get() = requestedNames.capacity
+    internal val currentGroupNamesCacheCap: Int get() = groupNames.capacity
+    internal val currentRequestedGroupNamesCacheCap: Int get() = requestedGroupNames.capacity
+    internal val currentDisplayNameCacheCap: Int get() = displayNameCache.capacity
+    internal val currentPayPricesCacheCap: Int get() = payPricesBacking.capacity
+    internal val currentSeenOfflineImKeysCap: Int get() = seenOfflineImKeys.capacity
+    internal val currentConfirmedMissingInventoryItemIdsCap: Int get() = confirmedMissingInventoryItemIdsBacking.capacity
+
+    internal fun seenOfflineImKeysSizeForTest(): Int = seenOfflineImKeys.size
+
+    internal fun recordOfflineImKeyForTest(key: String): Boolean = seenOfflineImKeys.add(key)
+
+    internal fun landmarkAssetCacheSizeForTest(): Int = landmarkAssetCache.size
+
+    internal fun putLandmarkAssetForTest(assetId: UUID, parsed: ParsedLandmarkAsset) {
+        landmarkAssetCache[assetId] = parsed
+    }
+
+    internal fun seedDisplayNameForTest(avatarName: AvatarName) {
+        displayNameCache.putConfirmed(avatarName)
+    }
+
+    internal fun displayNameCacheSizeForTest(): Int = displayNameCache.size
+
+    internal fun setActiveGroupIdForTest(groupId: UUID?) {
+        _activeGroupId.value = groupId
+    }
+
+    internal fun resetRegionStateForTeleportTest() {
+        resetObjectMetadataState(clearKnownNames = false)
+        requestedObjectProps.clear()
+    }
+
+    internal fun putResolvedLandmarkForTest(id: UUID, landmark: ResolvedLandmark) {
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current !== indexedResolvedLandmarksSnapshot) {
+                rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+            }
+            val next = LinkedHashMap<UUID, ResolvedLandmark>(current.size + 1)
+            next.putAll(current)
+            val prev = next.put(id, landmark)
+            indexLandmarkForEnrichmentLocked(id, prev, landmark)
+            publishResolvedLandmarksLocked(next)
+        }
+    }
 
     /**
      * Reconfigure live session tier defaults, inventory caps, chat caps, and bounded LRU caches
@@ -730,6 +892,78 @@ class ViewerSession(
         )
         groupLandAccounting.updateMaxCachedGroups(defaults.groupLandAccountingCacheGroupsCap)
 
+        val objectPropertiesBefore = objectPropertiesBacking.size
+        objectPropertiesBacking.updateMaxEntries(defaults.objectPropertiesCacheCap)
+        if (objectPropertiesBacking.size != objectPropertiesBefore || objectPropertiesDirty.getAndSet(false)) {
+            objectPropertiesDirty.set(false)
+            _objectProperties.value = objectPropertiesBacking.toMap()
+        }
+
+        val objectOwnersBefore = objectOwnersBacking.size
+        objectOwnersBacking.updateMaxEntries(defaults.objectOwnersCacheCap)
+        if (objectOwnersBacking.size != objectOwnersBefore || objectOwnersDirty.getAndSet(false)) {
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
+        }
+
+        val groupOwnedBefore = groupOwnedObjectsBacking.size
+        groupOwnedObjectsBacking.updateMaxEntries(defaults.groupOwnedObjectsCacheCap)
+        if (groupOwnedObjectsBacking.size != groupOwnedBefore || groupOwnedObjectsDirty.getAndSet(false)) {
+            groupOwnedObjectsDirty.set(false)
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+
+        requestedObjectProps.updateMaxEntries(defaults.requestedObjectPropsCacheCap)
+        landmarkAssetCache.updateMaxEntries(defaults.landmarkAssetCacheCap)
+
+        val namesBefore = names.size
+        names.updateMaxEntries(defaults.knownNamesCacheCap)
+        if (names.size != namesBefore || knownNamesDirty.getAndSet(false)) {
+            knownNamesDirty.set(false)
+            _knownNames.value = names.toMap()
+        }
+        requestedNames.updateMaxEntries(defaults.requestedNamesCacheCap)
+
+        val groupNamesBefore = groupNames.size
+        groupNames.updateMaxEntries(defaults.groupNamesCacheCap)
+        if (groupNames.size != groupNamesBefore) {
+            _knownGroupNames.value = groupNames.toMap()
+        }
+        requestedGroupNames.updateMaxEntries(defaults.requestedGroupNamesCacheCap)
+
+        val protectedResidentIds = collectProtectedResidentIds()
+        val displayNamesEvicted = displayNameCache.updateMaxEntries(
+            newMaxEntries = defaults.displayNameCacheCap,
+            protectedIds = protectedResidentIds,
+        )
+        if (displayNamesEvicted || avatarNamesDirty.getAndSet(false)) {
+            avatarNamesDirty.set(false)
+            _avatarNames.value = displayNameCache.snapshot()
+        }
+
+        synchronized(payPricesLock) {
+            val payPricesBefore = payPricesBacking.size
+            payPricesBacking.updateMaxEntries(defaults.payPricesCacheCap)
+            if (payPricesBacking.size != payPricesBefore) {
+                _payPrices.value = payPricesBacking.toMap()
+            }
+        }
+
+        effectiveResolvedLandmarksCap = defaults.resolvedLandmarksCacheCap.coerceAtLeast(1)
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current.size > effectiveResolvedLandmarksCap) {
+                if (current !== indexedResolvedLandmarksSnapshot) {
+                    rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+                }
+                val next = LinkedHashMap<UUID, ResolvedLandmark>(current)
+                publishResolvedLandmarksLocked(next)
+            }
+        }
+
+        seenOfflineImKeys.updateMaxEntries(defaults.seenOfflineImKeysCap)
+        confirmedMissingInventoryItemIdsBacking.updateMaxEntries(defaults.confirmedMissingInventoryItemIdsCap)
+
         synchronized(mediaFrameQueueLock) {
             effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
             while (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes > effectiveMaxMediaFrameQueueBytes) {
@@ -790,7 +1024,7 @@ class ViewerSession(
     private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Dedupe keys for offline IMs seen via HTTP and/or UDP RetrieveInstantMessages. */
-    private val seenOfflineImKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val seenOfflineImKeys = SynchronizedLruSet<String>(tierDefaults.seenOfflineImKeysCap)
 
     /** Server-side 1-to-1 DM history (SL 26.5) is fetched once per login when enabled. */
     private val serverDmFetched = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1004,6 +1238,8 @@ class ViewerSession(
 
     /** Monotonically incremented each time a successful `MoneyBalanceReply` arrives, even if [balance] is unchanged. */
     val balanceReplySequence: StateFlow<Long> = _balanceReplySequence.asStateFlow()
+    private val payPricesLock = Any()
+    private val payPricesBacking = SynchronizedLruMap<UUID, ObjectPayPrice>(tierDefaults.payPricesCacheCap)
     private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
 
     /** Configured `PayPriceReply` states received from the simulator, keyed by object UUID. */
@@ -1053,6 +1289,7 @@ class ViewerSession(
         onFallbackUdp = { sendLegacyUuidNameRequest(it) },
         onUpdated = { applyAvatarNameUpdates(it) },
         clock = clock,
+        maxEntries = tierDefaults.displayNameCacheCap,
     )
     private val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
 
@@ -1128,7 +1365,7 @@ class ViewerSession(
      * refreshed automatically when `Favorites` inventory or `ViewerAsset` capability updates.
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
-    private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(MAX_LANDMARK_ASSET_CACHE_ENTRIES)
+    private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(tierDefaults.landmarkAssetCacheCap)
 
     /** Clears the in-memory parsed landmark asset cache. */
     fun clearLandmarkAssetCache() {
@@ -1146,6 +1383,9 @@ class ViewerSession(
     /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
     val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
     private val resolvedLandmarksLock = Any()
+
+    @Volatile
+    private var effectiveResolvedLandmarksCap: Int = tierDefaults.resolvedLandmarksCacheCap.coerceAtLeast(1)
     private val landmarksNeedingRegionNameByGrid = HashMap<Pair<Int, Int>, MutableSet<UUID>>()
     private val unresolvedLandmarksByRegionName = HashMap<String, MutableSet<UUID>>()
     private var indexedResolvedLandmarksSnapshot: Map<UUID, ResolvedLandmark> = emptyMap()
@@ -1210,6 +1450,30 @@ class ViewerSession(
         val empty = emptyMap<UUID, ResolvedLandmark>()
         _resolvedLandmarks.value = empty
         indexedResolvedLandmarksSnapshot = empty
+    }
+
+    private fun publishResolvedLandmarksLocked(next: LinkedHashMap<UUID, ResolvedLandmark>) {
+        val cap = effectiveResolvedLandmarksCap.coerceAtLeast(1)
+        if (next.size > cap) {
+            val nonFavoriteIt = next.entries.iterator()
+            while (next.size > cap && nonFavoriteIt.hasNext()) {
+                val entry = nonFavoriteIt.next()
+                if (!entry.value.isFavorite) {
+                    nonFavoriteIt.remove()
+                    removeLandmarkFromEnrichmentIndexesLocked(entry.key, entry.value)
+                }
+            }
+            if (next.size > cap) {
+                val anyIt = next.entries.iterator()
+                while (next.size > cap && anyIt.hasNext()) {
+                    val entry = anyIt.next()
+                    anyIt.remove()
+                    removeLandmarkFromEnrichmentIndexesLocked(entry.key, entry.value)
+                }
+            }
+        }
+        _resolvedLandmarks.value = next
+        indexedResolvedLandmarksSnapshot = next
     }
 
     internal fun setResolvedLandmarksForTest(landmarks: Map<UUID, ResolvedLandmark>) {
@@ -1320,7 +1584,7 @@ class ViewerSession(
                 rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
             }
             var changed = false
-            val next = HashMap<UUID, ResolvedLandmark>(current.size)
+            val next = LinkedHashMap<UUID, ResolvedLandmark>(current.size)
             for ((id, entry) in current) {
                 val live = liveById[id]
                 if (live == null) {
@@ -1342,9 +1606,8 @@ class ViewerSession(
                     next[id] = entry
                 }
             }
-            if (changed) {
-                _resolvedLandmarks.value = next
-                indexedResolvedLandmarksSnapshot = next
+            if (changed || next.size > effectiveResolvedLandmarksCap) {
+                publishResolvedLandmarksLocked(next)
             }
         }
     }
@@ -1639,7 +1902,9 @@ class ViewerSession(
     internal val wearablesSynced: StateFlow<Boolean> = wornWearablesStore.wearablesSynced
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
-    internal val confirmedMissingInventoryItemIds: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+    private val confirmedMissingInventoryItemIdsBacking =
+        BoundedSynchronizedLruSet<UUID>(tierDefaults.confirmedMissingInventoryItemIdsCap)
+    internal val confirmedMissingInventoryItemIds: MutableSet<UUID> = confirmedMissingInventoryItemIdsBacking
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
     internal val attachmentStateReconciler = AttachmentStateReconciler(
@@ -2265,9 +2530,9 @@ class ViewerSession(
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
-    private val objectPropertiesBacking = SynchronizedLruMap<UUID, ObjectPropertiesInfo>(MAX_OBJECT_PROPERTIES_ENTRIES)
-    private val objectOwnersBacking = SynchronizedLruMap<UUID, UUID>(MAX_OBJECT_OWNERS_ENTRIES)
-    private val groupOwnedObjectsBacking = SynchronizedLruSet<UUID>(MAX_GROUP_OWNED_OBJECTS_ENTRIES)
+    private val objectPropertiesBacking = SynchronizedLruMap<UUID, ObjectPropertiesInfo>(tierDefaults.objectPropertiesCacheCap)
+    private val objectOwnersBacking = SynchronizedLruMap<UUID, UUID>(tierDefaults.objectOwnersCacheCap)
+    private val groupOwnedObjectsBacking = SynchronizedLruSet<UUID>(tierDefaults.groupOwnedObjectsCacheCap)
     private val pendingOwnerNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2278,7 +2543,7 @@ class ViewerSession(
     private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectMetadataFlushLock = Any()
     private var objectMetadataFlushJob: Job? = null
-    private val requestedObjectProps = SynchronizedLruSet<Long>(MAX_REQUESTED_OBJECT_PROPS_ENTRIES)
+    private val requestedObjectProps = SynchronizedLruSet<Long>(tierDefaults.requestedObjectPropsCacheCap)
 
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
@@ -2535,6 +2800,14 @@ class ViewerSession(
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
     val mapServerUrl: StateFlow<String?> = _mapServerUrl
+
+    @Volatile internal var webProfileCredentials: WebProfileCredentials? = null
+
+    @Volatile private var webProfileCookie: String? = null
+    private val _hasProfileFeedSupport = MutableStateFlow(false)
+
+    /** True when the active session holds valid HTTPS OpenID web profile credentials for Profile Feed uploads. */
+    val hasProfileFeedSupport: StateFlow<Boolean> = _hasProfileFeedSupport.asStateFlow()
     private val mapBlocksBacking = SynchronizedLruMap<Pair<Int, Int>, MapBlockInfo>(tierDefaults.mapBlocksCacheCap)
     private val _mapBlocks = MutableStateFlow<Map<Pair<Int, Int>, MapBlockInfo>>(emptyMap())
 
@@ -2782,7 +3055,277 @@ class ViewerSession(
         groupLandAccounting.trimCaches(tier, protectedGroupIds)
         trimLiveGroupSessionRosters(tier, protectedGroupIds)
         trimAuxiliarySessionCaches(tier, protectedGroupIds, activeTaskIds)
+        trimMetadataAndNameCaches(tier, protectedGroupIds, activeTaskIds)
         trimServerDmCaches(tier)
+    }
+
+    private fun collectProtectedResidentIds(): Set<UUID> = buildSet {
+        val selfId = agentIdBacking
+        if (selfId != null) {
+            val _ = add(selfId)
+        }
+        for (avatar in _nearby.value) {
+            val _ = add(avatar.id)
+        }
+        for (avatar in scene.avatars()) {
+            val avatarFullId = avatar.fullId
+            if (avatarFullId != null && avatarFullId != Messages.NULL_UUID) {
+                val _ = add(avatarFullId)
+            }
+        }
+        for (peerId in _serverDmHistory.value.keys) {
+            val _ = add(peerId)
+        }
+        for (sessionId in _unreadImCounts.value.keys) {
+            val _ = add(sessionId)
+            if (selfId != null) {
+                val decodedPeer = UUID(
+                    selfId.mostSignificantBits xor sessionId.mostSignificantBits,
+                    selfId.leastSignificantBits xor sessionId.leastSignificantBits,
+                )
+                if (decodedPeer != Messages.NULL_UUID) {
+                    val _ = add(decodedPeer)
+                }
+            }
+        }
+        for (entry in _chat.value) {
+            if (entry.kind == ChatKind.IM) {
+                entry.fromId?.takeIf { it != Messages.NULL_UUID }?.let { val _ = add(it) }
+                entry.sessionId?.takeIf { it != Messages.NULL_UUID }?.let { imSessionId ->
+                    val _ = add(imSessionId)
+                    if (selfId != null) {
+                        val decodedPeer = UUID(
+                            selfId.mostSignificantBits xor imSessionId.mostSignificantBits,
+                            selfId.leastSignificantBits xor imSessionId.leastSignificantBits,
+                        )
+                        if (decodedPeer != Messages.NULL_UUID) {
+                            val _ = add(decodedPeer)
+                        }
+                    }
+                }
+            }
+        }
+        for (profileId in profileWaits.keys) {
+            val _ = add(profileId)
+        }
+    }
+
+    private fun trimMetadataAndNameCaches(
+        tier: MemoryTrimTier,
+        protectedGroupIds: Set<UUID>,
+        activeTaskIds: Set<UUID>,
+    ) {
+        val activeSceneObjectIds = HashSet<UUID>(activeTaskIds)
+        if (tier != MemoryTrimTier.AGGRESSIVE) {
+            scene.forEachObject { obj ->
+                val objFullId = obj.fullId
+                if (objFullId != null && objFullId != Messages.NULL_UUID) {
+                    val _ = activeSceneObjectIds.add(objFullId)
+                }
+            }
+        }
+        val protectedResidentIds = collectProtectedResidentIds()
+        val protectedNameGroupIds = if (tier == MemoryTrimTier.AGGRESSIVE) {
+            protectedGroupIds
+        } else {
+            buildSet {
+                val _ = addAll(protectedGroupIds)
+                for (group in _groups.value) {
+                    val _ = add(group.id)
+                }
+            }
+        }
+        val favoriteLandmarkAssetIds = _favoriteLandmarks.value.mapTo(HashSet()) { it.assetId }
+
+        val objPropsEvicted = when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (objectPropertiesBacking.capacity / 2).coerceAtLeast(1)
+                objectPropertiesBacking.trimToSize(half) { id, _ -> id in activeSceneObjectIds }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                objectPropertiesBacking.removeWhere { id, _ -> id !in activeSceneObjectIds }
+            }
+        }
+        if (objPropsEvicted) {
+            objectPropertiesDirty.set(false)
+            _objectProperties.value = objectPropertiesBacking.toMap()
+        }
+
+        val objOwnersEvicted = when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (objectOwnersBacking.capacity / 2).coerceAtLeast(1)
+                objectOwnersBacking.trimToSize(half) { id, _ -> id in activeSceneObjectIds }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                objectOwnersBacking.removeWhere { id, _ -> id !in activeSceneObjectIds }
+            }
+        }
+        if (objOwnersEvicted) {
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
+        }
+
+        val groupOwnedEvicted = when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (groupOwnedObjectsBacking.capacity / 2).coerceAtLeast(1)
+                groupOwnedObjectsBacking.trimToSize(half) { id -> id in activeSceneObjectIds }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                groupOwnedObjectsBacking.removeWhere { id -> id !in activeSceneObjectIds }
+            }
+        }
+        if (groupOwnedEvicted) {
+            groupOwnedObjectsDirty.set(false)
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (requestedObjectProps.capacity / 2).coerceAtLeast(1)
+                val _ = requestedObjectProps.trimToSize(half)
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                requestedObjectProps.clear()
+            }
+        }
+
+        synchronized(payPricesLock) {
+            val payPricesEvicted = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (payPricesBacking.capacity / 2).coerceAtLeast(1)
+                    payPricesBacking.trimToSize(half) { id, _ -> id in activeSceneObjectIds }
+                }
+
+                MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                    payPricesBacking.removeWhere { id, _ -> id !in activeSceneObjectIds }
+                }
+            }
+            if (payPricesEvicted) {
+                _payPrices.value = payPricesBacking.toMap()
+            }
+        }
+
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (landmarkAssetCache.capacity / 2).coerceAtLeast(1)
+                val _ = landmarkAssetCache.trimToSize(half) { assetId, _ -> assetId in favoriteLandmarkAssetIds }
+            }
+
+            MemoryTrimTier.NORMAL -> {
+                val _ = landmarkAssetCache.removeWhere { assetId, _ -> assetId !in favoriteLandmarkAssetIds }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                landmarkAssetCache.clear()
+            }
+        }
+
+        synchronized(resolvedLandmarksLock) {
+            val current = _resolvedLandmarks.value
+            if (current.isNotEmpty()) {
+                val next = LinkedHashMap<UUID, ResolvedLandmark>(current)
+                var evicted = false
+                when (tier) {
+                    MemoryTrimTier.MODERATE -> {
+                        val half = (effectiveResolvedLandmarksCap / 2).coerceAtLeast(1)
+                        if (next.size > half) {
+                            val it = next.entries.iterator()
+                            while (next.size > half && it.hasNext()) {
+                                val entry = it.next()
+                                if (!entry.value.isFavorite) {
+                                    it.remove()
+                                    removeLandmarkFromEnrichmentIndexesLocked(entry.key, entry.value)
+                                    evicted = true
+                                }
+                            }
+                        }
+                    }
+
+                    MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                        val it = next.entries.iterator()
+                        while (it.hasNext()) {
+                            val entry = it.next()
+                            if (!entry.value.isFavorite) {
+                                it.remove()
+                                removeLandmarkFromEnrichmentIndexesLocked(entry.key, entry.value)
+                                evicted = true
+                            }
+                        }
+                    }
+                }
+                if (evicted) {
+                    publishResolvedLandmarksLocked(next)
+                }
+            }
+        }
+
+        val namesEvicted = when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (names.capacity / 2).coerceAtLeast(1)
+                names.trimToSize(half) { id, _ -> id in protectedResidentIds || id in activeSceneObjectIds }
+            }
+
+            MemoryTrimTier.NORMAL -> {
+                names.removeWhere { id, _ -> id !in protectedResidentIds && id !in activeSceneObjectIds }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                names.removeWhere { id, _ -> id !in protectedResidentIds }
+            }
+        }
+        if (namesEvicted) {
+            knownNamesDirty.set(false)
+            _knownNames.value = names.toMap()
+        }
+
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (requestedNames.capacity / 2).coerceAtLeast(1)
+                val _ = requestedNames.trimToSize(half) { id -> id in protectedResidentIds }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                val _ = requestedNames.removeWhere { id -> id !in protectedResidentIds }
+            }
+        }
+
+        val groupNamesEvicted = when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (groupNames.capacity / 2).coerceAtLeast(1)
+                groupNames.trimToSize(half) { gid, _ -> gid in protectedNameGroupIds }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                groupNames.removeWhere { gid, _ -> gid !in protectedNameGroupIds }
+            }
+        }
+        if (groupNamesEvicted) {
+            _knownGroupNames.value = groupNames.toMap()
+        }
+
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (requestedGroupNames.capacity / 2).coerceAtLeast(1)
+                val _ = requestedGroupNames.trimToSize(half) { gid -> gid in protectedNameGroupIds }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                val _ = requestedGroupNames.removeWhere { gid -> gid !in protectedNameGroupIds }
+            }
+        }
+
+        val displayNamesEvicted = displayNameCache.trimMemory(
+            tier = tier,
+            protectedIds = protectedResidentIds,
+        )
+        if (displayNamesEvicted) {
+            avatarNamesDirty.set(false)
+            _avatarNames.value = displayNameCache.snapshot()
+        }
     }
 
     private fun trimLiveGroupSessionRosters(tier: MemoryTrimTier, protectedGroupIds: Set<UUID>) {
@@ -3260,6 +3803,7 @@ class ViewerSession(
             _avatarGroups.value = emptyMap()
         }
         displayNameCache.clear()
+        clearRecentPeople()
         _chat.value = emptyList()
         resetUnreadCounts()
         applyMuteEntries(emptyList(), persistToCache = false)
@@ -3645,6 +4189,9 @@ class ViewerSession(
      * capability URLs, seed URLs, `SimulatorFeatures`, and voice grid state from a prior grid.
      */
     fun setActiveGrid(grid: Grid) {
+        val previousGridKey = currentGridKey.trim().lowercase()
+            .ifEmpty { capabilitySeparator.activeGridKey().trim().lowercase() }
+        val targetGridKey = grid.key.trim().lowercase()
         cancelActiveCapsJob()
         cancelVoiceRegionEntryJob()
         cancelGestureFetchJobs()
@@ -3656,6 +4203,9 @@ class ViewerSession(
             resetEnvironmentState()
             _viewerTime.value = null
             cancelProfileWaits()
+            if (previousGridKey != targetGridKey) {
+                clearRecentPeople()
+            }
         }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
@@ -4450,6 +5000,9 @@ class ViewerSession(
     private val teardownDepth = AtomicInteger(0)
     private val tearingDown: Boolean get() = teardownDepth.get() > 0
 
+    /** True while [teardown] is actively resetting session state before transitioning to [ConnectionState.DISCONNECTED]. */
+    val isTearingDown: Boolean get() = teardownDepth.get() > 0
+
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
     internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
@@ -4495,10 +5048,10 @@ class ViewerSession(
         circuitJobs.addAll(newJobs)
         previous
     }
-    internal val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
-    private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
-    internal val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
-    private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
+    internal val names = SynchronizedLruMap<UUID, String>(tierDefaults.knownNamesCacheCap)
+    private val requestedNames = SynchronizedLruSet<UUID>(tierDefaults.requestedNamesCacheCap)
+    internal val groupNames = SynchronizedLruMap<UUID, String>(tierDefaults.groupNamesCacheCap)
+    private val requestedGroupNames = SynchronizedLruSet<UUID>(tierDefaults.requestedGroupNamesCacheCap)
     internal enum class GroupSessionTransport {
         UDP_FALLBACK,
         CHAT_SESSION_REQUEST_STARTING,
@@ -4667,6 +5220,9 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         _mapServerUrl.value = result.mapServerUrl
+        webProfileCredentials = result.webProfileCredentials
+        webProfileCookie = null
+        _hasProfileFeedSupport.value = result.webProfileCredentials != null
         mediaImpls.clear()
         clearMediaFrameQueue()
         offlineMsgsFetched.set(false)
@@ -5456,46 +6012,37 @@ class ViewerSession(
         _authoritativeSelfHoverHeight.value = null
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         wornWearablesStore.resetServerSerialForRegionChange()
-        // Release RLVa restrictions from non-attached scene objects before wiping the old region,
-        // while preserving worn attachment restrictions across region crossings and teleports.
-        var releasedRlvaOnRegionChange = false
-        scene.forEachObject { obj ->
-            val isAttached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
-            if (!isAttached) {
-                val fullId = obj.fullId
-                if (fullId != null) {
-                    rlva.releaseObject(fullId)
-                    releasedRlvaOnRegionChange = true
-                }
-            }
-        }
-        if (releasedRlvaOnRegionChange) {
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
-        }
         regionTransitionReconcileJob.getAndSet(null)?.cancel()
         val attachmentTransitionEpoch = attachmentStateReconciler.beginRegionTransition(
             scene = scene,
             selfId = selfId,
             expandIds = ::expandAttachmentItemIds,
         )
+        var releasedRlvaOnRegionChange = false
         val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
-            val keepPromptIds = if (previous != null) {
-                collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-            } else {
-                emptySet()
+            val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
+            // Release RLVa restrictions from scene objects that do not travel with the local avatar
+            // before wiping the old region, preserving worn attachments and (on region crossings)
+            // the seated linkset.
+            scene.forEachObject { obj ->
+                val fullId = obj.fullId
+                if (fullId != null && fullId !in survivingObjectIds) {
+                    rlva.releaseObject(fullId)
+                    releasedRlvaOnRegionChange = true
+                }
             }
-            val keepFollowCamIds = if (isRegionCrossing) {
-                if (previous != null) keepPromptIds else collectSurvivingFollowCamObjectIds()
-            } else {
-                emptySet()
-            }
+            val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
+            val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
             advanceSimulatorAnimationEpoch()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
+        }
+        if (releasedRlvaOnRegionChange) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         resetObjectMetadataState(clearKnownNames = false)
         requestedObjectProps.clear()
@@ -8026,7 +8573,10 @@ class ViewerSession(
 
             is Incoming.PayPriceReply -> {
                 val info = ObjectPayPrice(m.objectId, m.defaultPayPrice, m.buttons)
-                _payPrices.update { it + (m.objectId to info) }
+                synchronized(payPricesLock) {
+                    payPricesBacking[m.objectId] = info
+                    _payPrices.value = payPricesBacking.toMap()
+                }
                 payPriceWaits.remove(m.objectId)?.complete(info)
             }
 
@@ -9788,7 +10338,7 @@ class ViewerSession(
             if (current !== indexedResolvedLandmarksSnapshot) {
                 rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
             }
-            val next = HashMap(current)
+            val next = LinkedHashMap(current)
             val prevPrimary = next.put(txId, resolvedEntry)
             indexLandmarkForEnrichmentLocked(txId, prevPrimary, resolvedEntry)
             if (favItem != null) {
@@ -9796,8 +10346,7 @@ class ViewerSession(
                 val prevFav = next.put(favItem.id, favEntry)
                 indexLandmarkForEnrichmentLocked(favItem.id, prevFav, favEntry)
             }
-            _resolvedLandmarks.value = next
-            indexedResolvedLandmarksSnapshot = next
+            publishResolvedLandmarksLocked(next)
         }
         return txId
     }
@@ -16475,7 +17024,7 @@ class ViewerSession(
         val wearablesSnapshot = HashMap(wornWearables.value)
         val appearance = scene.avatarAppearance(selfId)
         val existingParams = appearance?.persistedVisualParams
-        val params = when {
+        var params = when {
             visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
             existingParams != null && existingParams.isNotEmpty() -> existingParams.copyOf()
             else -> VisualParams.defaultParams()
@@ -16488,6 +17037,70 @@ class ViewerSession(
         if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
             sendAgentSetAppearance(params)
             return
+        }
+
+        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
+        val preResolvedWearables = LinkedHashMap<UUID, LLWearable?>(parsedWearablesSeed)
+        if (visualParamsOverride == null || visualParamsOverride.isEmpty()) {
+            val paramOwningTypes = WearableType.entries.filter { wType ->
+                VisualParams.wireIndicesFor(wType).isNotEmpty() &&
+                    !wearablesSnapshot[wType].isNullOrEmpty()
+            }
+            if (paramOwningTypes.isNotEmpty()) {
+                coroutineScope {
+                    val fetchScope = this
+                    val pendingFetches = LinkedHashMap<UUID, Deferred<LLWearable?>>()
+                    for (wType in paramOwningTypes) {
+                        for (worn in wearablesSnapshot[wType].orEmpty()) {
+                            if (worn.assetId == Messages.NULL_UUID) continue
+                            if (!preResolvedWearables.containsKey(worn.assetId) &&
+                                !pendingFetches.containsKey(worn.assetId)
+                            ) {
+                                pendingFetches[worn.assetId] = async(Dispatchers.IO) {
+                                    currentCoroutineContext().ensureActive()
+                                    fetchWearableAsset(worn, viewerAssetCap, wearableFetchSemaphore, fetchScope)
+                                }
+                            }
+                        }
+                    }
+                    for ((assetId, deferred) in pendingFetches) {
+                        preResolvedWearables[assetId] = deferred.await()
+                    }
+                }
+
+                val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
+                if (!hasExistingParams) {
+                    val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
+                        worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
+                    }
+                    if (failedShape) {
+                        throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
+                    }
+                }
+
+                var appliedAnyWearable = false
+                for (wType in paramOwningTypes) {
+                    for (worn in wearablesSnapshot[wType].orEmpty()) {
+                        if (worn.assetId == Messages.NULL_UUID) continue
+                        val wearable = preResolvedWearables[worn.assetId] ?: continue
+                        params = wearable.applyToVisualParams(params)
+                        appliedAnyWearable = true
+                    }
+                }
+
+                if (appliedAnyWearable) {
+                    val myId = selfId
+                    if (myId != null) {
+                        val preserveDirtyPreview = dirtyAppearanceSlots.value.isNotEmpty() || isAppearanceEditingDirty.value
+                        scene.commitPersistedVisualParams(
+                            avatarId = myId,
+                            persistedVisualParams = params,
+                            previewVisualParams = if (preserveDirtyPreview) ByteArray(0) else params,
+                        )
+                    }
+                }
+            }
         }
 
         val hashes = LegacyBakeHasher.computeAllHashes(wearablesSnapshot, params)
@@ -16511,11 +17124,9 @@ class ViewerSession(
             }
         }
 
-        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         val universalWearables = wearablesSnapshot[WearableType.UNIVERSAL].orEmpty()
         val hasUniversal = universalWearables.isNotEmpty()
-        val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val textureFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val cpuCompositeSemaphore = Semaphore(
             Runtime.getRuntime().availableProcessors().coerceIn(LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY, 4),
@@ -16531,7 +17142,7 @@ class ViewerSession(
         val bakedOutcomesByIndex: Map<Int, LegacyBakeLayerOutcome> = coroutineScope {
             val bakeScope = this
             val wearableDeferreds = LinkedHashMap<UUID, Deferred<LLWearable?>>()
-            for ((assetId, wearable) in parsedWearablesSeed) {
+            for ((assetId, wearable) in preResolvedWearables) {
                 wearableDeferreds[assetId] = CompletableDeferred(wearable)
             }
             fun startWearableFetch(worn: WornWearable) {
@@ -25538,13 +26149,6 @@ class ViewerSession(
     }
 
     /**
-     * Collect object UUIDs whose FollowCam state should survive a seamless region border crossing:
-     * worn attachments on our avatar and, when seated, the seated linkset root and child prims.
-     * Must be called while holding [sitStateLock] before [scene.clear] wipes the old region.
-     */
-    private fun collectSurvivingFollowCamObjectIds(): Set<UUID> = collectSurvivingRegionObjectIds(includeSeatedLinkset = true)
-
-    /**
      * Collect object UUIDs that remain attached to the local avatar across a simulator handoff
      * (worn HUDs and body attachments, root and child prims) and, when [includeSeatedLinkset] is
      * true and the avatar is seated, the seated linkset root and child prims.
@@ -27083,6 +27687,132 @@ class ViewerSession(
 
     /** True when the current region advertises the `NewFileAgentInventory` asset upload capability. */
     fun hasUploadCapability(): Boolean = _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+
+    /** True when the current region advertises the `SendPostcard` email postcard capability. */
+    fun hasSendPostcardCapability(): Boolean = _state.value == ConnectionState.CONNECTED && !_capabilities.value["SendPostcard"].isNullOrBlank()
+
+    /** True when the active session has valid OpenID web profile credentials for Profile Feed uploads. */
+    fun hasProfileFeedSupport(): Boolean = _state.value == ConnectionState.CONNECTED && webProfileCredentials != null
+
+    /**
+     * Upload a PNG snapshot to the resident's Second Life Profile Feed at L$0 cost using the
+     * three-step web profile S3 upload flow (OpenID cookie -> `snapshots/s3_upload_config` ->
+     * multipart S3 POST -> HTTPS `Location` redirect publish).
+     */
+    suspend fun uploadSnapshotToProfileFeed(
+        pngBytes: ByteArray,
+        caption: String = "",
+        includeLocation: Boolean = true,
+    ): ProfileFeedUploadResult {
+        requireConnected()
+        val creds = webProfileCredentials
+            ?: throw java.io.IOException("Profile Feed is not available on this grid.")
+        val simProfileUrl = (_gridCapabilityProfile.value.simulatorFeatures["OpenProfileURL"] as? String)
+            ?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        val (result, updatedCookie) = WebProfileSnapshotClient.uploadSnapshot(
+            http = http,
+            credentials = creds,
+            cachedCookie = webProfileCookie,
+            pngBytes = pngBytes,
+            caption = caption,
+            includeLocation = includeLocation,
+            webProfileBaseUrl = creds.webProfileUrl ?: simProfileUrl,
+            endpointPolicy = endpointPolicy,
+        )
+        webProfileCookie = updatedCookie
+        system("Posted snapshot to Profile Feed")
+        return result
+    }
+
+    /**
+     * Send a JPEG snapshot as an in-world email postcard via the region's `SendPostcard`
+     * capability (`LLPostcardUploadInfo`). Never logs recipient email addresses.
+     */
+    suspend fun sendSnapshotPostcard(
+        jpegBytes: ByteArray,
+        recipientEmail: String,
+        senderName: String = selfName.orEmpty(),
+        subject: String = "",
+        message: String = "",
+        globalPosition: Triple<Double, Double, Double>? = null,
+    ) {
+        requireConnected()
+        require(jpegBytes.isNotEmpty()) { "Encoded JPEG postcard payload is empty" }
+        val cleanRecipient = recipientEmail.trim()
+        require(EmailValidator.isValidEmail(cleanRecipient)) { "Enter a valid recipient email address." }
+        val cap = _capabilities.value["SendPostcard"]?.takeIf { it.isNotBlank() }
+            ?: throw java.io.IOException("Email postcards are not supported in this region.")
+        val _ = EndpointPolicy.requireHttpsOrLoopback(cap)
+        val _ = endpointPolicy.validateUrl(cap, allowUnresolvedHost = true)
+
+        val resolvedGlobalPos = globalPosition ?: run {
+            val reg = _region.value
+            val pos = _agentPosition.value
+            val originX = if (reg != null) (reg.handle ushr 32).toDouble() else 0.0
+            val originY = if (reg != null) (reg.handle and 0xFFFFFFFFL).toDouble() else 0.0
+            Triple(
+                originX + (pos?.x?.toDouble() ?: 128.0),
+                originY + (pos?.y?.toDouble() ?: 128.0),
+                pos?.z?.toDouble() ?: 25.0,
+            )
+        }
+        val cleanSenderName = senderName.trim().ifEmpty { selfName.orEmpty().ifBlank { "Resident" } }.take(63)
+        val cleanSubject = subject.trim().take(255)
+        val cleanMessage = message.trim().take(1024)
+
+        val reqMap = linkedMapOf<String, Any?>(
+            "pos-global" to listOf(resolvedGlobalPos.first, resolvedGlobalPos.second, resolvedGlobalPos.third),
+            "to" to cleanRecipient,
+            "from" to "",
+            "name" to cleanSenderName,
+            "subject" to cleanSubject,
+            "msg" to cleanMessage,
+            "allow_publish" to false,
+            "mature_publish" to false,
+        )
+        val step1 = http.post(
+            url = cap,
+            body = Llsd.toXml(reqMap).toByteArray(Charsets.UTF_8),
+            contentType = "application/llsd+xml",
+            headers = mapOf("Accept" to "application/llsd+xml"),
+            timeoutMs = 30_000,
+        )
+        if (!step1.ok) {
+            throw java.io.IOException("Postcard request failed (HTTP ${step1.status})")
+        }
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed postcard upload response")
+        val state = m1["state"]?.toString().orEmpty()
+        val uploader = m1["uploader"]?.toString()?.trim().orEmpty()
+        if ((state != "upload" && state != "complete") || uploader.isEmpty()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m1["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Postcard request denied"
+            throw java.io.IOException(err)
+        }
+        validateUploaderUrl(uploader)
+        val step2 = http.post(
+            url = uploader,
+            body = jpegBytes,
+            contentType = "application/octet-stream",
+            headers = mapOf("Accept" to "application/llsd+xml"),
+            timeoutMs = 60_000,
+        )
+        if (!step2.ok) {
+            throw java.io.IOException("Postcard image upload failed (HTTP ${step2.status})")
+        }
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed postcard completion response")
+        val finalState = m2["state"]?.toString().orEmpty()
+        if (finalState != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Postcard delivery failed"
+            throw java.io.IOException(err)
+        }
+        system("Sent snapshot postcard")
+    }
 
     /**
      * Step 1 of Second Life's `NewFileAgentInventory` capability (with `MeshUploadFlag` fallback
@@ -30066,14 +30796,13 @@ class ViewerSession(
                 if (current !== indexedResolvedLandmarksSnapshot) {
                     rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
                 }
-                val next = HashMap<UUID, ResolvedLandmark>(current.size + favoriteFlagUpdates.size)
+                val next = LinkedHashMap<UUID, ResolvedLandmark>(current.size + favoriteFlagUpdates.size)
                 next.putAll(current)
                 for ((id, updated) in favoriteFlagUpdates) {
                     val prev = next.put(id, updated)
                     indexLandmarkForEnrichmentLocked(id, prev, updated)
                 }
-                _resolvedLandmarks.value = next
-                indexedResolvedLandmarksSnapshot = next
+                publishResolvedLandmarksLocked(next)
             }
         }
         if (toResolve.isEmpty()) return
@@ -30084,7 +30813,7 @@ class ViewerSession(
             if (current !== indexedResolvedLandmarksSnapshot) {
                 rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
             }
-            var next: HashMap<UUID, ResolvedLandmark>? = null
+            var next: LinkedHashMap<UUID, ResolvedLandmark>? = null
             for ((item, isFav) in toResolve) {
                 val existing = (next ?: current)[item.id]
                 if (existing == null) {
@@ -30097,15 +30826,14 @@ class ViewerSession(
                         isFavorite = isFav,
                         status = ResolvedLandmark.Status.PENDING,
                     )
-                    val target = next ?: HashMap(current).also { next = it }
+                    val target = next ?: LinkedHashMap(current).also { next = it }
                     val prev = target.put(item.id, pending)
                     indexLandmarkForEnrichmentLocked(item.id, prev, pending)
                 }
             }
             val published = next
             if (published != null) {
-                _resolvedLandmarks.value = published
-                indexedResolvedLandmarksSnapshot = published
+                publishResolvedLandmarksLocked(published)
             }
         }
 
@@ -30133,14 +30861,13 @@ class ViewerSession(
                         if (current !== indexedResolvedLandmarksSnapshot) {
                             rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
                         }
-                        val next = HashMap<UUID, ResolvedLandmark>(current.size + resolved.size)
+                        val next = LinkedHashMap<UUID, ResolvedLandmark>(current.size + resolved.size)
                         next.putAll(current)
                         for ((id, entry) in resolved) {
                             val prev = next.put(id, entry)
                             indexLandmarkForEnrichmentLocked(id, prev, entry)
                         }
-                        _resolvedLandmarks.value = next
-                        indexedResolvedLandmarksSnapshot = next
+                        publishResolvedLandmarksLocked(next)
                     }
                     val requestedCoords = HashSet<Pair<Int, Int>>()
                     for ((_, entry) in resolved) {
@@ -30314,13 +31041,12 @@ class ViewerSession(
                 }
             }
             val affected = updates ?: return
-            val next = HashMap(current)
+            val next = LinkedHashMap(current)
             for ((id, updated) in affected) {
                 val previous = next.put(id, updated)
                 indexLandmarkForEnrichmentLocked(id, previous, updated)
             }
-            _resolvedLandmarks.value = next
-            indexedResolvedLandmarksSnapshot = next
+            publishResolvedLandmarksLocked(next)
         }
     }
 
@@ -33460,6 +34186,10 @@ class ViewerSession(
         objectPropertiesBacking.clear()
         objectOwnersBacking.clear()
         groupOwnedObjectsBacking.clear()
+        synchronized(payPricesLock) {
+            payPricesBacking.clear()
+            _payPrices.value = emptyMap()
+        }
         _objectProperties.value = emptyMap()
         _objectOwners.value = emptyMap()
         _groupOwnedObjects.value = emptySet()
@@ -34581,11 +35311,15 @@ class ViewerSession(
             _nearby.value = emptyList()
             coarse = null
             radarPresenceTracker.reset()
+            clearRecentPeople()
             clearTypingPeers()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
             clearRegionRestartState(resolutionSummary = "Session disconnected")
             _mapServerUrl.value = null
+            webProfileCredentials = null
+            webProfileCookie = null
+            _hasProfileFeedSupport.value = false
             resetSharedSessionState(uploadCancelReason = null)
             hoverPreferencesJob?.cancel()
             hoverPreferencesJob = null
@@ -35731,7 +36465,12 @@ class ViewerSession(
         if (standTpEffect != null) {
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
-            if (_state.value == ConnectionState.CONNECTED && rlva.canSit() && rlva.canSitGround()) {
+            if (
+                _state.value == ConnectionState.CONNECTED &&
+                rlva.canSit() &&
+                rlva.canSitGround() &&
+                !isAirborneForGroundSit()
+            ) {
                 beginGroundSitLatch(queuedForArrival = true)
             }
         }

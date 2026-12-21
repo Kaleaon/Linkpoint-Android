@@ -446,114 +446,10 @@ object AvatarRig {
     }
 
     /**
-     * Procedural local rotations for [motion] at [phaseSeconds] — the locomotion
-     * pose `.anim` blends start from (see [AnimationPlayer.evaluate]'s
-     * `baseRotations`): idle breathing, walk/run swing, sit, fly, hover/fall/jump,
-     * crouch. Joints not listed keep bind pose. Pure: the same inputs give the
-     * same map. Factored out of [computePose] so callers can feed the procedural
-     * pose to the player before the blended pose is applied.
-     */
-    fun proceduralLocalRotations(motion: AvatarMotionPose, phaseSeconds: Float): Map<String, Quat> {
-        val localRot = HashMap<String, Quat>(18)
-        when (motion) {
-            AvatarMotionPose.STAND -> {
-                val breath = sin(phaseSeconds * 1.4f)
-                localRot["mTorso"] = euler(0f, 0.015f * breath, 0f)
-                localRot["mChest"] = euler(0f, 0.02f * breath, 0f)
-                localRot["mHead"] = euler(0f, -0.02f * breath, 0.025f * sin(phaseSeconds * 0.55f))
-                // Natural relaxed arms down at the sides (rotated down from T-pose +/-Y toward -Z).
-                localRot["mCollarLeft"] = euler(-0.14f, 0f, 0f)
-                localRot["mCollarRight"] = euler(0.14f, 0f, 0f)
-                localRot["mShoulderLeft"] = euler(-1.14f, -0.04f, -0.05f)
-                localRot["mShoulderRight"] = euler(1.14f, -0.04f, 0.05f)
-                localRot["mElbowLeft"] = euler(-0.10f, -0.18f, 0.14f)
-                localRot["mElbowRight"] = euler(0.10f, -0.18f, -0.14f)
-            }
-
-            AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
-                val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
-                val stride = if (motion == AvatarMotionPose.RUN) 0.62f else 0.38f
-                val armSwing = if (motion == AvatarMotionPose.RUN) 0.55f else 0.30f
-                val s = sin(phaseSeconds * freq)
-                localRot["mPelvis"] = euler(0f, if (motion == AvatarMotionPose.RUN) 0.12f else 0.04f, 0.06f * s)
-                localRot["mChest"] = euler(0f, 0.04f, -0.08f * s)
-                // Legs: negative Y rotation swings leg forward (+X); positive knee Y bends calf back (-X).
-                localRot["mHipLeft"] = euler(0f, -stride * s, 0f)
-                localRot["mHipRight"] = euler(0f, stride * s, 0f)
-                localRot["mKneeLeft"] = euler(0f, (stride * 0.85f * (-s).coerceAtLeast(0f)) + 0.08f, 0f)
-                localRot["mKneeRight"] = euler(0f, (stride * 0.85f * s.coerceAtLeast(0f)) + 0.08f, 0f)
-                // Opposite arm swing
-                localRot["mCollarLeft"] = euler(-0.14f, 0f, 0f)
-                localRot["mCollarRight"] = euler(0.14f, 0f, 0f)
-                localRot["mShoulderLeft"] = euler(-1.12f, armSwing * s, -0.05f)
-                localRot["mShoulderRight"] = euler(1.12f, -armSwing * s, 0.05f)
-                localRot["mElbowLeft"] = euler(-0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, 0.12f)
-                localRot["mElbowRight"] = euler(0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, -0.12f)
-            }
-
-            AvatarMotionPose.SIT, AvatarMotionPose.SIT_GROUND -> {
-                localRot["mTorso"] = euler(0f, 0.06f, 0f)
-                localRot["mHipLeft"] = euler(0.06f, -1.48f, 0.08f)
-                localRot["mHipRight"] = euler(-0.06f, -1.48f, -0.08f)
-                localRot["mKneeLeft"] = euler(0f, if (motion == AvatarMotionPose.SIT_GROUND) 1.85f else 1.45f, 0f)
-                localRot["mKneeRight"] = euler(0f, if (motion == AvatarMotionPose.SIT_GROUND) 1.85f else 1.45f, 0f)
-                localRot["mCollarLeft"] = euler(-0.12f, 0f, 0f)
-                localRot["mCollarRight"] = euler(0.12f, 0f, 0f)
-                localRot["mShoulderLeft"] = euler(-1.05f, -0.22f, -0.08f)
-                localRot["mShoulderRight"] = euler(1.05f, -0.22f, 0.08f)
-                localRot["mElbowLeft"] = euler(-0.12f, -0.55f, 0.20f)
-                localRot["mElbowRight"] = euler(0.12f, -0.55f, -0.20f)
-            }
-
-            AvatarMotionPose.FLY -> {
-                val bob = sin(phaseSeconds * 2.1f)
-                localRot["mPelvis"] = euler(0f, 0.52f, 0f)
-                localRot["mChest"] = euler(0f, -0.15f, 0f)
-                localRot["mHead"] = euler(0f, -0.32f, 0f)
-                localRot["mHipLeft"] = euler(0f, 0.16f + 0.06f * bob, 0f)
-                localRot["mHipRight"] = euler(0f, 0.24f - 0.06f * bob, 0f)
-                localRot["mKneeLeft"] = euler(0f, 0.22f, 0f)
-                localRot["mKneeRight"] = euler(0f, 0.34f, 0f)
-                localRot["mShoulderLeft"] = euler(-0.85f, 0.28f, -0.15f)
-                localRot["mShoulderRight"] = euler(0.85f, 0.28f, 0.15f)
-                localRot["mElbowLeft"] = euler(-0.10f, -0.30f, 0.10f)
-                localRot["mElbowRight"] = euler(0.10f, -0.30f, -0.10f)
-            }
-
-            AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP -> {
-                val bob = sin(phaseSeconds * 2.2f)
-                localRot["mHipLeft"] = euler(0f, -0.22f, 0f)
-                localRot["mHipRight"] = euler(0f, 0.14f, 0f)
-                localRot["mKneeLeft"] = euler(0f, 0.45f, 0f)
-                localRot["mKneeRight"] = euler(0f, 0.28f, 0f)
-                localRot["mShoulderLeft"] = euler(-0.88f, -0.05f, -0.10f)
-                localRot["mShoulderRight"] = euler(0.88f, -0.05f, 0.10f)
-                localRot["mElbowLeft"] = euler(-0.12f, -0.38f, 0.16f)
-                localRot["mElbowRight"] = euler(0.12f, -0.38f, -0.16f)
-            }
-
-            AvatarMotionPose.CROUCH -> {
-                localRot["mTorso"] = euler(0f, 0.25f, 0f)
-                localRot["mHipLeft"] = euler(0f, -0.82f, 0f)
-                localRot["mHipRight"] = euler(0f, -0.82f, 0f)
-                localRot["mKneeLeft"] = euler(0f, 1.42f, 0f)
-                localRot["mKneeRight"] = euler(0f, 1.42f, 0f)
-                localRot["mAnkleLeft"] = euler(0f, -0.58f, 0f)
-                localRot["mAnkleRight"] = euler(0f, -0.58f, 0f)
-                localRot["mShoulderLeft"] = euler(-1.05f, -0.18f, -0.05f)
-                localRot["mShoulderRight"] = euler(1.05f, -0.18f, 0.05f)
-                localRot["mElbowLeft"] = euler(-0.10f, -0.45f, 0.14f)
-                localRot["mElbowRight"] = euler(0.10f, -0.45f, -0.14f)
-            }
-        }
-        return localRot
-    }
-
-    /**
      * Procedural pelvis-height offset for [motion] at [phaseSeconds], scaled by
      * [hScale] (avatar height / [REST_HEIGHT]). The only procedural term that
      * depends on the height scale, so it lives apart from
-     * [proceduralLocalRotations]; the two halves must stay in sync — both are
+     * [writeProceduralLocalRotationsInto]; the two halves must stay in sync — both are
      * the same motion spec, split by what they depend on.
      */
     fun proceduralPelvisOffsetZ(motion: AvatarMotionPose, phaseSeconds: Float, hScale: Float): Float = when (motion) {
@@ -940,7 +836,6 @@ object AvatarRig {
             poserOverrides = emptyMap(),
             collisionPlane = null,
             avatarWorldPos = null,
-            proceduralRotations = null,
             indexedJointPosOverrides = IndexedJointPosOverrides.EMPTY,
         )
     }
@@ -966,7 +861,6 @@ object AvatarRig {
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
         avatarWorldRot: Quat? = null,
-        proceduralRotations: Map<String, Quat>? = null,
         indexedJointPosOverrides: IndexedJointPosOverrides? = null,
         useWorkspaceAnim: Boolean = false,
         pelvisOffsetZ: Float = 0f,
@@ -1185,18 +1079,7 @@ object AvatarRig {
                 localRot[i4 + 2] = 0f
                 localRot[i4 + 3] = 1f
             }
-            if (proceduralRotations != null) {
-                for ((jointName, q) in proceduralRotations) {
-                    val idx = JOINT_INDEX[jointName] ?: continue
-                    val i4 = idx * 4
-                    localRot[i4] = q.x
-                    localRot[i4 + 1] = q.y
-                    localRot[i4 + 2] = q.z
-                    localRot[i4 + 3] = q.w
-                }
-            } else {
-                writeProceduralLocalRotations(motion, phaseSeconds, localRot)
-            }
+            writeProceduralLocalRotations(motion, phaseSeconds, localRot)
 
             // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
             if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
@@ -1632,22 +1515,6 @@ object AvatarRig {
         // Reject stale/uninitialized planes (e.g. default (0,0,1,0) at z=25m) far from leg reach.
         if (kotlin.math.abs(groundLocalZ - defaultSoleZ) > 0.75f * clampedH) return defaultSoleZ
         return groundLocalZ
-    }
-
-    /** Intrinsic Z * Y * X Euler angles (radians) -> unit quaternion. */
-    private fun euler(rx: Float, ry: Float, rz: Float): Quat {
-        val cx = cos(rx * 0.5f)
-        val sx = sin(rx * 0.5f)
-        val cy = cos(ry * 0.5f)
-        val sy = sin(ry * 0.5f)
-        val cz = cos(rz * 0.5f)
-        val sz = sin(rz * 0.5f)
-        return Quat(
-            sx * cy * cz - cx * sy * sz,
-            cx * sy * cz + sx * cy * sz,
-            cx * cy * sz - sx * sy * cz,
-            cx * cy * cz + sx * sy * sz,
-        ).normalized()
     }
 }
 
