@@ -76,6 +76,9 @@
     <string name="dest_offline_grid_oar_runtime_status">시뮬레이터 상태: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">단일 방향 샌드 박스 레이아웃을 묶음</string>
     <string name="dest_offline_grid_oar_title">OAR 세계 국가</string>
+    <string name="dest_offline_grid_pfs_body">프림 지오메트리, PBR 재질, 기능 및 내장 에셋을 보존하는 전체 충실도 .pfs 스튜디오 패키지를 열거나 저장합니다.</string>
+    <string name="dest_offline_grid_pfs_subtitle">자동 저장이 포함된 버전 관리 빌드 패키지</string>
+    <string name="dest_offline_grid_pfs_title">PrimForge 프로젝트 (.pfs)</string>
     <string name="dest_teleport_go">텔레포트</string>
     <string name="dest_teleport_slurl_label">지역, SLurl, 또는 지역/x/y/z</string>
     <string name="dest_transactions_subtitle">실시간 잔액 및 세션 전송 로그</string>
@@ -338,6 +341,10 @@
     <string name="offline_dressing_room_queue_next_login">다음 로그인 시 착용 예약</string>
     <string name="offline_dressing_room_reset_camera_cd">카메라 시점 초기화</string>
     <string name="offline_dressing_room_save_portrait">인물 사진 저장</string>
+    <string name="offline_grid_pfs_open_btn">.pfs 열기</string>
+    <string name="offline_grid_pfs_recover_btn">자동 저장 복구</string>
+    <string name="offline_grid_pfs_recovery_available">커밋되지 않은 자동 저장 또는 실행 취소 저널이 감지되었습니다.</string>
+    <string name="offline_grid_pfs_save_btn">.pfs 저장</string>
     <string name="offline_hub_accounts_label">계정</string>
     <string name="offline_hub_chat_all_channel">전체 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">모든 채널</string>
@@ -935,6 +942,10 @@
     <string name="shell_dest_oar_open_failed">대상 OAR 파일을 열 수 없습니다</string>
     <string name="shell_dest_password_reset_failed">비밀번호 재설정 실패: %1$s</string>
     <string name="shell_dest_password_updated">%1$s의 비밀번호가 업데이트되었습니다.</string>
+    <string name="shell_dest_pfs_failed">프로젝트 작업 실패: %1$s</string>
+    <string name="shell_dest_pfs_opened">%1$s 열림 (프림: %2$d, 에셋: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">프로젝트 복구됨 (프림: %1$d, 저널: %2$d)</string>
+    <string name="shell_dest_pfs_saved">.pfs 패키지 저장됨 (프림: %1$d, 크기: %2$s)</string>
     <string name="shell_dest_unknown_error">알 수 없는 오류</string>
     <string name="shell_dev_3d_hud_active_subtitle">월드 화면에 플로팅 3D 검사 오버레이 활성</string>
     <string name="shell_dev_3d_hud_disabled_summary">비활성화 — 월드 화면에서 3D 오브젝트 검사기, 레이어 분리 필터 및 자가 진단 HUD를 숨깁니다.</string>
@@ -1027,6 +1038,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
     <string name="shell_login_add_custom_grid_2">사용자 정의 그리드 추가</string>
+    <string name="shell_login_add_custom_tile">+ 사용자 지정</string>
     <string name="shell_login_add_grid">그리드 추가</string>
     <string name="shell_login_add_grid_failed_error">사용자 지정 그리드를 추가할 수 없습니다</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · 그리드 액세스</string>
@@ -1070,6 +1082,7 @@
     <string name="shell_login_create_account">계정 만들기</string>
     <string name="shell_login_crt_off">CRT:꺼짐</string>
     <string name="shell_login_crt_on">CRT:켜짐</string>
+    <string name="shell_login_custom_profile">— 사용자 지정 프로필 —</string>
     <string name="shell_login_custom_region_or_slurl">사용자 정의 지역 또는 SLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID의 장점</string>
     <string name="shell_login_delete_grid_cd">%1$s 삭제</string>
@@ -1104,6 +1117,8 @@
     <string name="shell_login_mfa_optional_label">인증 코드(선택)</string>
     <string name="shell_login_mfa_required_label">인증 코드(필수)</string>
     <string name="shell_login_mfa_wait_next_code">인증 앱에서 다음 6자리 코드가 생성될 때까지 기다린 후 다시 시도하세요.</string>
+    <string name="shell_login_mode_grid">그리드 로그인</string>
+    <string name="shell_login_mode_offline">오프라인</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
@@ -1124,6 +1139,7 @@
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>
     <string name="shell_login_remove_account_cd">저장된 계정 %1$s 삭제</string>
+    <string name="shell_login_remove_profile">제거</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
     <string name="shell_login_saved_accounts">계정 저장</string>
