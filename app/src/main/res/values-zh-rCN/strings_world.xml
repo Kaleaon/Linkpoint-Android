@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">编辑例程</string>
     <string name="automation_builder_new_title">新建例程</string>
     <string name="automation_builtin_routines_heading">内置例程</string>
+    <string name="automation_camera_preset_reset">重置</string>
     <string name="automation_cancel_button">取消</string>
     <string name="automation_cancel_edit_button">取消编辑</string>
     <string name="automation_cooldown_section_title">冷却时间</string>
@@ -2661,6 +2662,7 @@
     <string name="world_quick_prefs_property_lines">地块边界线</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_sky_lighting">天空与光照</string>
+    <string name="world_quick_prefs_sky_preset_custom">自定义</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">黄金时刻</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">午夜</string>

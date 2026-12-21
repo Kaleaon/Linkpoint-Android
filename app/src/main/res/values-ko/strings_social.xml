@@ -1002,6 +1002,7 @@
     <string name="social_presence_status_chip_action">접속 상태 %1$s. 탭하여 변경하세요.</string>
     <string name="social_presence_status_chip_action_auto_response">접속 상태 %1$s, 자동 응답 활성. 탭하여 변경.</string>
     <string name="social_presence_status_section">접속 상태</string>
+    <string name="social_profile_action_im">메시지</string>
     <string name="social_profile_add_pick_here">현재 위치에 추천 장소 추가</string>
     <string name="social_profile_born_on">가입일: %1$s</string>
     <string name="social_profile_card_groups">그룹</string>

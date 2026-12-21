@@ -871,15 +871,7 @@ private fun PhototoolsEnvironmentTabContent(
         modifier = Modifier.selectableGroup(),
         horizontalSpacing = 6.dp,
     ) {
-        for (
-        (preset, presetLabelRes) in listOf(
-            "Region" to R.string.world_quick_prefs_sky_preset_region,
-            "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-            "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-            "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-            "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-        )
-        ) {
+        for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
             ThemedChip(
                 selected = skyState.activeAssetId == null && skyState.activePreset == preset,
                 enabled = !envLockedByRlva,
@@ -912,7 +904,7 @@ private fun PhototoolsEnvironmentTabContent(
                         }
                     }
                 },
-                label = { Text(stringResource(presetLabelRes)) },
+                label = { Text(stringResource(skyPresetLabelRes(preset))) },
                 modifier = Modifier.testTag("phototools_eep_${preset.lowercase().replace(' ', '_')}"),
             )
         }

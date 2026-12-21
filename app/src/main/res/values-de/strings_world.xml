@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Routine bearbeiten</string>
     <string name="automation_builder_new_title">Neue Routine</string>
     <string name="automation_builtin_routines_heading">Integrierte Routinen</string>
+    <string name="automation_camera_preset_reset">Zurücksetzen</string>
     <string name="automation_cancel_button">Abbrechen</string>
     <string name="automation_cancel_edit_button">Bearbeitung abbrechen</string>
     <string name="automation_cooldown_section_title">Abklingzeit</string>
@@ -2742,6 +2743,7 @@
     <string name="world_quick_prefs_property_lines">Grundstücksgrenzen</string>
     <string name="world_quick_prefs_reset_0_00m">Zurücksetzen 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Himmel &amp; Beleuchtung</string>
+    <string name="world_quick_prefs_sky_preset_custom">Benutzerdefiniert</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Goldene Stunde</string>
     <string name="world_quick_prefs_sky_preset_midday">Mittag</string>
     <string name="world_quick_prefs_sky_preset_midnight">Mitternacht</string>

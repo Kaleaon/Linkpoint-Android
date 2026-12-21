@@ -1149,6 +1149,7 @@
     <string name="social_presence_status_chip_action">Статус присутствия: %1$s. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_chip_action_auto_response">Статус присутствия %1$s, автоответчик активен. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_section">Статус присутствия</string>
+    <string name="social_profile_action_im">ЛС</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
     <string name="social_profile_born_on">Дата регистрации: %1$s</string>
     <string name="social_profile_card_groups">Группы</string>

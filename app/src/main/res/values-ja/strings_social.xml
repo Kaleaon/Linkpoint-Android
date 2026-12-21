@@ -1002,6 +1002,7 @@
     <string name="social_presence_status_chip_action">プレゼンス状態: %1$s。タップして変更。</string>
     <string name="social_presence_status_chip_action_auto_response">プレゼンス状態 %1$s、自動返信が有効。タップして変更。</string>
     <string name="social_presence_status_section">プレゼンス状態</string>
+    <string name="social_profile_action_im">メッセージ</string>
     <string name="social_profile_add_pick_here">現在地をピックに追加</string>
     <string name="social_profile_born_on">登録日: %1$s</string>
     <string name="social_profile_card_groups">グループ</string>

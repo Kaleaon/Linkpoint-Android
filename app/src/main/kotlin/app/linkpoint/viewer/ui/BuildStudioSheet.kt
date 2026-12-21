@@ -3285,12 +3285,16 @@ private fun BuildStudioPermissionsTab(
     val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
     val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
 
+    val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
+    val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
+    val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val ownerSummary =
         buildList {
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
-        }.ifEmpty { listOf("None") }.joinToString(" · ")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add(permModifyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add(permCopyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
+        }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
 
     ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
     Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)

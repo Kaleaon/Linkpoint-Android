@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">تعديل الروتين</string>
     <string name="automation_builder_new_title">روتين جديد</string>
     <string name="automation_builtin_routines_heading">الروتين المدمج</string>
+    <string name="automation_camera_preset_reset">إعادة تعيين</string>
     <string name="automation_cancel_button">إلغاء</string>
     <string name="automation_cancel_edit_button">إلغاء التعديل</string>
     <string name="automation_cooldown_section_title">فترة التهدئة</string>
@@ -3066,6 +3067,7 @@
     <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
+    <string name="world_quick_prefs_sky_preset_custom">مخصص</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">الساعة الذهبية</string>
     <string name="world_quick_prefs_sky_preset_midday">منتصف النهار</string>
     <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>

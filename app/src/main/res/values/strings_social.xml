@@ -1054,6 +1054,7 @@
     <string name="social_presence_status_chip_action">Presence status %1$s. Tap to change.</string>
     <string name="social_presence_status_chip_action_auto_response">Presence status %1$s, auto-response active. Tap to change.</string>
     <string name="social_presence_status_section">Presence Status</string>
+    <string name="social_profile_action_im">IM</string>
     <string name="social_profile_add_pick_here">Add Pick at Current Location</string>
     <string name="social_profile_born_on">Born: %1$s</string>
     <string name="social_profile_card_groups">Groups</string>

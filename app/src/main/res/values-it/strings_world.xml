@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Modifica routine</string>
     <string name="automation_builder_new_title">Nuova routine</string>
     <string name="automation_builtin_routines_heading">Routine integrate</string>
+    <string name="automation_camera_preset_reset">Ripristina</string>
     <string name="automation_cancel_button">Chiudi</string>
     <string name="automation_cancel_edit_button">Annulla modifica</string>
     <string name="automation_cooldown_section_title">Tempo di attesa</string>
@@ -2823,6 +2824,7 @@
     <string name="world_quick_prefs_property_lines">Confini proprietà</string>
     <string name="world_quick_prefs_reset_0_00m">Reimposta 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Cielo e illuminazione</string>
+    <string name="world_quick_prefs_sky_preset_custom">Personalizzato</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Ora d\'oro</string>
     <string name="world_quick_prefs_sky_preset_midday">Mezzogiorno</string>
     <string name="world_quick_prefs_sky_preset_midnight">Mezzanotte</string>

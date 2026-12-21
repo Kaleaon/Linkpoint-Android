@@ -1247,6 +1247,7 @@
     <string name="social_presence_status_chip_action">حالة الحضور %1$s. اضغط للتغيير.</string>
     <string name="social_presence_status_chip_action_auto_response">حالة الحضور %1$s، الرد التلقائي نشط. انقر للتغيير.</string>
     <string name="social_presence_status_section">حالة الحضور</string>
+    <string name="social_profile_action_im">رسالة فورية</string>
     <string name="social_profile_add_pick_here">إضافة مكان مميز في الموقع الحالي</string>
     <string name="social_profile_born_on">تاريخ التسجيل: %1$s</string>
     <string name="social_profile_card_groups">المجموعات</string>

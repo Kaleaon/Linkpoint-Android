@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">루틴 편집</string>
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
+    <string name="automation_camera_preset_reset">초기화</string>
     <string name="automation_cancel_button">취소</string>
     <string name="automation_cancel_edit_button">편집 취소</string>
     <string name="automation_cooldown_section_title">재실행 대기 시간</string>
@@ -2661,6 +2662,7 @@
     <string name="world_quick_prefs_property_lines">구획 경계선</string>
     <string name="world_quick_prefs_reset_0_00m">리셋 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">하늘 및 조명</string>
+    <string name="world_quick_prefs_sky_preset_custom">사용자 지정</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">골든 아워</string>
     <string name="world_quick_prefs_sky_preset_midday">정오</string>
     <string name="world_quick_prefs_sky_preset_midnight">자정</string>
