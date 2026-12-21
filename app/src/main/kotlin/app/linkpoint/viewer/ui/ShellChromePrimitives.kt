@@ -593,6 +593,7 @@ internal data class ShellChromeState(
     val subtitle: String,
     val balance: String,
     val isWide: Boolean,
+    val isCompactHeight: Boolean = false,
     val snack: SnackbarHostState,
     val host: ViewerHost,
     val destinationBadges: Map<NavDestination, Int> = emptyMap(),
