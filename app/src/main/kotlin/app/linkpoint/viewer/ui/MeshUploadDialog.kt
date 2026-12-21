@@ -2142,7 +2142,7 @@ private fun UploadStudioSharedSourceBanner(
     }
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = cs.primaryContainer.copy(alpha = 0.18f),
+        color = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -2504,7 +2504,7 @@ internal fun SharedImageBatchQueueStrip(
                         else -> cs.outlineVariant
                     }
                     val bgColor = when {
-                        isSelected -> cs.primaryContainer.copy(alpha = 0.22f)
+                        isSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
                         item.status == QueuedUploadStatus.SKIPPED -> cs.surfaceContainerHighest.copy(alpha = 0.5f)
                         else -> cs.surfaceContainer
                     }

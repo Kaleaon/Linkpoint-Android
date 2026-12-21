@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:ca15325624eb4614f0f03fe77f4483b21fd33cb0c0468327a6f9da665cdcde02",
+  "contentHash": "sha256:c0536cd2af3092d715a1d660d3236703a6a3f68c53813008f312e83af083920a",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -228,10 +228,10 @@
     },
     {
       "name": "MAC_AQUA",
-      "surfaceTreatment": "GLOSS",
+      "surfaceTreatment": "AQUA_PORCELAIN",
       "webCardLook": "soft",
       "requiresExplicitControlBranch": true,
-      "description": "Classic Mac Aqua glossy titlebar and pill control chrome."
+      "description": "Classic Mac Aqua brushed porcelain containers with pinstripe titlebar and gel pill chrome."
     },
     {
       "name": "ORBITAL_HUD",
@@ -493,15 +493,21 @@
     },
     {
       "name": "GLOSS",
-      "webCardLooks": ["gloss", "soft"],
+      "webCardLooks": ["gloss"],
       "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
-      "description": "Curved wet-glass specular horizon surface matching gloss/soft in docs/shared/look.js."
+      "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
     },
     {
       "name": "FROSTED",
       "webCardLooks": ["frosted", "soft"],
       "shaderId": "REFRACTIVE_GLASS_AGSL",
       "description": "Translucent frosted refractive glass surface matching frosted/soft in docs/shared/look.js."
+    },
+    {
+      "name": "AQUA_PORCELAIN",
+      "webCardLooks": ["soft"],
+      "shaderId": null,
+      "description": "Opaque Mac OS Aqua brushed porcelain sheen with preserved elevated shadows matching soft in docs/shared/look.js."
     }
   ],
   "accessibilityGuardrails": {
