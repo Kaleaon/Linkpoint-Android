@@ -1616,6 +1616,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">Asigna un grupo a esta parcela antes de habilitar el acceso de grupo.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">Permite a los miembros del grupo de la parcela entrar sin restricciones.</string>
     <string name="settings_parcel_admin_allowed">Permitidos (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">Se solicitó añadir a %1$s a la lista permitida.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica un cepillo de terreno Second Life ModifyLand centrado en las coordenadas actuales de tu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplicar el cepillo %1$s aquí</string>
     <string name="settings_parcel_admin_apply_permissions">Aplicar permisos</string>
@@ -1639,6 +1640,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">Bloquear a %1$s de esta parcela</string>
     <string name="settings_parcel_admin_ban_duration_temporary">Temporal</string>
     <string name="settings_parcel_admin_ban_duration_title">Duración del bloqueo</string>
+    <string name="settings_parcel_admin_ban_requested">Se solicitó añadir al residente a la lista de baneados.</string>
+    <string name="settings_parcel_admin_ban_requested_named">Se solicitó añadir a %1$s a la lista de baneados.</string>
     <string name="settings_parcel_admin_ban_resident">Vetar residente</string>
     <string name="settings_parcel_admin_banned">Vetados (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">Grande</string>

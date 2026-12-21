@@ -1616,6 +1616,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">Assignez un groupe à cette parcelle avant d\'activer l\'accès au groupe.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">Autorise les membres du groupe de la parcelle à entrer sans restriction.</string>
     <string name="settings_parcel_admin_allowed">Autorisé (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">Demande d\'ajout de %1$s à la liste autorisée.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applique une brosse de terrain Second Life Modifly centrée sur les coordonnées actuelles de votre avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Appliquer la brosse %1$s ici</string>
     <string name="settings_parcel_admin_apply_permissions">Appliquer les autorisations</string>
@@ -1639,6 +1640,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">Bannir %1$s de cette parcelle</string>
     <string name="settings_parcel_admin_ban_duration_temporary">Temporaire</string>
     <string name="settings_parcel_admin_ban_duration_title">Durée du bannissement</string>
+    <string name="settings_parcel_admin_ban_requested">Demande d\'ajout du résident à la liste d\'interdiction.</string>
+    <string name="settings_parcel_admin_ban_requested_named">Demande d\'ajout de %1$s à la liste d\'interdiction.</string>
     <string name="settings_parcel_admin_ban_resident">Interdit de résidence</string>
     <string name="settings_parcel_admin_banned">Interdit (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">Grand</string>

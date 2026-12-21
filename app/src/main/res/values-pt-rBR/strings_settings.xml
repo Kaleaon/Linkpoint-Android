@@ -1616,6 +1616,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">Atribua um grupo a este terreno antes de ativar o acesso de grupo.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">Permite que membros do grupo do terreno entrem sem restrições.</string>
     <string name="settings_parcel_admin_allowed">Permitido (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">Solicitado adicionar %1$s à lista permitida.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica uma escova de terreno Second Life ModifyLand centrada nas coordenadas atuais do seu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplique o Pincel %1$s aqui.</string>
     <string name="settings_parcel_admin_apply_permissions">Aplique Permissões</string>
@@ -1639,6 +1640,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">Banir %1$s deste terreno</string>
     <string name="settings_parcel_admin_ban_duration_temporary">Temporário</string>
     <string name="settings_parcel_admin_ban_duration_title">Duração do banimento</string>
+    <string name="settings_parcel_admin_ban_requested">Solicitado adicionar residente à lista de banidos.</string>
+    <string name="settings_parcel_admin_ban_requested_named">Solicitado adicionar %1$s à lista de banidos.</string>
     <string name="settings_parcel_admin_ban_resident">Ban Residente.</string>
     <string name="settings_parcel_admin_banned">Banido (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">Grande</string>

@@ -1742,6 +1742,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">عيّن مجموعة لهذه القطعة قبل تفعيل وصول المجموعة.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">السماح لأعضاء مجموعة القطعة بالدخول دون قيود.</string>
     <string name="settings_parcel_admin_allowed">المسموح لهم (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">تم طلب إضافة %1$s إلى قائمة المسموح لهم.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">يَبْدو a ثانية الحياةِ مُحَوّلَ الأرضِ فرشّطَ على إحداثياتِ أباتارِكَ الحاليةِ.</string>
     <string name="settings_parcel_admin_apply_brush_here">تطبيق فرشاة %1$s هنا</string>
     <string name="settings_parcel_admin_apply_permissions">الطلبات</string>
@@ -1765,6 +1766,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">حظر %1$s من هذه القطعة</string>
     <string name="settings_parcel_admin_ban_duration_temporary">مؤقت</string>
     <string name="settings_parcel_admin_ban_duration_title">مدة الحظر</string>
+    <string name="settings_parcel_admin_ban_requested">تم طلب إضافة المقيم إلى قائمة الحظر.</string>
+    <string name="settings_parcel_admin_ban_requested_named">تم طلب إضافة %1$s إلى قائمة الحظر.</string>
     <string name="settings_parcel_admin_ban_resident">حظر المقيم</string>
     <string name="settings_parcel_admin_banned">موزَّع (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">كبير</string>

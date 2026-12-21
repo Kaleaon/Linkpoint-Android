@@ -1574,6 +1574,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">Weisen Sie dieser Parzelle zuerst eine Gruppe zu, bevor Sie den Gruppenzugang aktivieren.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">Erlaubt Mitgliedern der Parzellengruppe den uneingeschränkten Zutritt.</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">Hinzufügen von %1$s zur Erlaubnisliste angefordert.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>
     <string name="settings_parcel_admin_apply_permissions">Bewerben Sie Berechtigungen</string>
@@ -1597,6 +1598,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">%1$s von dieser Parzelle sperren</string>
     <string name="settings_parcel_admin_ban_duration_temporary">Vorübergehend</string>
     <string name="settings_parcel_admin_ban_duration_title">Sperrdauer</string>
+    <string name="settings_parcel_admin_ban_requested">Hinzufügen des Bewohners zur Bannliste angefordert.</string>
+    <string name="settings_parcel_admin_ban_requested_named">Hinzufügen von %1$s zur Bannliste angefordert.</string>
     <string name="settings_parcel_admin_ban_resident">Bannbewohner</string>
     <string name="settings_parcel_admin_banned">Verbannt (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">Groß</string>
