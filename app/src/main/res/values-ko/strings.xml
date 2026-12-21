@@ -1012,6 +1012,7 @@
     <string name="core_notice_library_folder_read_only">라이브러리 폴더는 읽기 전용입니다.</string>
     <string name="core_notice_library_folder_read_only_named">라이브러리 폴더 %1$s은(는) 읽기 전용입니다.</string>
     <string name="core_notice_library_item_add_object">라이브러리 항목은 오브젝트에 직접 추가할 수 없습니다. 먼저 인벤토리로 복사하세요.</string>
+    <string name="core_notice_library_item_create_link">라이브러리 항목에 대한 링크를 만들 수 없습니다.</string>
     <string name="core_notice_library_item_delete">라이브러리에서 항목을 삭제할 수 없습니다.</string>
     <string name="core_notice_library_item_modify">라이브러리의 항목은 수정할 수 없습니다.</string>
     <string name="core_notice_library_item_move">라이브러리에서 항목을 이동할 수 없습니다.</string>
@@ -1173,12 +1174,31 @@
     <string name="dest_transactions_title">L$ 거래</string>
     <string name="dev_open_grid_console">그리드 텔레메트리 콘솔 열기</string>
     <string name="dev_open_offline_grid">오픈 오프라인 그리드 Sandbox</string>
+    <string name="diagnostics_active_agents_label">활성 에이전트</string>
+    <string name="diagnostics_active_scripts_label">활성 스크립트</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_copy_telemetry">텔레메트리 스냅샷 복사</string>
+    <string name="diagnostics_frame_time_label">프레임 시간</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
+    <string name="diagnostics_network_panel_subtitle">UDP 대역폭 및 시뮬레이터 호스트</string>
+    <string name="diagnostics_network_panel_title">네트워크 및 프로토콜 스택</string>
     <string name="diagnostics_packet_loss_label">패킷 손실</string>
+    <string name="diagnostics_packet_loss_meter_cd">패킷 손실: %1$s, 목표 %2$s%% 이하</string>
+    <string name="diagnostics_packet_loss_target">목표: ≤ %1$s%%</string>
+    <string name="diagnostics_physics_fps_label">물리 FPS</string>
+    <string name="diagnostics_physics_panel_subtitle">리전 물리, 스크립트 및 용량</string>
+    <string name="diagnostics_physics_panel_title">시뮬레이터 및 물리 엔진</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
+    <string name="diagnostics_ping_rtt_meter_cd">핑 RTT: %1$s, 목표 %2$s ms 이하</string>
+    <string name="diagnostics_ping_rtt_target">목표: ≤ %1$s ms</string>
+    <string name="diagnostics_prim_meter_cd">리전 프림 사용량: %1$s</string>
+    <string name="diagnostics_region_prims_label">리전 프림</string>
+    <string name="diagnostics_region_product_label">리전 제품</string>
+    <string name="diagnostics_script_frame_time_label">스크립트 프레임 시간</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
+    <string name="diagnostics_sim_fps_meter_cd">시뮬레이터 FPS: %1$s / %2$s</string>
+    <string name="diagnostics_sim_fps_target">목표: %1$s FPS</string>
+    <string name="diagnostics_sim_host_label">시뮬레이터 호스트</string>
     <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
     <string name="diagnostics_telemetry_age_days">%1$d일 전</string>
     <string name="diagnostics_telemetry_age_hours">%1$d시간 전</string>
@@ -1194,6 +1214,10 @@
     <string name="diagnostics_telemetry_subtitle_stale">오래된 데이터(마지막 측정값) · 업데이트 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">오래된 데이터(마지막 측정값) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">시간 지연율</string>
+    <string name="diagnostics_time_dilation_meter_cd">시간 지연: %1$s, 목표 %2$s</string>
+    <string name="diagnostics_time_dilation_target">목표: %1$s</string>
+    <string name="diagnostics_udp_inbound_label">UDP 수신</string>
+    <string name="diagnostics_udp_outbound_label">UDP 송신</string>
     <string name="enum_abuse_report_category_age_adult_on_teen">연령 &gt; 청소년 Second Life의 성인 거주자</string>
     <string name="enum_abuse_report_category_age_play">연령 &gt; 연령 역할극</string>
     <string name="enum_abuse_report_category_assault_combat_sandbox">폭행 &gt; 전투 샌드박스 / 비안전 구역</string>
@@ -2874,6 +2898,7 @@
         <item quantity="other">대화 %1$d개</item>
     </plurals>
     <string name="notif_dialog_message_fallback">스크립트 메뉴가 응답을 기다리는 중</string>
+    <string name="notif_direct_reply_blocked_text">답장이 전송되지 않았습니다 — 개인정보 보호 실드 또는 RLVa에 의해 차단되었습니다.</string>
     <string name="notif_direct_reply_disconnected_action">연결하기</string>
     <string name="notif_direct_reply_disconnected_text">대답은 전송되지 않습니다 - 분리. 다시 연결 탭.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -3507,11 +3532,19 @@
     <string name="quick_routine_safety_check_step_1">아바타 및 RLVa 상태</string>
     <string name="quick_routine_safety_check_step_2">주변 아바타 스캔</string>
     <string name="quick_routine_safety_check_summary">이동 중지, RLVa 상태 확인 및 주변 아바타 스캔</string>
+    <string name="quick_routine_status_blocked_tool">차단됨: 빠른 루틴은 월드 제작 또는 제한된 도구 \'%1$s\'을(를) 실행할 수 없습니다.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 완료(%2$d단계)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">긴급 킬 스위치에 의해 중지됨</string>
+    <string name="quick_routine_status_stopped_by_user">사용자가 중지함</string>
     <string name="quick_routine_stealth_away_name">은밀한 자리 비움</string>
     <string name="quick_routine_stealth_away_step_0">이동 중지</string>
     <string name="quick_routine_stealth_away_step_1">자리 비움 상태</string>
     <string name="quick_routine_stealth_away_step_2">포즈 초기화</string>
     <string name="quick_routine_stealth_away_summary">이동 중지, 자리 비움 설정 및 아바타 포즈 초기화</string>
+    <string name="quick_routine_trigger_source_nfc">NFC 태그</string>
+    <string name="quick_routine_trigger_source_uri">URI 링크</string>
     <string name="quick_routines_cancelled_banner">%1$s 중지됨 (%2$s)</string>
     <string name="quick_routines_dismiss_button">닫기</string>
     <string name="quick_routines_failed_banner">%1$s이(가) %2$d단계(%3$s)에서 실패함: %4$s</string>
@@ -5038,6 +5071,19 @@
     <string name="settings_outfits_status_deleted_outfit">의상 \"%1$s\"을(를) 삭제했습니다</string>
     <string name="settings_outfits_status_removed_outfit">%1$s을(를) 제거했습니다</string>
     <string name="settings_outfits_status_renamed_outfit">의상 이름을 \"%1$s\"(으)로 변경했습니다</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">사라짐 시간</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="other">%1$d초</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">꺼짐 — 가까운 아바타만 머리 위 채팅 말풍선을 표시합니다</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">켜짐 — 말하는 월드 오브젝트에도 서서히 사라지는 말풍선을 표시합니다</string>
+    <string name="settings_overhead_chat_bubbles_object_title">스크립트 오브젝트 채팅 말풍선 표시</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">말풍선 불투명도</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">월드 내 말풍선 투명도를 40%에서 100% 사이로 조절합니다</string>
+    <string name="settings_overhead_chat_bubbles_section_title">월드 내 머리 위 채팅 말풍선</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">꺼짐 — 근처 로컬 채팅이 채팅 시트에만 표시됩니다</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">켜짐 — 3D 장면에서 말하는 아바타 머리 위에 말풍선이 표시됩니다(Android 알림 버블과 별도)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">머리 위 채팅 말풍선 표시</string>
     <string name="settings_panel_category_appearance">외관</string>
     <string name="settings_panel_category_connectivity">연결</string>
     <string name="settings_panel_category_controls">조작</string>
@@ -5884,32 +5930,42 @@
     <string name="shell_mcp_state_halted">중지됨</string>
     <string name="shell_more_a_compact_single_region_opensim">지형, 오브젝트, 로컬 채팅 및 기본 인벤토리를 갖춘 소형 단일 리전 OpenSim 호환 샌드박스입니다. 주민 이름과 인벤토리 ID는 이 기기에 저장됩니다. 시작한 후 로그인 화면에서 기기 내 로컬 리전을 선택하세요. 이 초기 런타임에서는 공용 인터넷 호스팅, 스크립트 및 물리 엔진을 사용할 수 없습니다.</string>
     <string name="shell_more_access">오시는 길</string>
-    <string name="shell_more_add_block">블록 추가</string>
     <string name="shell_more_add_link">관련 링크</string>
     <string name="shell_more_add_this_login_url_as">이 로그인 URL을 Linkpoint를 방문에 사용자 정의 그리드로 추가하면 초대 코드를 암호로 사용합니다. 공유 코드가있는 사람은 주민 이름을 선택할 수 있습니다. 신뢰할 수있는 Wi-Fi 만 사용하십시오. 트래픽은 암호화되지 않습니다.</string>
     <string name="shell_more_add_to_block_list">블록 리스트에 추가하기</string>
     <string name="shell_more_back_cd">뒤로</string>
     <string name="shell_more_block">팟캐스트</string>
+    <string name="shell_more_block_copy_uuid_cd">UUID %1$s 복사</string>
+    <string name="shell_more_block_cta_object">오브젝트 차단</string>
+    <string name="shell_more_block_cta_resident">주민 차단</string>
+    <string name="shell_more_block_cta_sound">사운드 차단</string>
     <string name="shell_more_block_error_empty_name">차단할 이름을 입력하세요.</string>
     <string name="shell_more_block_error_invalid_uuid">유효한 비영 UUID를 입력하세요.</string>
     <string name="shell_more_block_error_select_object">주변 오브젝트를 선택하거나 유효한 비영 UUID를 입력하세요.</string>
     <string name="shell_more_block_error_select_resident">주민을 선택하거나 유효한 비영 UUID를 입력하세요.</string>
     <string name="shell_more_block_error_self">자기 자신을 차단할 수 없습니다.</string>
     <string name="shell_more_block_exact_name">정확한 오브젝트/주민 이름</string>
+    <string name="shell_more_block_manager_title">차단 및 음소거 관리자</string>
     <string name="shell_more_block_no_objects">일치하는 주변 오브젝트가 없습니다. 아래에 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_no_residents">일치하는 주민이 없습니다. 아래에 이름 또는 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_search_objects">주변 오브젝트 검색</string>
     <string name="shell_more_block_search_residents">주민 검색</string>
+    <string name="shell_more_block_sound_name_optional">사운드 이름(선택 사항)</string>
+    <string name="shell_more_block_sound_type">사운드</string>
+    <string name="shell_more_block_sound_uuid_label">사운드 UUID</string>
+    <string name="shell_more_block_summary_counts">전체: %1$d · 주민: %2$d · 오브젝트: %3$d · 사운드: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">차단된 UUID</string>
     <string name="shell_more_block_uuid_optional">UUID (선택 사항)</string>
     <string name="shell_more_contact_deleted_undo">삭제 된 접촉 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">컨트롤러: L-Stick 이동 · R-Stick 카메라 · 점프 %1$s · 비행 %2$s</string>
     <string name="shell_more_copy">복사</string>
     <string name="shell_more_create_and_share_ics">생성 및 공유 .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">개발자 설정 (3D HUD : %1$s · 로그 내보내기 : %2$s · 퍼프 : %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">필터 블록 주민 및 개체</string>
+    <string name="shell_more_filter_blocked_residents_objects">차단된 주민, 오브젝트 및 사운드 필터링</string>
     <string name="shell_more_invite_code">Invite 부호: %1$s</string>
     <string name="shell_more_length_in_minutes">분에 있는 길이</string>
     <string name="shell_more_links">링크</string>
+    <string name="shell_more_mute_all_channels_off">모든 음소거 채널이 꺼져 있습니다. 채널을 다시 켜거나 차단을 해제하기 전까지 실질적으로 음소거가 해제된 상태입니다.</string>
     <string name="shell_more_mute_flag_particles">파티클</string>
     <string name="shell_more_mute_flag_sounds">소리</string>
     <string name="shell_more_mute_flag_text">텍스트</string>
@@ -9152,6 +9208,22 @@
     <string name="world_grief_guard_action_restore">복원</string>
     <string name="world_grief_guard_action_turn_off">끄기</string>
     <string name="world_grief_guard_action_undo">실행 취소</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">부착물 %1$s개</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s (부착물 %2$s개)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">스프라이트 %1$s개</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">스프라이트 %1$s개 (한도의 %2$s%%)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">%1$s회 재생/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s초</string>
     <string name="world_grief_guard_incidents_empty">이 세션에서 자동 격리된 항목이 없습니다.</string>
     <string name="world_grief_guard_incidents_header">감지된 사건 (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">파티클 끔, 3D 오디오 음소거, 주변 아바타 단순화</string>

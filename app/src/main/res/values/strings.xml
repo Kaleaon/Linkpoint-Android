@@ -1050,6 +1050,7 @@
     <string name="core_notice_library_folder_read_only">Library folders are read-only.</string>
     <string name="core_notice_library_folder_read_only_named">Library folder %1$s is read-only.</string>
     <string name="core_notice_library_item_add_object">Cannot add Library items directly to an object. Copy to your inventory first.</string>
+    <string name="core_notice_library_item_create_link">Cannot create links to Library items.</string>
     <string name="core_notice_library_item_delete">Cannot delete items from Library.</string>
     <string name="core_notice_library_item_modify">Cannot modify items in Library.</string>
     <string name="core_notice_library_item_move">Cannot move items out of Library.</string>
@@ -1220,12 +1221,31 @@
     <string name="dest_transactions_title">L$ Transactions</string>
     <string name="dev_open_grid_console">Open Grid Telemetry Console</string>
     <string name="dev_open_offline_grid">Open Offline Grid Sandbox</string>
+    <string name="diagnostics_active_agents_label">Active agents</string>
+    <string name="diagnostics_active_scripts_label">Active scripts</string>
     <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
+    <string name="diagnostics_frame_time_label">Frame time</string>
     <string name="diagnostics_live_telemetry_title">Live Simulator Telemetry</string>
+    <string name="diagnostics_network_panel_subtitle">UDP circuit throughput &amp; simulator host</string>
+    <string name="diagnostics_network_panel_title">Network &amp; Protocol Stack</string>
     <string name="diagnostics_packet_loss_label">Packet Loss</string>
+    <string name="diagnostics_packet_loss_meter_cd">Packet loss: %1$s, target %2$s%% or less</string>
+    <string name="diagnostics_packet_loss_target">Target: ≤ %1$s%%</string>
+    <string name="diagnostics_physics_fps_label">Physics FPS</string>
+    <string name="diagnostics_physics_panel_subtitle">Region physics, scripts &amp; capacity</string>
+    <string name="diagnostics_physics_panel_title">Simulator &amp; Physics Engine</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
+    <string name="diagnostics_ping_rtt_meter_cd">Ping RTT: %1$s, target %2$s ms or less</string>
+    <string name="diagnostics_ping_rtt_target">Target: ≤ %1$s ms</string>
+    <string name="diagnostics_prim_meter_cd">Region prim usage: %1$s</string>
+    <string name="diagnostics_region_prims_label">Region prims</string>
+    <string name="diagnostics_region_product_label">Region product</string>
+    <string name="diagnostics_script_frame_time_label">Script frame time</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
+    <string name="diagnostics_sim_fps_meter_cd">Simulator FPS: %1$s of %2$s</string>
+    <string name="diagnostics_sim_fps_target">Target: %1$s FPS</string>
+    <string name="diagnostics_sim_host_label">Simulator host</string>
     <string name="diagnostics_system_info_copied">Copied system info to clipboard.</string>
     <string name="diagnostics_telemetry_age_days">%1$dd ago</string>
     <string name="diagnostics_telemetry_age_hours">%1$dh ago</string>
@@ -1241,6 +1261,10 @@
     <string name="diagnostics_telemetry_subtitle_stale">Stale (last known) · Updated %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Stale (last known) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">Time Dilation</string>
+    <string name="diagnostics_time_dilation_meter_cd">Time dilation: %1$s, target %2$s</string>
+    <string name="diagnostics_time_dilation_target">Target: %1$s</string>
+    <string name="diagnostics_udp_inbound_label">UDP inbound</string>
+    <string name="diagnostics_udp_outbound_label">UDP outbound</string>
     <string name="enum_abuse_report_category_age_adult_on_teen">Age &gt; Adult resident on Teen Second Life</string>
     <string name="enum_abuse_report_category_age_play">Age &gt; Age play</string>
     <string name="enum_abuse_report_category_assault_combat_sandbox">Assault &gt; Combat Sandbox / Unsafe Area</string>
@@ -2970,6 +2994,7 @@
         <item quantity="other">%1$d conversations</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Script menu awaiting response</string>
+    <string name="notif_direct_reply_blocked_text">Reply not sent — blocked by Privacy Shield or RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconnect</string>
     <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -3627,11 +3652,20 @@
     <string name="quick_routine_safety_check_step_1">Avatar &amp; RLVa Status</string>
     <string name="quick_routine_safety_check_step_2">Nearby Avatars Scan</string>
     <string name="quick_routine_safety_check_summary">Stop movement, inspect RLVa status, and scan nearby avatars</string>
+    <string name="quick_routine_status_blocked_tool">Blocked: Quick Routines cannot execute world-building or restricted tool \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s complete (%2$d step)</item>
+        <item quantity="other">%1$s complete (%2$d steps)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Halted by Emergency Kill Switch</string>
+    <string name="quick_routine_status_stopped_by_user">Stopped by user</string>
     <string name="quick_routine_stealth_away_name">Stealth Away</string>
     <string name="quick_routine_stealth_away_step_0">Stop Movement</string>
     <string name="quick_routine_stealth_away_step_1">Away Presence</string>
     <string name="quick_routine_stealth_away_step_2">Reset Pose</string>
     <string name="quick_routine_stealth_away_summary">Stop movement, set presence to Away, and reset avatar pose</string>
+    <string name="quick_routine_trigger_source_nfc">NFC tag</string>
+    <string name="quick_routine_trigger_source_uri">URI link</string>
     <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
     <string name="quick_routines_dismiss_button">Dismiss</string>
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
@@ -5210,6 +5244,20 @@
     <string name="settings_outfits_status_deleted_outfit">Deleted outfit \"%1$s\"</string>
     <string name="settings_outfits_status_removed_outfit">Removed %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Renamed outfit to \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Fade duration</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Off — only nearby avatars display overhead chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Active — speaking in-world objects also display fading bubbles</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Show scripted object chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Bubble opacity</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Adjust translucency of in-world speech bubbles from 40% to 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">In-world overhead chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Off — nearby local speech appears only in the chat sheet</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Active — floating speech bubbles appear above speaking avatars in the 3D scene (separate from Android notification bubbles)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Show overhead chat bubbles</string>
     <string name="settings_panel_category_appearance">Appearance</string>
     <string name="settings_panel_category_connectivity">Connectivity</string>
     <string name="settings_panel_category_controls">Controls</string>
@@ -6083,32 +6131,42 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_state_halted">Halted</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
-    <string name="shell_more_add_block">Add block</string>
     <string name="shell_more_add_link">Add link</string>
     <string name="shell_more_add_this_login_url_as">Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.</string>
     <string name="shell_more_add_to_block_list">Add to block list</string>
     <string name="shell_more_back_cd">Back</string>
     <string name="shell_more_block">Block</string>
+    <string name="shell_more_block_copy_uuid_cd">Copy UUID %1$s</string>
+    <string name="shell_more_block_cta_object">Block object</string>
+    <string name="shell_more_block_cta_resident">Block resident</string>
+    <string name="shell_more_block_cta_sound">Block sound</string>
     <string name="shell_more_block_error_empty_name">Enter a name to block.</string>
     <string name="shell_more_block_error_invalid_uuid">Enter a valid non-null UUID.</string>
     <string name="shell_more_block_error_select_object">Select a nearby object or enter a valid non-null UUID.</string>
     <string name="shell_more_block_error_select_resident">Select a resident or enter a valid non-null UUID.</string>
     <string name="shell_more_block_error_self">You cannot block yourself.</string>
     <string name="shell_more_block_exact_name">Exact object/resident name</string>
+    <string name="shell_more_block_manager_title">Block &amp; Mute Manager</string>
     <string name="shell_more_block_no_objects">No matching nearby objects found. Try entering a UUID below.</string>
     <string name="shell_more_block_no_residents">No matching residents found. Try typing a name or entering a UUID below.</string>
     <string name="shell_more_block_search_objects">Search nearby objects</string>
     <string name="shell_more_block_search_residents">Search residents</string>
+    <string name="shell_more_block_sound_name_optional">Sound label (optional)</string>
+    <string name="shell_more_block_sound_type">Sound</string>
+    <string name="shell_more_block_sound_uuid_label">Sound UUID</string>
+    <string name="shell_more_block_summary_counts">Total: %1$d · Residents: %2$d · Objects: %3$d · Sounds: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">Blocked UUID</string>
     <string name="shell_more_block_uuid_optional">UUID (optional)</string>
     <string name="shell_more_contact_deleted_undo">Deleted contact \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_copy">Copy</string>
     <string name="shell_more_create_and_share_ics">Create and share .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">Filter blocked residents &amp; objects</string>
+    <string name="shell_more_filter_blocked_residents_objects">Filter blocked residents, objects &amp; sounds</string>
     <string name="shell_more_invite_code">Invite code: %1$s</string>
     <string name="shell_more_length_in_minutes">Length in minutes</string>
     <string name="shell_more_links">Links</string>
+    <string name="shell_more_mute_all_channels_off">All muted channels are off. This entry is effectively unmuted until you re-enable a channel or unblock it.</string>
     <string name="shell_more_mute_flag_particles">Particles</string>
     <string name="shell_more_mute_flag_sounds">Sounds</string>
     <string name="shell_more_mute_flag_text">Text</string>
@@ -9461,6 +9519,27 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_grief_guard_action_restore">Restore</string>
     <string name="world_grief_guard_action_turn_off">Turn Off</string>
     <string name="world_grief_guard_action_undo">Undo</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s attachment</item>
+        <item quantity="other">%1$s attachments</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s attachment)</item>
+        <item quantity="other">ARC %1$s (%2$s attachments)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s sprite</item>
+        <item quantity="other">%1$s sprites</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s sprite (%2$s%% budget)</item>
+        <item quantity="other">%1$s sprites (%2$s%% budget)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s trigger/%2$s</item>
+        <item quantity="other">%1$s triggers/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
     <string name="world_grief_guard_incidents_header">Staged Incidents (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Particles off, 3D audio muted, nearby avatars clamped</string>

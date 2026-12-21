@@ -280,6 +280,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
@@ -1125,6 +1126,8 @@ private class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var effectiveShowChatBubbles by mutableStateOf(true)
+    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -2004,6 +2007,10 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
+    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
+    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
@@ -2222,12 +2229,34 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
+    val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canReceiveChat()
+    }
     val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
         savedShowAvatarNameplates = showAvatarNameplates,
         rlvaAllowsNames = allowAvatarNames,
     )
+    val effectiveShowChatBubbles = privacyShield.effectiveShowChatBubbles(
+        savedShowChatBubbles = showChatBubbles,
+        rlvaCanReceiveChat = rlvaCanReceiveChat,
+    )
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
+    }
+    LaunchedEffect(
+        renderer,
+        effectiveShowChatBubbles,
+        rlvaCanReceiveChat,
+        privacyShield.isActive,
+        showObjectChatBubbles,
+        chatBubbleOpacity,
+        chatBubbleFadeSeconds,
+    ) {
+        renderer.showChatBubbleLabels = effectiveShowChatBubbles
+        renderer.allowChatBubbleLabels = rlvaCanReceiveChat && !privacyShield.isActive
+        renderer.showObjectChatBubbleLabels = showObjectChatBubbles
+        renderer.chatBubbleOpacity = chatBubbleOpacity
+        renderer.chatBubbleFadeDurationMs = chatBubbleFadeSeconds * 1_000L
     }
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
@@ -2344,6 +2373,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.effectiveShowChatBubbles = effectiveShowChatBubbles
+    this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
     this.rlvaCanFly = rlvaCanFly
     this.rlvaCanSitGround = rlvaCanSitGround
@@ -3808,18 +3839,22 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
-                    val nextFly = !host.session.isFlying.value
-                    host.session.setFlying(nextFly)
-                    if (!nextFly) {
-                        upStepJob?.cancel()
-                        stepUp = 0
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextFly = !host.session.isFlying.value
+                        host.session.setFlying(nextFly)
+                        if (!nextFly) {
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        }
                     }
                 }
 
                 WorldAction.TOGGLE_RUN -> {
-                    val nextRun = !host.session.alwaysRun.value
-                    if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
-                        host.session.setAlwaysRun(nextRun)
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextRun = !host.session.alwaysRun.value
+                        if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
+                            host.session.setAlwaysRun(nextRun)
+                        }
                     }
                 }
 
@@ -4563,8 +4598,12 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
             labelsFlow = renderer.projectedWorldLabels,
-            visible = !zenMode && !capturing360 && (effectiveShowHoverText || effectiveShowAvatarNameplates),
+            visible = !zenMode &&
+                !capturing360 &&
+                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            allowChatBubbles = effectiveShowChatBubbles,
+            chatBubbleOpacity = chatBubbleOpacity,
         )
 
         ProjectedScriptErrorOverlay(
@@ -5621,6 +5660,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                             Box {
                                 WorldMovementPadOverlay(
                                     host = host,
+                                    isConnected = isConnected,
                                     bottomSlots = bottomSlots,
                                     extraHudPadH = extraHudPadH,
                                     trailingDrawerClearance = trailingDrawerClearance,
@@ -7250,6 +7290,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
 @Composable
 private fun BoxScope.WorldMovementPadOverlay(
     host: ViewerHost,
+    isConnected: Boolean,
     bottomSlots: WorldHudBottomSlots,
     extraHudPadH: Dp,
     trailingDrawerClearance: Dp,
@@ -7386,12 +7427,15 @@ private fun BoxScope.WorldMovementPadOverlay(
                 val alwaysRunButton: @Composable () -> Unit = {
                     AlwaysRunToggleButton(
                         alwaysRun = alwaysRun,
-                        enabled = rlvaCanAlwaysRun,
+                        enabled = isConnected && rlvaCanAlwaysRun,
+                        rlvaLocked = !rlvaCanAlwaysRun,
                         buttonSize = movementButtonSize,
                         onToggle = {
-                            val nextRun = !alwaysRun
-                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                            host.session.setAlwaysRun(nextRun)
+                            if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                val nextRun = !alwaysRun
+                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                host.session.setAlwaysRun(nextRun)
+                            }
                         },
                     )
                 }
@@ -7596,12 +7640,15 @@ private fun BoxScope.WorldMovementPadOverlay(
                                 )
                                 AlwaysRunToggleButton(
                                     alwaysRun = alwaysRun,
-                                    enabled = rlvaCanAlwaysRun,
+                                    enabled = isConnected && rlvaCanAlwaysRun,
+                                    rlvaLocked = !rlvaCanAlwaysRun,
                                     buttonSize = dpadButtonSize,
                                     onToggle = {
-                                        val nextRun = !alwaysRun
-                                        LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                                        host.session.setAlwaysRun(nextRun)
+                                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                            val nextRun = !alwaysRun
+                                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                            host.session.setAlwaysRun(nextRun)
+                                        }
                                     },
                                 )
                                 DirectionalPadButton(
@@ -8573,11 +8620,12 @@ private fun VerticalMovementButton(
 }
 
 @Composable
-private fun AlwaysRunToggleButton(
+internal fun AlwaysRunToggleButton(
     alwaysRun: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    rlvaLocked: Boolean = false,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -8586,7 +8634,7 @@ private fun AlwaysRunToggleButton(
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
         when {
-            !enabled -> R.string.world_always_run_state_locked
+            rlvaLocked -> R.string.world_always_run_state_locked
             alwaysRun -> R.string.world_always_run_state_on
             else -> R.string.world_always_run_state_off
         },
@@ -8623,7 +8671,7 @@ private fun AlwaysRunToggleButton(
                 imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
                 contentDescription = stringResource(
                     when {
-                        !enabled -> R.string.world_always_run_locked_cd
+                        rlvaLocked -> R.string.world_always_run_locked_cd
                         alwaysRun -> R.string.world_always_run_on_cd
                         else -> R.string.world_always_run_off_cd
                     },
@@ -8631,14 +8679,15 @@ private fun AlwaysRunToggleButton(
                 modifier = Modifier.size(22.dp),
             )
         }
-        if (!enabled) {
+        if (rlvaLocked) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
                     .background(cs.surfaceContainerHigh, look.badgeShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape),
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape)
+                    .testTag("world_always_run_rlva_lock_badge"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Lock,

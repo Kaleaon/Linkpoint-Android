@@ -1012,6 +1012,7 @@
     <string name="core_notice_library_folder_read_only">ライブラリフォルダは読み取り専用です。</string>
     <string name="core_notice_library_folder_read_only_named">ライブラリフォルダ %1$s は読み取り専用です。</string>
     <string name="core_notice_library_item_add_object">ライブラリのアイテムはオブジェクトに直接追加できません。先にインベントリへコピーしてください。</string>
+    <string name="core_notice_library_item_create_link">ライブラリのアイテムへのリンクは作成できません。</string>
     <string name="core_notice_library_item_delete">ライブラリからアイテムを削除できません。</string>
     <string name="core_notice_library_item_modify">ライブラリ内のアイテムは変更できません。</string>
     <string name="core_notice_library_item_move">ライブラリからアイテムを移動できません。</string>
@@ -1173,12 +1174,31 @@
     <string name="dest_transactions_title">L$取引</string>
     <string name="dev_open_grid_console">グリッドテレメトリーコンソールを開く</string>
     <string name="dev_open_offline_grid">オフライングリッドサンドボックスを開く</string>
+    <string name="diagnostics_active_agents_label">アクティブエージェント</string>
+    <string name="diagnostics_active_scripts_label">アクティブスクリプト</string>
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
     <string name="diagnostics_copy_telemetry">テレメトリスナップショットをコピー</string>
+    <string name="diagnostics_frame_time_label">フレーム時間</string>
     <string name="diagnostics_live_telemetry_title">シミュレーターリアルタイムテレメトリ</string>
+    <string name="diagnostics_network_panel_subtitle">UDP 帯域とシミュレーターホスト</string>
+    <string name="diagnostics_network_panel_title">ネットワークとプロトコルスタック</string>
     <string name="diagnostics_packet_loss_label">パケット損失</string>
+    <string name="diagnostics_packet_loss_meter_cd">パケット損失: %1$s、目標 %2$s%% 以下</string>
+    <string name="diagnostics_packet_loss_target">目標: ≤ %1$s%%</string>
+    <string name="diagnostics_physics_fps_label">物理 FPS</string>
+    <string name="diagnostics_physics_panel_subtitle">リージョン物理・スクリプト・容量</string>
+    <string name="diagnostics_physics_panel_title">シミュレーターと物理エンジン</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
+    <string name="diagnostics_ping_rtt_meter_cd">Ping RTT: %1$s、目標 %2$s ms 以下</string>
+    <string name="diagnostics_ping_rtt_target">目標: ≤ %1$s ms</string>
+    <string name="diagnostics_prim_meter_cd">リージョンプリム使用量: %1$s</string>
+    <string name="diagnostics_region_prims_label">リージョンプリム</string>
+    <string name="diagnostics_region_product_label">リージョン種別</string>
+    <string name="diagnostics_script_frame_time_label">スクリプト処理時間</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
+    <string name="diagnostics_sim_fps_meter_cd">シミュレーター FPS: %1$s / %2$s</string>
+    <string name="diagnostics_sim_fps_target">目標: %1$s FPS</string>
+    <string name="diagnostics_sim_host_label">シミュレーターホスト</string>
     <string name="diagnostics_system_info_copied">システム情報をクリップボードにコピーしました。</string>
     <string name="diagnostics_telemetry_age_days">%1$d日前</string>
     <string name="diagnostics_telemetry_age_hours">%1$d時間前</string>
@@ -1194,6 +1214,10 @@
     <string name="diagnostics_telemetry_subtitle_stale">古いデータ（最新取得値） · 更新 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">古いデータ（最新取得値） · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">タイムダイレーション</string>
+    <string name="diagnostics_time_dilation_meter_cd">時間遅延: %1$s、目標 %2$s</string>
+    <string name="diagnostics_time_dilation_target">目標: %1$s</string>
+    <string name="diagnostics_udp_inbound_label">UDP 受信</string>
+    <string name="diagnostics_udp_outbound_label">UDP 送信</string>
     <string name="enum_abuse_report_category_age_adult_on_teen">年齢 &gt; ティーン Second Life の成人住民</string>
     <string name="enum_abuse_report_category_age_play">年齢 &gt; エイジプレイ</string>
     <string name="enum_abuse_report_category_assault_combat_sandbox">攻撃 &gt; 戦闘サンドボックス / 非安全エリア</string>
@@ -2874,6 +2898,7 @@
         <item quantity="other">%1$d 件の会話</item>
     </plurals>
     <string name="notif_dialog_message_fallback">スクリプトメニューが応答を待機しています</string>
+    <string name="notif_direct_reply_blocked_text">返信は送信されませんでした — プライバシーシールドまたはRLVaによってブロックされました。</string>
     <string name="notif_direct_reply_disconnected_action">再接続</string>
     <string name="notif_direct_reply_disconnected_text">返信が送信されない — 切断。 タップして再接続します。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -3507,11 +3532,19 @@
     <string name="quick_routine_safety_check_step_1">アバターとRLVaの状態</string>
     <string name="quick_routine_safety_check_step_2">付近のアバターをスキャン</string>
     <string name="quick_routine_safety_check_summary">移動停止、RLVa状態確認、付近のアバタースキャン</string>
+    <string name="quick_routine_status_blocked_tool">ブロック済み: クイックルーチンはワールド構築ツールまたは制限付きツール「%1$s」を実行できません。</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 完了（%2$d ステップ）</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">緊急キルスイッチにより停止しました</string>
+    <string name="quick_routine_status_stopped_by_user">ユーザーにより停止されました</string>
     <string name="quick_routine_stealth_away_name">ステルス退席</string>
     <string name="quick_routine_stealth_away_step_0">移動停止</string>
     <string name="quick_routine_stealth_away_step_1">退席中ステータス</string>
     <string name="quick_routine_stealth_away_step_2">ポーズをリセット</string>
     <string name="quick_routine_stealth_away_summary">移動停止、退席中に設定、アバターポーズをリセット</string>
+    <string name="quick_routine_trigger_source_nfc">NFCタグ</string>
+    <string name="quick_routine_trigger_source_uri">URIリンク</string>
     <string name="quick_routines_cancelled_banner">%1$s を停止しました (%2$s)</string>
     <string name="quick_routines_dismiss_button">閉じる</string>
     <string name="quick_routines_failed_banner">%1$s がステップ %2$d (%3$s) で失敗しました: %4$s</string>
@@ -5038,6 +5071,19 @@
     <string name="settings_outfits_status_deleted_outfit">アウトフィット「%1$s」を削除しました</string>
     <string name="settings_outfits_status_removed_outfit">%1$s を取り外しました</string>
     <string name="settings_outfits_status_renamed_outfit">アウトフィット名を「%1$s」に変更しました</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">フェード時間</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="other">%1$d秒</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">オフ — 近くのアバターのみ頭上にチャット吹き出しを表示します</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">オン — 発言するインワールドオブジェクトにも吹き出しを表示します</string>
+    <string name="settings_overhead_chat_bubbles_object_title">スクリプトオブジェクトのチャット吹き出しを表示</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">吹き出しの不透明度</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">ワールド内の吹き出しの透過度を40%〜100%で調整します</string>
+    <string name="settings_overhead_chat_bubbles_section_title">ワールド内の頭上チャット吹き出し</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">オフ — 近くのローカルチャットはチャットシートのみに表示されます</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">オン — 3Dシーンで発言中のアバター頭上に吹き出しを表示します（Android通知バブルとは別設定）</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">頭上チャット吹き出しを表示</string>
     <string name="settings_panel_category_appearance">外観</string>
     <string name="settings_panel_category_connectivity">接続</string>
     <string name="settings_panel_category_controls">操作</string>
@@ -5884,32 +5930,42 @@
     <string name="shell_mcp_state_halted">停止中</string>
     <string name="shell_more_a_compact_single_region_opensim">地形、オブジェクト、ローカルチャット、スターターインベントリを備えた、コンパクトな単一リージョンの OpenSim 互換サンドボックスです。住民名とインベントリ ID はこのデバイスに保存されます。開始後、ログイン画面で「オンデバイスローカルリージョン」を選択してください。この初期ランタイムではパブリックインターネットホスティング、スクリプト、および物理演算は利用できません。</string>
     <string name="shell_more_access">アクセス</string>
-    <string name="shell_more_add_block">ブロックの追加</string>
     <string name="shell_more_add_link">リンクを追加</string>
     <string name="shell_more_add_this_login_url_as">訪問LinkpointでカスタムグリッドとしてこのログインURLを追加し、招待コードをパスワードとして使用してください。 共有コードを持つ人は、常駐名を選ぶことができます。 信頼できるWi-Fiのみを使用してください。 トラフィックは暗号化されていません。</string>
     <string name="shell_more_add_to_block_list">ブロックリストに追加</string>
     <string name="shell_more_back_cd">戻る</string>
     <string name="shell_more_block">ブロック</string>
+    <string name="shell_more_block_copy_uuid_cd">UUID %1$s をコピー</string>
+    <string name="shell_more_block_cta_object">オブジェクトをブロック</string>
+    <string name="shell_more_block_cta_resident">住人をブロック</string>
+    <string name="shell_more_block_cta_sound">サウンドをブロック</string>
     <string name="shell_more_block_error_empty_name">ブロックする名前を入力してください。</string>
     <string name="shell_more_block_error_invalid_uuid">有効な非ゼロUUIDを入力してください。</string>
     <string name="shell_more_block_error_select_object">近くのオブジェクトを選択するか、有効な非ゼロUUIDを入力してください。</string>
     <string name="shell_more_block_error_select_resident">住人を選択するか、有効な非ゼロUUIDを入力してください。</string>
     <string name="shell_more_block_error_self">自分自身をブロックすることはできません。</string>
     <string name="shell_more_block_exact_name">オブジェクト／住人の正確な名前</string>
+    <string name="shell_more_block_manager_title">ブロック・ミュート管理</string>
     <string name="shell_more_block_no_objects">一致する近くのオブジェクトが見つかりません。下にUUIDを入力してください。</string>
     <string name="shell_more_block_no_residents">一致する住人が見つかりません。下に名前またはUUIDを入力してください。</string>
     <string name="shell_more_block_search_objects">近くのオブジェクトを検索</string>
     <string name="shell_more_block_search_residents">住人を検索</string>
+    <string name="shell_more_block_sound_name_optional">サウンドラベル（任意）</string>
+    <string name="shell_more_block_sound_type">サウンド</string>
+    <string name="shell_more_block_sound_uuid_label">サウンドUUID</string>
+    <string name="shell_more_block_summary_counts">合計: %1$d · 住人: %2$d · オブジェクト: %3$d · サウンド: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">ブロック済みUUID</string>
     <string name="shell_more_block_uuid_optional">UUID（任意）</string>
     <string name="shell_more_contact_deleted_undo">削除された連絡先 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">コントローラー:L-Stickの移動・R-Stickのカメラ・ジャンプ%1$s・Fly %2$s</string>
     <string name="shell_more_copy">コピー</string>
     <string name="shell_more_create_and_share_ics">.icsの作成と共有</string>
     <string name="shell_more_developer_settings_3d_hud_log">開発者設定 (3D HUD: %1$s・ログエクスポート: %2$s・Perf: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">ブロックされた住民とオブジェクトのフィルタ</string>
+    <string name="shell_more_filter_blocked_residents_objects">ブロック済みの住人・オブジェクト・サウンドを絞り込み</string>
     <string name="shell_more_invite_code">招待コード: %1$s</string>
     <string name="shell_more_length_in_minutes">長さ 分</string>
     <string name="shell_more_links">リンク集</string>
+    <string name="shell_more_mute_all_channels_off">すべてのミュートチャンネルがオフです。チャンネルを再度有効にするかブロック解除するまで、実質的にミュート解除状態です。</string>
     <string name="shell_more_mute_flag_particles">パーティクル</string>
     <string name="shell_more_mute_flag_sounds">サウンド</string>
     <string name="shell_more_mute_flag_text">テキスト</string>
@@ -9152,6 +9208,22 @@
     <string name="world_grief_guard_action_restore">復元</string>
     <string name="world_grief_guard_action_turn_off">オフにする</string>
     <string name="world_grief_guard_action_undo">元に戻す</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">アタッチメント %1$s 件</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s（アタッチメント %2$s 件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">スプライト %1$s 個</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">スプライト %1$s 個（上限の %2$s%%）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">再生 %1$s 回/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
     <string name="world_grief_guard_incidents_header">検出されたインシデント (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">パーティクル停止・3D音声ミュート・周囲アバター簡易表示</string>
