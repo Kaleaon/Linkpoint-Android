@@ -4556,6 +4556,7 @@ class ViewerHost(
         renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
+            val worldStats = latestWorldStats.value
             AutoBugReporter.SessionContextSnapshot(
                 gridName = Grid.byKey(prefs.gridKey, customGrids.value).label,
                 avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
@@ -4567,6 +4568,12 @@ class ViewerHost(
                 telemetryLines = errorRecoveryManager.telemetryLogs.value.take(20).map {
                     "[${it.code}] ${it.category}: ${it.message}"
                 },
+                thermalGovernor = worldStats.thermalGovernor,
+                simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
+                assetTelemetry = assetPipelineTelemetrySnapshot(),
+                networkTelemetry = networkTelemetrySnapshot(),
+                gpuTextureEvictions = worldStats.gpuTextureEvictions,
+                gpuTextureEvictedBytes = worldStats.gpuTextureEvictedBytes,
             )
         }
         // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
@@ -12494,11 +12501,12 @@ class ViewerHost(
         )
     }
 
-    /** Compute an on-demand snapshot of texture, mesh, and material cache/HTTP/decode telemetry. */
+    /** Compute an on-demand snapshot of texture, mesh, material, and sculpt cache/HTTP/decode telemetry. */
     fun assetPipelineTelemetrySnapshot(): AssetPipelineTelemetry = AssetPipelineTelemetry(
         textures = textures.telemetrySnapshot(),
         meshes = meshes.telemetrySnapshot(),
         materials = materials.telemetrySnapshot(),
+        sculpts = sculpts.telemetrySnapshot(),
         texturePreloadPending = textures.preloadPending,
     )
 

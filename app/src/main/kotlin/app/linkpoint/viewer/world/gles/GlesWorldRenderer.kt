@@ -1815,10 +1815,14 @@ class GlesWorldRenderer(
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
         val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
-        updateSceneAndCamera(dt, frameTimeNanos)
+        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.SceneSync") {
+            updateSceneAndCamera(dt, frameTimeNanos)
+        }
         val _ = gpuTimerRing.beginFrameQuery()
         try {
-            renderFrame(frameTimeNanos)
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
+                renderFrame(frameTimeNanos)
+            }
         } finally {
             gpuTimerRing.endFrameQuery()
         }
@@ -1836,7 +1840,10 @@ class GlesWorldRenderer(
         }
         val swapStartNs = System.nanoTime()
         val workNanos = swapStartNs - workStartNs
-        when (val swapStatus = glContext.swapBuffersStatus(presentationTimeNanos)) {
+        val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
+            glContext.swapBuffersStatus(presentationTimeNanos)
+        }
+        when (swapStatus) {
             GlesEglStatus.OK -> cubemapCapture.markFrameRendered(frameCubemapToken)
 
             GlesEglStatus.CONTEXT_LOST -> {
@@ -1995,6 +2002,11 @@ class GlesWorldRenderer(
                     eventQueueLatencyMs = session.eventQueueLatencyMs,
                     j2kMeanDecodeMs = j2k.meanDecodeMs,
                     textureCacheHitRate = textureFetcher.cacheHitRate,
+                    gpuTextureEvictions = tex.gpuTextureEvictions,
+                    gpuTextureEvictedBytes = tex.gpuTextureEvictedBytes,
+                    thermalGovernor = framePacing.buildThermalGovernorTelemetry(
+                        telemetry.powerState,
+                    ),
                 )
             frames = 0
             fpsClock = frameTimeNanos
@@ -6964,6 +6976,8 @@ class GlesWorldRenderer(
                 trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
                 predictivePreloadedMips = tex?.previewMipCount ?: 0,
                 predictiveUpgradedMips = tex?.upgradedOnGpuCount ?: 0,
+                gpuTextureEvictions = tex?.gpuTextureEvictions ?: stats.gpuTextureEvictions,
+                gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: stats.gpuTextureEvictedBytes,
             )
     }
 
