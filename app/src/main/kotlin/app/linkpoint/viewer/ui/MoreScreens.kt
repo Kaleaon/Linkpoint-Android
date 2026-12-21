@@ -946,13 +946,60 @@ fun MoreScreen(
                                 }
                                 if (sectionExpanded) {
                                     sectionItems.forEachIndexed { idx, m ->
-                                        MoreSectionItemRow(
-                                            item = m,
-                                            unreadNotifications = unreadNotifications,
-                                            unreadGroupNotices = unreadGroupNotices,
-                                            showDivider = idx < sectionItems.lastIndex,
-                                            onClick = { openItem(m) },
-                                        )
+                                        Row(
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 56.dp)
+                                                .audioClickable(role = Role.Button) { openItem(m) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .testTag("more_item_${m.name.lowercase()}"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = m.icon,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(m.labelRes),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                val sub = stringResource(m.subtitleRes)
+                                                if (sub.isNotBlank()) {
+                                                    Text(
+                                                        text = sub,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
+                                                MoreCountBadge(unreadNotifications, "more_item_notices_badge")
+                                            }
+                                            if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
+                                                MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
+                                            }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        if (idx < sectionItems.lastIndex) {
+                                            HorizontalDivider(
+                                                color = cs.outlineVariant.copy(alpha = 0.55f),
+                                                modifier = Modifier.padding(start = 48.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1175,71 +1222,6 @@ private fun PendingOutboxMoreRow(
             )
         }
         MoreCountBadge(pendingCount, "more_item_offline_outbox_badge")
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = cs.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-    if (showDivider) {
-        HorizontalDivider(
-            color = cs.outlineVariant.copy(alpha = 0.55f),
-            modifier = Modifier.padding(start = 48.dp),
-        )
-    }
-}
-
-@Composable
-private fun MoreSectionItemRow(
-    item: MoreScreen,
-    unreadNotifications: Int,
-    unreadGroupNotices: Int,
-    showDivider: Boolean,
-    onClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag("more_item_${item.name.lowercase()}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = null,
-            tint = cs.primary,
-            modifier = Modifier.size(22.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(item.labelRes),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val sub = stringResource(item.subtitleRes)
-            if (sub.isNotBlank()) {
-                Text(
-                    text = sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (item == MoreScreen.NOTICES && unreadNotifications > 0) {
-            MoreCountBadge(unreadNotifications, "more_item_notices_badge")
-        }
-        if (item == MoreScreen.GROUPS && unreadGroupNotices > 0) {
-            MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
-        }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
