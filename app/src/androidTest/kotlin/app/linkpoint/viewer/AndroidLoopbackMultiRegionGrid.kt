@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
  */
 internal class AndroidLoopbackMultiRegionGrid(
     regionCount: Int = 12,
-    private val textureDimension: Int = 64,
+    private val textureSizePx: Int = 64,
     private val advertisedHost: String = "127.0.0.1",
 ) : AutoCloseable {
 
@@ -532,8 +532,8 @@ internal class AndroidLoopbackMultiRegionGrid(
     }
 
     private fun encodeSyntheticJ2k(seed: Int): ByteArray {
-        val w = textureDimension
-        val h = textureDimension
+        val w = textureSizePx
+        val h = textureSizePx
         val pixels = ByteArray(w * h * 4) { index ->
             val px = index / 4
             val x = px % w

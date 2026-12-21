@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -114,10 +113,12 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -313,7 +314,7 @@ fun PresenceQuickStatusMenu(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.social_presence_standalone_auto_response_title)) },
                 leadingIcon = {
@@ -340,7 +341,7 @@ fun PresenceQuickStatusMenu(
                     }
                     .testTag("presence_popover_auto_response_toggle"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.social_presence_auto_response_settings)) },
                 leadingIcon = {
@@ -627,7 +628,7 @@ fun PresenceSettingsDialog(
                 onCheckedChange = { autoDeclineInventory = it },
                 modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.social_presence_auto_away_section))
             FlowRow(
                 modifier =
@@ -660,7 +661,7 @@ fun PresenceSettingsDialog(
                 onCheckedChange = { autoAwayOnBackground = it },
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.social_presence_granular_auto_response_section))
             ThemedSwitchRow(
                 title = stringResource(R.string.social_presence_standalone_auto_response_title),
@@ -1108,7 +1109,7 @@ fun ChatLogHistorySheet(
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             when {
                 loading -> {
@@ -1410,7 +1411,7 @@ fun AltAccountSwitcherDialog(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.shell_login_saved_accounts))
 
             biometricSwitchError?.let { errText ->

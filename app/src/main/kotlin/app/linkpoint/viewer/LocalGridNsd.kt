@@ -38,6 +38,8 @@ object LocalGridNsd {
     const val ATTR_LOGIN_PATH = "loginPath"
     const val ATTR_REGION = "region"
     const val ATTR_PROTOCOL = "protocol"
+    const val ATTR_SCHEME = "scheme"
+    const val ATTR_TLS = "tls"
     const val PROTOCOL_OPENSIM_XMLRPC = "opensim-xmlrpc"
 
     val DISCOVERY_SERVICE_TYPES: List<String> = listOf(
@@ -48,7 +50,9 @@ object LocalGridNsd {
     /**
      * Validates and constructs a [DiscoveredLanGrid] from resolved mDNS service fields.
      *
-     * Rejects non-private LAN hosts (such as loopback or public IPs) and invalid ports.
+     * Rejects non-private LAN hosts (such as loopback or public IPs), invalid ports, and
+     * cleartext-only LAN advertisements (`scheme=http` or `tls=false`/`tls=0`). Always builds
+     * an `https://` login URL so discovered LAN grids align with strict HTTPS-or-loopback policy.
      */
     fun buildDiscoveredGrid(
         serviceName: String,
@@ -61,6 +65,15 @@ object LocalGridNsd {
         if (!PairingPayloadCodec.isPrivateLanHost(cleanHost)) return null
         if (port !in 1..65535) return null
 
+        val advertisedScheme = decodeAttribute(attributes[ATTR_SCHEME])?.trim()?.lowercase()
+        if (advertisedScheme != null && advertisedScheme.isNotEmpty() && advertisedScheme != "https") {
+            return null
+        }
+        val advertisedTls = decodeAttribute(attributes[ATTR_TLS])?.trim()?.lowercase()
+        if (advertisedTls == "false" || advertisedTls == "0" || advertisedTls == "no") {
+            return null
+        }
+
         val cleanName = serviceName.trim().ifEmpty { "Local Grid" }
         val rawPath = decodeAttribute(attributes[ATTR_LOGIN_PATH])
         val loginPath = sanitizeLoginPath(rawPath)
@@ -72,7 +85,7 @@ object LocalGridNsd {
             serviceName = cleanName,
             host = cleanHost,
             port = port,
-            loginUrl = "http://$cleanHost:$port$loginPath",
+            loginUrl = "https://$cleanHost:$port$loginPath",
             regionName = regionName,
             serviceType = normalizeServiceType(serviceType),
         )
