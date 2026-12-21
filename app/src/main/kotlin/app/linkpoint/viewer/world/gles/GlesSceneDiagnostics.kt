@@ -15,7 +15,6 @@ import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
-import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnTrim
 import java.util.UUID
 
 /** Rendered object record maintained by [GlesWorldRenderer] for draw-list emission and diagnostics. */
@@ -220,6 +219,8 @@ internal object GlesSceneDiagnostics {
         materialFetcher = materialFetcher,
         sharedPool = sharedPool,
         thermalGovernor = thermalGovernor,
+        gpuTextureEvictions = textures.gpuTextureEvictions,
+        gpuTextureEvictedBytes = textures.gpuTextureEvictedBytes,
     )
 
     fun projectVirtualWorldNodes(
@@ -303,7 +304,6 @@ internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
-    clearLegacyBumpLuminanceCache: () -> Unit,
     trimAndSweepGeometry: (Boolean) -> Unit,
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
@@ -316,9 +316,6 @@ internal fun runGlesMemoryTrim(
 ) {
     val aggressive = tier.isAggressive
     trimTextures(tier, protectActiveFrame)
-    if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
-        clearLegacyBumpLuminanceCache()
-    }
     trimAndSweepGeometry(aggressive)
     releaseParticleBuffers()
     releaseWeatherBuffers()

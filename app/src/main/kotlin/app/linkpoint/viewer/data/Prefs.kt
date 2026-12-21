@@ -423,6 +423,15 @@ class Prefs(
     var chatBarCommandLineEnabled: Boolean
         get() = sp.getBoolean("chat_bar_command_line_enabled", true)
         set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
+    var chatAllowMuPose: Boolean
+        get() = sp.getBoolean(KEY_CHAT_ALLOW_MU_POSE, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_ALLOW_MU_POSE, v) }
+    var chatAutoCloseOoc: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_CLOSE_OOC, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_CLOSE_OOC, v) }
+    var chatAutoSplitLongMessages: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, v) }
     var chatAutoReplaceEnabled: Boolean
         get() = sp.getBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, v) }
@@ -580,6 +589,36 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
+    var hideLookAtFromOthers: Boolean
+        get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
+        set(v) = sp.edit { putBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, v) }
+
+    /** Suppress all outgoing `ViewerEffect` `EffectLookAt` packets. */
+    var dontSendAnyLookAt: Boolean
+        get() = sp.getBoolean(KEY_LOOKAT_DONT_SEND_ANY, false)
+        set(v) = sp.edit { putBoolean(KEY_LOOKAT_DONT_SEND_ANY, v) }
+
+    /** Project nearby avatar LookAt targets as color-coded 2D crosshairs over the 3D viewport. */
+    var showLookAtCrosshairs: Boolean
+        get() = sp.getBoolean(KEY_LOOKAT_SHOW_CROSSHAIRS, false)
+        set(v) = sp.edit { putBoolean(KEY_LOOKAT_SHOW_CROSSHAIRS, v) }
+
+    /** Show resident names under projected LookAt crosshairs (gated by Privacy Shield and RLVa). */
+    var showLookAtNames: Boolean
+        get() = sp.getBoolean(KEY_LOOKAT_SHOW_NAMES, true)
+        set(v) = sp.edit { putBoolean(KEY_LOOKAT_SHOW_NAMES, v) }
+
+    /** Hide the resident's own LookAt crosshair reticle. */
+    var hideOwnLookAtCrosshair: Boolean
+        get() = sp.getBoolean(KEY_LOOKAT_HIDE_OWN, true)
+        set(v) = sp.edit { putBoolean(KEY_LOOKAT_HIDE_OWN, v) }
+
+    /** Draw faint dashed sightlines from source avatars to their projected LookAt crosshairs. */
+    var showLookAtLines: Boolean
+        get() = sp.getBoolean(KEY_LOOKAT_SHOW_LINES, false)
+        set(v) = sp.edit { putBoolean(KEY_LOOKAT_SHOW_LINES, v) }
+
     /** Privacy toggle controlling Android AppSearch indexing of landmarks, friends, and outfits. */
     var systemSearchIndexingEnabled: Boolean
         get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
@@ -735,6 +774,9 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_CHAT_ALLOW_MU_POSE = "chat_allow_mu_pose"
+        const val KEY_CHAT_AUTO_CLOSE_OOC = "chat_auto_close_ooc"
+        const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
         const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
@@ -774,6 +816,12 @@ class Prefs(
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_LOOKAT_HIDE_FROM_OTHERS = "lookat_hide_from_others"
+        const val KEY_LOOKAT_DONT_SEND_ANY = "lookat_dont_send_any"
+        const val KEY_LOOKAT_SHOW_CROSSHAIRS = "lookat_show_crosshairs"
+        const val KEY_LOOKAT_SHOW_NAMES = "lookat_show_names"
+        const val KEY_LOOKAT_HIDE_OWN = "lookat_hide_own"
+        const val KEY_LOOKAT_SHOW_LINES = "lookat_show_lines"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
         const val KEY_GESTURES_ENABLED = "gestures_enabled"
@@ -1686,9 +1734,10 @@ class Prefs(
 
     /**
      * Purges ephemeral per-grid session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`) for
-     * [gridCacheKey] only (covering both canonical and legacy key variants) while preserving
-     * shared app preferences, credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_people_v1_*`,
+     * `recent_teleports_*`) for [gridCacheKey] only (covering both canonical and legacy key
+     * variants) while preserving shared app preferences, credentials, ToS flags, and user-authored
+     * settings.
      */
     fun clearGridSessionCaches(gridCacheKey: String) {
         val customGrids = loadCustomGrids()
@@ -1717,6 +1766,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
@@ -1759,9 +1809,9 @@ class Prefs(
 
     /**
      * Purges ephemeral session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`)
-     * across ALL grids while preserving shared app preferences, credentials, ToS flags, and
-     * user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_people_v1_*`,
+     * `recent_teleports_*`) across ALL grids while preserving shared app preferences, credentials,
+     * ToS flags, and user-authored settings.
      */
     fun clearAllGridSessionCaches() {
         val keysToRemove = sp.all.keys.filter { storedKey ->
@@ -1773,6 +1823,7 @@ class Prefs(
                 storedKey.startsWith("notifications_") ||
                 storedKey.startsWith("cached_favorites_") ||
                 storedKey.startsWith(KEY_OUTFIT_METADATA_PREFIX) ||
+                storedKey.startsWith(KEY_RECENT_PEOPLE_V1_PREFIX) ||
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
@@ -3087,7 +3138,9 @@ class Prefs(
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
+        val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
+        val favoriteLandmarkOrderKey = favoriteLandmarkOrderStorageKey(gridKey, residentName)
         val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
         val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
         val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
@@ -3107,8 +3160,14 @@ class Prefs(
             if (contactSetsKey != null) {
                 remove(contactSetsKey)
             }
+            if (recentPeopleKey != null) {
+                remove(recentPeopleKey)
+            }
             if (outfitMetadataKey != null) {
                 remove(outfitMetadataKey)
+            }
+            if (favoriteLandmarkOrderKey != null) {
+                remove(favoriteLandmarkOrderKey)
             }
             if (spendGuardrailsKey != null) {
                 remove(spendGuardrailsKey)
@@ -3254,6 +3313,14 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    private fun recentPeopleStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_RECENT_PEOPLE_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     /** Per-account bounded snapshot of recently encountered residents (capped at 200 entries). */

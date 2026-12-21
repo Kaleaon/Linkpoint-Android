@@ -150,6 +150,7 @@ internal fun reportGlesFramePacingAndAdpf(
     workStartNanos: Long,
     workNanos: Long,
     swapWaitNanos: Long,
+    measuredGpuExecutionNanos: Long,
     batterySaverEnabled: Boolean,
     telemetry: DisplayPowerTelemetry,
     capturingCubemap: Boolean,
@@ -171,9 +172,10 @@ internal fun reportGlesFramePacingAndAdpf(
         thermalPressure = telemetry.powerState.thermalPressure,
         capturingCubemap = capturingCubemap,
         targetFps = decision.targetFps,
-        gpuWaitNanos = swapWaitNanos,
         displayRefreshHz = decision.displayRefreshHz,
         swapInterval = appliedSwapInterval.coerceAtLeast(1),
+        gpuExecutionNanos = measuredGpuExecutionNanos,
+        swapWaitNanos = swapWaitNanos,
     )
     frameTelemetry.recordRenderLoopFrame(
         frameDurationNanos = frameResult.effectiveFrameDurationNanos,

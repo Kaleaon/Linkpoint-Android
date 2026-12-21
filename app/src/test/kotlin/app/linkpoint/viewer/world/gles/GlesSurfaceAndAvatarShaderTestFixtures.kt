@@ -33,6 +33,7 @@ internal object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtur
         "uProjCount",
         "uProjMap0",
         "uProjMap1",
+        "uWaterClipZ",
     )
 
     override val programIds: Set<GlesShaderProgramId> = setOf(
@@ -173,7 +174,7 @@ internal object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtur
 
     override fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String>? = when (id) {
         GlesShaderProgramId.PRIM_LIT -> litPbrEs3Uniforms
-        GlesShaderProgramId.PRIM_UNLIT -> emptyList()
+        GlesShaderProgramId.PRIM_UNLIT -> listOf("uWaterClipZ")
         GlesShaderProgramId.RIGGED_MESH -> litPbrEs3Uniforms
         GlesShaderProgramId.AVATAR_SILHOUETTE -> listOf("uLinearOutput")
         GlesShaderProgramId.HUD -> emptyList()

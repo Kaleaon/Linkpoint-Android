@@ -7,9 +7,13 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PrimVolume
@@ -95,79 +99,13 @@ class OpenSimWorkloadBenchmarkTest {
         val teleportTextureFetches: Int,
         val teleportDistinctTexturesSeen: Int,
         val teleportCacheEvictions: Int,
+        val bomWearablesBakedCount: Int = 0,
+        val bomBakeDurationMs: Long = 0L,
         val totalAsset404Count: Int,
         val heapUsedBeforeMb: Double,
         val heapUsedAfterMb: Double,
         val heapDeltaMb: Double,
     )
-
-    private data class ProfilePerformanceBounds(
-        val maxLoginDurationMs: Long,
-        val maxStreamSettleDurationMs: Long,
-        val maxPrimGeometryBuildMs: Long,
-        val maxTextureDecodeTotalMs: Long,
-        val maxMeshDecodeTotalMs: Long,
-        val maxSculptDecodeTotalMs: Long,
-        val maxTeleportAvgDurationMs: Long,
-        val maxHeapDeltaMb: Double,
-    )
-
-    private fun boundsForProfile(profile: String): ProfilePerformanceBounds = when (profile) {
-        "sparse-baseline" -> ProfilePerformanceBounds(
-            maxLoginDurationMs = 7_500L,
-            maxStreamSettleDurationMs = 16_500L,
-            maxPrimGeometryBuildMs = 1_000L,
-            maxTextureDecodeTotalMs = 6_000L,
-            maxMeshDecodeTotalMs = 4_500L,
-            maxSculptDecodeTotalMs = 2_000L,
-            maxTeleportAvgDurationMs = 0L,
-            maxHeapDeltaMb = 192.0,
-        )
-
-        "dense-pbr" -> ProfilePerformanceBounds(
-            maxLoginDurationMs = 9_000L,
-            maxStreamSettleDurationMs = 24_000L,
-            maxPrimGeometryBuildMs = 2_000L,
-            maxTextureDecodeTotalMs = 18_000L,
-            maxMeshDecodeTotalMs = 12_000L,
-            maxSculptDecodeTotalMs = 4_500L,
-            maxTeleportAvgDurationMs = 0L,
-            maxHeapDeltaMb = 384.0,
-        )
-
-        "crowded-avatars" -> ProfilePerformanceBounds(
-            maxLoginDurationMs = 30_000L,
-            maxStreamSettleDurationMs = 21_000L,
-            maxPrimGeometryBuildMs = 1_500L,
-            maxTextureDecodeTotalMs = 12_000L,
-            maxMeshDecodeTotalMs = 9_000L,
-            maxSculptDecodeTotalMs = 3_500L,
-            maxTeleportAvgDurationMs = 0L,
-            maxHeapDeltaMb = 384.0,
-        )
-
-        "teleport-churn" -> ProfilePerformanceBounds(
-            maxLoginDurationMs = 9_000L,
-            maxStreamSettleDurationMs = 19_500L,
-            maxPrimGeometryBuildMs = 1_500L,
-            maxTextureDecodeTotalMs = 13_500L,
-            maxMeshDecodeTotalMs = 7_500L,
-            maxSculptDecodeTotalMs = 3_500L,
-            maxTeleportAvgDurationMs = 12_000L,
-            maxHeapDeltaMb = 384.0,
-        )
-
-        else -> ProfilePerformanceBounds(
-            maxLoginDurationMs = 15_000L,
-            maxStreamSettleDurationMs = 30_000L,
-            maxPrimGeometryBuildMs = 3_000L,
-            maxTextureDecodeTotalMs = 20_000L,
-            maxMeshDecodeTotalMs = 15_000L,
-            maxSculptDecodeTotalMs = 6_000L,
-            maxTeleportAvgDurationMs = 15_000L,
-            maxHeapDeltaMb = 384.0,
-        )
-    }
 
     private data class AccountCredential(
         val name: String,
@@ -295,9 +233,16 @@ class OpenSimWorkloadBenchmarkTest {
         return msg.contains("404")
     }
 
-    private fun heapUsedMb(): Double {
+    private suspend fun settledHeapUsedMb(): Double {
         val rt = Runtime.getRuntime()
-        return (rt.totalMemory() - rt.freeMemory()).toDouble() / (1024.0 * 1024.0)
+        var best = Double.MAX_VALUE
+        repeat(3) {
+            System.gc()
+            delay(50)
+            val used = (rt.totalMemory() - rt.freeMemory()).toDouble() / (1024.0 * 1024.0)
+            if (used < best) best = used
+        }
+        return best
     }
 
     private fun round2(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
@@ -313,8 +258,7 @@ class OpenSimWorkloadBenchmarkTest {
         val regions = parseRegions()
         val accounts = parseAccounts()
         val startRegion = regions.first()
-        val heapBefore = heapUsedMb()
-        val bounds = boundsForProfile(profile)
+        val heapBefore = settledHeapUsedMb()
         val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
 
         val accountsToConnect =
@@ -342,13 +286,12 @@ class OpenSimWorkloadBenchmarkTest {
                 connected += ConnectedAccount(account, http, scope, session)
             }
             val loginDurationMs = System.currentTimeMillis() - loginStart
-            val defaultLoginBudgetMs =
+            val loginBudgetMs =
                 if (profile == "crowded-avatars") {
                     recorder.budgets.loginMs * accountsToConnect.size
                 } else {
                     recorder.budgets.loginMs
                 }
-            val loginBudgetMs = maxOf(defaultLoginBudgetMs, bounds.maxLoginDurationMs)
             recorder.recordOperation("login", loginDurationMs, loginBudgetMs)
 
             val primary = connected.first()
@@ -370,7 +313,7 @@ class OpenSimWorkloadBenchmarkTest {
             recorder.recordOperation(
                 "object_streaming",
                 streamSettleMs,
-                maxOf(recorder.budgets.objectStreamingMs, bounds.maxStreamSettleDurationMs),
+                recorder.budgets.objectStreamingMs,
             )
             val allObjects = s.scene.snapshot()
             val avatars = allObjects.filter { it.isAvatar }
@@ -393,7 +336,7 @@ class OpenSimWorkloadBenchmarkTest {
             recorder.recordOperation(
                 "prim_geometry",
                 primGeometryBuildMs,
-                maxOf(recorder.budgets.primGeometryMs, bounds.maxPrimGeometryBuildMs),
+                recorder.budgets.primGeometryMs,
             )
 
             // Fetch and decode all textures, meshes, sculpts, and echoed PBR materials
@@ -414,8 +357,7 @@ class OpenSimWorkloadBenchmarkTest {
                 Unit.takeIf { texIds.all { textures.peek(it) != null || textures.failure(it) != null } }
             }
             val texDecodeMs = System.currentTimeMillis() - texStartMs
-            val texBudgetMs = maxOf(recorder.budgets.getTextureMs, bounds.maxTextureDecodeTotalMs)
-            recorder.recordOperation("get_texture", texDecodeMs, texBudgetMs)
+            recorder.recordOperation("get_texture", texDecodeMs, recorder.budgets.getTextureMs)
 
             val meshStartMs = System.currentTimeMillis()
             meshIds.forEach { val _ = meshes.request(it) }
@@ -423,8 +365,7 @@ class OpenSimWorkloadBenchmarkTest {
                 Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
             }
             val meshDecodeMs = System.currentTimeMillis() - meshStartMs
-            val meshBudgetMs = maxOf(recorder.budgets.getMesh2Ms, bounds.maxMeshDecodeTotalMs)
-            recorder.recordOperation("get_mesh2", meshDecodeMs, meshBudgetMs)
+            recorder.recordOperation("get_mesh2", meshDecodeMs, recorder.budgets.getMesh2Ms)
 
             val sculptStartMs = System.currentTimeMillis()
             sculptIds.forEach { val _ = sculpts.request(it) }
@@ -440,8 +381,7 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
             val sculptDecodeMs = System.currentTimeMillis() - sculptStartMs
-            val sculptBudgetMs = maxOf(recorder.budgets.sculptFetchMs, bounds.maxSculptDecodeTotalMs)
-            recorder.recordOperation("sculpt_fetch", sculptDecodeMs, sculptBudgetMs)
+            recorder.recordOperation("sculpt_fetch", sculptDecodeMs, recorder.budgets.sculptFetchMs)
 
             var matDecodeMs = 0L
             if (materialIds.isNotEmpty()) {
@@ -459,7 +399,7 @@ class OpenSimWorkloadBenchmarkTest {
                 texDecodeMs + meshDecodeMs + sculptDecodeMs + matDecodeMs,
                 maxOf(
                     recorder.budgets.assetFetchMs,
-                    texBudgetMs + meshBudgetMs + sculptBudgetMs + viewerAssetBudgetMs,
+                    recorder.budgets.getTextureMs + recorder.budgets.getMesh2Ms + recorder.budgets.sculptFetchMs + viewerAssetBudgetMs,
                 ),
             )
 
@@ -510,6 +450,66 @@ class OpenSimWorkloadBenchmarkTest {
                 failed = texFailed + meshFailed + sculptFailed + matFailed,
             )
 
+            // Crowded-avatars BoM wearable & AppearanceBakeCoordinator exercise
+            var bomWearablesBakedCount = 0
+            var bomBakeDurationMs = 0L
+            if (profile == "crowded-avatars") {
+                val bomStartMs = System.currentTimeMillis()
+                val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
+                for ((idx, account) in connected.withIndex()) {
+                    val selfId = account.session.selfId ?: continue
+                    val skinTex = sampleTexIds[idx % sampleTexIds.size]
+                    val shirtTex = sampleTexIds[(idx + 1) % sampleTexIds.size]
+                    val pantsTex = sampleTexIds[(idx + 2) % sampleTexIds.size]
+
+                    val skinWearable =
+                        LLWearable.createDefault(
+                            wearableType = WearableType.SKIN,
+                            name = "Live BoM Skin $idx",
+                            ownerId = selfId,
+                        ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, skinTex)
+                            .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTex)
+                            .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, skinTex)
+                    val shirtWearable =
+                        LLWearable.createDefault(
+                            wearableType = WearableType.SHIRT,
+                            name = "Live BoM Shirt $idx",
+                            ownerId = selfId,
+                        ).withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTex)
+                    val pantsWearable =
+                        LLWearable.createDefault(
+                            wearableType = WearableType.PANTS,
+                            name = "Live BoM Pants $idx",
+                            ownerId = selfId,
+                        ).withTexture(AvatarTextureSlots.LOWER_PANTS, pantsTex)
+
+                    // Exercise LLWearable serialize/parse round-trip and visual parameter application.
+                    val baseParams = s.scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
+                    var appliedParams = baseParams
+                    for (wearable in listOf(skinWearable, shirtWearable, pantsWearable)) {
+                        val roundTripped = LLWearable.parse(wearable.serializeBytes())
+                        assertEquals("Wearable type must survive round-trip", wearable.wearableType, roundTripped.wearableType)
+                        assertEquals("Wearable texture slots must survive round-trip", wearable.textures, roundTripped.textures)
+                        appliedParams = roundTripped.applyToVisualParams(appliedParams)
+                    }
+                    assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
+
+                    // Trigger AppearanceBakeCoordinator rebake sync on the live OpenSim session.
+                    account.session.rebakeAvatarTextures()
+
+                    // Resolve BoM sentinels against the avatar's appearance state / object textures.
+                    val appearanceState = s.scene.avatarAppearance(selfId)
+                    val avatarObj = avatars.firstOrNull { it.fullId == selfId }
+                    for (sentinel in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)) {
+                        val resolved = AvatarAppearanceResolver.resolveTexture(sentinel, appearanceState, avatarObj?.textures)
+                        assertTrue("Expected BoM sentinel $sentinel to resolve with isBom=true", resolved.isBom)
+                    }
+                    bomWearablesBakedCount++
+                }
+                bomBakeDurationMs = System.currentTimeMillis() - bomStartMs
+                recorder.recordOperation("bom_bake", bomBakeDurationMs, recorder.budgets.aisOutfitMs * connected.size)
+            }
+
             // Multi-region teleport & bounded texture cache turnover benchmark
             var teleportCyclesCompleted = 0
             var teleportCount = 0
@@ -522,14 +522,14 @@ class OpenSimWorkloadBenchmarkTest {
             val teleportDistinctTextures = LinkedHashSet<UUID>()
 
             if (profile == "teleport-churn" && regions.size >= 2) {
-                // Tightly bounded decoded cache (768 KB) holds ~1 region's texture set and forces
-                // LRU eviction across multi-region texture sets during teleport cycles.
+                // Bounded decoded cache (4 MiB) holds a fraction of one region's 256px/512px texture set
+                // and forces LRU eviction across multi-region texture sets during teleport cycles.
                 val churnFetcher =
                     TextureFetcher(
                         http = primary.http,
                         scope = primary.scope,
                         capability = { s.capabilities.value["GetTexture"] },
-                        maxDecodedCacheBytes = 768L * 1024L,
+                        maxDecodedCacheBytes = 4L * 1024L * 1024L,
                     )
                 val previouslyCached = LinkedHashSet<UUID>()
                 val cycles = 2
@@ -586,13 +586,13 @@ class OpenSimWorkloadBenchmarkTest {
                 recorder.recordOperation(
                     name = "inter_region_teleport",
                     elapsedMs = teleportTotalDurationMs / teleportCount,
-                    budgetMs = maxOf(recorder.budgets.interRegionTeleportMs, bounds.maxTeleportAvgDurationMs),
+                    budgetMs = recorder.budgets.interRegionTeleportMs,
                     samplesMs = teleportDurationsMs,
                 )
             }
             recorder.recordCircuit(s.currentCircuit)
 
-            val heapAfter = heapUsedMb()
+            val heapAfter = settledHeapUsedMb()
             val total404 = tex404 + mesh404 + sculpt404 + mat404 + teleportTex404
 
             val report =
@@ -643,6 +643,8 @@ class OpenSimWorkloadBenchmarkTest {
                     teleportTextureFetches = teleportTextureFetches,
                     teleportDistinctTexturesSeen = teleportDistinctTextures.size,
                     teleportCacheEvictions = teleportCacheEvictions,
+                    bomWearablesBakedCount = bomWearablesBakedCount,
+                    bomBakeDurationMs = bomBakeDurationMs,
                     totalAsset404Count = total404,
                     heapUsedBeforeMb = round2(heapBefore),
                     heapUsedAfterMb = round2(heapAfter),
@@ -668,7 +670,9 @@ class OpenSimWorkloadBenchmarkTest {
                     "tpCycles=${report.teleportCyclesCompleted} tpEvictions=${report.teleportCacheEvictions}",
             )
 
-            // Universal assertions across all four canonical profiles
+            // Universal functional correctness assertions across all four canonical profiles.
+            // Performance regression gating is delegated to tools/ci/report_benchmarks.py against
+            // tools/ci/opensim_workload_baseline.json rather than duplicated hardcoded ceilings here.
             assertTrue("Prim geometry failures: ${geoFailures.take(5)}", geoFailures.isEmpty())
             assertEquals("Expected zero HTTP 404 asset responses", 0, report.totalAsset404Count)
             assertEquals("Expected zero texture decode failures", 0, report.texturesFailed)
@@ -676,43 +680,7 @@ class OpenSimWorkloadBenchmarkTest {
             assertEquals("Expected zero sculpt decode failures", 0, report.sculptsFailed)
             assertTrue("Expected at least 1 avatar object in scene", report.avatarObjectsCount >= 1)
 
-            // Explicit timing and heap delta gates across all four canonical profiles
-            assertTrue(
-                "[$profile] loginDurationMs ${report.loginDurationMs}ms exceeded ceiling ${bounds.maxLoginDurationMs}ms",
-                report.loginDurationMs <= bounds.maxLoginDurationMs,
-            )
-            assertTrue(
-                "[$profile] streamSettleDurationMs ${report.streamSettleDurationMs}ms exceeded ceiling ${bounds.maxStreamSettleDurationMs}ms",
-                report.streamSettleDurationMs <= bounds.maxStreamSettleDurationMs,
-            )
-            assertTrue(
-                "[$profile] primGeometryBuildMs ${report.primGeometryBuildMs}ms exceeded ceiling ${bounds.maxPrimGeometryBuildMs}ms",
-                report.primGeometryBuildMs <= bounds.maxPrimGeometryBuildMs,
-            )
-            assertTrue(
-                "[$profile] textureDecodeTotalMs ${report.textureDecodeTotalMs}ms exceeded ceiling ${bounds.maxTextureDecodeTotalMs}ms",
-                report.textureDecodeTotalMs <= bounds.maxTextureDecodeTotalMs,
-            )
-            assertTrue(
-                "[$profile] meshDecodeTotalMs ${report.meshDecodeTotalMs}ms exceeded ceiling ${bounds.maxMeshDecodeTotalMs}ms",
-                report.meshDecodeTotalMs <= bounds.maxMeshDecodeTotalMs,
-            )
-            assertTrue(
-                "[$profile] sculptDecodeTotalMs ${report.sculptDecodeTotalMs}ms exceeded ceiling ${bounds.maxSculptDecodeTotalMs}ms",
-                report.sculptDecodeTotalMs <= bounds.maxSculptDecodeTotalMs,
-            )
-            if (report.teleportCount > 0) {
-                assertTrue(
-                    "[$profile] teleportAvgDurationMs ${report.teleportAvgDurationMs}ms exceeded ceiling ${bounds.maxTeleportAvgDurationMs}ms",
-                    report.teleportAvgDurationMs <= bounds.maxTeleportAvgDurationMs,
-                )
-            }
-            assertTrue(
-                "[$profile] heapDeltaMb ${report.heapDeltaMb}MiB exceeded ceiling ${bounds.maxHeapDeltaMb}MiB",
-                report.heapDeltaMb <= bounds.maxHeapDeltaMb,
-            )
-
-            // Profile-specific assertions
+            // Profile-specific functional assertions
             when (profile) {
                 "sparse-baseline" -> {
                     assertTrue("Expected low-object baseline scene", report.nonAvatarObjectsCount in 10..40)
@@ -747,6 +715,10 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Expected > 4 active accounts connected, got ${report.accountsConnected}", report.accountsConnected > 4)
                     assertTrue("Expected >= 5 avatar objects measured in scene, got ${report.avatarObjectsCount}", report.avatarObjectsCount >= 5)
                     assertTrue("Expected rigged meshes decoded, got ${report.riggedMeshesDecoded}", report.riggedMeshesDecoded >= 1)
+                    assertTrue(
+                        "Expected BoM wearable baking exercised for all connected avatars (>= ${report.accountsConnected}), got ${report.bomWearablesBakedCount}",
+                        report.bomWearablesBakedCount >= report.accountsConnected,
+                    )
                 }
 
                 "teleport-churn" -> {

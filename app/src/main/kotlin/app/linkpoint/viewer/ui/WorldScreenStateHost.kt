@@ -218,7 +218,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -346,7 +345,9 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.PointerCaptureLossAction
 import app.linkpoint.viewer.world.PointerCapturePolicy
+import app.linkpoint.viewer.world.PointerCaptureStateTracker
 import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -652,7 +653,7 @@ internal class WorldScreenState(
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
     )
     var passthroughPermissionDenied by mutableStateOf(false)
     var passthroughCameraError by mutableStateOf<String?>(null)
@@ -676,7 +677,6 @@ internal class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
-    var simTelemetry by mutableStateOf(host.session.simTelemetry.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
@@ -693,6 +693,8 @@ internal class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var showLookAtCrosshairs by mutableStateOf(false)
+    var showLookAtLines by mutableStateOf(false)
     var effectiveShowChatBubbles by mutableStateOf(true)
     var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
@@ -737,10 +739,43 @@ internal class WorldScreenState(
     var pendingOpenEepEditor by mutableStateOf(host.pendingOpenEepEditor.value)
     var windowHasFocus by mutableStateOf(host.worldInput.windowHasFocus.value)
     var pointerCaptured by mutableStateOf(host.worldInput.pointerCaptured.value)
+    var mouselookRecapturePromptVisible by mutableStateOf(false)
+    val pointerCaptureTracker = PointerCaptureStateTracker()
     var textInputFocused by mutableStateOf(host.worldInput.textInputFocusedState.value)
     var gyroViewfinderState by mutableStateOf(gyroViewfinder.state.value)
     var handheldGyroEnabled by mutableStateOf(host.handheldGyroEnabled.value)
     var layout by mutableStateOf(host.activeLayoutPack.value)
+    var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
+    var cameraTurnPulseActive: Boolean = false
+
+    fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
+        isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+        worldActive = isActive,
+        windowHasFocus = host.worldInput.windowHasFocus.value && (surfaceViewRef?.hasWindowFocus() != false),
+        overlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused || imeVisible || host.worldInput.textInputFocused,
+        isInPip = isInPip,
+        dockedPanelOpen = dockedPanelOpen,
+        theaterCockpitActive = theaterCockpitActive,
+    )
+
+    fun handlePointerCaptureChanged(hasCapture: Boolean) {
+        val shouldCapture = evaluatePointerCapturePolicy()
+        val isMouselookForced = renderer.cameraRig.isMouselookForced()
+        val action = pointerCaptureTracker.onPointerCaptureChanged(
+            hasCapture = hasCapture,
+            shouldCapture = shouldCapture,
+            isMouselookForced = isMouselookForced,
+        )
+        mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
+            shouldCapture = shouldCapture,
+            pointerCaptured = hasCapture,
+            isMouselookForced = isMouselookForced,
+        )
+        if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+            renderer.cameraRig.selectMode(CameraMode.ORBIT, host.session.bodyYawRadians)
+        }
+    }
 
     val isCameraDecoupled: Boolean get() = camMode.isDecoupled
     val isConnected: Boolean get() = connectionState == ConnectionState.CONNECTED
@@ -789,6 +824,7 @@ internal class WorldScreenState(
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
         isWorldResumed = isWorldResumed,
         isWindowFocused = windowInfo.isWindowFocused,
+        overlaySuppressed = worldInputOverlaySuppressed,
     )
     val hasCameraHardware: Boolean
         get() = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -842,7 +878,7 @@ internal class WorldScreenState(
             performHaptic(HapticEffect.REJECT)
             return
         }
-        val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+        val granted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         passthroughPermissionGranted = granted
         if (!granted) {
@@ -1429,6 +1465,14 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, showLookAtCrosshairs) { renderer.showLookAtCrosshairs = showLookAtCrosshairs }
+    LaunchedEffect(renderer, showLookAtNames) { renderer.showLookAtNames = showLookAtNames }
+    LaunchedEffect(renderer, hideOwnLookAtCrosshair) { renderer.hideOwnLookAtCrosshair = hideOwnLookAtCrosshair }
+    LaunchedEffect(renderer, showLookAtLines) { renderer.showLookAtLines = showLookAtLines }
     val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
     val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
     val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
@@ -1584,7 +1628,6 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
-    val simTelemetry by host.session.simTelemetry.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -1726,7 +1769,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
-            passthroughPermissionGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+            passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         }
     }
@@ -1778,7 +1821,6 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
-    this.simTelemetry = simTelemetry
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
@@ -1795,6 +1837,8 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.showLookAtCrosshairs = showLookAtCrosshairs
+    this.showLookAtLines = showLookAtLines
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
     this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun

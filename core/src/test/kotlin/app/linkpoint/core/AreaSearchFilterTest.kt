@@ -639,4 +639,82 @@ class AreaSearchFilterTest {
         )
         assertTrue(excludedAttachments.isEmpty())
     }
+
+    @Test
+    fun searchPopulatesEnrichedFlagsPrimCountLandImpactOwnerAndSpatialMetrics() {
+        val scene = SceneStore()
+        val rootId = UUID(30L, 1L)
+        val child1Id = UUID(30L, 2L)
+        val child2Id = UUID(30L, 3L)
+        val avatarId = UUID(30L, 4L)
+
+        // Root prim 10m East (+X) and 5m higher (+Z) than refPos (128, 128, 30)
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = rootId,
+                pcode = PCode.PRIM,
+                ownerId = selfId,
+                position = Vec3(138f, 128f, 35f),
+                updateFlags = 0x00000001L or 0x00000010L or 0x00000400L, // physical + temporary + phantom
+                text = "Linkset Root",
+                costData = app.linkpoint.core.scene.ObjectCostData(
+                    downloadWeight = 4.2,
+                    physicsWeight = 1.5,
+                    serverWeight = 1.5,
+                    resourceCost = 4.2,
+                ),
+            ),
+        )
+        // Two child prims in the linkset
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = child1Id,
+                pcode = PCode.PRIM,
+                parentId = 100L,
+                position = Vec3(1f, 0f, 0f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = child2Id,
+                pcode = PCode.PRIM,
+                parentId = 100L,
+                position = Vec3(-1f, 0f, 0f),
+            ),
+        )
+        // Avatar 10m North (+Y) and 2m lower (-Z) than refPos
+        scene.putForTest(
+            SimObject(
+                localId = 103L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 138f, 28f),
+                text = "North Resident",
+            ),
+        )
+
+        val items = AreaSearchEngine.search(scene, refPos, AreaSearchQuery())
+        val rootItem = items.first { it.localId == 100L }
+        val avatarItem = items.first { it.localId == 103L }
+
+        assertTrue(rootItem.isPhysical)
+        assertTrue(rootItem.isTemporary)
+        assertTrue(rootItem.isPhantom)
+        assertEquals(3, rootItem.primCount)
+        assertEquals(4, rootItem.landImpact)
+        assertEquals(selfId, rootItem.ownerId)
+        assertEquals(90f, rootItem.bearingDegrees, 0.5f)
+        assertEquals(5f, rootItem.altitudeDeltaMeters, 0.01f)
+
+        assertFalse(avatarItem.isPhysical)
+        assertFalse(avatarItem.isTemporary)
+        assertFalse(avatarItem.isPhantom)
+        assertEquals(0, avatarItem.primCount)
+        assertEquals(null, avatarItem.landImpact)
+        assertEquals(0f, avatarItem.bearingDegrees, 0.5f)
+        assertEquals(-2f, avatarItem.altitudeDeltaMeters, 0.01f)
+    }
 }

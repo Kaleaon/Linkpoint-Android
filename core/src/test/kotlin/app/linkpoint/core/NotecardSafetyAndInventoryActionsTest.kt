@@ -6,9 +6,12 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -19,10 +22,12 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -1847,6 +1852,72 @@ class NotecardSafetyAndInventoryActionsTest {
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun createNotecardAsyncRejectsTrashAndTrashSubfoldersBeforeSendingUdpCreate() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000094")
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val login = buildLogin(sim, "https://sim.test/seed").copy(
+            inventorySkeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                InventoryFolder(trashSubfolderId, trashId, "Old Notes", -1, 1),
+            ),
+        )
+        val session = createTestViewerSession(http = http, scope = scope)
+        val notices = mutableListOf<ViewerNotice>()
+        val noticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            session.notices.collect { notices += it }
+        }
+        try {
+            session.connect(login)
+
+            for (blockedFolder in listOf(trashId, trashSubfolderId)) {
+                try {
+                    val _ = session.createNotecardAsync(
+                        folderId = blockedFolder,
+                        name = "Blocked Trash Note",
+                        bodyText = "Should fail before UDP create",
+                    )
+                    fail("Expected IllegalArgumentException for createNotecardAsync in $blockedFolder")
+                } catch (e: IllegalArgumentException) {
+                    assertTrue(
+                        "Error message should mention Trash: ${e.message}",
+                        e.message.orEmpty().contains("Trash", ignoreCase = true),
+                    )
+                }
+            }
+
+            assertEquals(
+                "Expected CannotCreateInTrash(NOTECARD) notice for both Trash and Trash subfolder",
+                listOf(
+                    SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD),
+                    SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD),
+                ),
+                notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+            )
+            assertTrue(
+                "Blocked Trash notecard creations must not send CreateInventoryItem",
+                sim.received.none { it == Msg.CreateInventoryItem },
+            )
+        } finally {
+            noticeJob.cancel()
+            session.logout()
+            sim.close()
+            scope.cancel()
         }
     }
 }

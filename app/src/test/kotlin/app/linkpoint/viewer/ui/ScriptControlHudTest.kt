@@ -237,7 +237,7 @@ class ScriptControlHudTest {
         )
         assertTrue(
             "ContextualFireButton must place modifier: Modifier = Modifier as its first optional parameter",
-            world.contains("internal fun ContextualFireButton(\n    pressed: Boolean,\n    onPressedChanged: (Boolean) -> Unit,\n    modifier: Modifier = Modifier,\n)"),
+            world.contains("internal fun ContextualFireButton(\n    pressed: Boolean,\n    onPressedChanged: (Boolean) -> Unit,\n    modifier: Modifier = Modifier,\n"),
         )
         assertTrue(
             "Movement loop must pass primaryFire into host.session.setMovement",

@@ -67,6 +67,7 @@ internal sealed interface AppFunctionErrorReason {
         val errorMessage: String,
     ) : AppFunctionErrorReason
     data class RoutineAlreadyRunning(val routineName: String) : AppFunctionErrorReason
+    data class ToolDisabled(val toolName: String) : AppFunctionErrorReason
     data class RawToolError(val message: String) : AppFunctionErrorReason
     data object RuntimeUnavailable : AppFunctionErrorReason
     data object Cancelled : AppFunctionErrorReason
@@ -124,6 +125,11 @@ internal sealed interface AppFunctionErrorReason {
         is RoutineAlreadyRunning -> context.getString(
             R.string.app_functions_error_routine_already_running,
             routineName,
+        )
+
+        is ToolDisabled -> context.getString(
+            R.string.app_functions_error_tool_disabled,
+            toolName,
         )
 
         is RawToolError -> message
@@ -332,9 +338,7 @@ internal object AppFunctionsDispatcher {
         return when (effectivePermission) {
             McpToolPermission.OFF -> AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DENIED,
-                reason = AppFunctionErrorReason.RawToolError(
-                    "Permission denied: tool '$COLD_STATUS_TOOL_NAME' is disabled (OFF) by the user.",
-                ),
+                reason = AppFunctionErrorReason.ToolDisabled(COLD_STATUS_TOOL_NAME),
             )
 
             McpToolPermission.ASK -> AppFunctionDispatchResult.Error(

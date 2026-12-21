@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1150,5 +1151,114 @@ class GlesScaledSceneFboTest {
             ),
             calls,
         )
+    }
+
+    @Test
+    fun drainGlErrorsClearsTransientErrorsAndAbortsOnContextLostOrPersistentError() {
+        // Healthy context with no prior error succeeds in a single poll.
+        var healthyCalls = 0
+        assertTrue(
+            GlesPostBloomPass.drainGlErrors(
+                getError = {
+                    healthyCalls++
+                    GLES20.GL_NO_ERROR
+                },
+            ),
+        )
+        assertEquals(1, healthyCalls)
+
+        // Transient errors within the 8-iteration cap drain cleanly and return true.
+        val transientQueue =
+            ArrayDeque(
+                listOf(
+                    GLES20.GL_INVALID_ENUM,
+                    GLES20.GL_INVALID_VALUE,
+                    GLES20.GL_NO_ERROR,
+                ),
+            )
+        var transientCalls = 0
+        assertTrue(
+            GlesPostBloomPass.drainGlErrors(
+                getError = {
+                    transientCalls++
+                    transientQueue.removeFirst()
+                },
+            ),
+        )
+        assertEquals(3, transientCalls)
+        assertTrue(transientQueue.isEmpty())
+
+        // Exactly (MAX_GL_ERROR_DRAIN_ITERATIONS - 1) prior errors followed by GL_NO_ERROR succeeds.
+        var boundaryCalls = 0
+        assertTrue(
+            GlesPostBloomPass.drainGlErrors(
+                getError = {
+                    boundaryCalls++
+                    if (boundaryCalls < MAX_GL_ERROR_DRAIN_ITERATIONS) {
+                        GLES20.GL_INVALID_OPERATION
+                    } else {
+                        GLES20.GL_NO_ERROR
+                    }
+                },
+            ),
+        )
+        assertEquals(MAX_GL_ERROR_DRAIN_ITERATIONS, boundaryCalls)
+
+        // Persistent GL_CONTEXT_LOST (0x0507) aborts immediately on the first poll.
+        var contextLostCalls = 0
+        assertFalse(
+            GlesPostBloomPass.drainGlErrors(
+                getError = {
+                    contextLostCalls++
+                    GlesPostBloomPass.GL_CONTEXT_LOST
+                },
+            ),
+        )
+        assertEquals(1, contextLostCalls)
+
+        // Transient error followed by GL_CONTEXT_LOST stops immediately upon seeing GL_CONTEXT_LOST.
+        val mixedQueue =
+            ArrayDeque(
+                listOf(
+                    GLES20.GL_INVALID_VALUE,
+                    GlesPostBloomPass.GL_CONTEXT_LOST,
+                    GLES20.GL_NO_ERROR,
+                ),
+            )
+        var mixedCalls = 0
+        assertFalse(
+            GlesPostBloomPass.drainGlErrors(
+                getError = {
+                    mixedCalls++
+                    mixedQueue.removeFirst()
+                },
+            ),
+        )
+        assertEquals(2, mixedCalls)
+
+        // Persistent GL_INVALID_OPERATION stops at MAX_GL_ERROR_DRAIN_ITERATIONS (8) and returns false.
+        var persistentCalls = 0
+        assertFalse(
+            GlesPostBloomPass.drainGlErrors(
+                getError = {
+                    persistentCalls++
+                    GLES20.GL_INVALID_OPERATION
+                },
+            ),
+        )
+        assertEquals(MAX_GL_ERROR_DRAIN_ITERATIONS, persistentCalls)
+
+        // Non-positive maxIterations returns false without invoking getError.
+        var zeroLimitCalls = 0
+        assertFalse(
+            GlesPostBloomPass.drainGlErrors(
+                maxIterations = 0,
+                getError = {
+                    zeroLimitCalls++
+                    GLES20.GL_NO_ERROR
+                },
+            ),
+        )
+        assertEquals(0, zeroLimitCalls)
     }
 }

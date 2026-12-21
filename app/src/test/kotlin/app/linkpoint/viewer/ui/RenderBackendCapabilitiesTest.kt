@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.PlanetRenderSettings
@@ -11,6 +14,7 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -730,5 +734,166 @@ class RenderBackendCapabilitiesTest {
         assertEquals(FilamentBackendApi.VULKAN, readyDecision.activeFilamentApi)
         assertTrue(readyDecision.isFilamentSupported)
         assertNull(readyDecision.fallbackReason)
+    }
+
+    @Test
+    fun sharedEffectiveBatterySaverCombinesInAppOsAppMirrorAndGameModeBattery() {
+        val nominal = DevicePowerState()
+        assertFalse(SharedFramePacingCoordinator.resolveEffectiveBatterySaver(false, nominal))
+        assertFalse(SharedFramePacingCoordinator.resolveEffectiveBatterySaver(false, null as DevicePowerState?))
+        assertFalse(SharedFramePacingCoordinator.resolveEffectiveBatterySaver(false, null as DisplayPowerTelemetry?))
+
+        assertTrue(SharedFramePacingCoordinator.resolveEffectiveBatterySaver(true, nominal))
+        assertTrue(
+            SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                false,
+                nominal.copy(osPowerSaveMode = true),
+            ),
+        )
+        assertTrue(
+            SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                false,
+                nominal.copy(appBatterySaver = true),
+            ),
+        )
+        assertTrue(
+            SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                false,
+                DisplayPowerTelemetry(powerState = nominal.copy(gameMode = AndroidGameMode.BATTERY)),
+            ),
+        )
+        assertFalse(
+            SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                false,
+                DisplayPowerTelemetry(powerState = nominal.copy(gameMode = AndroidGameMode.PERFORMANCE)),
+            ),
+        )
+    }
+
+    @Test
+    fun graphicsControlCapabilitiesGatesControlsUnderThermalProtectionAndRespectsPrecedence() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+
+        // Filament STANDARD + thermalProtectionActive: locks dynamic res on, disables preload,
+        // projector shadows, optional post-FX, and heavy AA/SSAO/SSR while keeping Sun/Moon and FXAA.
+        val filamentThermal = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        assertTrue(filamentThermal.thermalProtectionActive)
+        assertFalse(filamentThermal.dynamicResolutionEnabled)
+        assertTrue(filamentThermal.dynamicResolutionLockedOn)
+        assertTrue(filamentThermal.effectiveDynamicResolutionChecked(false))
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.dynamicResolutionBadgeKey)
+        assertEquals(DynamicResolutionSummaryKey.THERMAL_THROTTLING, filamentThermal.dynamicResolutionSummaryKey(false))
+
+        assertFalse(filamentThermal.predictivePreloadEnabled)
+        assertFalse(filamentThermal.effectivePredictivePreloadChecked(true))
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.predictivePreloadBadgeKey)
+        assertEquals(PredictivePreloadSummaryKey.THERMAL_THROTTLING, filamentThermal.predictivePreloadSummaryKey(true))
+
+        assertTrue(filamentThermal.sunMoonShadowEnabled)
+        assertNull(filamentThermal.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentThermal.sunMoonShadowSummaryKey)
+        assertFalse(filamentThermal.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.THERMAL_THROTTLING, filamentThermal.projectorsShadowSummaryKey)
+        assertEquals(1, filamentThermal.effectiveShadowDetail(2))
+
+        assertFalse(filamentThermal.optionalPostFxEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.optionalPostFxBadgeKey)
+        assertFalse(filamentThermal.glowBloomEnabled)
+        assertFalse(filamentThermal.effectiveGlowBloomChecked(true))
+        assertEquals(GlowBloomSummaryKey.THERMAL_THROTTLING, filamentThermal.glowBloomSummaryKey(true))
+        assertFalse(filamentThermal.isBloomStrengthEnabled(true))
+        assertEquals(BloomStrengthSummaryKey.THERMAL_THROTTLING, filamentThermal.bloomStrengthSummaryKey(true))
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.filamentBloomOptionsBadgeKey)
+        assertFalse(filamentThermal.godRaysEnabled)
+        assertEquals(OptionalPostFxSummaryKey.THERMAL_THROTTLING, filamentThermal.godRaysSummaryKey)
+        assertFalse(filamentThermal.skyAuroraEnabled)
+        assertEquals(OptionalPostFxSummaryKey.THERMAL_THROTTLING, filamentThermal.skyAuroraSummaryKey)
+        assertEquals(PhototoolsPostFxNoticeKey.THERMAL_THROTTLING, filamentThermal.phototoolsPostFxNoticeKey)
+
+        assertFalse(filamentThermal.heavyPostAndAaEnabled)
+        assertTrue(filamentThermal.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertTrue(filamentThermal.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(filamentThermal.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertFalse(filamentThermal.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, filamentThermal.antiAliasingSummaryKey)
+        assertFalse(filamentThermal.ssaoEnabled)
+        assertEquals(SsaoQuality.OFF, filamentThermal.effectiveSsaoQuality(SsaoQuality.HIGH))
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.ssaoBadgeKey)
+        assertEquals(SsaoSummaryKey.THERMAL_THROTTLING, filamentThermal.ssaoSummaryKey)
+        assertFalse(filamentThermal.isSsrEnabled(dynamicSkyIbl = true))
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, filamentThermal.ssrBadgeKey)
+        assertEquals(SsrSummaryKey.THERMAL_THROTTLING, filamentThermal.ssrSummaryKey(true, dynamicSkyIbl = true))
+        assertEquals(PhototoolsQualityNoteKey.THERMAL_THROTTLING, filamentThermal.phototoolsQualityNoteKey)
+
+        // THERMAL_THROTTLING takes precedence over CONSTRAINED_TIER; BATTERY_SAVER takes precedence over THERMAL_THROTTLING.
+        val constrainedThermal = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, constrainedThermal.dynamicResolutionBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, constrainedThermal.glowBloomBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, constrainedThermal.antiAliasingBadgeKey)
+
+        val batteryAndThermal = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndThermal.dynamicResolutionBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndThermal.glowBloomBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndThermal.antiAliasingBadgeKey)
+
+        // GLES 3.0 + thermalProtectionActive: Sun/Moon shadows disabled with THERMAL_THROTTLING; Projectors stays FILAMENT_ONLY.
+        val gles3Thermal = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        assertFalse(gles3Thermal.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.THERMAL_THROTTLING, gles3Thermal.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Thermal.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3Thermal.projectorsShadowSummaryKey)
+        assertEquals(0, gles3Thermal.effectiveShadowDetail(2))
+
+        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res and Sun/Moon.
+        val gles2Thermal = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.dynamicResolutionBadgeKey)
+        assertEquals(DynamicResolutionSummaryKey.UNSUPPORTED_ES2, gles2Thermal.dynamicResolutionSummaryKey(true))
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.UNSUPPORTED_ES2, gles2Thermal.sunMoonShadowSummaryKey)
     }
 }

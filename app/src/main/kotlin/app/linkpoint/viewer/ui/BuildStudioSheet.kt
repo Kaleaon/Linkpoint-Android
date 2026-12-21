@@ -140,6 +140,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -151,6 +152,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
@@ -163,6 +165,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1062,6 +1065,9 @@ fun BuildStudioSheet(
     val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val capabilities by session.capabilities.collectAsState()
     val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
 
     var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     var hasLoadedAssetNames by remember { mutableStateOf(false) }
@@ -1770,6 +1776,7 @@ fun BuildStudioSheet(
                         session = session,
                         selectedObject = selectedObject,
                         isConnected = isConnected,
+                        rlvaAllowsRez = rlvaAllowsRez,
                         disconnectedMsg = disconnectedMsg,
                         multiSelectEnabled = multiSelectEnabled,
                         canLink = canLink,
@@ -2362,10 +2369,11 @@ private class BuildStudioTransformFields(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BuildStudioCreateTab(
+internal fun BuildStudioCreateTab(
     session: ViewerSession,
     selectedObject: SimObject?,
     isConnected: Boolean,
+    rlvaAllowsRez: Boolean = true,
     disconnectedMsg: String,
     multiSelectEnabled: Boolean,
     canLink: Boolean,
@@ -2379,6 +2387,14 @@ private fun BuildStudioCreateTab(
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
+    val canRez = isConnected && rlvaAllowsRez
+    if (!rlvaAllowsRez) {
+        ThemedInlineStatusBanner(
+            message = stringResource(R.string.core_notice_rlva_rez_restricted),
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("build_rlva_rez_restricted_banner"),
+        )
+    }
     ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -2389,15 +2405,16 @@ private fun BuildStudioCreateTab(
             ThemedHudChip(
                 label = presetLabel,
                 icon = Icons.Filled.AddBox,
-                enabled = isConnected,
+                enabled = canRez,
                 onClick = {
+                    var rezzed = false
                     if (runConnectedSessionAction(
                             session = session,
                             disconnectedMessage = disconnectedMsg,
                             onDisconnected = { onStatus(it, true) },
                         ) {
-                            session.rezPrim(preset)
-                        }
+                            rezzed = session.rezPrim(preset)
+                        } && rezzed
                     ) {
                         onStatus(resources.getString(R.string.world_build_studio_status_rezzed_preset, presetLabel), false)
                     }
@@ -2491,15 +2508,16 @@ private fun BuildStudioCreateTab(
             ThemedHudChip(
                 label = stringResource(R.string.automation_duplicate_button),
                 icon = Icons.Filled.ContentCopy,
-                enabled = isConnected,
+                enabled = canRez,
                 onClick = {
+                    var duplicated = false
                     if (runConnectedSessionAction(
                             session = session,
                             disconnectedMessage = disconnectedMsg,
                             onDisconnected = { onStatus(it, true) },
                         ) {
-                            session.duplicateObject(selectedObject.localId)
-                        }
+                            duplicated = session.duplicateObject(selectedObject.localId)
+                        } && duplicated
                     ) {
                         onStatus(resources.getString(R.string.world_build_studio_status_duplicated_object), false)
                     }
@@ -2629,7 +2647,9 @@ private fun BuildStudioObjectTab(
             text = lockedNoticeMsg,
             style = MaterialTheme.typography.bodySmall,
             color = cs.error,
-            modifier = Modifier.testTag("build_locked_notice"),
+            modifier = Modifier
+                .linkpointAssertiveAlert()
+                .testTag("build_locked_notice"),
         )
     }
 
@@ -3306,12 +3326,16 @@ private fun BuildStudioPermissionsTab(
     val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
     val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
 
+    val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
+    val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
+    val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val ownerSummary =
         buildList {
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
-        }.ifEmpty { listOf("None") }.joinToString(" · ")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add(permModifyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add(permCopyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
+        }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
 
     ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
     Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
@@ -4722,6 +4746,18 @@ internal fun BuildStudioContentsTab(
         }
     }
     if (!items.isNullOrEmpty()) {
+        val bulkUnpackEligibility =
+            remember(inspectInfo, selectedObject.ownerId, items, session.selfId, activeGroupId) {
+                ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+                    objectProperties = inspectInfo,
+                    objectOwnerId = selectedObject.ownerId,
+                    items = items,
+                    agentId = session.selfId,
+                    activeGroupId = activeGroupId,
+                )
+            }
+        val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
+        val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
         val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -4729,7 +4765,7 @@ internal fun BuildStudioContentsTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
-                enabled = isConnected && !copyingContents,
+                enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
                     if (runConnectedSessionAction(
@@ -4743,7 +4779,10 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                         }
                     ) {
-                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_items, items.size, items.size), false)
+                        onStatus(
+                            resources.getQuantityString(R.plurals.world_build_studio_copying_items, eligibleCopyCount, eligibleCopyCount),
+                            false,
+                        )
                     }
                 },
                 modifier =
@@ -4755,7 +4794,7 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
             }
             ThemedButton(
-                enabled = isConnected && !copyingContents,
+                enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
                     if (runConnectedSessionAction(
@@ -4769,7 +4808,14 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                         }
                     ) {
-                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_wearing_items, items.size, items.size), false)
+                        onStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_build_studio_copying_wearing_items,
+                                eligibleCopyCount,
+                                eligibleCopyCount,
+                            ),
+                            false,
+                        )
                     }
                 },
                 modifier =
@@ -4807,7 +4853,7 @@ internal fun BuildStudioContentsTab(
                 containerColor = cs.errorContainer,
                 shape = MaterialTheme.shapes.small,
                 modifier =
-                Modifier.fillMaxWidth().linkpointPoliteStatus().testTag(
+                Modifier.fillMaxWidth().linkpointAssertiveAlert().testTag(
                     "contents_error_banner",
                 ),
             ) {

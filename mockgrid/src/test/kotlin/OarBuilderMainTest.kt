@@ -1,7 +1,9 @@
 import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.ParticleParams
@@ -125,6 +127,9 @@ class OarBuilderMainTest {
             } else if (name.startsWith("assets/") && name.endsWith("_prmat.dat")) {
                 val mat = GltfMaterial.parseAsset(bytes)
                 mat.textures.values.forEach { addIfReal(it) }
+            } else if (name.startsWith("assets/") && (name.endsWith("_bodypart.txt") || name.endsWith("_clothing.txt"))) {
+                val wearable = LLWearable.parse(bytes)
+                wearable.textures.values.forEach { addIfReal(it) }
             }
         }
         return refs
@@ -264,13 +269,19 @@ class OarBuilderMainTest {
                 val missing = referenced - embedded
                 assertTrue("Profile ${profile.cliName} has dangling asset references: $missing", missing.isEmpty())
 
-                // Verify every embedded J2K texture decodes cleanly.
+                // Verify every embedded J2K texture decodes cleanly and canonical profiles include realistic 256px/512px textures.
+                var has256OrLarger = false
+                var has512 = false
                 for ((entryName, payload) in entriesA) {
                     if (entryName.startsWith("assets/") && entryName.endsWith("_texture.jp2")) {
                         val decoded = J2kDecoder.decode(payload)
                         assertTrue("Decoded J2K $entryName must have positive dimensions", decoded.width > 0 && decoded.height > 0)
+                        if (decoded.width >= 256 && decoded.height >= 256) has256OrLarger = true
+                        if (decoded.width >= 512 && decoded.height >= 512) has512 = true
                     }
                 }
+                assertTrue("Profile ${profile.cliName} must include >= 256x256 procedural textures", has256OrLarger)
+                assertTrue("Profile ${profile.cliName} must include >= 512x512 procedural textures", has512)
             }
         } finally {
             tempDir.deleteRecursively()
@@ -310,7 +321,7 @@ class OarBuilderMainTest {
                 assertTrue("Expected PBR textures in $name", mat.textures.isNotEmpty())
             }
 
-            // 3. Crowded avatars: rigged meshes with known joints + Animesh objects
+            // 3. Crowded avatars: rigged meshes with known joints + Animesh objects + BoM LLWearable assets
             val crowdFile = File(tempDir, "crowd.oar")
             val crowdRes = buildWorkloadOar(OarBuildConfig(crowdFile, OarWorkloadProfile.CROWDED_AVATARS, seed = 1337L))
             assertEquals(23, crowdRes.rootObjectCount)
@@ -324,6 +335,21 @@ class OarBuilderMainTest {
                 assertNotNull("Expected decoded skin for $name", decoded.skin)
                 assertTrue("Expected standard avatar joints for $name", decoded.skin!!.unknownJoints.isEmpty())
             }
+            val crowdWearables =
+                crowdEntries.filterKeys {
+                    it.startsWith("assets/") && (it.endsWith("_bodypart.txt") || it.endsWith("_clothing.txt"))
+                }
+            assertEquals("Expected 4 BoM LLWearable assets in crowded-avatars", 4, crowdWearables.size)
+            val parsedWearableTypes =
+                crowdWearables.values.map { bytes ->
+                    val w = LLWearable.parse(bytes)
+                    assertTrue("Expected BoM wearable textures in ${w.name}", w.textures.isNotEmpty())
+                    w.wearableType
+                }.toSet()
+            assertTrue("Expected SKIN wearable", WearableType.SKIN in parsedWearableTypes)
+            assertTrue("Expected SHIRT wearable", WearableType.SHIRT in parsedWearableTypes)
+            assertTrue("Expected PANTS wearable", WearableType.PANTS in parsedWearableTypes)
+            assertTrue("Expected TATTOO wearable", WearableType.TATTOO in parsedWearableTypes)
 
             // 4. Teleport churn: region-disjoint textures across region indices 0, 1, 2 and distinct across seeds
             val churn0 = File(tempDir, "churn-0.oar")

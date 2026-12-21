@@ -1106,9 +1106,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "secret_in_run",
                 "          set -euo pipefail\n"
+                "          MAX_PLAY_VERSION_CODE=2100000000\n"
                 "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
                 "          set -euo pipefail\n"
                 "          echo \"${{ secrets.RELEASE_KEY_ALIAS }}\"\n"
+                "          MAX_PLAY_VERSION_CODE=2100000000\n"
                 "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
                 "must not reference secrets.*",
             ),
@@ -1274,30 +1276,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "        with:\n"
                 "          include-ndk: false\n"
                 "\n"
-                "      - name: Compute version for this publish\n"
-                "        id: version\n"
-                "        env:\n"
-                "          RUN_NUMBER: ${{ github.run_number }}\n"
-                "          COMMIT_SHA: ${{ github.sha }}\n"
-                "        run: |\n"
-                "          CODE=$((1000 + RUN_NUMBER))\n"
-                "          N=$((RUN_NUMBER - 102))\n"
-                "          NAME=\"2.$((N / 1000)).$((N % 1000))\"\n"
-                "          echo \"code=${CODE}\" >> \"$GITHUB_OUTPUT\"\n"
-                "          echo \"name=${NAME}\" >> \"$GITHUB_OUTPUT\"\n"
-                "          echo \"Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}\"\n",
-                "      - name: Compute version for this publish\n"
-                "        id: version\n"
-                "        env:\n"
-                "          RUN_NUMBER: ${{ github.run_number }}\n"
-                "          COMMIT_SHA: ${{ github.sha }}\n"
-                "        run: |\n"
-                "          CODE=$((1000 + RUN_NUMBER))\n"
-                "          N=$((RUN_NUMBER - 102))\n"
-                "          NAME=\"2.$((N / 1000)).$((N % 1000))\"\n"
-                "          echo \"code=${CODE}\" >> \"$GITHUB_OUTPUT\"\n"
-                "          echo \"name=${NAME}\" >> \"$GITHUB_OUTPUT\"\n"
-                "          echo \"Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}\"\n",
+                "      - name: Compute version for this publish\n",
+                "      - name: Compute version for this publish\n",
                 "publish.yml (job build-wear): must use ./.github/actions/setup-android-sdk",
             ),
         )

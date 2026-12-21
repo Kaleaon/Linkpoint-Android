@@ -63,12 +63,17 @@ internal object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGrou
             "uNormalMap",
             "uUseNormalMap",
             "uNormalMapFlipY",
+            "uTerrainHeightMap",
+            "uUseTerrainHeight",
+            "uTerrainHeightRange",
             "uTime",
             "uCameraPos",
             "uWaterHeight",
             "uFogColor",
             "uFogDensity",
             "uSkyColor",
+            "uZenithColor",
+            "uSunColor",
             "uLightDir",
             "uLightColor",
             "uFresnelParams",
@@ -116,9 +121,19 @@ internal object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGrou
             "uProjCount",
             "uProjMap0",
             "uProjMap1",
+            "uWaterClipZ",
         )
 
-        GlesShaderProgramId.WATER -> listOf("uLinearOutput")
+        GlesShaderProgramId.WATER -> listOf(
+            "uLinearOutput",
+            "uRefractionColorMap",
+            "uRefractionDepthMap",
+            "uPlanarReflectionMap",
+            "uWaterPassFlags",
+            "uRefractionParams",
+            "uViewportNearFar",
+            "uViewMatrix",
+        )
 
         GlesShaderProgramId.WEATHER_PRECIP -> listOf("uLinearOutput")
 
