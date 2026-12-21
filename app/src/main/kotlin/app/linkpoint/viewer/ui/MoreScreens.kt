@@ -1306,7 +1306,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
 }
 
 @Composable
-private fun DiagnosticsScreen(host: ViewerHost) {
+internal fun DiagnosticsScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeGridProfile = subViewSelections[ScreenSubViewRegistry.SCREEN_DIAGNOSTICS] ?: "agni"
     DiagnosticsAndBugReportsContent(host = host, gridProfileFilter = activeGridProfile)

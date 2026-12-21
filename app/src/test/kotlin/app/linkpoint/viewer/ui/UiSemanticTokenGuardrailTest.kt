@@ -199,6 +199,8 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
+    private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -506,7 +508,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupAdminPanels.kt" to 3,
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
-        "HudOverlayLayoutControls.kt" to 2,
         "InboundShareDestinationSheet.kt" to 1,
         "InfoScreens.kt" to 11,
         "InventoryAssetPickerSheet.kt" to 3,
@@ -624,7 +625,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupAdminPanels.kt" to 2,
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
-        "HudOverlayLayoutControls.kt" to 1,
         "InboundShareDestinationSheet.kt" to 1,
         "InfoScreens.kt" to 8,
         "InventoryAssetPickerSheet.kt" to 3,
@@ -706,6 +706,19 @@ class UiSemanticTokenGuardrailTest {
      * `safeTopBarPadding()`. All UI files have been migrated; no exemptions remain.
      */
     private val legacyRawSafeAreaInsetAllowlist = emptyMap<String, Int>()
+
+    private val literalCornerRadiusCallRegex = Regex(
+        """\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)""",
+    )
+
+    /**
+     * Ratcheted legacy allowlist of UI files that still pass literal `<n>.dp.toPx()` arguments to
+     * Canvas `CornerRadius(...)` instead of reading `LocalLinkpointLayout.current` corner tokens
+     * (which breaks sharp `0.dp` packs such as Metro, Windows 95, Swiss Grid, and Brutalist).
+     */
+    private val legacyLiteralCornerRadiusAllowlist = mapOf(
+        "ControllerMappingDiagram.kt" to 1,
+    )
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
@@ -2145,6 +2158,56 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
+    private fun countLiteralCornerRadiusCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
+            generateSequence(literalCornerRadiusCallRegex.find(line)) { it.next() }.forEach {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun evaluateLiteralCornerRadiusGuardrail(
+        files: List<Pair<String, List<String>>>,
+        allowlist: Map<String, Int>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, lines) in files) {
+            val hits = countLiteralCornerRadiusCalls(lines)
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = allowlist[relPath]
+            if (ceiling == null) {
+                for ((lineNo, trimmed) in hits) {
+                    violations += "$relPath:$lineNo (unlisted literal CornerRadius(<n>.dp.toPx()) call): $trimmed"
+                }
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: literal CornerRadius(<n>.dp.toPx()) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in allowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralCornerRadiusAllowlist entry " +
+                    "(0 remaining literal CornerRadius(<n>.dp.toPx()) calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralCornerRadiusAllowlist cap " +
+                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        return violations
+    }
+
     @Test
     fun noNewRawSurfaceCallsOutsideAllowlist() {
         val uiDir = resolveUiDir()
@@ -2292,6 +2355,58 @@ class UiSemanticTokenGuardrailTest {
         )
         assertTrue(
             "Expected exactly 2 violations (1 synthetic raw call + 1 stale allowlist entry), got: $violations",
+            violations.size == 2,
+        )
+    }
+
+    @Test
+    fun noNewLiteralCornerRadiusCallsOutsideAllowlist() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateLiteralCornerRadiusGuardrail(
+            files = files,
+            allowlist = legacyLiteralCornerRadiusAllowlist,
+        )
+
+        assertTrue(
+            "Found new literal CornerRadius(<n>.dp.toPx()) calls outside the ratcheted legacy allowlist " +
+                "(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun literalCornerRadiusGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
+        val syntheticFiles = listOf(
+            "NewCanvasOverlay.kt" to listOf(
+                "val r = CornerRadius(cornerRad, cornerRad)",
+                "val circle = CornerRadius(moveSize * 0.5f, moveSize * 0.5f)",
+                "// CornerRadius(6.dp.toPx(), 6.dp.toPx()) in line comment",
+                "* CornerRadius(4.dp.toPx(), 4.dp.toPx()) in KDoc",
+                "/* CornerRadius(3.dp.toPx(), 3.dp.toPx()) in block comment */",
+                "val hardcoded = CornerRadius(6.dp.toPx(), 6.dp.toPx())",
+            ),
+            "MigratedCanvasOverlay.kt" to listOf(
+                "val r = CornerRadius(frameCornerDp.toPx(), frameCornerDp.toPx())",
+            ),
+        )
+        val violations = evaluateLiteralCornerRadiusGuardrail(
+            files = syntheticFiles,
+            allowlist = mapOf("MigratedCanvasOverlay.kt" to 2),
+        )
+        assertTrue(
+            "Expected synthetic literal CornerRadius violation, got: $violations",
+            violations.any { it.startsWith("NewCanvasOverlay.kt:6 (unlisted literal CornerRadius(<n>.dp.toPx()) call)") },
+        )
+        assertTrue(
+            "Expected stale allowlist entry violation for MigratedCanvasOverlay.kt, got: $violations",
+            violations.any { it.startsWith("MigratedCanvasOverlay.kt: stale legacyLiteralCornerRadiusAllowlist entry") },
+        )
+        assertTrue(
+            "Expected exactly 2 violations (1 synthetic literal call + 1 stale allowlist entry), got: $violations",
             violations.size == 2,
         )
     }
@@ -2497,6 +2612,92 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected exactly 2 zero-padding violations (unexempted line 1 and empty-reason line 2), got: $zeroPaddingViolations",
             zeroPaddingViolations.size == 2,
+        )
+    }
+
+    private fun findHardcodedFontSizeViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(hardcodedFontSizeRegex.find(code)) { it.next() }.forEach { match ->
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+
+            val checkFrom = (startLineIdx - 1).coerceAtLeast(0)
+            val exempted = (checkFrom..endLineIdx).any { lineIdx ->
+                inlineFontSizeExemptionRegex.find(lines[lineIdx]) != null
+            }
+            if (!exempted && reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiFileHardcodesLiteralSpFontSize() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findHardcodedFontSizeViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found hardcoded literal `.sp` fontSize override(s) under viewer/ui/ " +
+                "(use MaterialTheme.typography semantic tokens so layout packs and Large Type scale consistently, " +
+                "or document a justified exception with `// guardrail-allow-hardcoded-font-size: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedFontSizeGuardrailRejectsLiteralsAndAllowsTokensDynamicAndExemptions() {
+        val sampleLines = listOf(
+            "Text(\"Retry\", fontSize = 12.sp)",
+            "val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
+            "Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
+            "Text(\"Exempt same line\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size: custom bitmap metric",
+            "// guardrail-allow-hardcoded-font-size: intentional optical alignment",
+            "Text(\"Exempt prev line\", fontSize = 16.sp)",
+            "Text(\"Dynamic lockup\", fontSize = titleSp.sp)",
+            "Text(\"Semantic token\", style = MaterialTheme.typography.labelMedium)",
+            "// Text(\"Commented out\", fontSize = 12.sp)",
+            "* KDoc example: fontSize = 13.sp",
+            "/* Block comment: fontSize = 15.sp */",
+            "/*",
+            "Text(\"Multiline block\", fontSize = 18.sp)",
+            "*/",
+            "val multiLine = TextStyle(",
+            "    fontSize =",
+            "        13.sp,",
+            ")",
+        )
+        val violations = findHardcodedFontSizeViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 4 unexempted hardcoded fontSize violations, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: Text(\"Retry\", fontSize = 12.sp)",
+                "SampleScreen.kt:2: val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
+                "SampleScreen.kt:3: Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
+                "SampleScreen.kt:16: fontSize =",
+            ),
+            violations,
         )
     }
 }

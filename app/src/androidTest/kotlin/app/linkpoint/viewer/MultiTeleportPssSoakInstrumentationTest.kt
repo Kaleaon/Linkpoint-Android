@@ -96,6 +96,24 @@ class MultiTeleportPssSoakInstrumentationTest {
         val leakEval = MemorySoakEvaluator.evaluatePlateau(leakingSamples, ceiling)
         assertFalse("Simulated GPU/native leak must fail plateau evaluation", leakEval.passed)
 
+        // Native+graphics ceiling breach must fail even when total PSS is flat and below maxTotalPssKb.
+        val overNativeGraphicsKb = (ceiling.maxNativeAndGraphicsPssKb + 4_096L).toInt()
+        val nativeCeilingSamples = List(8) { idx ->
+            PssMemorySample(
+                label = "Native Ceiling %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 16_384,
+                nativePssKb = overNativeGraphicsKb,
+                graphicsPssKb = 0,
+                totalPssKb = overNativeGraphicsKb + 16_384,
+            )
+        }
+        val nativeCeilingEval = MemorySoakEvaluator.evaluatePlateau(nativeCeilingSamples, ceiling)
+        assertFalse(
+            "Native+graphics PSS above ceiling must fail plateau evaluation",
+            nativeCeilingEval.passed,
+        )
+
         // Simulated bypassed trim: residency and PSS unchanged.
         val preTrim = leakingSamples.last()
         val bypassedEval = MemorySoakEvaluator.evaluateTrimReclamation(
