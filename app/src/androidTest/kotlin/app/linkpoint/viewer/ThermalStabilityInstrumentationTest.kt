@@ -205,7 +205,7 @@ class ThermalStabilityInstrumentationTest {
                 if (watchdogStop.get()) break
                 val stageAgeMs = System.currentTimeMillis() - stageSinceMs.get()
                 Log.i(LOG_TAG, "watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs")
-                val dumpThresholdMs = if (currentStage.get() == "teardown" || currentStage.get() == "scenario-close") 8_000L else 25_000L
+                val dumpThresholdMs = if (currentStage.get() == "teardown" || currentStage.get() == "scenario-close") 8_000L else 12_000L
                 if (stageAgeMs > dumpThresholdMs) {
                     val mainThread = Looper.getMainLooper().thread
                     Log.e(LOG_TAG, "wedge-watchdog[$backendName]: stage=${currentStage.get()} ageMs=$stageAgeMs main state=${mainThread.state}")
@@ -275,20 +275,18 @@ class ThermalStabilityInstrumentationTest {
                 }
             }
             if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
+                // Capture where the main thread actually is before
+                // failing: the stage watchdog previously dumped after 25s,
+                // past the previous 20s bound, so a wedge here previously
+                // left no stack (and no backend) in the report.
                 val mainThread = Looper.getMainLooper().thread
-                val frames = mainThread.stackTrace.take(16)
-                Log.e(
-                    LOG_TAG,
-                    "main-wedge[$backendName]: >${timeoutSeconds}s during $label at stage ${currentStage.get()} main state=${mainThread.state}",
-                )
-                for (frame in frames) {
-                    Log.e(LOG_TAG, "main-wedge[$backendName]:   at $frame")
-                }
-                val stackSummary = frames.take(8).joinToString(" <- ")
-                throw AssertionError(
-                    "Main thread wedged >${timeoutSeconds}s during $label at stage ${currentStage.get()} " +
-                        "(mainState=${mainThread.state}, topStack=[$stackSummary])",
-                )
+                val stack = mainThread.stackTrace.take(24)
+                    .joinToString(separator = "\n") { frame -> "  at $frame" }
+                val message = "Main thread wedged >${timeoutSeconds}s during $label " +
+                    "at stage ${currentStage.get()} [$backendName] " +
+                    "main state=${mainThread.state}\n$stack"
+                Log.e(LOG_TAG, message)
+                throw AssertionError(message)
             }
             err.get()?.let { throw AssertionError("Error during $label", it) }
         }

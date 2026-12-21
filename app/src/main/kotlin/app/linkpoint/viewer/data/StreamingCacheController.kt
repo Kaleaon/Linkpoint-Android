@@ -15,6 +15,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -56,6 +57,7 @@ class StreamingCacheController(
     private val isMediaSessionActive: () -> Boolean = { false },
     private val isDiskPressureActive: () -> Boolean = { false },
     private val onExternalBytesWritten: (Long) -> Unit = {},
+    initialImageHostPolicy: CoilImageHttpGuard.ImageHostPolicy = CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY,
 ) {
     private data class DownloadsReclaimSnapshot(
         val httpCache: Cache?,
@@ -101,16 +103,43 @@ class StreamingCacheController(
     private var activeCoilImageLoader: ImageLoader? = null
     private var coilInstalled: Boolean = false
 
-    /** Direct OkHttp client for live audio/video transport (no double HTTP body caching on media chunks). */
+    /** Direct OkHttp client for live parcel audio/video transport (no double HTTP body caching on media chunks). */
     val directOkHttpClient: OkHttpClient = ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
 
-    /** OkHttp client with optional persistent HTTP response cache for playlists, downloads, and map tiles. */
+    /** OkHttp client with optional persistent HTTP response cache for parcel media playlists/downloads. */
     @Volatile
     var cachingOkHttpClient: OkHttpClient = directOkHttpClient
         private set
 
+    private var imageHostPolicy: CoilImageHttpGuard.ImageHostPolicy = initialImageHostPolicy
+
+    /**
+     * Dedicated HTTPS-first OkHttp client for Coil web images and map tiles.
+     * Isolated from [ParcelMediaHttpGuard] with `ConnectionSpec.MODERN_TLS`, public-only DNS/IP
+     * validation, no HTTPS-to-HTTP redirects, and an explicit narrow [CoilImageHttpGuard.ImageHostPolicy]
+     * hook for local or OpenSim map tile hosts when required by the active grid.
+     */
+    @Volatile
+    var imageOkHttpClient: OkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(initialImageHostPolicy).build()
+        private set
+
     init {
         val _ = rebuildDownloadClientsLocked()
+    }
+
+    /** Current narrow host policy applied to [imageOkHttpClient]. */
+    fun currentImageHostPolicy(): CoilImageHttpGuard.ImageHostPolicy = synchronized(lock) { imageHostPolicy }
+
+    /**
+     * Updates the narrow [CoilImageHttpGuard.ImageHostPolicy] on [imageOkHttpClient] (e.g. when
+     * switching to or from `LocalGrid` or an OpenSim grid with an HTTP map tile server).
+     */
+    fun updateImageHostPolicy(policy: CoilImageHttpGuard.ImageHostPolicy) {
+        synchronized(lock) {
+            if (imageHostPolicy == policy) return
+            imageHostPolicy = policy
+            imageOkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(policy).build()
+        }
     }
 
     /** Current Coil in-memory image cache ceiling in bytes. */
@@ -259,7 +288,7 @@ class StreamingCacheController(
                     .build()
             }
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { cachingOkHttpClient }))
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageOkHttpClient }))
             }
             .apply {
                 if (disk != null) {

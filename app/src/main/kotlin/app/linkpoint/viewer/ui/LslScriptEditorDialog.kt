@@ -82,7 +82,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -95,7 +94,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -1539,6 +1537,9 @@ private fun LslScriptEditorDialogContent(
                         val lineNumbersText = remember(lineCount) {
                             (1..lineCount).joinToString("\n")
                         }
+                        val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1547,10 +1548,7 @@ private fun LslScriptEditorDialogContent(
                         ) {
                             Text(
                                 text = lineNumbersText,
-                                style = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                style = editorCodeStyle.copy(
                                     fontFeatureSettings = "tnum",
                                     color = lp.mutedOnSurface,
                                 ),
@@ -1576,10 +1574,7 @@ private fun LslScriptEditorDialogContent(
                                 },
                                 readOnly = readOnly,
                                 onTextLayout = { textLayoutResult = it },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                textStyle = editorCodeStyle.copy(
                                     color = cs.onSurface,
                                 ),
                                 cursorBrush = SolidColor(cs.primary),
