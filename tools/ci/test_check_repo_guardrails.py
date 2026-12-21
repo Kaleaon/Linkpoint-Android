@@ -1196,6 +1196,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "      - name: Set up Android SDK 37\n"
                 "        id: android-sdk\n"
                 "        uses: ./.github/actions/setup-android-sdk\n"
+                "        with:\n"
+                "          include-ndk: false\n"
                 "\n"
                 "      - name: Compute version for this publish\n"
                 "        id: version\n"
@@ -1249,6 +1251,55 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
+    def test_fails_when_setup_android_sdk_uses_unexpected_cache_key(self) -> None:
+        for case_name, target_key, bad_key in (
+            (
+                "stale_full_cache_key",
+                "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2",
+            ),
+            (
+                "stale_slim_cache_key",
+                "key: android-sdk-linux-37.0-37.0.0-v3",
+                "key: android-sdk-linux-37.0-37.0.0-v2",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+                content = action_path.read_text(encoding="utf-8")
+                self.assertIn(target_key, content)
+                action_path.write_text(content.replace(target_key, bad_key, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Android SDK 37 cache key must be one of", result.stderr)
+                self.assertIn(bad_key.removeprefix("key: "), result.stderr)
+
+    def test_fails_when_setup_android_sdk_omits_expected_cache_key(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+        content = action_path.read_text(encoding="utf-8")
+        slim_step = (
+            "    - name: Cache Android SDK platform 37.0, build-tools 37.0.0, and licenses\n"
+            "      id: cache-android-sdk-slim\n"
+            "      if: ${{ inputs.include-ndk == 'false' }}\n"
+            "      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+            "      with:\n"
+            "        path: |\n"
+            "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0\n"
+            "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/build-tools/37.0.0\n"
+            "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/licenses\n"
+            "        key: android-sdk-linux-37.0-37.0.0-v3\n\n"
+        )
+        self.assertIn(slim_step, content)
+        action_path.write_text(content.replace(slim_step, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing expected Android SDK 37 cache key(s)", result.stderr)
+        self.assertIn("android-sdk-linux-37.0-37.0.0-v3", result.stderr)
 
     def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
         for flag in (
