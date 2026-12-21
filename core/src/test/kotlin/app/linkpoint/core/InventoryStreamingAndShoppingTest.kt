@@ -526,17 +526,17 @@ class InventoryStreamingAndShoppingTest {
             ): HttpResponse {
                 httpCalls += "$method $url"
                 return when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(),
                     )
 
-                    url == "http://sim.test/fetch" -> HttpResponse(
+                    url == "https://sim.test/fetch" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -578,7 +578,7 @@ class InventoryStreamingAndShoppingTest {
                         ).toByteArray(),
                     )
 
-                    url.startsWith("http://sim.test/ais/") && method == "POST" -> HttpResponse(
+                    url.startsWith("https://sim.test/ais/") && method == "POST" -> HttpResponse(
                         201,
                         """{"_embedded":{"categories":[{"category_id":"$createdFolderId","name":"Jacket Vendor"}]}}"""
                             .toByteArray(Charsets.UTF_8),
@@ -592,7 +592,7 @@ class InventoryStreamingAndShoppingTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
                 "FetchInventoryDescendents2" in it
             }

@@ -2,14 +2,17 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -19,6 +22,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -154,5 +158,88 @@ class SoundRadarOverlayComposeRobolectricTest {
 
         val _ = offChip.performClick()
         assertEquals(SoundRadarMode.OFF, selected)
+    }
+
+    @Test
+    fun radarOverlayRendersActiveBlipsAndElevationChevronsInStandardAndVoidThemes() {
+        var standardClicks = 0
+        var voidClicks = 0
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:above",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.05f,
+                    label = "Quiet Speaker Above",
+                ),
+                SoundRadarBlip(
+                    id = "avatar:below",
+                    kind = SoundRadarBlipKind.AVATAR_SOUND,
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = -(PI / 3.0).toFloat(),
+                    distanceMeters = 4f,
+                    intensity = 0.9f,
+                    label = "Footsteps Below",
+                ),
+                SoundRadarBlip(
+                    id = "object:above",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = (-PI / 2.0).toFloat(),
+                    elevationRad = (PI / 4.0).toFloat(),
+                    distanceMeters = 10f,
+                    intensity = 0.5f,
+                    label = "Chime Above",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            Column {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(modifier = Modifier.size(360.dp, 360.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("standard_viewport")
+                                .clickable { standardClicks++ },
+                        )
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 32.dp,
+                            hudBottomClearance = 32.dp,
+                        )
+                    }
+                }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    Box(modifier = Modifier.size(360.dp, 360.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("void_viewport")
+                                .clickable { voidClicks++ },
+                        )
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 32.dp,
+                            hudBottomClearance = 32.dp,
+                        )
+                    }
+                }
+            }
+        }
+
+        val canvases = composeRule.onAllNodesWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+        val _ = canvases.assertCountEquals(2)
+        val _ = canvases[0].assertIsDisplayed()
+        val _ = canvases[1].assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("standard_viewport").performClick()
+        val _ = composeRule.onNodeWithTag("void_viewport").performClick()
+        assertEquals(1, standardClicks)
+        assertEquals(1, voidClicks)
     }
 }

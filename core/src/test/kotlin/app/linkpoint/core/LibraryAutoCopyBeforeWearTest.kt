@@ -265,7 +265,7 @@ class LibraryAutoCopyBeforeWearTest {
             maxResponseBytes: Int,
         ): HttpResponse {
             if (url.endsWith("/seed")) {
-                val xml = Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais"))
+                val xml = Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais"))
                 return HttpResponse(200, xml.toByteArray(Charsets.UTF_8))
             }
             return HttpResponse(404, ByteArray(0))
@@ -295,7 +295,7 @@ class LibraryAutoCopyBeforeWearTest {
         val repoField = ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }
         val urlField = ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }
         repoField.set(session, repo)
-        urlField.set(session, "http://sim.test/ais")
+        urlField.set(session, "https://sim.test/ais")
     }
 
     private fun markWearablesSynced(session: ViewerSession, initialWearables: Map<WearableType, List<WornWearable>> = emptyMap()) {
@@ -327,7 +327,7 @@ class LibraryAutoCopyBeforeWearTest {
             circuitCode = 42,
             simIp = "127.0.0.1",
             simPort = sim.socket.localPort,
-            seedCapability = "http://sim.test/seed",
+            seedCapability = "https://sim.test/seed",
             firstName = "Ava",
             lastName = "Tester",
             regionX = 256000,

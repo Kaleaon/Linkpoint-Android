@@ -207,12 +207,12 @@ class InventoryLinkResolutionTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -280,7 +280,7 @@ class InventoryLinkResolutionTest {
             circuitCode = 42,
             simIp = "127.0.0.1",
             simPort = sim.socket.localPort,
-            seedCapability = "http://sim.test/seed",
+            seedCapability = "https://sim.test/seed",
             firstName = "Test",
             lastName = "Resident",
             regionX = 256000,

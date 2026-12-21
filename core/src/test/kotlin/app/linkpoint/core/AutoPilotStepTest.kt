@@ -77,7 +77,7 @@ class AutoPilotStepTest {
             when {
                 url.endsWith("/seed") -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                 )
 
                 url.endsWith("/eq") -> eq.pollResponse()
@@ -94,7 +94,7 @@ class AutoPilotStepTest {
                 circuitCode = 99,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://caps.test/seed",
+                seedCapability = "https://caps.test/seed",
                 firstName = "Test",
                 lastName = "Resident",
                 regionX = 256000,

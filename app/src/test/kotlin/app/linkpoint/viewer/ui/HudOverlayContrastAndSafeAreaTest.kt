@@ -189,6 +189,100 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun soundRadarLayersMaintainChromeContrastAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val minAlpha = soundRadarBlipAlpha(0f)
+        val maxAlpha = soundRadarBlipAlpha(1f)
+        assertTrue(
+            "Minimum blip alpha $minAlpha must meet floor $SOUND_RADAR_BLIP_MIN_ALPHA",
+            minAlpha >= SOUND_RADAR_BLIP_MIN_ALPHA - 0.001f,
+        )
+        assertTrue(
+            "Maximum blip alpha $maxAlpha must exceed minimum blip alpha $minAlpha",
+            maxAlpha > minAlpha,
+        )
+
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val intensities = listOf("min" to minAlpha, "max" to maxAlpha)
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val radar = resolveSoundRadarContrastColors(cs, extra)
+                val tag = "${palette.key}+$modeName"
+
+                assertDualLayerSceneContrast(
+                    "$tag sound radar guide ring (idle)",
+                    radar.guideRingIdle,
+                    radar.guideRingHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag sound radar guide ring (active)",
+                    radar.guideRingActive,
+                    radar.guideRingHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag sound radar front cardinal tick",
+                    radar.frontTick,
+                    radar.tickHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag sound radar side cardinal tick",
+                    radar.sideTick,
+                    radar.tickHalo,
+                )
+
+                for ((intensityLabel, alpha) in intensities) {
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar voice blip ($intensityLabel)",
+                        radar.voiceBlip.copy(alpha = alpha),
+                        radar.voiceBlipHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar avatar blip ($intensityLabel)",
+                        radar.avatarSoundBlip.copy(alpha = alpha),
+                        radar.avatarSoundBlipHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar object blip ($intensityLabel)",
+                        radar.objectSoundBlip.copy(alpha = alpha),
+                        radar.objectSoundBlipHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar voice midpoint ($intensityLabel)",
+                        radar.voiceMidpoint.copy(alpha = alpha),
+                        radar.voiceMidpointHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar avatar midpoint ($intensityLabel)",
+                        radar.avatarMidpoint.copy(alpha = alpha),
+                        radar.avatarMidpointHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar voice elevation chevron ($intensityLabel)",
+                        radar.voiceChevron.copy(alpha = alpha),
+                        radar.voiceChevronHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar avatar elevation chevron ($intensityLabel)",
+                        radar.avatarChevron.copy(alpha = alpha),
+                        radar.avatarChevronHalo,
+                    )
+                    assertDualLayerSceneContrast(
+                        "$tag sound radar object elevation chevron ($intensityLabel)",
+                        radar.objectChevron.copy(alpha = alpha),
+                        radar.objectChevronHalo,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun minimapRadarLayersMaintainChromeContrastAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
