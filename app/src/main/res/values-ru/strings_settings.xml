@@ -642,6 +642,8 @@
         <item quantity="other">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Хранилище, кэши (до 100 ГБ) и учётные данные</string>
+    <string name="settings_cache_switch_root_target_external">внешнее хранилище, приватное для приложения</string>
+    <string name="settings_cache_switch_root_target_internal">внутренний кэш приложения</string>
     <string name="settings_cache_unit_gb">ГБ</string>
     <string name="settings_cache_unit_mb">МБ</string>
     <string name="settings_cellular_data_saver_badge_active">Активно</string>

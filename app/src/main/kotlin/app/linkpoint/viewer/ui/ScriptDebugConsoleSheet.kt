@@ -52,7 +52,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -486,7 +485,7 @@ fun ScriptDebugConsoleSheet(
                             ) {
                                 Text(
                                     text = ts,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     fontSize = timestampFontSize,
                                     lineHeight = timestampLineHeight,
                                     color = cs.onSurfaceVariant,
@@ -501,7 +500,7 @@ fun ScriptDebugConsoleSheet(
                                     )
                                     Text(
                                         text = stringResource(R.string.world_script_debug_coords, ex, ey, ez),
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         fontSize = timestampFontSize,
                                         lineHeight = timestampLineHeight,
                                         color = cs.onSurfaceVariant,
@@ -510,7 +509,7 @@ fun ScriptDebugConsoleSheet(
                             }
                             Text(
                                 text = entry.message,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 fontSize = codeFontSize,
                                 lineHeight = codeLineHeight,
                                 color = if (isRuntimeError) lp.warn else cs.onSurface,
@@ -618,7 +617,7 @@ private fun ScriptDebugTabItem(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontSize = coordsSize,
                 lineHeight = if (largeType) 17.sp else 14.sp,
                 color = cs.onSurfaceVariant,

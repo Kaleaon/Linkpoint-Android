@@ -28,6 +28,7 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.parcel.BanLineMode
@@ -238,6 +239,8 @@ class GlesWorldRenderer(
 
     private val glContext = GlesContextManager()
     private var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
+    private val useEs3Pipeline: Boolean
+        get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
     private var shaders: GlesShaderLibrary? = null
     private val uniformBuffers = GlesUniformBuffers()
     private val drawShadowState = GlesDrawShadowState()
@@ -941,13 +944,14 @@ class GlesWorldRenderer(
                 lodFactor = lodFactor,
                 textures = textures ?: GlesTextureCache(
                     fetcher = textureFetcher,
-                    isEs3 = glContext.isEs3,
+                    isEs3 = useEs3Pipeline,
                     sharedPool = sharedPool,
                     maxTextureSize = glContext.maxTextureSize,
-                    compressionProfile = glContext.compressionProfile,
+                    compressionProfile = if (useEs3Pipeline) glContext.compressionProfile else TextureCompressionProfile.UNCOMPRESSED,
                     blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
                     deviceTier = deviceTier,
                     maxTextureAnisotropy = glContext.maxTextureAnisotropy,
+                    allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -959,6 +963,7 @@ class GlesWorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
     )
 
     override fun setVramBudgetMb(mb: Int) {
@@ -1156,13 +1161,14 @@ class GlesWorldRenderer(
             lodFactor = lodFactor,
             textures = tex ?: GlesTextureCache(
                 fetcher = textureFetcher,
-                isEs3 = glContext.isEs3,
+                isEs3 = useEs3Pipeline,
                 sharedPool = sharedPool,
                 maxTextureSize = glContext.maxTextureSize,
-                compressionProfile = glContext.compressionProfile,
+                compressionProfile = if (useEs3Pipeline) glContext.compressionProfile else TextureCompressionProfile.UNCOMPRESSED,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
+                allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1435,13 +1441,14 @@ class GlesWorldRenderer(
             maxTextureSize = glContext.maxTextureSize,
         )
         softwareRendererCaps = caps
+        val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
         val texCache =
             GlesTextureCache(
                 fetcher = textureFetcher,
-                isEs3 = glContext.isEs3,
+                isEs3 = es3Pipeline,
                 sharedPool = sharedPool,
                 maxTextureSize = glContext.maxTextureSize,
-                compressionProfile = glContext.compressionProfile,
+                compressionProfile = if (es3Pipeline) glContext.compressionProfile else TextureCompressionProfile.UNCOMPRESSED,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
@@ -1453,18 +1460,22 @@ class GlesWorldRenderer(
             }
         val effectiveShadowDetail = if (caps.allowShadowMaps) shadowDetail else 0
         val lib = GlesShaderLibrary(
-            preferEs3 = glContext.isEs3,
+            preferEs3 = es3Pipeline,
             deviceTier = deviceTier,
             shadowDetail = effectiveShadowDetail,
-            useEs3TerrainShader = glContext.isEs3 && caps.allowTerrainPbrArrays,
-        ).also { it.compileCore() }
-        if (glContext.isEs3) {
+            useEs3TerrainShader = es3Pipeline && caps.allowTerrainPbrArrays,
+        ).also {
+            if (caps.allowEagerCoreShaderCompile) {
+                it.compileCore()
+            }
+        }
+        if (es3Pipeline) {
             uniformBuffers.init()
         }
         val env =
             GlesEnvironmentPasses(
                 textures = texCache,
-                isEs3 = glContext.isEs3,
+                isEs3 = es3Pipeline,
                 deviceTier = deviceTier,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
                 maxTerrainArrayDimension = caps.maxTerrainArrayDimension,
@@ -1523,7 +1534,7 @@ class GlesWorldRenderer(
                 meshes = meshes,
                 sculpts = sculpts,
                 textures = texCache,
-                isEs3 = glContext.isEs3,
+                isEs3 = es3Pipeline,
                 supportsUintIndices = glContext.supportsUintIndices,
                 sharedPool = sharedPool,
                 lodFactorProvider = { lodFactor },
@@ -1537,8 +1548,8 @@ class GlesWorldRenderer(
                 it.pbrMaterialsEnabled = pbrMaterialsEnabled
                 it.setViewport(viewportWidth, viewportHeight)
             }
-        val post = GlesPostBloomPass(isEs3 = glContext.isEs3).also { it.initGpuResources() }
-        val waterRefl = GlesWaterPlanarReflectionPass(isEs3 = glContext.isEs3)
+        val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
+        val waterRefl = GlesWaterPlanarReflectionPass(isEs3 = es3Pipeline)
         textures = texCache
         shaders = lib
         envPasses = env
@@ -1644,7 +1655,19 @@ class GlesWorldRenderer(
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
-        Choreographer.getInstance().postFrameCallback(this)
+        try {
+            executeDoFrame(frameTimeNanos)
+        } finally {
+            // Schedule the next VSYNC callback after the current frame finishes so slow software
+            // GLES frames (SwiftShader) always yield to queued main-thread Handler messages
+            // (UI input, thermal overrides, diagnostics, teardown) instead of starving the Looper.
+            if (started && !destroyed) {
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+    }
+
+    private fun executeDoFrame(frameTimeNanos: Long) {
         if (!glInitialized) return
         if (!glContext.hasWindowSurface) {
             framePacing.resetPresentedTimestamp()
@@ -2079,25 +2102,29 @@ class GlesWorldRenderer(
                 glowEnabled = glowOn,
             )
         if (region != null) {
+            val es3Pipeline = useEs3Pipeline
             val minTerrainStep =
-                if (glContext.isEs3 && softwareRendererCaps.allowTerrainPbrArrays) {
+                if (es3Pipeline && softwareRendererCaps.allowTerrainPbrArrays) {
                     TerrainLodPolicy.STEP_FULL
                 } else {
                     TerrainLodPolicy.STEP_MEDIUM
                 }
             val maxTerrainChunksPerFrame =
-                GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
-                    deviceTier = deviceTier,
-                    isEs3 = glContext.isEs3,
-                    budgetTier = currentBudget.tier,
-                    batterySaverEnabled = effectiveBatterySaver,
+                minOf(
+                    GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                        deviceTier = deviceTier,
+                        isEs3 = es3Pipeline,
+                        budgetTier = currentBudget.tier,
+                        batterySaverEnabled = effectiveBatterySaver,
+                    ),
+                    softwareRendererCaps.maxTerrainChunksPerFrame,
                 )
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = pbrMaterialsEnabled,
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
             )
-            val terrainTriplanar = glContext.isEs3 &&
+            val terrainTriplanar = es3Pipeline &&
                 softwareRendererCaps.allowOffscreenPostProcessing &&
                 !effectiveBatterySaver &&
                 currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
@@ -2145,7 +2172,7 @@ class GlesWorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
                 maxSkinDistanceMeters = frameSkinDistances.activeDistanceMeters(
-                    gpuSkinningEnabled && glContext.supportsHardwareSkinning,
+                    gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning,
                 ),
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
@@ -2547,7 +2574,7 @@ class GlesWorldRenderer(
         pendingRiggedAttachmentOwners.clear()
         val maxBonesSupported = shaders?.maxBonesForRiggedMesh() ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
         lastAppliedMaxBonesSupported = maxBonesSupported
-        val canGpuSkin = gpuSkinningEnabled && glContext.supportsHardwareSkinning
+        val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
         val maxObjects = effectiveMaxDrawnObjects()
 
@@ -2759,7 +2786,7 @@ class GlesWorldRenderer(
         canGpuSkin: Boolean,
         maxBonesSupported: Int,
     ): GlesDrawnObject? {
-        val isEs3 = glContext.isEs3
+        val isEs3 = useEs3Pipeline
         val supportsUintIndices = glContext.supportsUintIndices
         val attName = attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
         val isSelfAtt = attachRoot != null && ownerAv?.localId == selfLocalId
@@ -3862,7 +3889,7 @@ class GlesWorldRenderer(
                 entries = entries,
                 eye = eye,
                 effectsBudget = effectsBudget,
-                isEs3 = glContext.isEs3,
+                isEs3 = useEs3Pipeline,
                 resolveTexture = { texId ->
                     val resident = texCache?.peekResident(texId, allowCompactRgb565 = false)
                     if (resident != null && resident.glId != 0 && resident.width > 0) {
@@ -3937,7 +3964,7 @@ class GlesWorldRenderer(
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         if (!effectiveFilter.showWater || effectiveFilter.isolatedLocalId != null) {
             waterPrimSyncCache.clear()
-            waterPrimRenderer.sync(emptyList(), isEs3 = glContext.isEs3)
+            waterPrimRenderer.sync(emptyList(), isEs3 = useEs3Pipeline)
             waterHiddenLocalIds = emptySet()
             if (prevHidden.isNotEmpty()) retainedDrawCache.invalidate()
             return
@@ -3972,7 +3999,7 @@ class GlesWorldRenderer(
                         walls = planned.walls,
                     )
                 }
-                waterPrimRenderer.sync(entries, isEs3 = glContext.isEs3)
+                waterPrimRenderer.sync(entries, isEs3 = useEs3Pipeline)
                 waterHiddenLocalIds = result.hiddenLocalIds
                 if (result.hiddenLocalIds != prevHidden) retainedDrawCache.invalidate()
             }
@@ -4041,7 +4068,7 @@ class GlesWorldRenderer(
     private fun renderFrame(frameTimeNanos: Long) {
         val lib = shaders ?: return
         val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
-        lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+        lib.beginFrame(softwareRendererCaps.maxShaderCompilesPerFrame)
         lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
         val tex = textures ?: return
         val env = envPasses ?: return
@@ -4148,9 +4175,10 @@ class GlesWorldRenderer(
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
 
+        val es3Pipeline = useEs3Pipeline
         val shadowPrograms = resolveGlesSunShadowPrograms(
             lib = lib,
-            isEs3 = glContext.isEs3,
+            isEs3 = es3Pipeline,
             shadowDetail = activeShadowDetail,
             batterySaverEnabled = effectiveBatterySaver,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
@@ -4165,7 +4193,7 @@ class GlesWorldRenderer(
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             uniformBuffers = uniformBuffers,
-            uboReady = glContext.isEs3 && uniformBuffers.isReady,
+            uboReady = es3Pipeline && uniformBuffers.isReady,
             opaqueItems = buckets.opaque,
             lighting = lighting,
             focusPos = lastCameraPose.center,
@@ -4302,7 +4330,7 @@ class GlesWorldRenderer(
                 lastStereoEyes = null
                 attachedSurface?.invalidateVirtualNodes()
             }
-            val isEs3 = glContext.isEs3
+            val isEs3 = useEs3Pipeline
             val fboBroken = post?.isFboBroken == true
             val profile = resolveActiveRenderResolutionProfile()
             val forceScaleUpdate = renderScaleDirty
@@ -4539,7 +4567,8 @@ class GlesWorldRenderer(
         Matrix.perspectiveM(projMat, 0, fov, vpAspect.coerceAtLeast(0.1f), CAMERA_NEAR, CAMERA_FAR)
         Matrix.multiplyMM(viewProjMat, 0, projMat, 0, viewMat, 0)
 
-        if (glContext.isEs3 && uniformBuffers.isReady) {
+        val es3Pipeline = useEs3Pipeline
+        if (es3Pipeline && uniformBuffers.isReady) {
             uniformBuffers.uploadFrame(
                 viewProj = viewProjMat,
                 fogColor = aurora.skyFogHorizonColor,
@@ -4576,7 +4605,7 @@ class GlesWorldRenderer(
         // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
         val canRunPlanarReflection =
             GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
-                isEs3 = glContext.isEs3,
+                isEs3 = es3Pipeline,
                 fboBroken = post?.isFboBroken == true,
                 optionalPostAllowed = allowOptionalPostForViewport,
                 pictureInPictureMode = pictureInPictureMode,
@@ -4589,7 +4618,7 @@ class GlesWorldRenderer(
             )
         val reflPass = waterReflectionPass
         if (reflPass != null) {
-            if (!glContext.isEs3 || post?.isFboBroken == true || !allowOptionalPostForViewport ||
+            if (!es3Pipeline || post?.isFboBroken == true || !allowOptionalPostForViewport ||
                 pictureInPictureMode || !effectiveFilter.showWater
             ) {
                 reflPass.releaseTargets()
@@ -4617,7 +4646,7 @@ class GlesWorldRenderer(
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                 GLES20.glDepthFunc(GLES20.GL_LESS)
                 GLES20.glDepthMask(true)
-                if (glContext.isEs3 && uniformBuffers.isReady) {
+                if (es3Pipeline && uniformBuffers.isReady) {
                     uniformBuffers.uploadFrame(
                         viewProj = reflViewProjMat,
                         fogColor = aurora.skyFogHorizonColor,
@@ -4661,7 +4690,7 @@ class GlesWorldRenderer(
                         linearOutput = linearSceneOutput,
                         frustumCuller = null,
                         maxDrawDistance = effectiveDrawDistanceMeters(),
-                        uboReady = glContext.isEs3 && uniformBuffers.isReady,
+                        uboReady = es3Pipeline && uniformBuffers.isReady,
                         lightCount = activeLights.size,
                         lightPosRange = lightPosRangeBuf,
                         lightColorInt = lightColorIntBuf,
@@ -4693,7 +4722,7 @@ class GlesWorldRenderer(
                     restoreWidth = vw,
                     restoreHeight = vh,
                 )
-                if (glContext.isEs3 && uniformBuffers.isReady) {
+                if (es3Pipeline && uniformBuffers.isReady) {
                     uniformBuffers.uploadFrame(
                         viewProj = viewProjMat,
                         fogColor = aurora.skyFogHorizonColor,
@@ -4761,7 +4790,7 @@ class GlesWorldRenderer(
                 linearOutput = linearSceneOutput,
                 frustumCuller = activeTerrainCuller,
                 maxDrawDistance = activeTerrainDrawDistance,
-                uboReady = glContext.isEs3 && uniformBuffers.isReady,
+                uboReady = es3Pipeline && uniformBuffers.isReady,
                 lightCount = activeLights.size,
                 lightPosRange = lightPosRangeBuf,
                 lightColorInt = lightColorIntBuf,
@@ -5692,10 +5721,11 @@ class GlesWorldRenderer(
                     distanceMeters = distMeters,
                     currentlyBound = hadSecondaryBound,
                 )
-            if (glContext.isEs3 && !isJelly && secondaryPolicy.allowSecondaryMaps) {
+            val es3Pipeline = useEs3Pipeline
+            if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps) {
                 normalId =
                     resolveGlesNormalTextureId(
-                        isEs3 = glContext.isEs3,
+                        isEs3 = es3Pipeline,
                         isJelly = isJelly,
                         pbr = pbr,
                         legacyMaterial = legacyMat,
@@ -5706,7 +5736,7 @@ class GlesWorldRenderer(
                     )
                 mrId =
                     resolveGlesMrOrSpecTextureId(
-                        isEs3 = glContext.isEs3,
+                        isEs3 = es3Pipeline,
                         isJelly = isJelly,
                         pbr = pbr,
                         legacyMaterial = legacyMat,
@@ -5814,7 +5844,7 @@ class GlesWorldRenderer(
             val effectiveLegacyBump =
                 if (
                     pbrMaterialsEnabled &&
-                    glContext.isEs3 &&
+                    es3Pipeline &&
                     !isJelly &&
                     secondaryPolicy.allowSecondaryMaps &&
                     normalTex == null
@@ -6148,7 +6178,7 @@ class GlesWorldRenderer(
         var boundEmissiveTex = -1
         val fogCol = aurora.skyFogHorizonColor
         val toneMapFlag = if (directToneMap) 1f else 0f
-        val isEs3 = glContext.isEs3
+        val isEs3 = useEs3Pipeline
         val uboReady = isEs3 && uniformBuffers.isReady
         val shadowActive = isEs3 && env.shadowActiveThisFrame && env.shadowMapTexId != 0
         val shadowTexel = if (env.shadowMapSize > 0) 1f / env.shadowMapSize.toFloat() else 0.001f
@@ -7606,8 +7636,10 @@ internal data class GlesSunShadowPrograms(
 /**
  * Resolved OpenGL ES runtime capabilities that are gated off on software rasterizers
  * (SwiftShader/llvmpipe/Android emulators) to prevent synchronous main-thread wedges in
- * `glGenerateMipmap(GL_TEXTURE_2D_ARRAY)`, offscreen HDR/bloom/shadow passes, and eager
- * deferred shader compilation while leaving real hardware GPUs completely unchanged.
+ * ES 3.0 uber-shader JIT compilation (`terrainEs3FragmentShader`, `litFragmentShader`),
+ * synchronous `compileCore()` during `surfaceCreated`, `glGenerateMipmap(GL_TEXTURE_2D_ARRAY)`,
+ * offscreen HDR/bloom/shadow passes, and eager deferred shader compilation while leaving real
+ * hardware GPUs completely unchanged.
  */
 internal data class GlesSoftwareRendererCapabilities(
     val allowGpuMipmapGeneration: Boolean,
@@ -7615,7 +7647,11 @@ internal data class GlesSoftwareRendererCapabilities(
     val allowOffscreenPostProcessing: Boolean,
     val allowShaderWarmup: Boolean,
     val maxTerrainArrayDimension: Int,
+    val maxShaderCompilesPerFrame: Int = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+    val maxTerrainChunksPerFrame: Int = Int.MAX_VALUE,
     val allowTerrainPbrArrays: Boolean = true,
+    val allowEs3ShaderPipeline: Boolean = true,
+    val allowEagerCoreShaderCompile: Boolean = true,
 ) {
     companion object {
         val HARDWARE_DEFAULT: GlesSoftwareRendererCapabilities =
@@ -7625,7 +7661,11 @@ internal data class GlesSoftwareRendererCapabilities(
                 allowOffscreenPostProcessing = true,
                 allowShaderWarmup = true,
                 maxTerrainArrayDimension = Int.MAX_VALUE,
+                maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+                maxTerrainChunksPerFrame = Int.MAX_VALUE,
                 allowTerrainPbrArrays = true,
+                allowEs3ShaderPipeline = true,
+                allowEagerCoreShaderCompile = true,
             )
     }
 }
@@ -7642,7 +7682,11 @@ internal fun resolveGlesSoftwareRendererCapabilities(
             allowOffscreenPostProcessing = true,
             allowShaderWarmup = true,
             maxTerrainArrayDimension = safeMaxTex,
+            maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+            maxTerrainChunksPerFrame = Int.MAX_VALUE,
             allowTerrainPbrArrays = true,
+            allowEs3ShaderPipeline = true,
+            allowEagerCoreShaderCompile = true,
         )
     }
     return GlesSoftwareRendererCapabilities(
@@ -7651,7 +7695,11 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         allowOffscreenPostProcessing = false,
         allowShaderWarmup = false,
         maxTerrainArrayDimension = minOf(safeMaxTex, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED),
+        maxShaderCompilesPerFrame = 1,
+        maxTerrainChunksPerFrame = GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
         allowTerrainPbrArrays = false,
+        allowEs3ShaderPipeline = false,
+        allowEagerCoreShaderCompile = false,
     )
 }
 

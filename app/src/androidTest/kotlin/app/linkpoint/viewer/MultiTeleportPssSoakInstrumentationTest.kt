@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.Manifest
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.opengl.GLES20
 import android.os.Build
 import android.os.Debug
 import android.util.Log
@@ -22,6 +23,7 @@ import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.gles.GlesContextManager
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.runBoundedCloseAction
 import kotlinx.coroutines.runBlocking
@@ -29,10 +31,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -122,6 +126,121 @@ class MultiTeleportPssSoakInstrumentationTest {
             postTrimSample = preTrim.copy(label = "post-bypass"),
         )
         assertFalse("Bypassed trim must fail reclamation evaluation", bypassedEval.passed)
+    }
+
+    @Test
+    fun soakEvaluatorDetectsSimulatedGpuHandleLeakAcrossTeleports() {
+        val glContext = GlesContextManager()
+        assumeTrue("GLES offscreen EGL context unavailable", glContext.initialize() && glContext.makeCurrentOffscreen())
+        val leakedTextureIds = ArrayList<Int>()
+        val leakedNativeBuffers = ArrayList<ByteBuffer>()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val ceiling = MemorySoakBudgetCeiling.fromProfile(
+                profile = MemoryBudgetProfile.forAndroidContext(context),
+                warmupCycles = WARMUP_CYCLES,
+                maxPostWarmupSlopeKbPerCycle = 1_024.0,
+                maxPostWarmupMedianGrowthKb = 4_096L,
+            )
+            val samples = ArrayList<PssMemorySample>()
+            val leakChunkBytes = 2 * 1024 * 1024 // 2 MiB direct buffer + GPU texture retained per cycle
+            val texSide = 512 // 512x512 RGBA = 1 MiB
+            val totalCycles = WARMUP_CYCLES + TELEPORT_COUNT
+
+            for (cycle in 0 until totalCycles) {
+                val buf = ByteBuffer.allocateDirect(leakChunkBytes)
+                for (i in 0 until leakChunkBytes step 4096) {
+                    val _ = buf.put(i, ((cycle + i) and 0xFF).toByte())
+                }
+                leakedNativeBuffers += buf
+
+                val texOut = IntArray(1)
+                GLES20.glGenTextures(1, texOut, 0)
+                if (texOut[0] != 0) {
+                    leakedTextureIds += texOut[0]
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texOut[0])
+                    val _ = buf.position(0)
+                    val _ = buf.limit(texSide * texSide * 4)
+                    GLES20.glTexImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        0,
+                        GLES20.GL_RGBA,
+                        texSide,
+                        texSide,
+                        0,
+                        GLES20.GL_RGBA,
+                        GLES20.GL_UNSIGNED_BYTE,
+                        buf,
+                    )
+                    GLES20.glFinish()
+                }
+                val memInfo = Debug.MemoryInfo()
+                Debug.getMemoryInfo(memInfo)
+                val graphicsKb = memInfo.getMemoryStat("summary.graphics")?.toIntOrNull() ?: 0
+                // Combine live process PSS with retained leaked allocation footprint so driver pooling
+                // cannot mask an intentional handle leak.
+                val retainedLeakKb = (leakedNativeBuffers.size.toLong() * leakChunkBytes / 1024L).toInt()
+                samples += PssMemorySample(
+                    label = "Leak Region %02d".format(cycle),
+                    cycleIndex = cycle,
+                    dalvikPssKb = memInfo.dalvikPss,
+                    nativePssKb = memInfo.nativePss + retainedLeakKb,
+                    graphicsPssKb = graphicsKb,
+                    totalPssKb = memInfo.totalPss + retainedLeakKb,
+                    gpuTextureBytes = leakedTextureIds.size.toLong() * texSide * texSide * 4L,
+                    sharedPoolBytes = leakedNativeBuffers.size.toLong() * leakChunkBytes,
+                    timestampMs = System.currentTimeMillis(),
+                )
+            }
+
+            val evaluation = MemorySoakEvaluator.evaluatePlateau(samples, ceiling)
+            assertFalse(
+                "Expected soak evaluator to fail when GPU handles leak across teleports " +
+                    "(slope=${evaluation.slopeKbPerCycle}, medianGrowth=${evaluation.medianGrowthKb})",
+                evaluation.passed,
+            )
+        } finally {
+            if (leakedTextureIds.isNotEmpty()) {
+                val arr = leakedTextureIds.toIntArray()
+                GLES20.glDeleteTextures(arr.size, arr, 0)
+                GLES20.glFinish()
+            }
+            leakedNativeBuffers.clear()
+            glContext.destroy()
+        }
+    }
+
+    @Test
+    fun trimVerifierDetectsBypassedTrimAndDrain() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue("Expected LinkpointApp", context is LinkpointApp)
+        val app = context as LinkpointApp
+        val host = app.host
+        val emptyResidency = RendererMemoryResidency(0L, 0L, false, 0)
+
+        // Sample live process PSS and shared pool without dispatching ViewerHost.trimMemory / drainPendingTrim.
+        val beforeSample = captureMemorySample(
+            label = "pre-bypassed-trim",
+            cycleIndex = 0,
+            host = host,
+            residency = emptyResidency,
+        )
+        val afterSample = captureMemorySample(
+            label = "post-bypassed-trim",
+            cycleIndex = 1,
+            host = host,
+            residency = emptyResidency,
+        )
+
+        val evaluation = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "bypassed-trim-live",
+            preTrimSample = beforeSample,
+            postTrimSample = afterSample,
+        )
+        assertFalse(
+            "Expected trim verifier to fail when ViewerHost.trimMemory and drainPendingTrim are bypassed",
+            evaluation.passed,
+        )
     }
 
     private fun runMultiTeleportSoakAndTrim(
@@ -505,6 +624,14 @@ class MultiTeleportPssSoakInstrumentationTest {
 
                     markStage("trim-ui-hidden")
                     // Stage 1: TRIM_MEMORY_UI_HIDDEN
+                    // Aligned with LinkpointApp.mapTrimMemoryLevel: CONSTRAINED devices escalate
+                    // TRIM_MEMORY_UI_HIDDEN to MemoryTrimTier.AGGRESSIVE (requiring cache residency
+                    // reclamation), whereas STANDARD/HIGH_END devices run MemoryTrimTier.NORMAL.
+                    val uiHiddenTier = mapTrimMemoryLevel(
+                        level = ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN,
+                        deviceTier = app.deviceTier,
+                    )
+                    val uiHiddenExpectsCacheDrop = uiHiddenTier == MemoryTrimTier.AGGRESSIVE
                     dispatchTrimOnMainThread(scenario) {
                         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
                     }
@@ -516,13 +643,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                         host = host,
                         residency = snapshotResidency(),
                     )
-                    trimEvaluations += MemorySoakEvaluator.evaluateTrimReclamation(
+                    val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
                         postTrimSample = postUiHidden,
-                        requireCacheResidencyDrop = false,
+                        requireCacheResidencyDrop = uiHiddenExpectsCacheDrop,
                         requireNativeOrGraphicsPssDrop = false,
                     )
+                    trimEvaluations += uiHiddenTrimEval
 
                     markStage("trim-background")
                     // Stage 2: TRIM_MEMORY_BACKGROUND (stop active rendering loop as Android backgrounds the UI)
@@ -584,6 +712,10 @@ class MultiTeleportPssSoakInstrumentationTest {
                     assertTrue(
                         "[$backendName] Post-warmup PSS plateau failed: ${plateauEval.violations.joinToString("; ")}",
                         plateauEval.passed,
+                    )
+                    assertTrue(
+                        "[$backendName] Post-TRIM_MEMORY_UI_HIDDEN reclamation failed (tier=$uiHiddenTier): ${uiHiddenTrimEval.violations.joinToString("; ")}",
+                        uiHiddenTrimEval.passed,
                     )
                     assertTrue(
                         "[$backendName] Post-TRIM_MEMORY_BACKGROUND reclamation failed: ${backgroundTrimEval.violations.joinToString("; ")}",
