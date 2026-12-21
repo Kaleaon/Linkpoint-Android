@@ -1928,6 +1928,9 @@
     <string name="upload_kind_text_hint">Importa notecard di testo (.txt) o script LSL (.lsl)</string>
     <string name="upload_kind_text_short">Testo / LSL</string>
     <string name="upload_kind_text_title">Caricamento notecard / script</string>
+    <string name="upload_pipeline_state_completed">Completato</string>
+    <string name="upload_pipeline_state_in_progress">In corso</string>
+    <string name="upload_pipeline_state_pending">In attesa</string>
     <string name="upload_quote_badge_confirming">Conferma…</string>
     <string name="upload_quote_badge_expired">Preventivo scaduto</string>
     <string name="upload_quote_badge_failed">Preventivo fallito</string>

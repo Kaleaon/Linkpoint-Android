@@ -1928,6 +1928,9 @@
     <string name="upload_kind_text_hint">Importe cartões de texto (.txt) ou scripts LSL (.lsl)</string>
     <string name="upload_kind_text_short">Texto / LSL</string>
     <string name="upload_kind_text_title">Envio de nota / script</string>
+    <string name="upload_pipeline_state_completed">Concluído</string>
+    <string name="upload_pipeline_state_in_progress">Em andamento</string>
+    <string name="upload_pipeline_state_pending">Pendente</string>
     <string name="upload_quote_badge_confirming">Confirmando…</string>
     <string name="upload_quote_badge_expired">Cotação expirada</string>
     <string name="upload_quote_badge_failed">Falha na cotação</string>
