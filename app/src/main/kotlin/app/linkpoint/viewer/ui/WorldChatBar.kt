@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
@@ -2232,150 +2233,226 @@ fun WorldChatBar(
                     replyTranslateEnabled = !replyTranslateEnabled
                 }
 
-                if (compactLayout) {
-                    // Compact phones (< 420dp): keep primary row at 3 x 48dp buttons (history,
-                    // stacked range+channel, and a single trailing send/overflow slot) so the text
-                    // field retains >= 180dp on 360dp phones.
-                    var compactOverflowExpanded by remember { mutableStateOf(false) }
-                    if (text.isNotBlank() && !isListening) {
-                        ThemedIconButton(
-                            onClick = { sendCurrentMessage() },
-                            enabled = canSend,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("world_chat_send"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
-                                tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        Box {
-                            ThemedIconButton(
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    compactOverflowExpanded = true
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_chat_overflow_toggle"),
-                            ) {
+                WorldChatTrailingActions(
+                    compactLayout = compactLayout,
+                    text = text,
+                    canSend = canSend,
+                    isListening = isListening,
+                    speechRecognitionAvailable = speechRecognitionAvailable,
+                    replyTranslateEnabled = replyTranslateEnabled,
+                    dictateStateLabel = dictateStateLabel,
+                    dictateActionLabel = dictateActionLabel,
+                    translateActionLabel = translateActionLabel,
+                    showHistoryRecallTrigger = composerAssist.hasHistory && !composerAssist.isRecalling,
+                    onRecallPrevious = composerAssist.onRecallPrevious,
+                    onDictateClick = onDictateClick,
+                    onTranslateToggleClick = onTranslateToggleClick,
+                    onSendClick = { sendCurrentMessage() },
+                    onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldChatTrailingActions(
+    compactLayout: Boolean,
+    text: String,
+    canSend: Boolean,
+    isListening: Boolean,
+    speechRecognitionAvailable: Boolean,
+    replyTranslateEnabled: Boolean,
+    dictateStateLabel: String,
+    dictateActionLabel: String,
+    translateActionLabel: String,
+    showHistoryRecallTrigger: Boolean,
+    onRecallPrevious: () -> Unit,
+    onDictateClick: () -> Unit,
+    onTranslateToggleClick: () -> Unit,
+    onSendClick: () -> Unit,
+    onOverflowOpenHaptic: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
+
+    if (compactLayout) {
+        // Compact phones (< 420dp): keep primary row at 3 x 48dp buttons (history,
+        // stacked range+channel, and a single trailing send/overflow slot) so the text
+        // field retains >= 180dp on 360dp phones.
+        var compactOverflowExpanded by remember { mutableStateOf(false) }
+        if (text.isNotBlank() && !isListening) {
+            ThemedIconButton(
+                onClick = onSendClick,
+                enabled = canSend,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_chat_send"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
+                    tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        } else {
+            Box {
+                ThemedIconButton(
+                    onClick = {
+                        onOverflowOpenHaptic()
+                        compactOverflowExpanded = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_chat_overflow_toggle"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                        tint = when {
+                            isListening -> cs.error
+                            replyTranslateEnabled -> cs.primary
+                            else -> cs.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                ThemedDropdownMenu(
+                    expanded = compactOverflowExpanded,
+                    onDismissRequest = { compactOverflowExpanded = false },
+                    modifier = Modifier.testTag("world_chat_overflow_menu"),
+                ) {
+                    if (showHistoryRecallTrigger) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(historyPrevLabel) },
+                            leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                                    tint = when {
-                                        isListening -> cs.error
-                                        replyTranslateEnabled -> cs.primary
-                                        else -> cs.onSurfaceVariant
-                                    },
+                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
-                            }
-                            ThemedDropdownMenu(
-                                expanded = compactOverflowExpanded,
-                                onDismissRequest = { compactOverflowExpanded = false },
-                                modifier = Modifier.testTag("world_chat_overflow_menu"),
-                            ) {
-                                if (speechRecognitionAvailable) {
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(dictateActionLabel) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                                contentDescription = null,
-                                                tint = if (isListening) cs.error else cs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        },
-                                        onClick = {
-                                            compactOverflowExpanded = false
-                                            onDictateClick()
-                                        },
-                                        playInteractionSound = false,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .semantics { stateDescription = dictateStateLabel }
-                                            .testTag("world_chat_dictate"),
-                                    )
-                                }
-                                ThemedDropdownMenuItem(
-                                    text = { Text(translateActionLabel) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.Translate,
-                                            contentDescription = null,
-                                            tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    },
-                                    selected = replyTranslateEnabled,
-                                    onClick = {
-                                        compactOverflowExpanded = false
-                                        onTranslateToggleClick()
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_chat_translate_toggle"),
-                                )
-                            }
-                        }
+                            },
+                            onClick = {
+                                compactOverflowExpanded = false
+                                onRecallPrevious()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_chat_history_recall"),
+                        )
                     }
-                } else {
-                    // Push-to-dictate microphone button (hidden when SpeechRecognizer is unavailable)
                     if (speechRecognitionAvailable) {
-                        ThemedIconButton(
-                            onClick = onDictateClick,
+                        ThemedDropdownMenuItem(
+                            text = { Text(dictateActionLabel) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                    contentDescription = null,
+                                    tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            onClick = {
+                                compactOverflowExpanded = false
+                                onDictateClick()
+                            },
                             playInteractionSound = false,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .semantics { stateDescription = dictateStateLabel }
                                 .testTag("world_chat_dictate"),
-                        ) {
+                        )
+                    }
+                    ThemedDropdownMenuItem(
+                        text = { Text(translateActionLabel) },
+                        leadingIcon = {
                             Icon(
-                                imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                contentDescription = dictateActionLabel,
-                                tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                                imageVector = Icons.Filled.Translate,
+                                contentDescription = null,
+                                tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
-                        }
-                    }
-
-                    // Outgoing reply translation toggle
-                    ThemedIconButton(
-                        onClick = onTranslateToggleClick,
-                        checked = replyTranslateEnabled,
+                        },
+                        selected = replyTranslateEnabled,
+                        onClick = {
+                            compactOverflowExpanded = false
+                            onTranslateToggleClick()
+                        },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("world_chat_translate_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Translate,
-                            contentDescription = translateActionLabel,
-                            tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    // Send button
-                    ThemedIconButton(
-                        onClick = { sendCurrentMessage() },
-                        enabled = canSend,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_chat_send"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
-                            tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    )
                 }
             }
+        }
+    } else {
+        if (showHistoryRecallTrigger) {
+            ThemedIconButton(
+                onClick = onRecallPrevious,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_chat_history_recall"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = historyPrevLabel,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        // Push-to-dictate microphone button (hidden when SpeechRecognizer is unavailable)
+        if (speechRecognitionAvailable) {
+            ThemedIconButton(
+                onClick = onDictateClick,
+                playInteractionSound = false,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { stateDescription = dictateStateLabel }
+                    .testTag("world_chat_dictate"),
+            ) {
+                Icon(
+                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                    contentDescription = dictateActionLabel,
+                    tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        // Outgoing reply translation toggle
+        ThemedIconButton(
+            onClick = onTranslateToggleClick,
+            checked = replyTranslateEnabled,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("world_chat_translate_toggle"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Translate,
+                contentDescription = translateActionLabel,
+                tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        // Send button
+        ThemedIconButton(
+            onClick = onSendClick,
+            enabled = canSend,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("world_chat_send"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Send,
+                contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
+                tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

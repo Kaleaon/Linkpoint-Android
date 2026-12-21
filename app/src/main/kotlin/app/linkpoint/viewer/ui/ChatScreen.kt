@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -5183,6 +5184,20 @@ private fun Composer(
                         .testTag("chat_composer_input"),
                     maxLines = 4,
                 )
+                if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
+                    ThemedIconButton(
+                        onClick = composerAssist.onRecallPrevious,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("chat_composer_history_recall"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.social_chat_history_prev_cd),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (speechRecognitionAvailable) {
                     val isListening = dictationState is DictationState.Listening
                     val dictateStateLabel = if (isListening) {
