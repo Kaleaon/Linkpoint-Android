@@ -3851,6 +3851,134 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
         self.assertIn("6 BOM-managed skipped", result.stdout)
 
+    def test_fails_when_plugin_version_drifts_from_verification_metadata(self) -> None:
+        fixture = self._create_repo_fixture()
+        catalog_path = fixture / "gradle/libs.versions.toml"
+        content = catalog_path.read_text(encoding="utf-8")
+        target = 'spotless = "8.12.0"'
+        self.assertIn(target, content)
+        catalog_path.write_text(
+            content.replace(target, 'spotless = "8.99.0"', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verification-metadata drift", result.stderr)
+        self.assertIn(
+            "com.diffplug.spotless:com.diffplug.spotless.gradle.plugin:8.99.0",
+            result.stderr,
+        )
+        self.assertIn("missing exact <component> entry", result.stderr)
+
+    def test_fails_when_new_plugin_lacks_verification_coverage(self) -> None:
+        fixture = self._create_repo_fixture()
+        catalog_path = fixture / "gradle/libs.versions.toml"
+        content = catalog_path.read_text(encoding="utf-8")
+        addition = (
+            '\nunverified-table-plugin = { id = "com.example.unverified.table", version = "1.2.3" }\n'
+            'unverified-short-plugin = "com.example.unverified.short:4.5.6"\n'
+        )
+        catalog_path.write_text(content + addition, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verification-metadata drift", result.stderr)
+        self.assertIn(
+            "com.example.unverified.table:com.example.unverified.table.gradle.plugin:1.2.3",
+            result.stderr,
+        )
+        self.assertIn(
+            "com.example.unverified.short:com.example.unverified.short.gradle.plugin:4.5.6",
+            result.stderr,
+        )
+
+    def test_fails_when_ktlint_drifts_or_loses_component_with_ignored_trusted_key(self) -> None:
+        with self.subTest(case="version_drift"):
+            fixture = self._create_repo_fixture()
+            catalog_path = fixture / "gradle/libs.versions.toml"
+            content = catalog_path.read_text(encoding="utf-8")
+            target = 'ktlint = "1.8.0"'
+            self.assertIn(target, content)
+            catalog_path.write_text(
+                content.replace(target, 'ktlint = "1.99.0"', 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verification-metadata drift", result.stderr)
+            self.assertIn("com.pinterest.ktlint:ktlint-cli:1.99.0", result.stderr)
+
+        with self.subTest(case="removed_component_not_masked_by_ignored_key_case_insensitive"):
+            fixture = self._create_repo_fixture()
+            metadata_path = fixture / "gradle/verification-metadata.xml"
+            content = metadata_path.read_text(encoding="utf-8")
+            updated, count = re.subn(
+                r'\s*<component group="com\.pinterest\.ktlint" name="ktlint-cli" version="1\.8\.0">.*?</component>',
+                "",
+                content,
+                count=1,
+                flags=re.DOTALL,
+            )
+            self.assertEqual(count, 1)
+            self.assertIn('id="995EFBF4A3D20BEB"', updated)
+            updated = updated.replace('id="995EFBF4A3D20BEB"', 'id="995efbf4a3d20beb"', 1)
+            metadata_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verification-metadata drift", result.stderr)
+            self.assertIn("com.pinterest.ktlint:ktlint-cli:1.8.0", result.stderr)
+            self.assertIn("not covered by an active unpinned <trusted-key>", result.stderr)
+
+    def test_allows_android_test_plugin_via_active_trusted_key_and_skips_missing_ktlint(self) -> None:
+        with self.subTest(case="passes_with_bumped_android_test_and_without_ktlint"):
+            fixture = self._create_repo_fixture()
+            catalog_path = fixture / "gradle/libs.versions.toml"
+            content = catalog_path.read_text(encoding="utf-8")
+            target_plugin = 'android-test = { id = "com.android.test", version.ref = "agp" }'
+            self.assertIn(target_plugin, content)
+            updated = content.replace(
+                target_plugin,
+                'android-test = { id = "com.android.test", version = "9.99.0" }',
+                1,
+            )
+            target_ktlint = 'ktlint = "1.8.0"\n'
+            self.assertIn(target_ktlint, updated)
+            updated = updated.replace(target_ktlint, "", 1)
+            catalog_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+            self.assertIn("7 [plugins], and 0 ktlint entries", result.stdout)
+
+        with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
+            fixture = self._create_repo_fixture()
+            metadata_path = fixture / "gradle/verification-metadata.xml"
+            content = metadata_path.read_text(encoding="utf-8")
+            ignored_close = "      </ignored-keys>\n"
+            self.assertIn(ignored_close, content)
+            updated = content.replace(
+                ignored_close,
+                '         <ignored-key id="0e225917414670f4442c250dfd533c07c264648f" reason="test"/>\n'
+                + ignored_close,
+                1,
+            )
+            metadata_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verification-metadata drift", result.stderr)
+            self.assertIn(
+                "com.android.test:com.android.test.gradle.plugin:",
+                result.stderr,
+            )
+
     def test_fails_when_refresh_steps_omit_settings_test_or_macrobenchmark_tasks(self) -> None:
         for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
             with self.subTest(step="write", task=task):

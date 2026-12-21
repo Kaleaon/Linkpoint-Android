@@ -538,7 +538,8 @@ jobs:
             --title "OpenSim Workload Benchmark (sparse-baseline)" \
             --results-dir build/opensim-workload-reports/sparse-baseline.json \
             --baseline tools/ci/opensim_workload_baseline.json \
-            --suite sparse-baseline
+            --suite sparse-baseline \
+            --min-samples 1
 
       - name: Upload PR workload benchmark JSON report
         if: always()

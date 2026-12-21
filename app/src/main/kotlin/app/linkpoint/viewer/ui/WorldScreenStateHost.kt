@@ -494,6 +494,7 @@ internal class WorldScreenState(
     var onToggleZen: () -> Unit = {}
     var onFocusChat: () -> Unit = {}
     var onOpenGraphicsSettings: () -> Unit = {}
+    var onOpenHudLayoutSettings: () -> Unit = {}
     var onOpenMoreDestination: (String) -> Unit = {}
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
