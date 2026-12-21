@@ -1046,6 +1046,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Log console griglia</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
+    <string name="shell_grid_splash_checking">Verifica…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinazioni</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI di accesso</string>
@@ -1053,6 +1054,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL della pagina iniziale</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
+    <string name="shell_grid_splash_error_info_http">Le info della griglia hanno restituito HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Impossibile raggiungere le info della griglia</string>
+    <string name="shell_grid_splash_error_status_http">Lo stato della griglia ha restituito HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Impossibile raggiungere lo stato della griglia</string>
     <string name="shell_grid_splash_link_clipboard_label">Link griglia</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossibile caricare lo stato live della griglia.</string>
     <string name="shell_grid_splash_live_status_unavailable">Stato live non disponibile</string>
@@ -1068,10 +1073,14 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Ricarica</string>
     <string name="shell_grid_splash_start_destination_selected">Destinazione iniziale selezionata</string>
     <string name="shell_grid_splash_status">Stato: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Griglia personalizzata / di sviluppo locale</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Info griglia OpenSim raggiungibili</string>
+    <string name="shell_grid_splash_status_received">Stato ricevuto</string>
     <string name="shell_grid_splash_subtitle">Schermata live griglia e destinazioni</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tocca una destinazione o un collegamento SLurl qui sotto per impostare la regione di accesso.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tocca \"Visita questo luogo\" o qualsiasi link secondlife:// / hop:// per iniziare lì all\'accesso.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Questa grid non pubblica una pagina iniziale web. Controlla la scheda Info grid per gli endpoint attivi.</string>
+    <string name="shell_grid_splash_unavailable">Non disponibile</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tocca qualsiasi collegamento SLurl per selezionare la posizione iniziale</string>
     <string name="shell_grid_splash_webview_cd">Pagina iniziale di %1$s</string>
     <string name="shell_help_about_system_info_title">Informazioni e dettagli di sistema</string>

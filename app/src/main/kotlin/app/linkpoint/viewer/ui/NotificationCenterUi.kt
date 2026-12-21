@@ -1425,12 +1425,19 @@ private fun NotificationCard(
                     liveGroupNotice.hasAttachment &&
                     liveGroupNotice.attachmentState == NoticeAttachmentState.AVAILABLE
                 if (showGroupAttachmentBox) {
+                    val attachmentAssetType = liveGroupNotice?.attachmentAssetType
+                        ?: item.attachmentAssetType
+                    val localizedAttachmentType = attachmentAssetType?.let {
+                        stringResource(NotecardReaderLogic.typeLabelResForAssetType(it))
+                    }
                     val attachmentTitle = liveGroupNotice?.attachmentName
                         ?: item.attachmentName
+                        ?: localizedAttachmentType
                         ?: liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
                         ?: stringResource(R.string.social_notice_attachment_fallback)
-                    val attachmentType = liveGroupNotice?.attachmentTypeLabel
+                    val attachmentType = localizedAttachmentType
+                        ?: liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
                         ?: stringResource(R.string.social_notice_item_fallback)
                     ThemedSurface(

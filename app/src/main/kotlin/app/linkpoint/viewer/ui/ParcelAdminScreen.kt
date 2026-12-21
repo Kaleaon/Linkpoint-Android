@@ -112,6 +112,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -696,7 +697,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+        val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
+        val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),

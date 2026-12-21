@@ -2306,7 +2306,7 @@ class ViewerHost(
     }
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
-        CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson),
+        CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(R.string.theme_studio_name_placeholder)),
     )
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
@@ -8967,7 +8967,7 @@ class ViewerHost(
 
     /** Reverts any unsaved in-memory custom theme preview back to the last persisted theme. */
     fun discardCustomThemePreview() {
-        customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson)
+        customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(R.string.theme_studio_name_placeholder))
     }
 
     /** Persists [theme] to [Prefs] as version 1 JSON and activates it immediately. */
@@ -8975,9 +8975,13 @@ class ViewerHost(
         val normalized = theme.copy(
             version = CustomThemeCodec.SCHEMA_VERSION,
             active = true,
-            name = CustomThemeCodec.normalizeThemeName(theme.name),
+            name = CustomThemeCodec.normalizeThemeName(theme.name, localizedHostString(R.string.theme_studio_name_placeholder)),
         )
-        prefs.customThemeJson = CustomThemeCodec.toJsonString(normalized, pretty = false)
+        prefs.customThemeJson = CustomThemeCodec.toJsonString(
+            normalized,
+            pretty = false,
+            localizedDefaultName = localizedHostString(R.string.theme_studio_name_placeholder),
+        )
         customTheme.value = normalized
     }
 
@@ -8986,7 +8990,7 @@ class ViewerHost(
      * Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
      */
     fun importCustomThemeJson(json: String): ThemeValidationResult {
-        val validation = CustomThemeCodec.validateThemeJson(json)
+        val validation = CustomThemeCodec.validateThemeJson(json, localizedDefaultName = localizedHostString(R.string.theme_studio_name_placeholder))
         if (validation.valid && validation.theme != null) {
             saveCustomTheme(validation.theme)
         }

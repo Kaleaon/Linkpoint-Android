@@ -962,6 +962,7 @@
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_console_logs_clipboard_label">グリッドコンソールログ</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
+    <string name="shell_grid_splash_checking">確認中…</string>
     <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
     <string name="shell_grid_splash_endpoint_login_uri">ログインURI</string>
@@ -969,6 +970,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
     <string name="shell_grid_splash_endpoint_splash_url">スプラッシュURL</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
+    <string name="shell_grid_splash_error_info_http">グリッド情報が HTTP %1$d を返しました</string>
+    <string name="shell_grid_splash_error_info_unreachable">グリッド情報に到達できません</string>
+    <string name="shell_grid_splash_error_status_http">グリッド状態が HTTP %1$d を返しました</string>
+    <string name="shell_grid_splash_error_status_unreachable">グリッド状態に到達できません</string>
     <string name="shell_grid_splash_link_clipboard_label">グリッドリンク</string>
     <string name="shell_grid_splash_live_status_load_failed">ライブグリッドのステータスを読み込めませんでした。</string>
     <string name="shell_grid_splash_live_status_unavailable">ライブステータスを取得できません</string>
@@ -984,10 +989,14 @@
     <string name="shell_grid_splash_reload">リロード</string>
     <string name="shell_grid_splash_start_destination_selected">選択した目的地の開始</string>
     <string name="shell_grid_splash_status">ステータス: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">カスタム／ローカル開発グリッド</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim グリッド情報に到達可能</string>
+    <string name="shell_grid_splash_status_received">状態を受信しました</string>
     <string name="shell_grid_splash_subtitle">グリッド最新情報とおすすめスポット</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">任意の宛先またはSLurlリンクをタップして、ログイン領域を設定します。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">「この場所を訪れる」または任意の secondlife:// / hop:// リンクをタップして、ログイン時にその場所から開始します。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">このグリッドは、Webスプラッシュページを公開しません。 ライブグリッドエンドポイントのグリッド情報タブを確認してください。</string>
+    <string name="shell_grid_splash_unavailable">利用不可</string>
     <string name="shell_grid_splash_web_dialog_subtitle">任意のSLurlリンクをタップして開始位置を選択してください</string>
     <string name="shell_grid_splash_webview_cd">%1$s スプラッシュページ</string>
     <string name="shell_help_about_system_info_title">バージョンとシステム情報</string>

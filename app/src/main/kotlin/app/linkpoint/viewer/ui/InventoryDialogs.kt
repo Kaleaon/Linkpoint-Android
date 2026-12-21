@@ -781,7 +781,7 @@ internal fun InventoryPropertiesSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${InventoryActionLogic.assetTypeLabel(inv, item)} · ${inv.folderBreadcrumb(item.parentId)}",
+                    text = "${InventoryActionLogic.assetTypeLabel(inv, item, context)} · ${inv.folderBreadcrumb(item.parentId)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,

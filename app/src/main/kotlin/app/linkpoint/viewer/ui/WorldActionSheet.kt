@@ -581,7 +581,7 @@ fun WorldActionSheet(
                 ownerName,
                 LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
                 props.salePrice,
-                props.saleTypeLabel,
+                stringResource(formatSaleTypeLabel(props.saleType)),
             )
         } else {
             stringResource(
@@ -1739,7 +1739,7 @@ internal fun ObjectDetailsSummary(
             stringResource(
                 R.string.world_object_trait_for_sale,
                 LocaleFormatters.isolateLtr("L$${props.salePrice}"),
-                props.saleTypeLabel,
+                stringResource(formatSaleTypeLabel(props.saleType)),
             )
         } else {
             null
@@ -1784,7 +1784,12 @@ internal fun ObjectDetailsSummary(
             }
             DetailRow(
                 stringResource(R.string.world_object_detail_sale),
-                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else stringResource(R.string.world_object_detail_not_for_sale),
+                if (props.isForSale) {
+                    "${stringResource(formatSaleTypeLabel(props.saleType))} — " +
+                        LocaleFormatters.isolateLtr("L$${props.salePrice}")
+                } else {
+                    stringResource(R.string.world_object_detail_not_for_sale)
+                },
             )
         }
         DetailRow(

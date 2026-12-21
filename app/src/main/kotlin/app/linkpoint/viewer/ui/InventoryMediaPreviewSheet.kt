@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -334,9 +335,10 @@ internal fun InventoryMediaPreviewSheet(
         },
     )
 
-    val metadataSubtitle = remember(inv, resolved, kind, soundLoadState) {
+    val context = LocalContext.current
+    val metadataSubtitle = remember(inv, resolved, kind, soundLoadState, context) {
         buildPreviewMetadataSubtitle(
-            typeLabel = InventoryActionLogic.assetTypeLabel(inv, resolved),
+            typeLabel = InventoryActionLogic.assetTypeLabel(inv, resolved, context),
             permissionSummary = if (resolved.isLink) null else resolved.permissionSummary(),
             durationMs = (soundLoadState as? SoundAssetLoadState.Ready)?.durationMs?.takeIf {
                 kind == InventoryMediaPreviewKind.SOUND && it > 0L

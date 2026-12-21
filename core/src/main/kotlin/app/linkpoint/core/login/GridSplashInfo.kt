@@ -9,6 +9,29 @@ typealias SlurlDestination = app.linkpoint.core.tools.SlurlDestination
 /** Re-exported from [app.linkpoint.core.tools.SlurlParser] for backwards compatibility. */
 typealias SlurlParser = app.linkpoint.core.tools.SlurlParser
 
+/** Who authored [GridLiveInfo.statusDescription]; viewer-authored text is localized in `:app`. */
+enum class GridLiveStatusKind {
+    /** Description came from the grid/status server verbatim; display as-is. */
+    SERVER,
+
+    /** No live endpoints configured: "Custom / local development grid". */
+    CUSTOM_LOCAL,
+
+    /** OpenSim `get_grid_info` answered: "OpenSim Grid Info reachable". */
+    OPENSIM_REACHABLE,
+
+    /** Status API answered without a description: "Status received". */
+    STATUS_RECEIVED,
+}
+
+/** Typed [GridLiveInfo.error] for viewer-authored failures; raw English stays in `error`. */
+sealed interface GridLiveErrorKind {
+    data class InfoHttp(val statusCode: Int) : GridLiveErrorKind
+    data class StatusHttp(val statusCode: Int) : GridLiveErrorKind
+    data object InfoUnreachable : GridLiveErrorKind
+    data object StatusUnreachable : GridLiveErrorKind
+}
+
 /** Live metadata fetched from a grid's OpenSim `get_grid_info` XML or Second Life Status API. */
 data class GridLiveInfo(
     val gridName: String,
@@ -21,6 +44,8 @@ data class GridLiveInfo(
     val passwordUrl: String = "",
     val activeIncidents: List<String> = emptyList(),
     val error: String? = null,
+    val statusKind: GridLiveStatusKind = GridLiveStatusKind.SERVER,
+    val errorKind: GridLiveErrorKind? = null,
 )
 
 /**
@@ -40,12 +65,20 @@ object GridInfoClient {
                     maxResponseBytes = MAX_GRID_METADATA_BYTES,
                 )
                 if (!r.ok) {
-                    GridLiveInfo(gridName = grid.label, error = "Grid info returned HTTP ${r.status}")
+                    GridLiveInfo(
+                        gridName = grid.label,
+                        error = "Grid info returned HTTP ${r.status}",
+                        errorKind = GridLiveErrorKind.InfoHttp(r.status),
+                    )
                 } else {
                     parseOpenSimGridInfo(r.text, grid.label)
                 }
             }.getOrElse { e ->
-                GridLiveInfo(gridName = grid.label, error = e.message ?: "Unable to reach grid info")
+                GridLiveInfo(
+                    gridName = grid.label,
+                    error = e.message ?: "Unable to reach grid info",
+                    errorKind = if (e.message.isNullOrBlank()) GridLiveErrorKind.InfoUnreachable else null,
+                )
             }
         }
         if (grid.statusApiUrl.isNotBlank()) {
@@ -58,15 +91,27 @@ object GridInfoClient {
                     maxResponseBytes = MAX_GRID_METADATA_BYTES,
                 )
                 if (!r.ok) {
-                    GridLiveInfo(gridName = grid.label, error = "Grid status returned HTTP ${r.status}")
+                    GridLiveInfo(
+                        gridName = grid.label,
+                        error = "Grid status returned HTTP ${r.status}",
+                        errorKind = GridLiveErrorKind.StatusHttp(r.status),
+                    )
                 } else {
                     parseStatusPageSummary(r.text, grid.label)
                 }
             }.getOrElse { e ->
-                GridLiveInfo(gridName = grid.label, error = e.message ?: "Unable to reach grid status")
+                GridLiveInfo(
+                    gridName = grid.label,
+                    error = e.message ?: "Unable to reach grid status",
+                    errorKind = if (e.message.isNullOrBlank()) GridLiveErrorKind.StatusUnreachable else null,
+                )
             }
         }
-        return GridLiveInfo(gridName = grid.label, statusDescription = "Custom / local development grid")
+        return GridLiveInfo(
+            gridName = grid.label,
+            statusDescription = "Custom / local development grid",
+            statusKind = GridLiveStatusKind.CUSTOM_LOCAL,
+        )
     }
 
     /** Parse standard OpenSim `get_grid_info` XML response. */
@@ -80,6 +125,7 @@ object GridInfoClient {
             gridName = gridName,
             statusIndicator = "online",
             statusDescription = "OpenSim Grid Info reachable",
+            statusKind = GridLiveStatusKind.OPENSIM_REACHABLE,
             welcomeUrl = LoginClient.sanitizeOptionalHttpUrl(tag("welcome")),
             economyUrl = LoginClient.sanitizeOptionalHttpUrl(tag("economy")),
             helpUrl = LoginClient.sanitizeOptionalHttpUrl(tag("help")),
@@ -105,6 +151,11 @@ object GridInfoClient {
             gridName = fallbackName,
             statusIndicator = indicator.ifBlank { "unknown" },
             statusDescription = description.ifBlank { "Status received" },
+            statusKind = if (description.isBlank()) {
+                GridLiveStatusKind.STATUS_RECEIVED
+            } else {
+                GridLiveStatusKind.SERVER
+            },
             activeIncidents = incidents,
         )
     }
