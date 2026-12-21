@@ -45,6 +45,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.login.WebProfileCredentials
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.BanLineKind
@@ -2498,6 +2499,14 @@ class ViewerSession(
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
     val mapServerUrl: StateFlow<String?> = _mapServerUrl
+
+    @Volatile internal var webProfileCredentials: WebProfileCredentials? = null
+
+    @Volatile private var webProfileCookie: String? = null
+    private val _hasProfileFeedSupport = MutableStateFlow(false)
+
+    /** True when the active session holds valid HTTPS OpenID web profile credentials for Profile Feed uploads. */
+    val hasProfileFeedSupport: StateFlow<Boolean> = _hasProfileFeedSupport.asStateFlow()
     private val mapBlocksBacking = SynchronizedLruMap<Pair<Int, Int>, MapBlockInfo>(tierDefaults.mapBlocksCacheCap)
     private val _mapBlocks = MutableStateFlow<Map<Pair<Int, Int>, MapBlockInfo>>(emptyMap())
 
@@ -4629,6 +4638,9 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         _mapServerUrl.value = result.mapServerUrl
+        webProfileCredentials = result.webProfileCredentials
+        webProfileCookie = null
+        _hasProfileFeedSupport.value = result.webProfileCredentials != null
         mediaImpls.clear()
         clearMediaFrameQueue()
         offlineMsgsFetched.set(false)
@@ -26947,6 +26959,132 @@ class ViewerSession(
     /** True when the current region advertises the `NewFileAgentInventory` asset upload capability. */
     fun hasUploadCapability(): Boolean = _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
 
+    /** True when the current region advertises the `SendPostcard` email postcard capability. */
+    fun hasSendPostcardCapability(): Boolean = _state.value == ConnectionState.CONNECTED && !_capabilities.value["SendPostcard"].isNullOrBlank()
+
+    /** True when the active session has valid OpenID web profile credentials for Profile Feed uploads. */
+    fun hasProfileFeedSupport(): Boolean = _state.value == ConnectionState.CONNECTED && webProfileCredentials != null
+
+    /**
+     * Upload a PNG snapshot to the resident's Second Life Profile Feed at L$0 cost using the
+     * three-step web profile S3 upload flow (OpenID cookie -> `snapshots/s3_upload_config` ->
+     * multipart S3 POST -> HTTPS `Location` redirect publish).
+     */
+    suspend fun uploadSnapshotToProfileFeed(
+        pngBytes: ByteArray,
+        caption: String = "",
+        includeLocation: Boolean = true,
+    ): ProfileFeedUploadResult {
+        requireConnected()
+        val creds = webProfileCredentials
+            ?: throw java.io.IOException("Profile Feed is not available on this grid.")
+        val simProfileUrl = (_gridCapabilityProfile.value.simulatorFeatures["OpenProfileURL"] as? String)
+            ?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        val (result, updatedCookie) = WebProfileSnapshotClient.uploadSnapshot(
+            http = http,
+            credentials = creds,
+            cachedCookie = webProfileCookie,
+            pngBytes = pngBytes,
+            caption = caption,
+            includeLocation = includeLocation,
+            webProfileBaseUrl = creds.webProfileUrl ?: simProfileUrl,
+            endpointPolicy = endpointPolicy,
+        )
+        webProfileCookie = updatedCookie
+        system("Posted snapshot to Profile Feed")
+        return result
+    }
+
+    /**
+     * Send a JPEG snapshot as an in-world email postcard via the region's `SendPostcard`
+     * capability (`LLPostcardUploadInfo`). Never logs recipient email addresses.
+     */
+    suspend fun sendSnapshotPostcard(
+        jpegBytes: ByteArray,
+        recipientEmail: String,
+        senderName: String = selfName.orEmpty(),
+        subject: String = "",
+        message: String = "",
+        globalPosition: Triple<Double, Double, Double>? = null,
+    ) {
+        requireConnected()
+        require(jpegBytes.isNotEmpty()) { "Encoded JPEG postcard payload is empty" }
+        val cleanRecipient = recipientEmail.trim()
+        require(EmailValidator.isValidEmail(cleanRecipient)) { "Enter a valid recipient email address." }
+        val cap = _capabilities.value["SendPostcard"]?.takeIf { it.isNotBlank() }
+            ?: throw java.io.IOException("Email postcards are not supported in this region.")
+        val _ = EndpointPolicy.requireHttpsOrLoopback(cap)
+        val _ = endpointPolicy.validateUrl(cap, allowUnresolvedHost = true)
+
+        val resolvedGlobalPos = globalPosition ?: run {
+            val reg = _region.value
+            val pos = _agentPosition.value
+            val originX = if (reg != null) (reg.handle ushr 32).toDouble() else 0.0
+            val originY = if (reg != null) (reg.handle and 0xFFFFFFFFL).toDouble() else 0.0
+            Triple(
+                originX + (pos?.x?.toDouble() ?: 128.0),
+                originY + (pos?.y?.toDouble() ?: 128.0),
+                pos?.z?.toDouble() ?: 25.0,
+            )
+        }
+        val cleanSenderName = senderName.trim().ifEmpty { selfName.orEmpty().ifBlank { "Resident" } }.take(63)
+        val cleanSubject = subject.trim().take(255)
+        val cleanMessage = message.trim().take(1024)
+
+        val reqMap = linkedMapOf<String, Any?>(
+            "pos-global" to listOf(resolvedGlobalPos.first, resolvedGlobalPos.second, resolvedGlobalPos.third),
+            "to" to cleanRecipient,
+            "from" to "",
+            "name" to cleanSenderName,
+            "subject" to cleanSubject,
+            "msg" to cleanMessage,
+            "allow_publish" to false,
+            "mature_publish" to false,
+        )
+        val step1 = http.post(
+            url = cap,
+            body = Llsd.toXml(reqMap).toByteArray(Charsets.UTF_8),
+            contentType = "application/llsd+xml",
+            headers = mapOf("Accept" to "application/llsd+xml"),
+            timeoutMs = 30_000,
+        )
+        if (!step1.ok) {
+            throw java.io.IOException("Postcard request failed (HTTP ${step1.status})")
+        }
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed postcard upload response")
+        val state = m1["state"]?.toString().orEmpty()
+        val uploader = m1["uploader"]?.toString()?.trim().orEmpty()
+        if ((state != "upload" && state != "complete") || uploader.isEmpty()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m1["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Postcard request denied"
+            throw java.io.IOException(err)
+        }
+        validateUploaderUrl(uploader)
+        val step2 = http.post(
+            url = uploader,
+            body = jpegBytes,
+            contentType = "application/octet-stream",
+            headers = mapOf("Accept" to "application/llsd+xml"),
+            timeoutMs = 60_000,
+        )
+        if (!step2.ok) {
+            throw java.io.IOException("Postcard image upload failed (HTTP ${step2.status})")
+        }
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed postcard completion response")
+        val finalState = m2["state"]?.toString().orEmpty()
+        if (finalState != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Postcard delivery failed"
+            throw java.io.IOException(err)
+        }
+        system("Sent snapshot postcard")
+    }
+
     /**
      * Step 1 of Second Life's `NewFileAgentInventory` capability (with `MeshUploadFlag` fallback
      * for mesh uploads): POST asset metadata (and `asset_resources` for meshes) to obtain a
@@ -34398,6 +34536,9 @@ class ViewerSession(
             expireSessionBoundNotifications()
             clearRegionRestartState(resolutionSummary = "Session disconnected")
             _mapServerUrl.value = null
+            webProfileCredentials = null
+            webProfileCookie = null
+            _hasProfileFeedSupport.value = false
             resetSharedSessionState(uploadCancelReason = null)
             hoverPreferencesJob?.cancel()
             hoverPreferencesJob = null
