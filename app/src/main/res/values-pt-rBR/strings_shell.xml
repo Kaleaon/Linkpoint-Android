@@ -1332,6 +1332,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">Por %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Recolher painel inferior</string>
     <string name="shell_root_collapse_side_cockpit">Recolher painel lateral</string>
+    <string name="shell_side_pane_hide">Ocultar painel lateral</string>
+    <string name="shell_side_pane_show">Mostrar painel lateral</string>
     <string name="shell_root_confirm_logout_message">Desligar da sessão atual Second Life / OpenSim e voltar para a tela de login?</string>
     <string name="shell_root_confirm_logout_title">Sair?</string>
     <string name="shell_root_connecting">Conectando…</string>

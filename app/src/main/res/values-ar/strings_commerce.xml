@@ -480,6 +480,7 @@
     <string name="transactions_window_session">الجلسة</string>
     <string name="transactions_window_today">اليوم</string>
     <string name="upload_camera_capturing">جارٍ الالتقاط…</string>
+    <string name="upload_camera_decode_failed">تعذّر فك ترميز الإطار الملتقط</string>
     <string name="upload_camera_dialog_title">التقاط صورة ملمس</string>
     <string name="upload_camera_encoding">جارٍ التحضير…</string>
     <string name="upload_camera_flip">قلب الكاميرا</string>

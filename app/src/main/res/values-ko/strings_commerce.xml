@@ -455,6 +455,7 @@
     <string name="transactions_window_session">세션</string>
     <string name="transactions_window_today">오늘</string>
     <string name="upload_camera_capturing">촬영 중…</string>
+    <string name="upload_camera_decode_failed">촬영한 프레임을 디코딩하지 못했습니다</string>
     <string name="upload_camera_dialog_title">텍스처 사진 촬영</string>
     <string name="upload_camera_encoding">준비 중…</string>
     <string name="upload_camera_flip">카메라 전환</string>

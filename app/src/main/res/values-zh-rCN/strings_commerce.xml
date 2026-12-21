@@ -455,6 +455,7 @@
     <string name="transactions_window_session">本次会话</string>
     <string name="transactions_window_today">今天</string>
     <string name="upload_camera_capturing">正在拍摄…</string>
+    <string name="upload_camera_decode_failed">无法解码拍摄的画面</string>
     <string name="upload_camera_dialog_title">拍摄纹理照片</string>
     <string name="upload_camera_encoding">正在准备…</string>
     <string name="upload_camera_flip">翻转相机</string>
