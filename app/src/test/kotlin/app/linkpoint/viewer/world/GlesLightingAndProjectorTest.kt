@@ -118,11 +118,19 @@ class GlesLightingAndProjectorTest {
     fun es3PbrEnvSpecUsesReflectionVectorProceduralIbl() {
         for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
             val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertTrue("${id.name} ES3 PBR must declare samplerCube uIblEnvMap", es3Fs.contains("uniform samplerCube uIblEnvMap;"))
+            assertTrue("${id.name} ES3 PBR must declare sampler2D uBrdfLut", es3Fs.contains("uniform sampler2D uBrdfLut;"))
             assertTrue("${id.name} ES3 PBR must compute reflection vector", es3Fs.contains("vec3 reflDir = reflect(-viewDir, n);"))
-            assertTrue("${id.name} ES3 PBR must blend sky horizon and zenith", es3Fs.contains("vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);"))
-            assertTrue("${id.name} ES3 PBR must include ground bounce", es3Fs.contains("groundBounce"))
-            assertTrue("${id.name} ES3 PBR must include roughness-attenuated sun sheen", es3Fs.contains("vec3 sunSheen = uLightColor *"))
-            assertTrue("${id.name} ES3 PBR must blur reflection env with roughness", es3Fs.contains("vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;"))
+            assertTrue(
+                "${id.name} ES3 PBR must sample prefiltered sky cubemap via textureLod",
+                es3Fs.contains("textureLod(uIblEnvMap, reflDir, roughness * uIblMaxMip)"),
+            )
+            assertTrue(
+                "${id.name} ES3 PBR must evaluate split-sum BRDF LUT",
+                es3Fs.contains("texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), roughness)).rg"),
+            )
+            assertTrue("${id.name} ES3 PBR must evaluate L2 SH diffuse irradiance", es3Fs.contains("evalShIrradiance(n)"))
+            assertTrue("${id.name} ES3 PBR must scale IBL by probe ambiance", es3Fs.contains("uIblAmbiance"))
             assertFalse(
                 "${id.name} ES3 PBR must not use flat constant envSpec",
                 es3Fs.contains("vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;"),
