@@ -4823,6 +4823,7 @@ internal fun BuildStudioContentsTab(
 
         else -> {
             for (item in items) {
+                val localizedTypeLabel = InventoryActionLogic.assetTypeLabel(item.assetType, context)
                 val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
                 val scriptStartedMsg = if (item.isScript) {
                     stringResource(R.string.world_build_studio_script_started_status, item.name)
@@ -4864,7 +4865,7 @@ internal fun BuildStudioContentsTab(
                                 } else {
                                     Icons.Filled.Description
                                 },
-                                contentDescription = item.typeLabel,
+                                contentDescription = localizedTypeLabel,
                                 tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
                             )
                             Column(Modifier.weight(1f)) {
@@ -4880,7 +4881,7 @@ internal fun BuildStudioContentsTab(
                                     else -> " · " + if (runStatus.running) runningLabel else stoppedLabel
                                 }
                                 Text(
-                                    "${item.typeLabel}$runSuffix",
+                                    "$localizedTypeLabel$runSuffix",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
