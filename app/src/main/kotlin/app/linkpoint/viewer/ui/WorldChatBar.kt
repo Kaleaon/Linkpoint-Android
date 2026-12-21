@@ -106,6 +106,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1968,11 +1969,17 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val isLiquidGlassActive = pack.navChrome == NavChrome.LIQUID_GLASS && glassEnabled
+        val isBottomDockFrosted = pack.navChrome == NavChrome.BOTTOM_DOCK && glassEnabled
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS ->
+            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
                 Modifier
                     .fillMaxWidth()
                     .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            } else {
+                Modifier.fillMaxWidth()
+            }
 
             NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
                 Modifier
@@ -1993,9 +2000,9 @@ fun WorldChatBar(
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = shape,
-            containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
+            containerColor = if (isLiquidGlassActive) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
-            border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            border = if (isLiquidGlassActive || isBottomDockFrosted) null else border,
             useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation

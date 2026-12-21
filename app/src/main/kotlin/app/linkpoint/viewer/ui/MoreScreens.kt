@@ -146,6 +146,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -560,12 +561,22 @@ fun MoreScreen(
         val profileShape = look.cardShape
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
-        val profileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else look.cardSurface
-        val tileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else look.tileSurface
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
+        val profileSurfaceColor = when {
+            isFrostedPreview -> Color.Transparent
+            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.cardSurface.copy(alpha = 1f)
+            else -> look.cardSurface
+        }
+        val tileSurfaceColor = when {
+            isFrostedPreview -> Color.Transparent
+            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.tileSurface.copy(alpha = 1f)
+            else -> look.tileSurface
+        }
         val sectionSurfaceColor = look.sectionSurface
         val cardBorder =
             if (
-                navChrome == NavChrome.LIQUID_GLASS ||
+                isFrostedPreview ||
                 navChrome == NavChrome.WINAMP_CLASSIC ||
                 navChrome == NavChrome.WIN95_CLASSIC
             ) {
@@ -595,11 +606,15 @@ fun MoreScreen(
                 val profileDecor =
                     when (look.previewCardChrome) {
                         PreviewCardChrome.LIQUID_GLASS -> {
-                            Modifier.themedLiquidGlass(
-                                cornerRadius = 26.dp,
-                                alpha = 0.80f,
-                                refractionStrength = 0.9f,
-                            )
+                            if (glassEnabled) {
+                                Modifier.themedLiquidGlass(
+                                    cornerRadius = 26.dp,
+                                    alpha = 0.80f,
+                                    refractionStrength = 0.9f,
+                                )
+                            } else {
+                                Modifier
+                            }
                         }
 
                         PreviewCardChrome.BEVEL_3D -> {
@@ -806,8 +821,8 @@ fun MoreScreen(
                                     }
                                 } else {
                                     val tileDecor =
-                                        when (navChrome) {
-                                            NavChrome.LIQUID_GLASS -> {
+                                        when {
+                                            isFrostedPreview -> {
                                                 Modifier.themedLiquidGlass(
                                                     cornerRadius = 20.dp,
                                                     alpha = 0.76f,
@@ -815,14 +830,14 @@ fun MoreScreen(
                                                 )
                                             }
 
-                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                                            navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC -> {
                                                 Modifier.bevel3DFrame(
                                                     raised = true,
                                                     thickness = 1.5.dp,
                                                 )
                                             }
 
-                                            NavChrome.FRUTIGER_AERO -> {
+                                            navChrome == NavChrome.FRUTIGER_AERO -> {
                                                 Modifier.frutigerAeroGloss(
                                                     cornerRadius = 12.dp,
                                                     tint = cs.surfaceContainerHigh,

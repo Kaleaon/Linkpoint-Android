@@ -1066,7 +1066,7 @@ object LookResolver {
 
     /** Resolves semantic profile & Appearance Studio preview card chrome for a [LayoutPack]. */
     fun previewCardChromeFor(layout: LayoutPack): PreviewCardChrome = when (layout.navChrome) {
-        NavChrome.LIQUID_GLASS -> PreviewCardChrome.LIQUID_GLASS
+        NavChrome.LIQUID_GLASS, NavChrome.BOTTOM_DOCK -> PreviewCardChrome.LIQUID_GLASS
 
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> PreviewCardChrome.BEVEL_3D
 
@@ -1088,7 +1088,6 @@ object LookResolver {
 
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
-        NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
@@ -1155,7 +1154,7 @@ object LookResolver {
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow
             CardStyle.CRT -> colorScheme.surfaceContainerLow
             CardStyle.FLAT -> colorScheme.surfaceContainerLow
-            CardStyle.SOFT -> colorScheme.surfaceContainerHigh
+            CardStyle.SOFT -> colorScheme.surfaceContainerLow
             CardStyle.BEVEL -> colorScheme.surfaceContainer
             CardStyle.GLOSS -> colorScheme.surfaceContainerLow
             CardStyle.FROSTED -> colorScheme.surfaceContainerLow
@@ -1169,7 +1168,7 @@ object LookResolver {
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.background
             CardStyle.CRT -> colorScheme.background
             CardStyle.FLAT -> colorScheme.surfaceContainerLow
-            CardStyle.SOFT -> colorScheme.surfaceContainer
+            CardStyle.SOFT -> colorScheme.surfaceContainerLow
             CardStyle.BEVEL -> colorScheme.surfaceContainer
             CardStyle.GLOSS -> colorScheme.surfaceContainerLow
             CardStyle.FROSTED -> colorScheme.surfaceContainerLow
@@ -1190,7 +1189,7 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background.copy(alpha = 0.95f)
             CardStyle.FLAT -> colorScheme.surface.copy(alpha = 0.97f)
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
-            CardStyle.SOFT -> colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
             CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
             CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
             CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
@@ -1204,7 +1203,7 @@ object LookResolver {
         )
 
         val borderWidth = layout.borderWidth.coerceAtLeast(
-            if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
+            if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
                 1.dp
             } else {
                 0.dp
