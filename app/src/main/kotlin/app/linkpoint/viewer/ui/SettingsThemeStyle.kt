@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -428,9 +429,10 @@ fun PresetGroupHeaderStrip(
                 }
             }
         }
+        }
         Spacer(Modifier.width(4.dp))
         SettingsAccentBadge(
-            text = stringResource(R.string.settings_settings_theme_style_preset_count_badge, count),
+            text = pluralStringResource(R.plurals.settings_settings_theme_style_preset_count_badge, count, count),
             accent = groupAccent,
         )
         if (expanded != null) {

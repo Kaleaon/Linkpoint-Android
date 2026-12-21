@@ -2037,7 +2037,12 @@
     <string name="settings_sell_land_uuid_invalid">Введите корректный UUID резидента.</string>
     <string name="settings_settings_theme_style_graphics_badge">Графика: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint — сторонний клиент с открытым исходным кодом. Он не создан, не связан и не одобрен Linden Lab. Second Life является торговой маркой Linden Lab.</string>
-    <string name="settings_settings_theme_style_preset_count_badge">Пресетов: %1$d</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="one">%1$d пресет</item>
+        <item quantity="few">%1$d пресета</item>
+        <item quantity="many">Пресетов: %1$d</item>
+        <item quantity="other">Пресетов: %1$d</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
