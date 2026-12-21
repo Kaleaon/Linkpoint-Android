@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GraphicEq
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -98,6 +100,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
@@ -145,13 +148,17 @@ import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
+import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
+import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
+import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1120,33 +1127,10 @@ fun VoiceControlsSheet(
     val audioRouting by host.voiceAudioRoutingState.collectAsStateWithLifecycle()
     val headTrackingStatus by host.headTrackingStatus.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboard.current
     val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(host) {
         host.refreshVoiceAudioRoutes()
-    }
-
-    var captionFeedback by remember { mutableStateOf<String?>(null) }
-    val copiedNotice = stringResource(R.string.social_voice_captions_copied)
-    val savedNotice = stringResource(R.string.social_voice_captions_saved)
-    val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
-    val saveTranscriptLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri ->
-        if (uri != null) {
-            val content = captionState.formatTranscript()
-            scope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeText(
-                        context = ctx,
-                        uri = uri,
-                        content = content,
-                    ).isSuccess
-                }
-                captionFeedback = if (saved) savedNotice else saveFailedNotice
-            }
-        }
     }
 
     var moderatorSelfMutedNotice by remember { mutableStateOf<Boolean?>(null) }
@@ -1485,29 +1469,9 @@ fun VoiceControlsSheet(
         }
 
         // Opt-in on-device live captions (API 33+ with on-device SpeechRecognizer; hidden when unsupported)
-        VoiceLiveCaptionsMixerSection(
-            state = captionState,
-            feedbackMessage = captionFeedback,
-            onToggleEnabled = {
-                captionFeedback = null
-                host.setVoiceLiveCaptionsEnabled(it)
-            },
-            onCopyTranscript = {
-                val transcript = captionState.formatTranscript()
-                scope.launch {
-                    val _ = runCatching {
-                        clipboard.setClipEntry(
-                            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
-                        )
-                    }
-                    captionFeedback = copiedNotice
-                }
-            },
-            onSaveTranscript = { val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") { captionFeedback = ctx.getString(R.string.picker_file_unavailable) } },
-            onClearTranscript = {
-                captionFeedback = null
-                host.voiceLiveCaptions.clearTranscript()
-            },
+        VoiceLiveCaptionsMixerHostSection(
+            host = host,
+            captionState = captionState,
         )
 
         val selfModNotice = moderatorSelfMutedNotice
@@ -2477,6 +2441,73 @@ fun ChatVoiceBar(
 }
 
 @Composable
+private fun VoiceLiveCaptionsMixerHostSection(
+    host: ViewerHost,
+    captionState: VoiceCaptionState,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    var captionFeedback by remember { mutableStateOf<String?>(null) }
+    val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val savedNotice = stringResource(R.string.social_voice_captions_saved)
+    val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
+    val saveTranscriptLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            val content = captionState.formatTranscript()
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    SafDocumentWriter.writeText(
+                        context = ctx,
+                        uri = uri,
+                        content = content,
+                    ).isSuccess
+                }
+                captionFeedback = if (saved) savedNotice else saveFailedNotice
+            }
+        }
+    }
+
+    VoiceLiveCaptionsMixerSection(
+        state = captionState,
+        feedbackMessage = captionFeedback,
+        onToggleEnabled = {
+            captionFeedback = null
+            host.setVoiceLiveCaptionsEnabled(it)
+        },
+        onCopyTranscript = {
+            val transcript = captionState.formatTranscript()
+            scope.launch {
+                val _ = runCatching {
+                    clipboard.setClipEntry(
+                        ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
+                    )
+                }
+                captionFeedback = copiedNotice
+            }
+        },
+        onSaveTranscript = {
+            val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
+                captionFeedback = ctx.getString(R.string.picker_file_unavailable)
+            }
+        },
+        onClearTranscript = {
+            captionFeedback = null
+            host.voiceLiveCaptions.clearTranscript()
+        },
+        onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
+        onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
+        onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
+        onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
+        onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
+        modifier = modifier,
+    )
+}
+
+@Composable
 internal fun VoiceLiveCaptionsMixerSection(
     state: VoiceCaptionState,
     feedbackMessage: String?,
@@ -2485,6 +2516,11 @@ internal fun VoiceLiveCaptionsMixerSection(
     onSaveTranscript: () -> Unit,
     onClearTranscript: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleTranslation: (Boolean) -> Unit = {},
+    onSelectSpokenLanguage: (String?) -> Unit = {},
+    onSelectDisplayMode: (VoiceCaptionDisplayMode) -> Unit = {},
+    onConfirmModelDownload: () -> Unit = {},
+    onDismissModelDownload: () -> Unit = {},
 ) {
     if (!state.supported) return
     val cs = MaterialTheme.colorScheme
@@ -2499,6 +2535,38 @@ internal fun VoiceLiveCaptionsMixerSection(
             onCheckedChange = onToggleEnabled,
             modifier = Modifier.testTag("voice_live_captions_switch"),
         )
+        if (state.enabled) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_voice_captions_translate_title),
+                summary = stringResource(R.string.social_voice_captions_translate_subtitle),
+                checked = state.translationEnabled,
+                onCheckedChange = onToggleTranslation,
+                modifier = Modifier.testTag("voice_live_captions_translate_switch"),
+            )
+            Text(
+                text = stringResource(R.string.social_voice_captions_spoken_language_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            VoiceCaptionSpokenLanguageChips(
+                selectedLanguageTag = state.spokenLanguageTag,
+                onSelectLanguage = onSelectSpokenLanguage,
+            )
+            if (state.translationEnabled) {
+                VoiceCaptionDisplayModeChips(
+                    displayMode = state.displayMode,
+                    onSelectDisplayMode = onSelectDisplayMode,
+                )
+            }
+            val pendingDownload = state.pendingModelDownload
+            if (pendingDownload != null) {
+                VoiceCaptionModelDownloadBanner(
+                    prompt = pendingDownload,
+                    onConfirm = onConfirmModelDownload,
+                    onDismiss = onDismissModelDownload,
+                )
+            }
+        }
         if (state.hasTranscript) {
             ThemedFlowActionRow(
                 horizontalSpacing = 8.dp,
@@ -2535,6 +2603,208 @@ internal fun VoiceLiveCaptionsMixerSection(
                     .testTag("voice_mixer_captions_feedback"),
             )
         }
+    }
+}
+
+@Composable
+private fun VoiceCaptionSpokenLanguageChips(
+    selectedLanguageTag: String?,
+    onSelectLanguage: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedCode = SupportedTranslationLanguages.normalizeCode(selectedLanguageTag)
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        ThemedChip(
+            selected = selectedLanguageTag.isNullOrBlank(),
+            onClick = { onSelectLanguage(null) },
+            label = { Text(stringResource(R.string.social_voice_captions_spoken_language_auto)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_spoken_lang_auto"),
+        )
+        for (code in SupportedTranslationLanguages.quickPickCodes) {
+            val isSelected = selectedCode == code ||
+                selectedLanguageTag?.equals(code, ignoreCase = true) == true
+            ThemedChip(
+                selected = isSelected,
+                onClick = { onSelectLanguage(code) },
+                label = { Text(SupportedTranslationLanguages.displayNameFor(code)) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("voice_captions_spoken_lang_$code"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceCaptionDisplayModeChips(
+    displayMode: VoiceCaptionDisplayMode,
+    onSelectDisplayMode: (VoiceCaptionDisplayMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 8.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        ThemedChip(
+            selected = displayMode == VoiceCaptionDisplayMode.BILINGUAL,
+            onClick = { onSelectDisplayMode(VoiceCaptionDisplayMode.BILINGUAL) },
+            label = { Text(stringResource(R.string.social_voice_captions_display_bilingual)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_display_bilingual"),
+        )
+        ThemedChip(
+            selected = displayMode == VoiceCaptionDisplayMode.TRANSLATED_ONLY,
+            onClick = { onSelectDisplayMode(VoiceCaptionDisplayMode.TRANSLATED_ONLY) },
+            label = { Text(stringResource(R.string.social_voice_captions_display_translated_only)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_display_translated_only"),
+        )
+    }
+}
+
+@Composable
+private fun VoiceCaptionModelDownloadBanner(
+    prompt: VoiceCaptionModelDownloadPrompt,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val srcName = SupportedTranslationLanguages.displayNameFor(prompt.sourceLanguage)
+    val dstName = SupportedTranslationLanguages.displayNameFor(prompt.targetLanguage)
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+        shape = MaterialTheme.shapes.small,
+        borderColor = cs.outlineVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("voice_captions_model_download_banner"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.social_voice_captions_model_download_title,
+                    srcName,
+                    dstName,
+                    prompt.estimatedSizeMb,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+            )
+            if (prompt.isLowStorage) {
+                Text(
+                    text = stringResource(R.string.social_voice_captions_model_download_low_storage),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("voice_captions_model_download_low_storage"),
+                )
+            } else if (prompt.wifiOnlyEnabled && prompt.isMeteredConnection) {
+                Text(
+                    text = stringResource(R.string.social_voice_captions_model_download_metered),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("voice_captions_model_download_metered"),
+                )
+            }
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (!prompt.isLowStorage) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_voice_captions_model_download_confirm),
+                        icon = Icons.Filled.Download,
+                        active = true,
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_model_download_confirm"),
+                    )
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.social_voice_captions_model_download_dismiss),
+                    icon = Icons.Filled.Close,
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_captions_model_download_dismiss"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceCaptionLineItem(
+    line: VoiceCaptionSegment,
+    translationEnabled: Boolean,
+    displayMode: VoiceCaptionDisplayMode,
+) {
+    val cs = MaterialTheme.colorScheme
+    val translated = if (translationEnabled && line.isFinal) {
+        line.translatedText?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+    val primaryText = translated ?: line.text
+    val formattedPrimary = buildAnnotatedString {
+        withStyle(
+            SpanStyle(
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+            ),
+        ) {
+            append("${line.speakerName}: ")
+        }
+        withStyle(
+            SpanStyle(
+                fontStyle = if (line.isFinal) FontStyle.Normal else FontStyle.Italic,
+                color = if (line.isFinal) cs.onSurface else cs.onSurfaceVariant,
+            ),
+        ) {
+            append(primaryText)
+        }
+    }
+    Text(
+        text = formattedPrimary,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("voice_caption_line_${line.id}"),
+    )
+    if (translated != null && displayMode == VoiceCaptionDisplayMode.BILINGUAL) {
+        Text(
+            text = line.text,
+            style = MaterialTheme.typography.labelSmall,
+            fontStyle = FontStyle.Italic,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("voice_caption_original_line_${line.id}"),
+        )
     }
 }
 
@@ -2602,6 +2872,11 @@ fun VoiceLiveCaptionOverlay(
             host.setVoiceLiveCaptionsEnabled(false)
         },
         feedbackMessage = feedbackMessage,
+        onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
+        onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
+        onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
+        onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
+        onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
         modifier = modifier,
     )
 }
@@ -2669,6 +2944,11 @@ internal fun VoiceLiveCaptionOverlayContent(
     onHideCaptions: () -> Unit,
     modifier: Modifier = Modifier,
     feedbackMessage: String? = null,
+    onToggleTranslation: ((Boolean) -> Unit)? = null,
+    onSelectSpokenLanguage: ((String?) -> Unit)? = null,
+    onSelectDisplayMode: ((VoiceCaptionDisplayMode) -> Unit)? = null,
+    onConfirmModelDownload: (() -> Unit)? = null,
+    onDismissModelDownload: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -2681,6 +2961,7 @@ internal fun VoiceLiveCaptionOverlayContent(
         }
     }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var showSpokenLanguagePicker by remember { mutableStateOf(false) }
     val dragState = rememberDraggableState { delta ->
         dragOffsetY = stepVoiceCaptionOffsetPx(dragOffsetY, delta, minOffsetPx, maxOffsetPx)
     }
@@ -2741,6 +3022,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     val copyCd = stringResource(R.string.social_voice_captions_copy_cd)
     val saveCd = stringResource(R.string.social_voice_captions_save_cd)
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
+    val translateCd = stringResource(R.string.social_voice_captions_translate_cd)
     val lines = remember(state.segments, state.partialSegment) { state.visibleLines(maxLines = 2) }
 
     ThemedSurface(
@@ -2820,6 +3102,26 @@ internal fun VoiceLiveCaptionOverlayContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (onToggleTranslation != null) {
+                    ThemedIconButton(
+                        onClick = {
+                            if (state.translationEnabled) {
+                                showSpokenLanguagePicker = false
+                            }
+                            onToggleTranslation(!state.translationEnabled)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_translate_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = translateCd,
+                            tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 ThemedIconButton(
                     onClick = onCopyTranscript,
                     enabled = state.hasTranscript,
@@ -2861,6 +3163,73 @@ internal fun VoiceLiveCaptionOverlayContent(
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            }
+
+            if (state.translationEnabled && (onSelectSpokenLanguage != null || onSelectDisplayMode != null)) {
+                val spokenLabel = state.spokenLanguageTag?.let {
+                    SupportedTranslationLanguages.displayNameFor(it)
+                } ?: stringResource(R.string.social_voice_captions_spoken_language_auto)
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (onSelectSpokenLanguage != null) {
+                        ThemedChip(
+                            selected = showSpokenLanguagePicker || !state.spokenLanguageTag.isNullOrBlank(),
+                            onClick = { showSpokenLanguagePicker = !showSpokenLanguagePicker },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        R.string.social_voice_captions_spoken_language_chip,
+                                        spokenLabel,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("voice_captions_overlay_spoken_lang_chip"),
+                        )
+                    }
+                    if (onSelectDisplayMode != null) {
+                        val nextMode = if (state.displayMode == VoiceCaptionDisplayMode.BILINGUAL) {
+                            VoiceCaptionDisplayMode.TRANSLATED_ONLY
+                        } else {
+                            VoiceCaptionDisplayMode.BILINGUAL
+                        }
+                        val modeLabel = if (state.displayMode == VoiceCaptionDisplayMode.BILINGUAL) {
+                            stringResource(R.string.social_voice_captions_display_bilingual)
+                        } else {
+                            stringResource(R.string.social_voice_captions_display_translated_only)
+                        }
+                        ThemedChip(
+                            selected = state.displayMode == VoiceCaptionDisplayMode.BILINGUAL,
+                            onClick = { onSelectDisplayMode(nextMode) },
+                            label = { Text(modeLabel) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("voice_captions_overlay_display_mode_chip"),
+                        )
+                    }
+                }
+                if (showSpokenLanguagePicker && onSelectSpokenLanguage != null) {
+                    VoiceCaptionSpokenLanguageChips(
+                        selectedLanguageTag = state.spokenLanguageTag,
+                        onSelectLanguage = { tag ->
+                            onSelectSpokenLanguage(tag)
+                            showSpokenLanguagePicker = false
+                        },
+                    )
+                }
+            }
+
+            val pendingDownload = state.pendingModelDownload
+            if (pendingDownload != null) {
+                VoiceCaptionModelDownloadBanner(
+                    prompt = pendingDownload,
+                    onConfirm = { onConfirmModelDownload?.invoke() },
+                    onDismiss = { onDismissModelDownload?.invoke() },
+                )
             }
 
             Column(
@@ -2909,30 +3278,10 @@ internal fun VoiceLiveCaptionOverlayContent(
 
                     else -> {
                         for (line in lines) {
-                            val formattedLine = buildAnnotatedString {
-                                withStyle(
-                                    SpanStyle(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = cs.primary,
-                                    ),
-                                ) {
-                                    append("${line.speakerName}: ")
-                                }
-                                withStyle(
-                                    SpanStyle(
-                                        fontStyle = if (line.isFinal) FontStyle.Normal else FontStyle.Italic,
-                                        color = if (line.isFinal) cs.onSurface else cs.onSurfaceVariant,
-                                    ),
-                                ) {
-                                    append(line.text)
-                                }
-                            }
-                            Text(
-                                text = formattedLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("voice_caption_line_${line.id}"),
+                            VoiceCaptionLineItem(
+                                line = line,
+                                translationEnabled = state.translationEnabled,
+                                displayMode = state.displayMode,
                             )
                         }
                     }

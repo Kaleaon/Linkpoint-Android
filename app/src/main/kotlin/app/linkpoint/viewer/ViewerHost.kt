@@ -48,6 +48,7 @@ import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.chat.SupportedTranslationLanguages
+import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -360,6 +361,7 @@ import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.wear.WearCompanionPublisher
@@ -1744,6 +1746,29 @@ class ViewerHost(
         resolveSpeakerName = { session.knownName(it) },
         localAgentIdProvider = { session.selfId },
         initialEnabled = prefs.voiceLiveCaptionsEnabled,
+        initialTranslationEnabled = prefs.voiceLiveCaptionsTranslationEnabled,
+        initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
+        initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,
+        translationScope = scope,
+        translateAdHoc = { text, allowMeteredDownload ->
+            val controller = chatTranslationControllerRef
+            if (controller == null) {
+                ChatTranslationController.AdHocTranslationOutcome(
+                    result = TranslationResult.Error(
+                        localizedHostString(R.string.social_chat_translation_error_translation_failed),
+                    ),
+                    isMeteredConnection = networkMonitor.isMetered.value,
+                    wifiOnlyEnabled = chatTranslationWifiOnly.value,
+                    isLowStorage = false,
+                )
+            } else {
+                controller.translateAdHoc(
+                    text = text,
+                    allowMeteredDownload = allowMeteredDownload,
+                    sourceLanguageHint = prefs.voiceLiveCaptionsSpokenLanguageTag,
+                )
+            }
+        },
     )
 
     /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
@@ -6454,6 +6479,21 @@ class ViewerHost(
     fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
         prefs.voiceLiveCaptionsEnabled = enabled
         voiceLiveCaptions.setEnabled(enabled)
+    }
+
+    fun setVoiceLiveCaptionsTranslationEnabled(enabled: Boolean) {
+        prefs.voiceLiveCaptionsTranslationEnabled = enabled
+        voiceLiveCaptions.setTranslationEnabled(enabled)
+    }
+
+    fun setVoiceLiveCaptionsSpokenLanguageTag(languageTag: String?) {
+        prefs.voiceLiveCaptionsSpokenLanguageTag = languageTag
+        voiceLiveCaptions.setSpokenLanguageTag(languageTag)
+    }
+
+    fun setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
+        prefs.voiceLiveCaptionsDisplayMode = mode
+        voiceLiveCaptions.setDisplayMode(mode)
     }
 
     fun login(
