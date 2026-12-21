@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'pull_request' }}

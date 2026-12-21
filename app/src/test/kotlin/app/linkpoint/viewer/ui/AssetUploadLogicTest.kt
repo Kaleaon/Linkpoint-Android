@@ -673,7 +673,7 @@ class AssetUploadLogicTest {
         assertTrue("MeshUploadDialog must open AssetUploadFee confirmation modal", meshDialogSrc.contains("PaymentTarget.AssetUploadFee("))
         assertTrue("MeshUploadDialog must pass quoted upload to session", meshDialogSrc.contains("quote = quote"))
 
-        val worldScreenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val worldScreenSrc = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("WorldScreen must wire onUploadSnapshotToSl", worldScreenSrc.contains("onUploadSnapshotToSl = { triggerUploadSnapshotToSl() }"))
         assertTrue("WorldScreen snapshot upload must open SnapshotPreviewSheet", worldScreenSrc.contains("SnapshotPreviewSheet("))
 
