@@ -231,8 +231,11 @@ internal data class BodyShapeEditorState(
                 comparingBaseline = false,
             )
         }
-        if (!hasAnyDirty && appearance.revision != lastAppearanceRevision) {
-            val incoming = padVisualParams(appearance.visualParams)
+        if (appearance.revision == lastAppearanceRevision) {
+            return this
+        }
+        val incoming = padVisualParams(appearance.visualParams)
+        if (!hasAnyDirty) {
             return copy(
                 baselineParams = incoming,
                 params = incoming.copyOf(),
@@ -240,7 +243,84 @@ internal data class BodyShapeEditorState(
                 comparingBaseline = false,
             )
         }
-        return this
+        val activeDirtySlots: Set<WearableType> = buildSet {
+            for ((slot, _) in dirtySlots) add(slot)
+            if (dirty && isEmpty()) add(WearableType.SHAPE)
+        }
+        val currentBaseline = baselineParams?.let(::padVisualParams)
+        val currentParams = padVisualParams(params)
+        var nextBaseline = incoming.copyOf()
+        var nextParams = incoming.copyOf()
+        for (dirtySlot in activeDirtySlots) {
+            if (currentBaseline != null) {
+                nextBaseline = copySlotParamBytes(from = currentBaseline, into = nextBaseline, slot = dirtySlot)
+            }
+            nextParams = copySlotParamBytes(from = currentParams, into = nextParams, slot = dirtySlot)
+        }
+        return copy(
+            baselineParams = nextBaseline,
+            params = nextParams,
+            lastAppearanceRevision = appearance.revision,
+        )
+    }
+
+    fun onSlotsInvalidated(
+        slots: Set<WearableType>,
+        appearance: AvatarAppearanceState? = null,
+        itemIds: Set<UUID> = emptySet(),
+    ): BodyShapeEditorState {
+        if (slots.isEmpty()) return this
+        fun shouldDrop(key: Pair<WearableType, UUID?>): Boolean {
+            val (slot, itemId) = key
+            if (slot !in slots) return false
+            if (itemIds.isEmpty() || !slot.allowsMultipleLayers) return true
+            return itemId == null || itemId in itemIds
+        }
+
+        val nextLoadStates = wearableLoadStates.filterKeys { !shouldDrop(it) }
+        val nextSaved = savedWearables.filterKeys { !shouldDrop(it) }
+        val nextDrafts = draftWearables.filterKeys { !shouldDrop(it) }
+        val nextDirtySlots = dirtySlots.filterNot { shouldDrop(it) }.toSet()
+
+        val shapeInvalidated = WearableType.SHAPE in slots
+        val nextDirty = nextDirtySlots.isNotEmpty() || (dirty && dirtySlots.isEmpty() && !shapeInvalidated)
+
+        val baseParams = baselineParams?.let(::padVisualParams)
+        var nextParams = padVisualParams(params)
+        for (slot in slots) {
+            if (baseParams != null) {
+                nextParams = copySlotParamBytes(from = baseParams, into = nextParams, slot = slot)
+            }
+            if (slot.allowsMultipleLayers) {
+                for (dirtyKey in nextDirtySlots) {
+                    if (dirtyKey.first == slot) {
+                        val siblingDraft = nextDrafts[dirtyKey] ?: continue
+                        nextParams = siblingDraft.applyToVisualParams(nextParams)
+                    }
+                }
+            }
+        }
+
+        val invalidated = copy(
+            params = nextParams,
+            dirty = nextDirty,
+            dirtySlots = nextDirtySlots,
+            wearableLoadStates = nextLoadStates,
+            savedWearables = nextSaved,
+            draftWearables = nextDrafts,
+            syncPending = if (shapeInvalidated) false else syncPending,
+            syncSaveAsNewPending = if (shapeInvalidated) false else syncSaveAsNewPending,
+            shapeSyncRetryRequest = if (shapeInvalidated) null else shapeSyncRetryRequest,
+            undoStack = if (shapeInvalidated) emptyList() else undoStack,
+            redoStack = if (shapeInvalidated) emptyList() else redoStack,
+            dragStartSnapshot = if (shapeInvalidated) null else dragStartSnapshot,
+            comparingBaseline = if (shapeInvalidated || !nextDirty) false else comparingBaseline,
+        )
+        return if (appearance != null && appearance.visualParams.isNotEmpty() && (!hydrated || appearance.revision != lastAppearanceRevision)) {
+            invalidated.onAppearanceUpdate(appearance)
+        } else {
+            invalidated
+        }
     }
 
     private fun activeKeyFor(slot: WearableType, itemId: UUID? = null): Pair<WearableType, UUID?> {

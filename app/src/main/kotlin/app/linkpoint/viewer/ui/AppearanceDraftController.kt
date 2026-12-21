@@ -62,8 +62,8 @@ internal class AppearanceDraftController(
     }
 
     /**
-     * Reset all draft edits and cached wearable load states (on disconnect, new session, outfit
-     * switch, or equipping a wearable), optionally re-hydrating from [appearance].
+     * Reset all draft edits and cached wearable load states (on disconnect, new session, or full
+     * outfit replacement), optionally re-hydrating from [appearance].
      */
     fun reset(
         selfId: UUID? = activeSelfId,
@@ -72,6 +72,34 @@ internal class AppearanceDraftController(
         synchronized(lock) {
             activeSelfId = selfId
             val _ = commitLocked(BodyShapeEditorState.initial(appearance))
+        }
+    }
+
+    /**
+     * Invalidate cached load states, drafts, and dirty entries for [slots] (scoped to [itemIds]
+     * when non-empty for stackable slots) while preserving unsaved edits and undo history in
+     * unrelated slots.
+     */
+    fun invalidateSlots(
+        slots: Set<WearableType>,
+        selfId: UUID? = activeSelfId,
+        appearance: AvatarAppearanceState? = avatarAppearanceProvider(selfId),
+        itemIds: Set<UUID> = emptySet(),
+    ) {
+        if (slots.isEmpty()) return
+        synchronized(lock) {
+            if (selfId != activeSelfId) {
+                activeSelfId = selfId
+                val _ = commitLocked(BodyShapeEditorState.initial(appearance))
+                return
+            }
+            val _ = commitLocked(
+                _state.value.onSlotsInvalidated(
+                    slots = slots,
+                    appearance = appearance,
+                    itemIds = itemIds,
+                ),
+            )
         }
     }
 
