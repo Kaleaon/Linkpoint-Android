@@ -208,13 +208,21 @@ internal fun OfflineDressingRoomSheet(
         }
     }
 
-    val preFlight = remember(context) { evaluateDressingRoomPreFlight(context) }
+    val requestedBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentApiPreference by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val preFlight = remember(context, requestedBackend, filamentApiPreference) {
+        evaluateDressingRoomPreFlight(
+            context = context,
+            requestedBackend = requestedBackend,
+            filamentApiPreference = filamentApiPreference,
+        )
+    }
     val activeSnapshot = loadState.snapshot
     val rendererHolder = remember(
         activeSnapshot,
         account.gridCacheKey,
         gridCacheKeyResolver,
-        preFlight.isFilamentSupported,
+        preFlight,
         force2DFallback,
     ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {

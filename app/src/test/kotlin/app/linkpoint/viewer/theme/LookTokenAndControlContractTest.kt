@@ -16,6 +16,7 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
@@ -65,7 +66,19 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
-    private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
+    private fun readAppSource(relPath: String): String {
+        val file = File(resolveAppDir(), relPath)
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
+    }
 
     private fun loadSkinContractsRoot(): JsonObject {
         val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
@@ -372,7 +385,8 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.ORBITAL))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.PSP_XMB))
-        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.FRUTIGER_AERO))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
     }
@@ -1271,6 +1285,7 @@ class LookTokenAndControlContractTest {
             val expected = when (LookResolver.surfaceTreatmentFor(pack)) {
                 SurfaceTreatment.FROSTED -> ChromeSurfaceDecorationKind.FROSTED
                 SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+                SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
                 SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
                 SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
             }
@@ -1292,7 +1307,7 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
@@ -1699,17 +1714,15 @@ class LookTokenAndControlContractTest {
         val shaderPacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.MAC_AQUA,
             LayoutPacks.ORBITAL,
             LayoutPacks.PSP_XMB,
             LayoutPacks.FRUTIGER_AERO,
         )
         assertEquals(
-            "Expected all six FROSTED and GLOSS packs",
+            "Expected all five FROSTED and GLOSS shader-backed packs",
             setOf(
                 NavChrome.BOTTOM_DOCK,
                 NavChrome.LIQUID_GLASS,
-                NavChrome.MAC_AQUA,
                 NavChrome.ORBITAL_HUD,
                 NavChrome.PSP_XMB,
                 NavChrome.FRUTIGER_AERO,
@@ -1871,6 +1884,41 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
+        }
+    }
+
+    @Test
+    fun chamferedSliderInactiveStrokeAndCyberpunkHudThumbMeetContrastAcrossAll56Palettes() {
+        val chamferPacks = listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)
+        for (pack in chamferPacks) {
+            assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(pack))
+        }
+        assertEquals(SliderThumbStyle.CYBERPUNK_HUD, LookResolver.controlProfileFor(LayoutPacks.CYBERPUNK).sliderThumbStyle)
+
+        for (palette in Palettes.ALL) {
+            for (pack in chamferPacks) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, scheme, extra)
+
+                val inactiveStroke = resolveChamferedSliderInactiveStrokeColor(
+                    controlBorder = resolved.controlBorder,
+                    trackFill = extra.trackFill,
+                )
+                assertMinContrast(
+                    "$tag chamfered inactive segment stroke vs trackFill",
+                    inactiveStroke,
+                    extra.trackFill,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertMinContrast(
+                    "$tag slider controlThumbOn vs controlTrackOn",
+                    resolved.controlThumbOn,
+                    resolved.controlTrackOn,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
     }
 

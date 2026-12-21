@@ -1153,6 +1153,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">6-значный код из приложения-аутентификатора</string>
     <string name="shell_login_add_custom_grid">Добавить свой грид</string>
     <string name="shell_login_add_custom_grid_2">Добавить свой грид</string>
+    <string name="shell_login_add_custom_tile">+ Свой грид</string>
     <string name="shell_login_add_grid">Добавить грид</string>
     <string name="shell_login_add_grid_failed_error">Не удалось добавить пользовательский грид</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Доступ к гриду</string>
@@ -1199,6 +1200,7 @@
     <string name="shell_login_create_account">Создать аккаунт</string>
     <string name="shell_login_crt_off">CRT:ВЫКЛ</string>
     <string name="shell_login_crt_on">CRT:ВКЛ</string>
+    <string name="shell_login_custom_profile">— Другой профиль —</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
@@ -1233,6 +1235,8 @@
     <string name="shell_login_mfa_optional_label">Код аутентификатора (необязательно)</string>
     <string name="shell_login_mfa_required_label">Код аутентификатора (обязательно)</string>
     <string name="shell_login_mfa_wait_next_code">Дождитесь следующего 6-значного кода в приложении-аутентификаторе и попробуйте снова.</string>
+    <string name="shell_login_mode_grid">Вход в грид</string>
+    <string name="shell_login_mode_offline">Автономно</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
     <string name="shell_login_orbital_cockpit_link">ОРБИТАЛЬНЫЙ КАНАЛ СВЯЗИ</string>
     <string name="shell_login_overlay_controls">Управление и клавиши</string>
@@ -1253,6 +1257,7 @@
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
     <string name="shell_login_remove_account_cd">Удалить сохранённый аккаунт %1$s</string>
+    <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>

@@ -591,6 +591,7 @@
         <item quantity="other">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d عنصر). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
     </plurals>
     <string name="unpack_not_connected">غير متصل بأي منطقة.</string>
+    <string name="unpack_not_owner">ليس لديك إذن لفك حزمة \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="zero">تم التحقق من %1$d فقط من أصل %2$d عنصر في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
         <item quantity="one">تم التحقق من %1$d فقط من أصل عنصر واحد (%2$d) في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
@@ -1249,6 +1250,7 @@
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
@@ -1762,6 +1764,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">معرّف UUID لنسيج الخريطة العمودية غير صالح</string>
     <string name="world_build_studio_status_invalid_texture_uuid">معرّف UUID للنسيج غير صالح. %1$s</string>
     <string name="world_build_studio_status_moved_item">تم نقل %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">تم نقل %1$s إلى المخزون</string>
     <string name="world_build_studio_status_multi_select_off">التحديد المتعدد معطّل</string>
     <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
@@ -2887,6 +2890,7 @@
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
     <string name="world_phototools_quality_ssr_title">انعكاسات فضاء الشاشة (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية.</string>
     <string name="world_phototools_reset_cam">إعادة تعيين الكاميرا</string>
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
     <string name="world_phototools_saturation_label">التشبع</string>
@@ -3142,6 +3146,8 @@
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
+    <string name="world_quick_buy_sale_details_failed">تعذر تحميل تفاصيل بيع %1$s</string>
     <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>

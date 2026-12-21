@@ -547,6 +547,7 @@
         <item quantity="other">Keine Objekte in \"%1$s\" angekommen (0 von %2$d bestätigt). Prüfe dein Inventar oder entpacke erneut.</item>
     </plurals>
     <string name="unpack_not_connected">Nicht mit einer Region verbunden.</string>
+    <string name="unpack_not_owner">Du hast keine Berechtigung, \"%1$s\" auszupacken.</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Nur %1$d von %2$d Objekt in \"%3$s\" vor Zeitüberschreitung bestätigt. Das Objekt blieb in der Welt.</item>
         <item quantity="other">Nur %1$d von %2$d Objekten in \"%3$s\" vor Zeitüberschreitung bestätigt. Das Objekt blieb in der Welt.</item>
@@ -1061,6 +1062,7 @@
     <string name="world_build_edit_kind_shape">Form</string>
     <string name="world_build_edit_kind_texture">Textur</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
+    <string name="world_build_move_to_inventory_cd">Objekt ins Inventar verschieben</string>
     <string name="world_build_redo_kind_applied">Bearbeitung (%1$s) wiederhergestellt</string>
     <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
     <string name="world_build_refresh_contents_cd">Inhalte aktualisieren</string>
@@ -1530,6 +1532,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Ungültige Normal-Textur-UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Ungültige Textur-UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s verschoben</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s ins Inventar verschoben</string>
     <string name="world_build_studio_status_multi_select_off">Mehrfachauswahl aus</string>
     <string name="world_build_studio_status_multi_select_on">Mehrfachauswahl an: Tippe Prims im Ansichtsfenster an (das zuletzt angetippte ist die Wurzel)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
@@ -2555,6 +2558,7 @@
     <string name="world_phototools_quality_ssao_label">Umgebungsverschluss (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts Reflexionen für Snapshots (erfordert Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Screen-Space-Reflexionen (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA und SSR sind pausiert, solange der Überhitzungsschutz aktiv ist.</string>
     <string name="world_phototools_reset_cam">Cam zurücksetzen</string>
     <string name="world_phototools_reset_look">Look zurücksetzen</string>
     <string name="world_phototools_saturation_label">Sättigung</string>
@@ -2782,6 +2786,8 @@
     <string name="world_poser_section_quick_presets">Schnellposen-Vorlagen</string>
     <string name="world_posture_controls_cd">Haltungssteuerung</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · Größe %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s steht nicht zum Verkauf</string>
+    <string name="world_quick_buy_sale_details_failed">Verkaufsdetails für %1$s konnten nicht geladen werden</string>
     <string name="world_quick_prefs_always_run">Immer rennen</string>
     <string name="world_quick_prefs_audio_camera">Kamera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
