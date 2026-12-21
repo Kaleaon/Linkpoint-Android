@@ -37,6 +37,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -61,7 +62,7 @@ internal data class WorldMapSimInfoSnapshot(
     val maturityLabel: String,
     val residentCount: Int?,
     val waterHeightLabel: String,
-    val regionFlags: List<String>,
+    val regionFlags: List<RegionFlagKind>,
     val agentDots: List<MapItemInfo>,
     val mapItems: List<MapItemInfo>,
 )
@@ -110,7 +111,7 @@ internal object WorldMapSimInfoFormatter {
             ?: if (isCurrent) currentRegion.waterHeight?.toInt() else null
         val waterHeightLabel = waterHeightMeters?.let { "$it m" } ?: "—"
 
-        val decodedFlags = block?.regionFlags?.let { MapTiles.decodeRegionFlags(it) }.orEmpty()
+        val decodedFlags = block?.regionFlags?.let { MapTiles.decodeRegionFlagKinds(it) }.orEmpty()
 
         val notableItems = ArrayList<MapItemInfo>()
         for (type in listOf(
@@ -161,6 +162,25 @@ internal object WorldMapSimInfoFormatter {
         localZ = snapshot.localZ.toInt(),
     )
 }
+
+/** Localized region-flag chip label; English resources are byte-identical to core labels. */
+@Composable
+internal fun localizedRegionFlagLabel(kind: RegionFlagKind): String = stringResource(
+    when (kind) {
+        RegionFlagKind.DAMAGE -> R.string.world_map_sim_flag_damage
+        RegionFlagKind.ALLOW_LANDMARK -> R.string.world_map_sim_flag_allow_landmark
+        RegionFlagKind.ALLOW_SET_HOME -> R.string.world_map_sim_flag_allow_set_home
+        RegionFlagKind.FIXED_SUN -> R.string.world_map_sim_flag_fixed_sun
+        RegionFlagKind.NO_COLLISIONS -> R.string.world_map_sim_flag_no_collisions
+        RegionFlagKind.NO_SCRIPTS -> R.string.world_map_sim_flag_no_scripts
+        RegionFlagKind.NO_PHYSICS -> R.string.world_map_sim_flag_no_physics
+        RegionFlagKind.SANDBOX -> R.string.world_map_sim_flag_sandbox
+        RegionFlagKind.NO_FLY -> R.string.world_map_sim_flag_no_fly
+        RegionFlagKind.DIRECT_TP -> R.string.world_map_sim_flag_direct_tp
+        RegionFlagKind.NO_PUSH -> R.string.world_map_sim_flag_no_push
+        RegionFlagKind.VOICE -> R.string.world_map_sim_flag_voice
+    },
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -265,7 +285,7 @@ internal fun WorldMapSimInfoCard(
                 ) {
                     for (flag in snapshot.regionFlags) {
                         SimInfoBadge(
-                            label = flag,
+                            label = localizedRegionFlagLabel(flag),
                             containerColor = cs.surfaceContainerHighest,
                             contentColor = cs.onSurfaceVariant,
                         )
