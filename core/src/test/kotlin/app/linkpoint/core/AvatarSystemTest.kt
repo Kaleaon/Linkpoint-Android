@@ -3493,6 +3493,7 @@ class AvatarSystemTest {
 
             // All static postures match computePoseInto with identity rotations (isolating morphed chain + posture drop).
             for (motion in postures) {
+                AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
                 val staticPose = AvatarRig.computePoseInto(
                     workspace = workspace,
                     avatarScaleZ = scaleZ,
@@ -3500,7 +3501,7 @@ class AvatarSystemTest {
                     motion = motion,
                     phaseSeconds = 0f,
                     shapeMorph = morph,
-                    proceduralRotations = emptyMap(),
+                    useWorkspaceAnim = true,
                     pelvisOffsetZ = pelvisOffsetZ,
                 )
                 val expectedMidZ = 0.5f * (staticPose.jointPosition("mEyeLeft").z + staticPose.jointPosition("mEyeRight").z)
@@ -3576,6 +3577,7 @@ class AvatarSystemTest {
                 AvatarMotionPose.CROUCH,
                 AvatarMotionPose.SIT_GROUND,
             )) {
+                AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
                 val pose = AvatarRig.computePoseInto(
                     workspace = workspace,
                     avatarScaleZ = 1.75f,
@@ -3583,8 +3585,8 @@ class AvatarSystemTest {
                     motion = motion,
                     phaseSeconds = 0f,
                     shapeMorph = activeMorph,
-                    proceduralRotations = emptyMap(),
                     indexedJointPosOverrides = indexedOverrides,
+                    useWorkspaceAnim = true,
                     pelvisOffsetZ = 0.06f,
                 )
                 val expectedMidZ = 0.5f * (pose.jointPosition("mEyeLeft").z + pose.jointPosition("mEyeRight").z)

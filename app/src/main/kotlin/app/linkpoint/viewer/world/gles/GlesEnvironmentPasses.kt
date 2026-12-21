@@ -37,10 +37,10 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvProjector
-import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
@@ -2000,6 +2000,8 @@ internal class GlesEnvironmentPasses(
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
+    private var legacySingleParticleBatch: ParticleBatchSet? = null
+
     fun drawParticlesAndBeacon(
         program: GlesProgram?,
         viewProj: FloatArray,
@@ -2019,7 +2021,17 @@ internal class GlesEnvironmentPasses(
         lighting: Lighting? = null,
         bloomStrength: Float = 0f,
     ) {
-        val singleBatch = if (sprites.isEmpty()) emptyMap() else mapOf((FaceAppearance.BLANK_ID to false) to sprites)
+        val singleBatch = if (sprites.isEmpty()) {
+            ParticleBatchSet.EMPTY
+        } else {
+            val scratch = legacySingleParticleBatch ?: ParticleBatchSet(1).also { legacySingleParticleBatch = it }
+            scratch.clear()
+            val buf = scratch.getOrCreate(FaceAppearance.BLANK_ID, emissive = false, expectedAdditionalSprites = sprites.size)
+            for (i in sprites.indices) {
+                buf.add(sprites[i])
+            }
+            scratch
+        }
         drawParticlesAndBeacon(
             program = program,
             viewProj = viewProj,
@@ -2044,7 +2056,7 @@ internal class GlesEnvironmentPasses(
     fun drawParticlesAndBeacon(
         program: GlesProgram?,
         viewProj: FloatArray,
-        particleBatches: Map<Pair<UUID, Boolean>, List<ParticleSprite>>,
+        particleBatches: ParticleBatchSet,
         beacon: WorldBeacon?,
         rx: Float,
         ry: Float,
@@ -2062,15 +2074,15 @@ internal class GlesEnvironmentPasses(
         bloomStrength: Float = 0f,
     ) {
         if (program == null) return
-        val hasParticles = particleBatches.values.any { it.isNotEmpty() } && maxSpritesTotal > 0
+        val hasParticles = particleBatches.hasAnySprites() && maxSpritesTotal > 0
         if (!hasParticles && beacon == null && categoryBeacons.isEmpty()) return
 
         // Pre-upload particle textures outside the VBO/attribute draw state before glDrawElements.
         if (hasParticles) {
             var needsDrain = false
-            for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty()) continue
-                val texId = key.first
+            for (b in 0 until particleBatches.batchCount) {
+                if (particleBatches.bufferAt(b).isEmpty) continue
+                val texId = particleBatches.textureIdAt(b)
                 if (texId == FaceAppearance.NULL_ID ||
                     texId == FaceAppearance.BLANK_ID ||
                     AvatarTextureSlots.isInvisibleTexture(texId)
@@ -2091,9 +2103,9 @@ internal class GlesEnvironmentPasses(
             if (needsDrain && textures.canAcceptForegroundUpload()) {
                 textures.drainPriorityQueueAndCollectUploaded(maxItems = 4)
             }
-            for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty()) continue
-                val texId = key.first
+            for (b in 0 until particleBatches.batchCount) {
+                if (particleBatches.bufferAt(b).isEmpty) continue
+                val texId = particleBatches.textureIdAt(b)
                 if (texId == FaceAppearance.NULL_ID ||
                     texId == FaceAppearance.BLANK_ID ||
                     AvatarTextureSlots.isInvisibleTexture(texId)
@@ -2953,6 +2965,7 @@ internal class GlesHudPass(
             supportsUintIndices = supportsUintIndices,
         )
     },
+    passCoordinatorOverride: SharedHudPassCoordinator? = null,
 ) {
     private class HudMember(
         val obj: SimObject,
@@ -2975,7 +2988,7 @@ internal class GlesHudPass(
         var hasPendingAssets: Boolean = false,
     )
 
-    private val passCoordinator = SharedHudPassCoordinator(
+    private val passCoordinator = passCoordinatorOverride ?: SharedHudPassCoordinator(
         session = session,
         meshes = meshes,
         sculpts = sculpts,
@@ -3092,6 +3105,7 @@ internal class GlesHudPass(
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = false)
                     GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)?.let { out += it }
+                    GlesHudDrawPlanner.preloadEmissiveTextureId(pbr)?.let { out += it }
                 }
             }
         }
@@ -3571,7 +3585,7 @@ internal class GlesHudPass(
     private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
         uploadFacesOverride?.let { return it(o, mask) }
         val s = o.sculpt
-        val planarKey = if (s == null && o.pcode == PCode.PRIM) {
+        val planarKey = if (!o.isAvatar && o.pcode == PCode.PRIM) {
             PlanarUvProjector.cacheKey(o.textures, o.scale)
         } else {
             null
@@ -3579,11 +3593,11 @@ internal class GlesHudPass(
         val sharedKey: SharedGeometryKey? =
             when {
                 s != null && s.kind == SculptKind.MESH -> {
-                    SharedGeometryKey.Mesh(s.assetId, passCoordinator.selectMeshLodName(o), mask)
+                    SharedGeometryKey.Mesh(s.assetId, passCoordinator.selectMeshLodName(o), mask, planarKey)
                 }
 
                 s != null -> {
-                    SharedGeometryKey.Sculpt(s.assetId, s.type, mask)
+                    SharedGeometryKey.Sculpt(s.assetId, s.type, mask, planarKey = planarKey)
                 }
 
                 o.pcode == PCode.PRIM -> {
@@ -3632,8 +3646,9 @@ internal class GlesHudPass(
             }
         }
         val faces =
-            if (!o.isAvatar && s == null && o.pcode == PCode.PRIM && mask != 0) {
-                val mirrored = PrimVolume.build(o.params).faces.map { Geometry.mirrorFace(it, mask) }
+            if (!o.isAvatar && o.pcode == PCode.PRIM && mask != 0) {
+                val rawFaces = passCoordinator.rawCpuFacesFor(o) ?: return null
+                val mirrored = rawFaces.map { Geometry.mirrorFace(it, mask) }
                 PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
             } else {
                 val rawFaces = passCoordinator.cpuFacesFor(o) ?: return null

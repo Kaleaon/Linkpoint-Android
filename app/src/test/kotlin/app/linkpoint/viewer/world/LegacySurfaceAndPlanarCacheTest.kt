@@ -433,4 +433,66 @@ class LegacySurfaceAndPlanarCacheTest {
         assertEquals(1f - projectedBeforeMirror.uvs[0], mirroredFirst.uvs[0], 1e-4f)
         assertEquals(projectedBeforeMirror.uvs[1], mirroredFirst.uvs[1], 1e-4f)
     }
+
+    @Test
+    fun worldRendererMeshCacheKeyAndResolveStaticGeometryKeyIsolatePlanarMeshesAndSculpts() {
+        val assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val defaultTe = TextureEntry(face(texGen = FaceAppearance.TEX_GEN_DEFAULT), emptyMap())
+        val planarTe = TextureEntry(face(texGen = FaceAppearance.TEX_GEN_PLANAR), emptyMap())
+        val scaleA = Vec3(1f, 1f, 1f)
+        val scaleA2 = Vec3(1f, 1f, 1f)
+        val scaleB = Vec3(4f, 1f, 1f)
+
+        val planarKeyA = PlanarUvProjector.cacheKey(planarTe, scaleA)
+        val planarKeyB = PlanarUvProjector.cacheKey(planarTe, scaleB)
+
+        // WorldRenderer.MeshCacheKey keeps planarKey == null by default and separates planar/scale entries.
+        val meshCacheDefault = WorldRenderer.MeshCacheKey(assetId, "high_lod", mirrorMask = 0)
+        val meshCacheDefaultExplicit = WorldRenderer.MeshCacheKey(
+            assetId,
+            "high_lod",
+            mirrorMask = 0,
+            planarKey = PlanarUvProjector.cacheKey(defaultTe, scaleA),
+        )
+        val meshCachePlanarA = WorldRenderer.MeshCacheKey(assetId, "high_lod", mirrorMask = 0, planarKey = planarKeyA)
+        val meshCachePlanarB = WorldRenderer.MeshCacheKey(assetId, "high_lod", mirrorMask = 0, planarKey = planarKeyB)
+        assertNull(meshCacheDefaultExplicit.planarKey)
+        assertEquals(meshCacheDefault, meshCacheDefaultExplicit)
+        assertNotEquals(meshCacheDefault, meshCachePlanarA)
+        assertNotEquals(meshCachePlanarA, meshCachePlanarB)
+
+        // resolveStaticGeometryKey isolates planar vs non-planar and groups identical planar scales
+        // for both static meshes and sculpts (backing StaticInstancePool batching).
+        val meshInfo = SculptInfo(assetId, type = 5)
+        val sculptInfo = SculptInfo(assetId, type = 1)
+        for (info in listOf(meshInfo, sculptInfo)) {
+            val defaultObjA = primObj(scale = scaleA, textures = defaultTe).copy(sculpt = info)
+            val defaultObjB = primObj(scale = scaleB, textures = defaultTe).copy(sculpt = info)
+            val planarObjA1 = primObj(scale = scaleA, textures = planarTe).copy(sculpt = info)
+            val planarObjA2 = primObj(scale = scaleA2, textures = planarTe).copy(sculpt = info)
+            val planarObjB = primObj(scale = scaleB, textures = planarTe).copy(sculpt = info)
+
+            val keyDefaultA = resolveStaticGeometryKey(defaultObjA, "high_lod")
+            val keyDefaultB = resolveStaticGeometryKey(defaultObjB, "high_lod")
+            val keyPlanarA1 = resolveStaticGeometryKey(planarObjA1, "high_lod")
+            val keyPlanarA2 = resolveStaticGeometryKey(planarObjA2, "high_lod")
+            val keyPlanarB = resolveStaticGeometryKey(planarObjB, "high_lod")
+
+            assertEquals(keyDefaultA, keyDefaultB)
+            assertEquals(keyPlanarA1, keyPlanarA2)
+            assertNotEquals(keyDefaultA, keyPlanarA1)
+            assertNotEquals(keyPlanarA1, keyPlanarB)
+
+            when (keyDefaultA) {
+                is SharedGeometryKey.Mesh -> assertNull(keyDefaultA.planarKey)
+                is SharedGeometryKey.Sculpt -> assertNull(keyDefaultA.planarKey)
+                else -> throw AssertionError("Unexpected key type: $keyDefaultA")
+            }
+            when (keyPlanarA1) {
+                is SharedGeometryKey.Mesh -> assertEquals(planarKeyA, keyPlanarA1.planarKey)
+                is SharedGeometryKey.Sculpt -> assertEquals(planarKeyA, keyPlanarA1.planarKey)
+                else -> throw AssertionError("Unexpected key type: $keyPlanarA1")
+            }
+        }
+    }
 }

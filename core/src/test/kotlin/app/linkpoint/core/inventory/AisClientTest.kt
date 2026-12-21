@@ -1289,4 +1289,194 @@ class AisClientTest {
         assertEquals(mapOf(folderId to 11), xmlRes.categoryVersions)
         assertEquals(listOf(mapOf(folderId to 11)), xmlNotified)
     }
+
+    @Test
+    fun testMoveCategoryAttributesRootOnlyVersionToMovedFolderIdInJsonAndLlsdXml() = runBlocking {
+        val movedFolderId = "11111111-1111-4111-8111-111111111111"
+        val targetFolderId = "22222222-2222-4222-8222-222222222222"
+
+        val jsonNotified = mutableListOf<Map<String, Int>>()
+        val jsonClient = AisClient(
+            transport = FakeAisTransport { method, url, _, _ ->
+                assertEquals("PATCH", method)
+                assertEquals("https://grid.example/ais/category/$movedFolderId", url)
+                AisHttpResponse(200, """{"version":15}""")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { jsonNotified += it },
+        )
+        assertEquals(movedFolderId, jsonClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(listOf(mapOf(movedFolderId to 15)), jsonNotified)
+
+        val xmlNotified = mutableListOf<Map<String, Int>>()
+        val xmlClient = AisClient(
+            transport = FakeAisTransport { method, url, _, _ ->
+                assertEquals("PATCH", method)
+                assertEquals("https://grid.example/ais/category/$movedFolderId", url)
+                AisHttpResponse(200, Llsd.toXml(mapOf("version" to 19)))
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { xmlNotified += it },
+        )
+        assertEquals(movedFolderId, xmlClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(listOf(mapOf(movedFolderId to 19)), xmlNotified)
+    }
+
+    @Test
+    fun testMoveCategoryPreservesExplicitCategoriesVersionsMap() = runBlocking {
+        val movedFolderId = "11111111-1111-4111-8111-111111111111"
+        val sourceParentId = "22222222-2222-4222-8222-222222222222"
+        val targetFolderId = "33333333-3333-4333-8333-333333333333"
+
+        val jsonNotified = mutableListOf<Map<String, Int>>()
+        val jsonClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                AisHttpResponse(
+                    200,
+                    """
+                    {
+                      "category_id": "$movedFolderId",
+                      "version": 4,
+                      "_categories_versions": {
+                        "$sourceParentId": 7,
+                        "$targetFolderId": 12,
+                        "$movedFolderId": 9
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { jsonNotified += it },
+        )
+        assertEquals(movedFolderId, jsonClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(
+            listOf(
+                mapOf(
+                    sourceParentId to 7,
+                    targetFolderId to 12,
+                    movedFolderId to 9,
+                ),
+            ),
+            jsonNotified,
+        )
+
+        val xmlNotified = mutableListOf<Map<String, Int>>()
+        val xmlClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                AisHttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "id" to UUID.fromString(movedFolderId),
+                            "version" to 4,
+                            "_categories_versions" to mapOf(
+                                sourceParentId to 8,
+                                targetFolderId to 13,
+                            ),
+                        ),
+                    ),
+                )
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { xmlNotified += it },
+        )
+        assertEquals(movedFolderId, xmlClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(
+            listOf(
+                mapOf(
+                    sourceParentId to 8,
+                    targetFolderId to 13,
+                    movedFolderId to 4,
+                ),
+            ),
+            xmlNotified,
+        )
+    }
+
+    @Test
+    fun testExtractCategoryVersionsFromLlsdXmlResolvesRootIdAndIgnoresBlankKeys() {
+        val client = AisClient(
+            transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, "") },
+            capabilityUrl = "https://grid.example/ais",
+        )
+        val rootUuid = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val rootId = rootUuid.toString()
+        val folderId = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
+        val fallbackId = "99999999-9999-4999-8999-999999999999"
+
+        // Root id as LLSD <uuid> takes precedence over defaultFolderId.
+        val uuidIdXml = Llsd.toXml(mapOf("id" to rootUuid, "version" to 21))
+        assertEquals(
+            mapOf(rootId to 21),
+            client.extractCategoryVersions(uuidIdXml, defaultFolderId = fallbackId),
+        )
+
+        // Root id as LLSD <string> takes precedence over defaultFolderId.
+        val stringIdXml = Llsd.toXml(mapOf("id" to rootId, "version" to 22))
+        assertEquals(
+            mapOf(rootId to 22),
+            client.extractCategoryVersions(stringIdXml, defaultFolderId = fallbackId),
+        )
+
+        // Blank category_id and folder_id must not mask root id.
+        val blankLeadingKeysXml = Llsd.toXml(
+            mapOf(
+                "category_id" to "   ",
+                "folder_id" to "",
+                "id" to rootUuid,
+                "version" to 23,
+            ),
+        )
+        assertEquals(
+            mapOf(rootId to 23),
+            client.extractCategoryVersions(blankLeadingKeysXml, defaultFolderId = fallbackId),
+        )
+
+        // Non-blank folder_id takes precedence over id when category_id is blank.
+        val folderIdOverIdXml = Llsd.toXml(
+            mapOf(
+                "category_id" to "",
+                "folder_id" to folderId,
+                "id" to rootId,
+                "version" to 24,
+            ),
+        )
+        assertEquals(
+            mapOf(folderId to 24),
+            client.extractCategoryVersions(folderIdOverIdXml, defaultFolderId = fallbackId),
+        )
+
+        // Blank root id falls back to defaultFolderId.
+        val blankAllKeysXml = Llsd.toXml(
+            mapOf(
+                "category_id" to "",
+                "folder_id" to " ",
+                "id" to "   ",
+                "version" to 25,
+            ),
+        )
+        assertEquals(
+            mapOf(fallbackId to 25),
+            client.extractCategoryVersions(blankAllKeysXml, defaultFolderId = fallbackId),
+        )
+
+        // Explicit _categories_versions and _embedded.categories take precedence over root version.
+        val explicitPrecedenceXml = Llsd.toXml(
+            mapOf(
+                "id" to rootUuid,
+                "version" to 5,
+                "_categories_versions" to mapOf(rootId to 30),
+                "_embedded" to mapOf(
+                    "categories" to listOf(
+                        mapOf("id" to folderId, "version" to 31),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            mapOf(rootId to 30, folderId to 31),
+            client.extractCategoryVersions(explicitPrecedenceXml, defaultFolderId = fallbackId),
+        )
+    }
 }

@@ -406,8 +406,11 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Retirer du journal</string>
+    <string name="offline_hub_journal_remove_confirm_body">Retirer cette entrée de votre journal de voyage ? La photo d\'origine dans la galerie de votre appareil ne sera pas supprimée.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Retirer du journal de voyage ?</string>
     <string name="offline_hub_journal_search_label">Rechercher dans le journal</string>
     <string name="offline_hub_journal_search_placeholder">Filtrer par région ou parcelle</string>
+    <string name="offline_hub_journal_share_failed">Impossible de partager la SLURL sur cet appareil.</string>
     <string name="offline_hub_journal_share_slurl">Partager le SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Effacer la recherche de repères</string>
@@ -932,6 +935,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_snapshot_attached_dims">Capture (%1$dx%2$d) jointe au rapport de bogue.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Choisissez une image ci-dessous ou capturez depuis Monde 3D / Phototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Image jointe</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Vue 3D en direct</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Capture de la vue 3D</string>
     <string name="shell_bug_report_snapshot_suffix"> + capture</string>
     <string name="shell_bug_report_status_error">Erreur</string>
     <string name="shell_bug_report_status_flagged">Signalé</string>
@@ -1323,6 +1329,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_username_id_or_address">Nom d\'utilisateur, id ou adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Contrôleur de jeu visuel et cartographie des clés (SL par défaut)</string>
     <string name="shell_more_where_region_slurl">Où (région / SLurl)</string>
+    <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
     <string name="shell_notification_center_accept">Accepter</string>
@@ -1353,6 +1360,22 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_center_show_all">Tout afficher</string>
     <string name="shell_notification_center_submit">Soumettre</string>
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Ouvrir l\'écran complet des avis</string>
+    <string name="shell_notification_hub_empty_im">Aucun avis social ou nécessitant une action</string>
+    <string name="shell_notification_hub_empty_system">Aucune alerte système</string>
+    <string name="shell_notification_hub_switch_to_im">Voir les avis de messagerie</string>
+    <string name="shell_notification_hub_switch_to_system">Voir les alertes système</string>
+    <string name="shell_notification_hub_title">Centre de notifications</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">%1$d au total</item>
+        <item quantity="many">%1$d au total</item>
+        <item quantity="other">%1$d au total</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d non lu</item>
+        <item quantity="many">%1$d non lus</item>
+        <item quantity="other">%1$d non lus</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Lien Web</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>

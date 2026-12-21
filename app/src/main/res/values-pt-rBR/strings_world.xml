@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Editar rotina</string>
     <string name="automation_builder_new_title">Nova rotina</string>
     <string name="automation_builtin_routines_heading">Rotinas integradas</string>
+    <string name="automation_camera_preset_reset">Redefinir</string>
     <string name="automation_cancel_button">Cancelar</string>
     <string name="automation_cancel_edit_button">Cancelar edição</string>
     <string name="automation_cooldown_section_title">Intervalo de espera</string>
@@ -792,9 +793,11 @@
     <string name="world_ao_yield_hud_title">Ceder para o AO do HUD vestido</string>
     <string name="world_area_search_action_beacon">Sinalizador</string>
     <string name="world_area_search_action_clear_beacon">Limpar sinalizador</string>
+    <string name="world_area_search_action_derez">Remover</string>
     <string name="world_area_search_action_deselect">Desmarcar</string>
     <string name="world_area_search_action_focus">Focar</string>
     <string name="world_area_search_action_inspect">Inspecionar objeto</string>
+    <string name="world_area_search_action_inspect_short">Inspecionar</string>
     <string name="world_area_search_action_more">Mais ações</string>
     <string name="world_area_search_action_owner_profile">Perfil do proprietário</string>
     <string name="world_area_search_action_pay">Pagar L$</string>
@@ -803,8 +806,12 @@
     <string name="world_area_search_action_stand">Levantar</string>
     <string name="world_area_search_action_teleport">Teleportar</string>
     <string name="world_area_search_action_touch">Tocar</string>
+    <string name="world_area_search_action_track">Rastrear</string>
     <string name="world_area_search_avatars">Avatares</string>
     <string name="world_area_search_back_to_nearby">Voltar para Próximos</string>
+    <string name="world_area_search_badge_phantom">FANTASMA</string>
+    <string name="world_area_search_badge_physical">FÍSICO</string>
+    <string name="world_area_search_badge_temp">TEMPORÁRIO</string>
     <string name="world_area_search_browse_nearby">Explorar próximos</string>
     <string name="world_area_search_build_studio_title">Estúdio de construção</string>
     <string name="world_area_search_bulk_action_blacklist">Lista negra</string>
@@ -887,19 +894,23 @@
     <string name="world_area_search_empty_offline">Conecte-se a uma região para pesquisar objetos e residentes próximos.</string>
     <string name="world_area_search_empty_region">Nenhum objeto ou residente detectado nesta região ainda.</string>
     <string name="world_area_search_empty_selection">Nenhum objeto selecionado ainda. Escolha um objeto em Próximos ou inspecione o objeto mais próximo.</string>
+    <string name="world_area_search_filter_all">Todos</string>
     <string name="world_area_search_filter_click_action_any">Qualquer</string>
     <string name="world_area_search_filter_creator_placeholder">Nome do criador ou UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contém texto na descrição…</string>
+    <string name="world_area_search_filter_display_header">Exibição e alcance</string>
     <string name="world_area_search_filter_distance_header">Distância (m)</string>
     <string name="world_area_search_filter_exclude_header">Excluir</string>
     <string name="world_area_search_filter_group_placeholder">Nome do grupo ou UUID…</string>
     <string name="world_area_search_filter_max_distance">Máx. (m)</string>
     <string name="world_area_search_filter_min_distance">Mín. (m)</string>
+    <string name="world_area_search_filter_mine">Meus</string>
     <string name="world_area_search_filter_my_objects">Meus objetos</string>
     <string name="world_area_search_filter_object_flags_header">Sinalizadores do objeto</string>
     <string name="world_area_search_filter_owner_placeholder">Nome do proprietário ou UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissões</string>
     <string name="world_area_search_filter_reset">Redefinir filtros</string>
+    <string name="world_area_search_filter_temp">Temporário</string>
     <string name="world_area_search_filters_subtitle">Filtrar por sinalizadores, ação de clique, distância, metadados e venda</string>
     <string name="world_area_search_filters_title">Filtros de busca de área</string>
     <string name="world_area_search_freeze_order">Ordem de parada.</string>
@@ -911,6 +922,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">Inspecionar mais próximo</string>
     <string name="world_area_search_inspector_subtitle_empty">Selecione um objeto em Próximos para inspecionar</string>
+    <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luzes</string>
     <string name="world_area_search_matches_in_region">%1$d resultados na região</string>
     <string name="world_area_search_matches_within">%1$d resultados em %2$d m</string>
@@ -918,6 +930,11 @@
     <string name="world_area_search_object_inspector_title">Inspetor de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
     <string name="world_area_search_order_frozen">Ordem congelada</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitivas</item>
+        <item quantity="other">%1$d primitivas</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Região</string>
@@ -1905,6 +1922,7 @@
     <string name="world_gestures_deactivate_cd">Desativar %1$s</string>
     <string name="world_gestures_disabled_banner">Os gestos estão silenciados. Gatilhos de chat e reprodução estão pausados enquanto seus gestos ativos permanecem salvos.</string>
     <string name="world_gestures_done_selecting">Concluir</string>
+    <string name="world_gestures_enable_action">Ativar gestos</string>
     <string name="world_gestures_enabled_label">Gestos ativados</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
     <string name="world_gestures_filter_active_only">Somente ativos</string>
@@ -2031,6 +2049,28 @@
     <string name="world_hud_stats_particles">%1$d partículas</string>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
     <string name="world_hud_toggle_cd">Alternar visibilidade de %1$s</string>
+    <string name="world_inspector_action_derender">Ocultar</string>
+    <string name="world_inspector_action_reset_scripts">Redefinir scripts</string>
+    <string name="world_inspector_card_geometry">Transformação e geometria</string>
+    <string name="world_inspector_card_ownership">Propriedade e criação</string>
+    <string name="world_inspector_card_permissions">Matriz de permissões</string>
+    <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_perm_copy_short">COPIAR</string>
+    <string name="world_inspector_perm_mod_short">MODIF</string>
+    <string name="world_inspector_perm_trans_short">TRANSF</string>
+    <string name="world_inspector_prim_count_label">Primitivas</string>
+    <string name="world_inspector_script_count_label">Scripts ativos</string>
+    <string name="world_inspector_script_status_label">Estado do script</string>
+    <string name="world_inspector_script_unscripted">Sem scripts</string>
+    <string name="world_inspector_server_weight_label">Peso do servidor</string>
+    <string name="world_inspector_status_derendered">%1$s ocultado</string>
+    <string name="world_inspector_status_no_scripts">Nenhum script encontrado no objeto</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="one">%1$d script redefinido</item>
+        <item quantity="many">%1$d scripts redefinidos</item>
+        <item quantity="other">%1$d scripts redefinidos</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">UUID do objeto</string>
     <string name="world_inventory_rez_in_world">Materializar no mundo</string>
     <string name="world_inventory_rez_in_world_desc">Coloque o objeto na frente do seu avatar.</string>
     <string name="world_joystick_mode_strafe">Deslizar</string>
@@ -2269,7 +2309,7 @@
         <item quantity="other">%1$d fotos</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">A foto original foi removida da galeria do dispositivo. Exibindo prévia em cache.</string>
-    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Abrir memória fotográfica</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d memória fotográfica</item>
@@ -2277,8 +2317,11 @@
         <item quantity="other">%1$s, %2$d memórias fotográficas</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Remover do diário</string>
+    <string name="world_map_photo_memory_remove_confirm_body">Remover esta entrada do seu diário de viagem? A foto original na galeria do dispositivo não será excluída.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">Remover memória fotográfica?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Teleportar</string>
+    <string name="world_map_photo_memory_teleport_rejected">Não foi possível iniciar o teletransporte para este local agora.</string>
     <string name="world_map_photo_memory_title">Memória fotográfica</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_recenter_cd">Centralizar mapa</string>
@@ -2415,6 +2458,7 @@
     <string name="world_minimap_track">Rastrear</string>
     <string name="world_minimap_waypoint_label">Minimapa</string>
     <string name="world_minimap_world_map">Mapa do mundo</string>
+    <string name="world_mouselook_click_to_recapture">Clique na visualização para recapturar o mouse</string>
     <string name="world_movement_hide_cd">Esconda a almofada de movimento.</string>
     <string name="world_movement_reveal_cd">Mostre o bloco de movimento.</string>
     <string name="world_nearby_resident">Residente próximo</string>
@@ -2848,6 +2892,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto enquanto o Escudo de privacidade está ativo (preferência salva mantida)</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
     <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suprimir todos os pacotes LookAt enviados</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Não enviar alvos LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Transmitir foco neutro à frente da câmera</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Ocultar LookAt dos outros</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Excluir sua própria mira de câmera</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Ocultar própria mira</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Projetar marcadores de foco de avatares próximos</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Mostrar miras LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Desenhar linhas tracejadas dos avatares próximos</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Mostrar linhas de alvo</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Exibir nomes de residentes nas miras</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Mostrar nomes de avatares</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complexidade máxima do avatar</string>
     <string name="world_quick_prefs_panel_title">Preferências rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>
@@ -2859,6 +2915,7 @@
     <string name="world_quick_prefs_property_lines">Linhas de propriedade</string>
     <string name="world_quick_prefs_reset_0_00m">Reinicie 0,00m.</string>
     <string name="world_quick_prefs_sky_lighting">Céu e iluminação</string>
+    <string name="world_quick_prefs_sky_preset_custom">Personalizado</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Hora dourada</string>
     <string name="world_quick_prefs_sky_preset_midday">Meio-dia</string>
     <string name="world_quick_prefs_sky_preset_midnight">Meia-noite</string>
