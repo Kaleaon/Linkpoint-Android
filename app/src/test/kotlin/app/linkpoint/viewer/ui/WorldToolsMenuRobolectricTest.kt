@@ -118,6 +118,23 @@ class WorldToolsMenuRobolectricTest {
     }
 
     @Test
+    fun developerDiagnosticsChipsHiddenWhenDeveloperModeOff() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(developerMode = false)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("world_animation_explorer_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_script_debug_tools_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_stats_toggle_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_cache_assets_chip").assertExists()
+    }
+
+    @Test
     fun tappingFiveNewChipsClosesToolsSheetAndRoutesToTargetHandlers() {
         var activeTool = ActiveWorldTool.TOOLS_MENU
         var snapshotCount = 0
