@@ -298,6 +298,9 @@ fun ThemedButton(
                         refractionStrength = 0.65f,
                         glassEnabled = true,
                         borderColor = look.outlinedButtonBorder,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
                     )
             } else if (glassEnabled) {
                 Modifier
@@ -1649,6 +1652,9 @@ private fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
@@ -1712,6 +1718,9 @@ private fun Modifier.themedSurfaceTreatment(
             refractionStrength = 0.85f,
             glassEnabled = true,
             borderColor = frostedRimBorderColor,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
@@ -1822,6 +1831,9 @@ fun ThemedSurface(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
                 )
                 .padding(contentPadding),
             propagateMinConstraints = true,
@@ -1929,6 +1941,9 @@ fun ThemedCard(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2432,6 +2447,7 @@ private fun Modifier.themedDropdownSurfaceTreatment(
     surfacePolicy: ThemedSurfaceBackdropPolicy,
 ): Modifier {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
@@ -2451,6 +2467,9 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+        overlayColor = look.paletteOverlayColor,
+        overlayOpacity = look.paletteOverlayOpacity,
+        overlayBlendMode = look.paletteOverlayBlendMode,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2851,6 +2870,9 @@ fun ThemedClickableSurface(
                             glassEnabled = glassEnabled,
                             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            overlayColor = look.paletteOverlayColor,
+                            overlayOpacity = look.paletteOverlayOpacity,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,

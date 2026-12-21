@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -37,9 +39,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -53,10 +57,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalBackdropBlurController
+import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.UiEffectsPolicy
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -153,9 +162,145 @@ object LiquidGlassShaderSources {
 }
 
 /**
+ * Composites a palette-level [app.linkpoint.viewer.theme.OverlayEffect] tint onto [tint]
+ * (preserving [tint]'s alpha) using the declared [overlayBlendMode] (`"screen"`, `"multiply"`,
+ * or linear alpha blend). Returns [tint] unchanged when no overlay is active.
+ */
+internal fun applyLiquidGlassOverlayTint(
+    tint: Color,
+    overlayColor: Color,
+    overlayOpacity: Float,
+    overlayBlendMode: String? = "screen",
+): Color {
+    val opacity = overlayOpacity.coerceIn(0f, 1f)
+    if (overlayColor == Color.Unspecified || opacity <= 0f) return tint
+    val mode = overlayBlendMode?.trim()?.lowercase()
+    fun blendChannel(base: Float, overlay: Float): Float {
+        val blended = when (mode) {
+            "screen", null, "" -> 1f - (1f - base) * (1f - overlay)
+            "multiply" -> base * overlay
+            else -> overlay
+        }
+        return (base + (blended - base) * opacity).coerceIn(0f, 1f)
+    }
+    return Color(
+        red = blendChannel(tint.red, overlayColor.red),
+        green = blendChannel(tint.green, overlayColor.green),
+        blue = blendChannel(tint.blue, overlayColor.blue),
+        alpha = tint.alpha,
+    )
+}
+
+/**
+ * Pure policy helper computing the pixel blur radius for an API 31+ 2D Compose `RenderEffect`
+ * backdrop blur pass. Returns `0f` when inactive or disallowed by [UiEffectsPolicy].
+ */
+internal fun resolveBackdropBlurRadiusPx(
+    active: Boolean,
+    sdkInt: Int,
+    surfaceTreatment: SurfaceTreatment,
+    glassEffectsEnabled: Boolean,
+    backdropBlurAllowed: Boolean,
+    blurRadiusDp: Float,
+    density: Float,
+): Float {
+    if (!active) return 0f
+    if (!UiEffectsPolicy.isBackdropBlurEligible(
+            sdkInt = sdkInt,
+            surfaceTreatment = surfaceTreatment,
+            glassEffectsEnabled = glassEffectsEnabled,
+            backdropBlurAllowed = backdropBlurAllowed,
+            blurRadius = blurRadiusDp,
+        )
+    ) {
+        return 0f
+    }
+    return (blurRadiusDp * density).coerceAtLeast(0f)
+}
+
+/**
+ * Applies a gated Android 12+ (API 31+) [RenderEffect.createBlurEffect] blur to a 2D Compose
+ * container layer behind [ThemedDialog], modal sheets, and Compose overlays.
+ *
+ * Strictly targets 2D Compose graphics layers and never performs GPU readbacks or `PixelCopy`
+ * captures of `WorldSurfaceView`. Automatically bypasses blur on API < 31, non-[SurfaceTreatment.FROSTED]
+ * packs, constrained hardware tiers, active power/thermal throttling, or when glass effects are disabled.
+ */
+fun Modifier.liquidGlassBackdropBlur(
+    active: Boolean,
+    surfaceTreatment: SurfaceTreatment,
+    glassEffectsEnabled: Boolean,
+    backdropBlurAllowed: Boolean,
+    blurRadiusDp: Float,
+): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
+    if (!active || !UiEffectsPolicy.isBackdropBlurEligible(
+            sdkInt = Build.VERSION.SDK_INT,
+            surfaceTreatment = surfaceTreatment,
+            glassEffectsEnabled = glassEffectsEnabled,
+            backdropBlurAllowed = backdropBlurAllowed,
+            blurRadius = blurRadiusDp,
+        )
+    ) {
+        return this
+    }
+    return graphicsLayer {
+        val radiusPx = resolveBackdropBlurRadiusPx(
+            active = true,
+            sdkInt = Build.VERSION.SDK_INT,
+            surfaceTreatment = surfaceTreatment,
+            glassEffectsEnabled = glassEffectsEnabled,
+            backdropBlurAllowed = backdropBlurAllowed,
+            blurRadiusDp = blurRadiusDp,
+            density = density,
+        )
+        if (radiusPx > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            renderEffect = RenderEffect
+                .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        }
+    }
+}
+
+/**
+ * 2D Compose container wrapper that applies [Modifier.liquidGlassBackdropBlur] whenever an
+ * overlay is active (either explicitly via [active] or automatically via [LocalBackdropBlurController]).
+ *
+ * Must wrap only 2D Compose content layers — never wrap `WorldSurfaceView`.
+ */
+@Composable
+fun LiquidGlassBackdropBlurHost(
+    modifier: Modifier = Modifier,
+    active: Boolean = LocalBackdropBlurController.current?.hasActiveOverlay == true,
+    blurRadiusOverrideDp: Float? = null,
+    content: @Composable () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val backdropBlurAllowed = LocalBackdropBlurEnabled.current
+    val effectiveRadiusDp = blurRadiusOverrideDp ?: if (look.paletteBlurEnabled) {
+        look.paletteBlurRadius
+    } else {
+        0f
+    }
+    Box(
+        modifier = modifier.liquidGlassBackdropBlur(
+            active = active,
+            surfaceTreatment = look.surfaceTreatment,
+            glassEffectsEnabled = glassEnabled,
+            backdropBlurAllowed = backdropBlurAllowed,
+            blurRadiusDp = effectiveRadiusDp,
+        ),
+    ) {
+        content()
+    }
+}
+
+/**
  * Renders a Liquid Glass refractive frosted panel surface using:
  * - Real AGSL [RuntimeShader] (`REFRACTIVE_GLASS_AGSL`) on Android 13+ (API 33+) when [glassEnabled] is true
  * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or when [glassEnabled] is false
+ * - Optional palette [app.linkpoint.viewer.theme.OverlayEffect] tinting composited into both the shader and fallback brushes
  */
 fun Modifier.liquidGlassSurface(
     tint: Color,
@@ -167,7 +312,16 @@ fun Modifier.liquidGlassSurface(
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
 ): Modifier = drawWithCache {
+    val effectiveTint = applyLiquidGlassOverlayTint(
+        tint = tint,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
@@ -188,13 +342,13 @@ fun Modifier.liquidGlassSurface(
         null
     }
 
-    val fallbackFillBrush = liquidGlassFallbackFillBrush(tint)
+    val fallbackFillBrush = liquidGlassFallbackFillBrush(effectiveTint)
     val specularCapBrush = liquidGlassSpecularCapBrush(highlight, isLight)
 
     onDrawBehind {
         drawLiquidGlassSurface(
             agslShader = agslShader,
-            tint = tint,
+            tint = effectiveTint,
             accent = accent,
             highlight = highlight,
             topRadiusPx = topRadiusPx,
@@ -1294,13 +1448,24 @@ private class ThemedLiquidGlassNode(
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val lp = currentValueOf(LocalLinkpoint)
+        val look = currentValueOf(LocalLinkpointLook)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val baseTint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val tint = if (look.paletteOverlayEnabled) {
+            applyLiquidGlassOverlayTint(
+                tint = baseTint,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+        } else {
+            baseTint
+        }
         val highlight = lp.specularHighlight
         val isLight = lp.isLight
         val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
             fg = cs.outlineVariant,
-            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            bg = tint.copy(alpha = 1f),
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val topRadiusPx = cornerRadius.toPx()

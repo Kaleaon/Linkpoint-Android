@@ -404,6 +404,9 @@ fun ParcelAudioBarContent(
             refractionStrength = 0.65f,
             glassEnabled = true,
             borderColor = cs.outlineVariant,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
         )
 
         look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
