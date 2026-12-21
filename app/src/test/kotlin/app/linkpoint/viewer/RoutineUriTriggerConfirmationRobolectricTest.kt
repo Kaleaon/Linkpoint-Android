@@ -9,7 +9,18 @@ import app.linkpoint.core.awaitState
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.wear.WearCompanionKeys
+import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.ui.LocalizedQuickRoutines
+import app.linkpoint.viewer.wear.WearCompanionPublisher
+import app.linkpoint.viewer.wear.WearPresencePublisher
+import app.linkpoint.viewer.wear.WearableAvailabilityChecker
+import app.linkpoint.viewer.wear.WearableDataGateway
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,6 +43,9 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         host.dismissPendingRoutineTrigger()
         host.stopQuickRoutine()
         host.dismissQuickRoutineStatus()
+        host.setAppLanguage("")
+        WearCompanionPublisher.resetForTesting()
+        WearPresencePublisher.resetForTesting()
     }
 
     @Test
@@ -50,7 +64,8 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         assertEquals(BuiltInRoutines.PHOTO_STUDIO.name, pending.routineName)
         assertEquals(BuiltInRoutines.PHOTO_STUDIO.summary, pending.routineSummary)
         assertEquals(BuiltInRoutines.PHOTO_STUDIO.steps.map { it.label }, pending.stepSummaries)
-        assertEquals("URI", pending.sourceLabel)
+        assertEquals(TriggerSource.Uri, pending.triggerSource)
+        assertTrue(pending.isBuiltIn)
         assertFalse(
             "QuickRoutineRunner must not start before user confirmation",
             host.quickRoutineRunner.isRunning,
@@ -63,8 +78,8 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         assertEquals(QuickRoutineStatus.Idle, host.quickRoutineRunner.status.value)
 
         // Re-queueing and confirming clears the prompt and dispatches the routine.
-        assertTrue(host.uriRouter.route(uri, sourceLabel = "QR (Visual Lens)"))
-        assertEquals("QR (Visual Lens)", host.pendingRoutineTrigger.value?.sourceLabel)
+        assertTrue(host.uriRouter.route(uri, triggerSource = TriggerSource.Qr(title = "Visual Lens")))
+        assertEquals(TriggerSource.Qr(title = "Visual Lens"), host.pendingRoutineTrigger.value?.triggerSource)
         assertEquals(QuickRoutineStatus.Idle, host.quickRoutineRunner.status.value)
 
         host.confirmPendingRoutineTrigger()
@@ -101,9 +116,98 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         val pending = host.pendingRoutineTrigger.value
         assertNotNull(pending)
         assertEquals(BuiltInRoutines.PHOTO_STUDIO.id, pending!!.routineId)
-        assertEquals("NFC", pending.sourceLabel)
+        assertEquals(TriggerSource.Nfc, pending.triggerSource)
+        assertTrue(pending.isBuiltIn)
         assertFalse(host.quickRoutineRunner.isRunning)
         assertEquals(QuickRoutineStatus.Idle, host.quickRoutineRunner.status.value)
+    }
+
+    @Test
+    fun localizedTriggerSourceResolvesUriNfcQrAndCustomInNonEnglishLocale() {
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+
+        assertEquals(
+            jaContext.getString(R.string.quick_routine_trigger_source_uri),
+            LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Uri),
+        )
+        assertEquals(
+            jaContext.getString(R.string.quick_routine_trigger_source_nfc),
+            LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Nfc),
+        )
+        assertEquals(
+            jaContext.getString(R.string.visual_lens_qr_source),
+            LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Qr()),
+        )
+        assertEquals(
+            jaContext.getString(R.string.visual_lens_qr_source_with_title, "Stage Poster"),
+            LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Qr(title = "Stage Poster")),
+        )
+        assertEquals(
+            "Club Notice",
+            LocalizedQuickRoutines.localizedTriggerSource(jaContext, TriggerSource.Custom("Club Notice")),
+        )
+    }
+
+    @Test
+    fun updatingAppLanguageTagRepublishesLocalizedWearRoutinesSnapshotImmediately() {
+        val host = app.host
+        val publishedSnapshots = MutableStateFlow<List<WearRoutinesSnapshot>>(emptyList())
+        var now = 900_000L
+
+        WearCompanionPublisher.resetForTesting()
+        WearPresencePublisher.resetForTesting()
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            if (path == WearDataLayerPaths.ROUTINES_STATE_DATA_PATH) {
+                val snap = WearRoutinesSnapshot.fromJsonString(map.getString(WearCompanionKeys.PAYLOAD_JSON))
+                publishedSnapshots.value = publishedSnapshots.value + snap
+            }
+        }
+
+        // Put session into CONNECTED state so WearCompanionSnapshotMapper publishes non-empty routines.
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val previousState = sessionStateFlow.value
+        try {
+            // Advance past any initial DISCONNECTED publish throttle so CONNECTED snapshot publishes immediately.
+            now += 60_000L
+            sessionStateFlow.value = ConnectionState.CONNECTED
+            val expectedEnName = app.getString(R.string.quick_routine_photo_studio_name)
+            runBlocking {
+                publishedSnapshots.awaitState(
+                    timeoutMs = 2_000L,
+                    what = "initial connected Wear routines snapshot",
+                ) { list -> list.any { snap -> snap.connected && snap.routines.any { it.id == BuiltInRoutines.PHOTO_STUDIO.id } } }
+            }
+            val initialPhoto = publishedSnapshots.value.last().routines.first { it.id == BuiltInRoutines.PHOTO_STUDIO.id }
+            assertEquals(expectedEnName, initialPhoto.name)
+
+            // Switch language within the throttle window (+100ms) and verify immediate localized republish.
+            now += 100L
+            host.setAppLanguage("ja")
+            val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+            val expectedJaName = jaContext.getString(R.string.quick_routine_photo_studio_name)
+            val expectedJaSummary = jaContext.getString(R.string.quick_routine_photo_studio_summary)
+
+            runBlocking {
+                publishedSnapshots.awaitState(
+                    timeoutMs = 2_000L,
+                    what = "Japanese localized Wear routines snapshot",
+                ) { list ->
+                    list.lastOrNull()?.routines?.firstOrNull { it.id == BuiltInRoutines.PHOTO_STUDIO.id }?.name == expectedJaName
+                }
+            }
+            val jaPhoto = publishedSnapshots.value.last().routines.first { it.id == BuiltInRoutines.PHOTO_STUDIO.id }
+            assertEquals(expectedJaName, jaPhoto.name)
+            assertEquals(expectedJaSummary, jaPhoto.summary)
+        } finally {
+            sessionStateFlow.value = previousState
+        }
     }
 
     @Test

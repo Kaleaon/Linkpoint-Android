@@ -749,9 +749,18 @@
     <string name="settings_chat_ai_title">ذكاء الدردشة على الجهاز</string>
     <string name="settings_chat_ai_wifi_only_summary">انتظار شبكة Wi-Fi غير محدودة قبل تنزيل النماذج الاختيارية</string>
     <string name="settings_chat_ai_wifi_only_title">Wi-Fi فقط لنماذج الذكاء الاصطناعي</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">إرسال النص الذي يبدأ بـ : كما كُتب دون تحويله إلى تعبيرات /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">تحويل تعبيرات : و :\' في البداية إلى /me في القناة 0 والرسائل الخاصة ودردشة المجموعات</string>
+    <string name="settings_chat_allow_mu_pose_title">السماح بتعبيرات MU*</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">إرسال ملاحظات (( و [[ خارج الشخصية دون إضافة رموز إغلاق</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">إضافة )) أو ]] تلقائيًا إلى ملاحظات خارج الشخصية غير المغلقة</string>
+    <string name="settings_chat_auto_close_ooc_title">إغلاق فواصل OOC تلقائيًا</string>
     <string name="settings_chat_auto_replace_summary_off">متوقف — يتم إرسال اختصارات الدردشة والتصحيحات الإملائية كما كُتبت</string>
     <string name="settings_chat_auto_replace_summary_on">مفعّل — توسيع كلمات الدردشة المكونة تلقائيًا في الدردشة المحلية والرسائل والمجموعات</string>
     <string name="settings_chat_auto_replace_title">استبدال كلمات الدردشة تلقائيًا</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">إرسال الرسائل في حزمة واحدة دون تقسيم عند 1,023 بايت</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">تقسيم الرسائل التي تتجاوز 1,023 بايت عند حدود الكلمات إلى حزم مرتبة</string>
+    <string name="settings_chat_auto_split_long_messages_title">تقسيم الرسائل الطويلة تلقائيًا</string>
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
     <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
@@ -1839,6 +1848,24 @@
     <string name="settings_outfits_status_deleted_outfit">تم حذف الزي \"%1$s\"</string>
     <string name="settings_outfits_status_removed_outfit">تمت إزالة %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">تمت إعادة تسمية الزي إلى \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">مدة التلاشي</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="zero">%1$d ثانية</item>
+        <item quantity="one">ثانية واحدة (%1$d)</item>
+        <item quantity="two">ثانيتان (%1$d)</item>
+        <item quantity="few">%1$d ثوانٍ</item>
+        <item quantity="many">%1$d ثانية</item>
+        <item quantity="other">%1$d ثانية</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">متوقف — تعرض الصور الرمزية القريبة فقط فقاعات الدردشة العلوية</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">نشط — تعرض الكائنات الناطقة في العالم أيضًا فقاعات متلاشية</string>
+    <string name="settings_overhead_chat_bubbles_object_title">إظهار فقاعات دردشة الكائنات المبرمجة</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">تعتيم الفقاعة</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">ضبط شفافية فقاعات الكلام داخل العالم من 40% إلى 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">فقاعات الدردشة العلوية داخل العالم</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">متوقف — يظهر الحديث المحلي القريب في لوحة الدردشة فقط</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">نشط — تظهر فقاعات كلام عائمة فوق الصور الرمزية المتحدثة في المشهد ثلاثي الأبعاد (منفصلة عن فقاعات إشعارات أندرويد)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">إظهار فقاعات الدردشة العلوية</string>
     <string name="settings_panel_category_appearance">المظهر</string>
     <string name="settings_panel_category_connectivity">الاتصال</string>
     <string name="settings_panel_category_controls">عناصر التحكم</string>

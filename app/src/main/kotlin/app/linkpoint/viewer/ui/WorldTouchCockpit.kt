@@ -168,13 +168,6 @@ class TouchCockpitDriveInteractions(
     val down: MutableInteractionSource = MutableInteractionSource(),
 )
 
-internal fun isTheaterFlyEnabled(
-    isConnected: Boolean,
-    isFlying: Boolean,
-    rlvaCanFly: Boolean,
-    parcelAllowsFly: Boolean,
-): Boolean = isConnected && (isFlying || (rlvaCanFly && parcelAllowsFly))
-
 internal const val TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS = 4.5f
 internal const val TRACKPAD_ZOOM_STEP_METERS = 1.0f
 internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
@@ -1150,11 +1143,10 @@ private fun TouchCockpitPostureRow(
         }
 
         if (!driveState.isSeated) {
-            val flyEnabled = isTheaterFlyEnabled(
+            val flyEnabled = isFlyChipEnabled(
                 isConnected = driveState.isConnected,
                 isFlying = driveState.isFlying,
                 rlvaCanFly = driveState.rlvaCanFly,
-                parcelAllowsFly = driveState.parcelAllowsFly,
             )
             val flyRlvaLocked = isFlyChipRlvaLocked(
                 isFlying = driveState.isFlying,
