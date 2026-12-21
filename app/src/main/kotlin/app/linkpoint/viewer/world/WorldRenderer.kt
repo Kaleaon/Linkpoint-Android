@@ -6388,6 +6388,9 @@ class WorldRenderer(
                     effectiveRadius,
                     drawDist,
                     pbrAlphaModeForFace = { faceIdx -> resolvePbrAlphaModeNoFetch(o, faceIdx) },
+                    deviceTier = deviceTier,
+                    budgetTier = budget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
                 )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
