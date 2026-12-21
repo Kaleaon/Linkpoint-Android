@@ -27,6 +27,16 @@ enum class RegionFlagKind(val label: String) {
     VOICE("Voice"),
 }
 
+/** Typed Second Life / OpenSimulator `SimAccess` rating; [label] is the English debug/fallback. */
+enum class RegionRatingKind(val label: String) {
+    GENERAL("General"),
+    MODERATE("Moderate"),
+    ADULT("Adult"),
+    OFFLINE("Offline"),
+    WATER("Water"),
+    UNKNOWN("Unknown"),
+}
+
 object MapTiles {
     /** The tiles of a (2r+1) square around a region, north at the top (row 0). */
     fun around(centerX: Int, centerY: Int, radius: Int): List<MapTile> {
@@ -40,14 +50,17 @@ object MapTiles {
     }
 
     /** SimAccess: 13 PG, 21 Mature, 42 Adult, 254 Down/Offline, 255 Nonexistent/Water. */
-    fun ratingName(access: Int?): String = when (access) {
-        13 -> "General"
-        21 -> "Moderate"
-        42 -> "Adult"
-        254 -> "Offline"
-        255 -> "Water"
-        else -> "Unknown"
+    fun ratingKind(access: Int?): RegionRatingKind = when (access) {
+        13 -> RegionRatingKind.GENERAL
+        21 -> RegionRatingKind.MODERATE
+        42 -> RegionRatingKind.ADULT
+        254 -> RegionRatingKind.OFFLINE
+        255 -> RegionRatingKind.WATER
+        else -> RegionRatingKind.UNKNOWN
     }
+
+    /** English label for [ratingKind]; debug/fallback and existing tests. */
+    fun ratingName(access: Int?): String = ratingKind(access).label
 
     /** True when a [MapBlockInfo] represents an allocated, reachable online simulator. */
     fun isBlockOnline(block: MapBlockInfo?): Boolean = block != null && block.name.isNotBlank() && block.access != 254 && block.access != 255

@@ -2400,7 +2400,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
+                                    text = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -4001,10 +4001,10 @@ internal fun MapInspectorSubtitle(
         val sx = (resolvedX ?: selectedTarget.localX).toInt()
         val sy = (resolvedY ?: selectedTarget.localY).toInt()
         val sz = resolvedZ?.toInt() ?: (integerCoords?.third ?: SlurlParser.DEFAULT_Z)
-        "${selectedTarget.regionName} ($sx, $sy, $sz) · ${MapTiles.ratingName(selectedTarget.access)} · region ${selectedTarget.gridX}, ${selectedTarget.gridY}"
+        "${selectedTarget.regionName} ($sx, $sy, $sz) · ${localizedRegionRatingLabel(MapTiles.ratingKind(selectedTarget.access))} · region ${selectedTarget.gridX}, ${selectedTarget.gridY}"
     } else {
         val posText = integerCoords?.let { (ix, iy, iz) -> " ($ix, $iy, $iz)" }.orEmpty()
-        "${region.name ?: "—"}$posText · ${MapTiles.ratingName(region.access)} · region ${region.gridX}, ${region.gridY}"
+        "${region.name ?: "—"}$posText · ${localizedRegionRatingLabel(MapTiles.ratingKind(region.access))} · region ${region.gridX}, ${region.gridY}"
     }
     content(headerSubtitle)
 }
