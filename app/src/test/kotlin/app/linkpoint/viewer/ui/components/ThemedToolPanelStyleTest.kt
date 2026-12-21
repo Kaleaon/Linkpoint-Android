@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -127,7 +128,9 @@ class ThemedToolPanelStyleTest {
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
 
                 val expectedDivider = when (layout.navChrome) {
-                    NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+                    NavChrome.BOTTOM_EDITORIAL,
+                    NavChrome.LEFT_RAIL,
+                    -> PanelDividerStyle.DOUBLE_EDITORIAL
 
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
@@ -446,5 +449,29 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun artDecoRuleRailUsesDoubleEditorialDividerAndPackDrivenTracking() {
+        val pack = LayoutPacks.RULE_RAIL
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val typo = LayoutPacks.typographyFor(pack)
+
+        val style = panelChromeStyle(
+            pack = pack,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = typo,
+            extra = extra,
+        )
+
+        assertEquals(PanelDividerStyle.DOUBLE_EDITORIAL, style.divider)
+        assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
+        assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
+        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
+        assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
     }
 }

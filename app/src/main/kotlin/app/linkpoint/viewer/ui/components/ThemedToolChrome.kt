@@ -311,7 +311,7 @@ internal fun panelChromeStyle(
         else -> null
     }
     val divider = when {
-        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        look.head == HeadStyle.EDITORIAL || look.head == HeadStyle.RULE -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
         look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
@@ -355,7 +355,7 @@ internal fun panelChromeStyle(
 
         HeadStyle.EDITORIAL -> typography.titleLarge
 
-        HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = 1.5.sp)
+        HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
         HeadStyle.STACK -> when {
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
@@ -1771,6 +1771,13 @@ fun AudioMuteHudChip(
     )
 }
 
+/** Resolves the divider style for [ThemedSectionTitle] based on the active [NavChrome]. */
+internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (navChrome) {
+    NavChrome.LEFT_RAIL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+    NavChrome.BOTTOM_EDITORIAL, NavChrome.WIN95_CLASSIC -> ThemedDividerStyle.SINGLE
+    else -> null
+}
+
 /** Theme-adapted section divider label inside tool panels and settings screens. */
 @Composable
 fun ThemedSectionTitle(
@@ -1781,7 +1788,8 @@ fun ThemedSectionTitle(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
-    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC
+    val dividerStyle = sectionTitleDividerStyle(pack.navChrome)
+    val hasDivider = dividerStyle != null
     Column(
         modifier = modifier
             .then(
@@ -1855,9 +1863,9 @@ fun ThemedSectionTitle(
                 },
             )
         }
-        if (hasDivider) {
+        if (dividerStyle != null) {
             Spacer(Modifier.height(4.dp))
-            ThemedHorizontalDivider()
+            ThemedHorizontalDivider(style = dividerStyle)
         }
     }
 }
