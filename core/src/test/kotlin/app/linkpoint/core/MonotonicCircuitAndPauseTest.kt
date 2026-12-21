@@ -12,6 +12,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -1151,14 +1153,30 @@ class MonotonicCircuitAndPauseTest {
                 }
             }
 
+            val ready = CountDownLatch(threads)
+            val start = CountDownLatch(1)
             withContext(Dispatchers.IO) {
-                (1..threads).map {
+                val workers = (1..threads).map {
                     async {
+                        ready.countDown()
+                        assertTrue(
+                            "Concurrent send worker timed out waiting for start signal",
+                            start.await(5, TimeUnit.SECONDS),
+                        )
                         repeat(perThread) {
                             circuit.send(Messages.agentPause(agentId, sessionId, serial.incrementAndGet()))
                         }
                     }
-                }.awaitAll()
+                }
+                try {
+                    assertTrue(
+                        "All $threads concurrent send workers must reach the start barrier",
+                        ready.await(5, TimeUnit.SECONDS),
+                    )
+                } finally {
+                    start.countDown()
+                }
+                workers.forEach { it.await() }
             }
             receiver.join()
 
