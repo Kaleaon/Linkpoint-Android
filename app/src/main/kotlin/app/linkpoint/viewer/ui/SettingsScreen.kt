@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -173,7 +174,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -578,6 +578,18 @@ internal fun defaultSettingsPanelExpandedState(
     descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
 ): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
 
+internal fun isSettingsPanelExpanded(
+    descriptor: SettingsPanelDescriptor,
+    selectedCategory: SettingsPanelCategory?,
+    searchQuery: String,
+    manualOverrides: Map<String, Boolean>,
+): Boolean {
+    if (!descriptor.collapsible) return true
+    manualOverrides[descriptor.key]?.let { return it }
+    if (selectedCategory != null || searchQuery.isNotBlank()) return true
+    return descriptor.defaultExpanded
+}
+
 internal fun filterSettingsPanelsByCategory(
     descriptors: List<SettingsPanelDescriptor>,
     category: SettingsPanelCategory?,
@@ -767,8 +779,9 @@ private fun SettingsSearchAndCategoryHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = densityTokens.screenPadding, bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = 12.dp, bottom = 4.dp)
+            .testTag("settings_search_and_category_header"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             modifier = Modifier
@@ -828,28 +841,34 @@ private fun SettingsCategoryPillBar(
     onSelectCategory: (SettingsPanelCategory?) -> Unit,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedFlowActionRow(
+    LazyRow(
         modifier = Modifier
-            .padding(horizontal = densityTokens.screenPadding)
+            .fillMaxWidth()
             .selectableGroup()
             .testTag("settings_category_pill_bar"),
-        horizontalSpacing = 8.dp,
-        verticalSpacing = 6.dp,
+        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedChip(
-            selected = selectedCategory == null,
-            onClick = { onSelectCategory(null) },
-            label = {
-                Text(
-                    text = stringResource(R.string.enum_controls_section_filter_all),
-                    maxLines = 1,
-                )
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag(settingsCategoryPillTag(null)),
-        )
-        for (category in SettingsPanelCategory.entries) {
+        item(key = "all") {
+            ThemedChip(
+                selected = selectedCategory == null,
+                onClick = { onSelectCategory(null) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.enum_controls_section_filter_all),
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(settingsCategoryPillTag(null)),
+            )
+        }
+        items(
+            items = SettingsPanelCategory.entries,
+            key = { it.name },
+        ) { category ->
             ThemedChip(
                 selected = selectedCategory == category,
                 onClick = { onSelectCategory(category) },
@@ -1010,11 +1029,11 @@ internal fun SettingsScreen(
             SettingsPanelCategory.entries.firstOrNull { it.name == name }
         }
     }
-    var expandedPanels by rememberSaveable(
+    var manualExpandedOverrides by rememberSaveable(
         stateSaver = listSaver(
             save = { map -> map.entries.map { (k, v) -> "$k=${if (v) "1" else "0"}" } },
             restore = { saved ->
-                defaultSettingsPanelExpandedState().toMutableMap().apply {
+                buildMap {
                     for (entry in saved) {
                         val idx = entry.lastIndexOf('=')
                         if (idx > 0) {
@@ -1025,13 +1044,18 @@ internal fun SettingsScreen(
             },
         ),
     ) {
-        mutableStateOf(defaultSettingsPanelExpandedState())
+        mutableStateOf(emptyMap<String, Boolean>())
     }
-    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = if (!descriptor.collapsible) true else expandedPanels[descriptor.key] ?: descriptor.defaultExpanded
+    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = isSettingsPanelExpanded(
+        descriptor = descriptor,
+        selectedCategory = selectedCategory,
+        searchQuery = searchQuery,
+        manualOverrides = manualExpandedOverrides,
+    )
     fun togglePanelExpanded(descriptor: SettingsPanelDescriptor) {
         if (!descriptor.collapsible) return
         val currentlyExpanded = isPanelExpanded(descriptor)
-        expandedPanels = expandedPanels + (descriptor.key to !currentlyExpanded)
+        manualExpandedOverrides = manualExpandedOverrides + (descriptor.key to !currentlyExpanded)
     }
 
     val activeConfiguration = LocalConfiguration.current
@@ -1118,7 +1142,7 @@ internal fun SettingsScreen(
         }
         searchQuery = ""
         selectedCategoryName = null
-        expandedPanels = expandedPanels + (targetKey to true)
+        manualExpandedOverrides = mapOf(targetKey to true)
         if (needsRecompose) {
             snapshotFlow {
                 val currentSubView = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
@@ -1155,9 +1179,15 @@ internal fun SettingsScreen(
             if (activeSubView != "cache") {
                 SettingsSearchAndCategoryHeader(
                     searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
+                    onSearchQueryChange = { nextQuery ->
+                        if (nextQuery != searchQuery) {
+                            searchQuery = nextQuery
+                            manualExpandedOverrides = emptyMap()
+                        }
+                    },
                     onClearSearch = {
                         searchQuery = ""
+                        manualExpandedOverrides = emptyMap()
                         val expectedCount = categoryDescriptors.size
                         settingsScrollScope.launch {
                             snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
@@ -1168,7 +1198,9 @@ internal fun SettingsScreen(
                     selectedCategory = selectedCategory,
                     onSelectCategory = { nextCategory ->
                         selectedCategoryName = nextCategory?.name
+                        manualExpandedOverrides = emptyMap()
                         settingsScrollScope.launch {
+                            withFrameNanos { }
                             settingsListState.scrollToItem(0)
                         }
                     },
@@ -1196,6 +1228,7 @@ internal fun SettingsScreen(
                             onAction = {
                                 searchQuery = ""
                                 selectedCategoryName = null
+                                manualExpandedOverrides = emptyMap()
                                 settingsScrollScope.launch {
                                     snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
                                         .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
