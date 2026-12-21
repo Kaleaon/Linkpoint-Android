@@ -929,6 +929,9 @@ internal fun SettingsScreen(
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val reportCount by host.bugReporter.reports.collectAsStateWithLifecycle()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
