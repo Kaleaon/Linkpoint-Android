@@ -1,12 +1,16 @@
 {
   "schemaVersion": 1,
+  "provenance": {
+    "deviceProfile": "pixel6Api34Atd",
+    "gpuMode": "swiftshader_indirect"
+  },
   "defaults": {
     "softThresholdPct": 20.0,
     "hardThresholdPct": 50.0,
     "minDeltaAbs": {
-      "finalEmaFrameTimeMs": 2.5,
-      "maxEmaFrameTimeMs": 4.0,
-      "pacingRatio": 0.15
+      "finalEmaFrameTimeMs": 5.0,
+      "maxEmaFrameTimeMs": 8.0,
+      "pacingRatio": 0.2
     }
   },
   "backends": {

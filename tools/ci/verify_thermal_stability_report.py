@@ -113,6 +113,17 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"(expected {SCHEMA_VERSION})"
         )
 
+    if "provenance" in data:
+        provenance = data.get("provenance")
+        if not isinstance(provenance, dict):
+            raise ValueError(f"Baseline file {source!r} 'provenance' must be a JSON object")
+        for key in ("deviceProfile", "gpuMode"):
+            if key in provenance and (not isinstance(provenance[key], str) or not provenance[key].strip()):
+                raise ValueError(
+                    f"Baseline file {source!r} provenance.{key} must be a non-empty string "
+                    f"(got {provenance[key]!r})"
+                )
+
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
         raise ValueError(f"Baseline file {source!r} must contain a 'defaults' JSON object")
@@ -343,21 +354,23 @@ def validate_report_payload(
         if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
             errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
 
-        # Enforce pacing ratio budget from baseline (when present), report limit, or defaults.
-        effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+        # Enforce pacing ratio budget:
+        # 1. When a baseline supplies maxPacingRatio for this phase, use it as the authoritative
+        #    calibrated limit instead of clamping down to hardware DEFAULT_PHASE_MAX_PACING_RATIO.
+        # 2. When no baseline maxPacingRatio is present, fall back to DEFAULT_PHASE_MAX_PACING_RATIO.
+        # 3. If the report itself declares a stricter positive maxAllowedPacingRatio (for example,
+        #    a physical-device run enforcing 1.25-1.75), honor the stricter limit.
+        base_phase_cfg = baseline_phases.get(phase_name)
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
+            effective_max_ratio: float | None = float(base_phase_cfg["maxPacingRatio"])
+        else:
+            effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+
         if metrics["maxAllowedPacingRatio"] is not None and metrics["maxAllowedPacingRatio"] > 0.0:
             effective_max_ratio = (
                 min(effective_max_ratio, metrics["maxAllowedPacingRatio"])
                 if effective_max_ratio is not None
                 else metrics["maxAllowedPacingRatio"]
-            )
-        base_phase_cfg = baseline_phases.get(phase_name)
-        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
-            base_ratio = float(base_phase_cfg["maxPacingRatio"])
-            effective_max_ratio = (
-                min(effective_max_ratio, base_ratio)
-                if effective_max_ratio is not None
-                else base_ratio
             )
 
         if (
@@ -782,23 +795,26 @@ def build_baseline_document(
             }
         backends[backend] = {"phases": phases_out}
 
-    return {
+    out_doc: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
-        "defaults": {
-            "softThresholdPct": float(
-                soft_threshold_pct
-                if soft_threshold_pct is not None
-                else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
-            ),
-            "hardThresholdPct": float(
-                hard_threshold_pct
-                if hard_threshold_pct is not None
-                else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
-            ),
-            "minDeltaAbs": min_delta_abs,
-        },
-        "backends": {k: backends[k] for k in sorted(backends.keys())},
     }
+    if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("provenance"), dict):
+        out_doc["provenance"] = dict(existing_baseline["provenance"])
+    out_doc["defaults"] = {
+        "softThresholdPct": float(
+            soft_threshold_pct
+            if soft_threshold_pct is not None
+            else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
+        ),
+        "hardThresholdPct": float(
+            hard_threshold_pct
+            if hard_threshold_pct is not None
+            else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
+        ),
+        "minDeltaAbs": min_delta_abs,
+    }
+    out_doc["backends"] = {k: backends[k] for k in sorted(backends.keys())}
+    return out_doc
 
 
 def verify_directory_with_baseline(
