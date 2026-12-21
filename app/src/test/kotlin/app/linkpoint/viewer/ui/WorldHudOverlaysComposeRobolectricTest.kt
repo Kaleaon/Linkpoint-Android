@@ -340,6 +340,11 @@ class WorldHudOverlaysComposeRobolectricTest {
                         eventQueueLatencyMs = 42L,
                         j2kMeanDecodeMs = 3.2f,
                         textureCacheHitRate = 0.85f,
+                        budgetTier = "BALANCED",
+                        thermalPressure = "ELEVATED",
+                        thermalHeadroom = 0.82f,
+                        androidGameMode = "PERFORMANCE",
+                        gpuOverloaded = true,
                     ),
                     vramBudgetMb = 256,
                     preloadTelemetry = PredictivePreloadTelemetry(),
@@ -397,6 +402,13 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("42", substring = true)
             .assertTextContains("3.2", substring = true)
             .assertTextContains("85", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
+            .assertIsDisplayed()
+            .assertTextContains("BALANCED", substring = true)
+            .assertTextContains("ELEVATED", substring = true)
+            .assertTextContains("0.82", substring = true)
+            .assertTextContains("PERFORMANCE", substring = true)
     }
 
     @Test
@@ -439,6 +451,10 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
     }
 
     @Test
@@ -463,6 +479,10 @@ class WorldHudOverlaysComposeRobolectricTest {
                             decodeAvgMs = 4.5f,
                             decodeMaxMs = 11.0f,
                             decodeLastMs = 3.0f,
+                            httpFetchCount = 6,
+                            httpFetchAvgMs = 38.4f,
+                            httpFetchMaxMs = 64.0f,
+                            httpFetchLastMs = 29.0f,
                         ),
                         meshes = AssetFetcherTelemetry(
                             ramHits = 20,
@@ -472,6 +492,10 @@ class WorldHudOverlaysComposeRobolectricTest {
                             decodeAvgMs = 2.2f,
                             decodeMaxMs = 5.0f,
                             decodeLastMs = 2.0f,
+                            httpFetchCount = 3,
+                            httpFetchAvgMs = 19.5f,
+                            httpFetchMaxMs = 31.0f,
+                            httpFetchLastMs = 15.0f,
                         ),
                         materials = AssetFetcherTelemetry(
                             ramHits = 10,
@@ -479,6 +503,10 @@ class WorldHudOverlaysComposeRobolectricTest {
                             decodeAvgMs = 0.8f,
                             decodeMaxMs = 1.2f,
                             decodeLastMs = 0.7f,
+                            httpFetchCount = 2,
+                            httpFetchAvgMs = 12.1f,
+                            httpFetchMaxMs = 14.0f,
+                            httpFetchLastMs = 10.2f,
                         ),
                     ),
                     streamerStats = TextureStreamerTelemetry(
@@ -514,6 +542,12 @@ class WorldHudOverlaysComposeRobolectricTest {
                         activeScripts = 320,
                         pingRttMs = 48,
                         updatedAtMs = 1_735_000_000_000L,
+                        frameTimeMs = 22.1f,
+                        netTimeMs = 1.3f,
+                        physicsTimeMs = 3.4f,
+                        scriptsTimeMs = 9.2f,
+                        agentTimeMs = 2.4f,
+                        imageTimeMs = 0.7f,
                     ),
                 )
             }
@@ -536,6 +570,11 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("4.5", substring = true)
             .assertTextContains("2.2", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_http_row")
+            .assertIsDisplayed()
+            .assertTextContains("38.4", substring = true)
+            .assertTextContains("19.5", substring = true)
+            .assertTextContains("12.1", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_cache_row")
             .assertIsDisplayed()
             .assertTextContains("15", substring = true)
@@ -566,6 +605,14 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("0.99", substring = true)
             .assertTextContains("18", substring = true)
             .assertTextContains("320", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_times_row")
+            .assertIsDisplayed()
+            .assertTextContains("22.1", substring = true)
+            .assertTextContains("1.3", substring = true)
+            .assertTextContains("3.4", substring = true)
+            .assertTextContains("9.2", substring = true)
+            .assertTextContains("2.4", substring = true)
+            .assertTextContains("0.7", substring = true)
     }
 
     @Test

@@ -12,6 +12,7 @@
     <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
     <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
     <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
+    <string name="automation_custom_routine_default_name">Custom Routine</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
     <string name="automation_custom_seconds_chip">Custom: %1$ds</string>
     <string name="automation_debounce_section_title">Delay before running</string>
@@ -1544,6 +1545,14 @@
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
     <string name="world_chat_channel_label">Ch %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Division by zero</string>
+    <string name="world_chat_error_calc_expected_number">Expected a number</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">Expression is too deeply nested</string>
+    <string name="world_chat_error_calc_invalid_number">Invalid number</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Missing closing parenthesis</string>
+    <string name="world_chat_error_calc_result_not_finite">Result is not finite</string>
+    <string name="world_chat_error_calc_unexpected_character">Unexpected character \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Unexpected end of expression</string>
     <string name="world_chat_error_camera_position_unavailable">3D camera position is unavailable</string>
     <string name="world_chat_error_command_failed">Command failed</string>
     <string name="world_chat_error_invalid_expression">Invalid expression: %1$s</string>
@@ -2395,15 +2404,18 @@
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
     <string name="world_perf_overlay_section_collapsed">Collapsed</string>
     <string name="world_perf_overlay_section_expanded">Expanded</string>
     <string name="world_perf_overlay_section_network_sim">Network &amp; Simulator</string>
+    <string name="world_perf_overlay_thermal">Thermal: %1$s · %2$s (hr %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamic Weather</string>
@@ -2739,6 +2751,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">Midnight</string>
     <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
     <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Sunrise</string>
     <string name="world_quick_prefs_sky_preset_sunset">Sunset</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>

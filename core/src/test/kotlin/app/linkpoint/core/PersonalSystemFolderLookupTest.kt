@@ -176,7 +176,7 @@ class PersonalSystemFolderLookupTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                url == "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -190,7 +190,7 @@ class PersonalSystemFolderLookupTest {
                 circuitCode = 91,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "Personal",
                 lastName = "Tester",
                 regionX = 256000,
@@ -387,7 +387,7 @@ class PersonalSystemFolderLookupTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                url == "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -401,7 +401,7 @@ class PersonalSystemFolderLookupTest {
                 circuitCode = 92,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "Test",
                 lastName = "Buyer",
                 regionX = 256000,

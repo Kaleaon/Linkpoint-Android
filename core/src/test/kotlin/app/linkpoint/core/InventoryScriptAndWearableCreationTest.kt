@@ -52,7 +52,7 @@ class InventoryScriptAndWearableCreationTest {
         circuitCode = 303,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Script",
         lastName = "Creator",
         regionX = sim.gridX * 256,
@@ -102,17 +102,17 @@ class InventoryScriptAndWearableCreationTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> HttpResponse(
+            "https://sim.test/seed" -> HttpResponse(
                 200,
                 Llsd.toXml(
                     mapOf(
-                        "FetchInventoryDescendents2" to "http://sim.test/inv",
-                        "UpdateAvatarAppearance" to "http://sim.test/bake",
+                        "FetchInventoryDescendents2" to "https://sim.test/inv",
+                        "UpdateAvatarAppearance" to "https://sim.test/bake",
                     ),
                 ).toByteArray(),
             )
 
-            "http://sim.test/inv" -> {
+            "https://sim.test/inv" -> {
                 val reqMap = body?.let { Llsd.parseXml(it) as? Map<*, *> }.orEmpty()
                 val reqFolders = (reqMap["folders"] as? List<*>).orEmpty()
                 val folders = reqFolders.mapNotNull { entry ->
@@ -130,7 +130,7 @@ class InventoryScriptAndWearableCreationTest {
                 HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
             }
 
-            "http://sim.test/bake" -> {
+            "https://sim.test/bake" -> {
                 events.add("UpdateAvatarAppearance")
                 HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
             }

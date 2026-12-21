@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,10 +74,8 @@ import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.searchHighlightColors
-import app.linkpoint.viewer.theme.subtleContainerTint
 import java.util.UUID
 
 enum class TranscriptSearchField {
@@ -365,7 +362,7 @@ fun Modifier.transcriptSearchKeyShortcuts(
 }
 
 /**
- * Header Search toggle button matching the 48 dp touch target and active tinted circle design.
+ * Header Search toggle button matching the 48 dp touch target and active themed container design.
  */
 @Composable
 fun TranscriptSearchHeaderButton(
@@ -385,17 +382,9 @@ fun TranscriptSearchHeaderButton(
     ThemedIconButton(
         onClick = onClick,
         stateDescription = stateLabel,
+        activeContainer = isOpen,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .then(
-                if (isOpen) {
-                    Modifier
-                        .clip(CircleShape)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY))
-                } else {
-                    Modifier
-                },
-            )
             .testTag(testTag),
     ) {
         Icon(

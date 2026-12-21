@@ -1438,7 +1438,10 @@ if File.exist?(detect_script_path)
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
-expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2"
+expected_sdk_cache_keys = [
+  "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+  "android-sdk-linux-37.0-37.0.0-v3"
+]
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -1671,13 +1674,19 @@ else
   if sdk_cache_steps.empty?
     errors << ".github/actions/setup-android-sdk/action.yml: missing actions/cache step for Android SDK 37"
   else
+    seen_sdk_cache_keys = []
     sdk_cache_steps.each_with_index do |step, idx|
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       cache_key = with_cfg["key"].to_s.strip
-      unless cache_key == expected_sdk_cache_key
+      seen_sdk_cache_keys << cache_key
+      unless expected_sdk_cache_keys.include?(cache_key)
         step_label = step["name"] || "step ##{idx + 1}"
-        errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be #{expected_sdk_cache_key.inspect} (got #{cache_key.inspect})"
+        errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be one of #{expected_sdk_cache_keys.inspect} (got #{cache_key.inspect})"
       end
+    end
+    missing_sdk_cache_keys = expected_sdk_cache_keys - seen_sdk_cache_keys
+    unless missing_sdk_cache_keys.empty?
+      errors << ".github/actions/setup-android-sdk/action.yml: missing expected Android SDK 37 cache key(s) #{missing_sdk_cache_keys.inspect}"
     end
   end
   sdk_action_scripts = sdk_action_steps.is_a?(Array) ? sdk_action_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n") : ""

@@ -54,7 +54,7 @@ class UdpAssetUploadAndWearableSaveTest {
         circuitCode = 202,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Resident",
         lastName = "Xfer",
         regionX = sim.gridX * 256,
@@ -93,18 +93,18 @@ class UdpAssetUploadAndWearableSaveTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> {
+            "https://sim.test/seed" -> {
                 val caps = linkedMapOf(
-                    "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                    "ViewerAsset" to "http://sim.test/viewer-asset",
+                    "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                    "ViewerAsset" to "https://sim.test/viewer-asset",
                 )
                 if (includeNewFileCap) {
-                    caps["NewFileAgentInventory"] = "http://sim.test/new-file"
+                    caps["NewFileAgentInventory"] = "https://sim.test/new-file"
                 }
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
 
-            "http://sim.test/fetch" -> {
+            "https://sim.test/fetch" -> {
                 val requestedIds = ((Llsd.parseXml(body) as? Map<*, *>)?.get("folders") as? List<*>)
                     .orEmpty()
                     .mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
@@ -147,18 +147,18 @@ class UdpAssetUploadAndWearableSaveTest {
                 HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
             }
 
-            "http://sim.test/new-file" -> HttpResponse(
+            "https://sim.test/new-file" -> HttpResponse(
                 200,
                 Llsd.toXml(
                     mapOf(
                         "state" to "upload",
-                        "uploader" to "http://sim.test/new-file-upload",
+                        "uploader" to "https://sim.test/new-file-upload",
                         "upload_price" to 0,
                     ),
                 ).toByteArray(),
             )
 
-            "http://sim.test/new-file-upload" -> {
+            "https://sim.test/new-file-upload" -> {
                 val (newItemId, newAssetId) = onNewFileUpload?.invoke(body) ?: (UUID.randomUUID() to UUID.randomUUID())
                 HttpResponse(
                     200,
@@ -832,7 +832,7 @@ class UdpAssetUploadAndWearableSaveTest {
 
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
-                    url.startsWith("http://sim.test/viewer-asset") && url.contains("bodypart_id=$oldShapeAssetId") ->
+                    url.startsWith("https://sim.test/viewer-asset") && url.contains("bodypart_id=$oldShapeAssetId") ->
                         HttpResponse(200, existingShapeBytes)
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -846,17 +846,17 @@ class UdpAssetUploadAndWearableSaveTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventory2" to "http://sim.test/fetch-items",
-                                "ViewerAsset" to "http://sim.test/viewer-asset",
+                                "FetchInventory2" to "https://sim.test/fetch-items",
+                                "ViewerAsset" to "https://sim.test/viewer-asset",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/fetch-items" -> {
+                    "https://sim.test/fetch-items" -> {
                         val req = Llsd.parseXml(body) as? Map<*, *>
                         val reqItems = (req?.get("items") as? List<*>)?.mapNotNull { entry ->
                             (entry as? Map<*, *>)?.get("item_id") as? UUID
@@ -1044,7 +1044,7 @@ class UdpAssetUploadAndWearableSaveTest {
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                     aisGetUrls += url
-                    if (url == "http://sim.test/ais/item/$shirtItemId") {
+                    if (url == "https://sim.test/ais/item/$shirtItemId") {
                         val itemMap = mapOf(
                             "item_id" to shirtItemId,
                             "parent_id" to clothingFolderId,
@@ -1065,7 +1065,7 @@ class UdpAssetUploadAndWearableSaveTest {
                         )
                         return HttpResponse(200, Llsd.toXml(itemMap).toByteArray())
                     }
-                    if (url == "http://sim.test/viewer-asset?clothing_id=$oldShirtAssetId") {
+                    if (url == "https://sim.test/viewer-asset?clothing_id=$oldShirtAssetId") {
                         return HttpResponse(200, LLWearable.createDefault(WearableType.SHIRT, "AIS Shirt").serializeBytes())
                     }
                     return HttpResponse(404, ByteArray(0))
@@ -1079,12 +1079,12 @@ class UdpAssetUploadAndWearableSaveTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "ViewerAsset" to "http://sim.test/viewer-asset",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "ViewerAsset" to "https://sim.test/viewer-asset",
                             ),
                         ).toByteArray(),
                     )
@@ -1172,12 +1172,12 @@ class UdpAssetUploadAndWearableSaveTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventory2" to "http://sim.test/fetch-items")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-items")).toByteArray(),
                     )
 
-                    "http://sim.test/fetch-items" -> {
+                    "https://sim.test/fetch-items" -> {
                         val req = Llsd.parseXml(body) as? Map<*, *>
                         val reqItems = (req?.get("items") as? List<*>)?.mapNotNull { entry ->
                             (entry as? Map<*, *>)?.get("item_id") as? UUID
@@ -1339,17 +1339,17 @@ class UdpAssetUploadAndWearableSaveTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "FetchInventory2" to "http://sim.test/fetch-items",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "FetchInventory2" to "https://sim.test/fetch-items",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/fetch" -> {
+                    "https://sim.test/fetch" -> {
                         val folderMap = mapOf(
                             "folder_id" to bodyPartsId,
                             "version" to 1,
@@ -1373,7 +1373,7 @@ class UdpAssetUploadAndWearableSaveTest {
                         HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
                     }
 
-                    "http://sim.test/fetch-items" -> HttpResponse(
+                    "https://sim.test/fetch-items" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(

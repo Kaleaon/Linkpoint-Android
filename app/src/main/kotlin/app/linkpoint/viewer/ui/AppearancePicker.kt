@@ -880,8 +880,20 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
-    val modeLabel = if (activePalette.light) "Light" else "Dark"
-    val crtLabel = if (crtEffectsEnabled) "CRT On" else "CRT Off"
+    val modeLabel = stringResource(
+        if (activePalette.light) {
+            R.string.settings_appearance_mode_light
+        } else {
+            R.string.settings_appearance_mode_dark
+        },
+    )
+    val crtLabel = stringResource(
+        if (crtEffectsEnabled) {
+            R.string.settings_appearance_crt_on
+        } else {
+            R.string.settings_appearance_crt_off
+        },
+    )
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_appearance_panel_title),
@@ -1171,11 +1183,15 @@ private fun LiveDesignPreviewCard(
                                         }
                                         when {
                                             isPipBoy -> SettingsAccentBadge(
-                                                text = when {
-                                                    crtPausedByPowerPolicy -> "CRT PAUSED"
-                                                    crtEffectsEnabled -> "CRT ON"
-                                                    else -> "CRT OFF"
-                                                },
+                                                text = stringResource(
+                                                    when {
+                                                        crtPausedByPowerPolicy ->
+                                                            R.string.settings_appearance_badge_crt_paused
+                                                        crtEffectsEnabled ->
+                                                            R.string.settings_appearance_badge_crt_on
+                                                        else -> R.string.settings_appearance_badge_crt_off
+                                                    },
+                                                ),
                                                 accent = when {
                                                     crtPausedByPowerPolicy -> lp.warn
                                                     crtEffectsEnabled -> lp.ok
@@ -1184,11 +1200,15 @@ private fun LiveDesignPreviewCard(
                                             )
 
                                             supportsGlass -> SettingsAccentBadge(
-                                                text = when {
-                                                    glassPausedByPowerPolicy -> "GLASS PAUSED"
-                                                    glassEffectsEnabled -> "GLASS ON"
-                                                    else -> "GLASS OFF"
-                                                },
+                                                text = stringResource(
+                                                    when {
+                                                        glassPausedByPowerPolicy ->
+                                                            R.string.settings_appearance_badge_glass_paused
+                                                        glassEffectsEnabled ->
+                                                            R.string.settings_appearance_badge_glass_on
+                                                        else -> R.string.settings_appearance_badge_glass_off
+                                                    },
+                                                ),
                                                 accent = when {
                                                     glassPausedByPowerPolicy -> lp.warn
                                                     glassEffectsEnabled -> lp.info
@@ -1197,7 +1217,13 @@ private fun LiveDesignPreviewCard(
                                             )
 
                                             else -> SettingsAccentBadge(
-                                                text = if (activePalette.light) "Daylight" else "Dark",
+                                                text = stringResource(
+                                                    if (activePalette.light) {
+                                                        R.string.enum_palette_family_daylight
+                                                    } else {
+                                                        R.string.settings_appearance_mode_dark
+                                                    },
+                                                ),
                                                 accent = lp.info,
                                             )
                                         }
@@ -1213,7 +1239,11 @@ private fun LiveDesignPreviewCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val previewChips = listOf("Nearby", "Friends", "Groups")
+                                val previewChips = listOf(
+                                    stringResource(R.string.settings_appearance_preview_chip_nearby),
+                                    stringResource(R.string.settings_appearance_preview_chip_friends),
+                                    stringResource(R.string.settings_appearance_preview_chip_groups),
+                                )
                                 previewChips.forEachIndexed { idx, chipLabel ->
                                     val isSelectedChip = idx == 0
                                     ThemedSurface(

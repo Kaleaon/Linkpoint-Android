@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -793,13 +794,13 @@ fun AutoPilotStatusBanner(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        useDefaultBorder = false,
+        shape = RectangleShape,
         modifier = modifier
             .fillMaxWidth()
             .testTag("autopilot_status_banner"),
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
-        tonalElevation = 2.dp,
+        useDefaultBorder = false,
     ) {
         Row(
             modifier = Modifier

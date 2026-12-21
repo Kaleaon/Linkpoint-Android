@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -44,6 +43,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -559,12 +560,12 @@ internal fun CockpitDropZoneOverlay(
             .testTag(testTag),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = look.chipShape,
-            color = containerColor,
+            containerColor = containerColor,
             contentColor = contentColor,
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.7f)),
-            shadowElevation = 6.dp,
             modifier = Modifier
                 .padding(top = 16.dp, start = 16.dp, end = 16.dp)
                 .testTag("${testTag}_chip"),

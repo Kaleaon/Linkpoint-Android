@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -53,6 +54,10 @@ internal class AssetTelemetryCounters {
     private val decodeTotalMicros = AtomicLong(0L)
     private val decodeMaxMicros = AtomicLong(0L)
     private val decodeLastMicros = AtomicLong(0L)
+    private val httpFetchCount = AtomicLong(0L)
+    private val httpFetchTotalMicros = AtomicLong(0L)
+    private val httpFetchMaxMicros = AtomicLong(0L)
+    private val httpFetchLastMicros = AtomicLong(0L)
 
     fun recordRamHit() {
         val _ = ramHits.incrementAndGet()
@@ -89,9 +94,22 @@ internal class AssetTelemetryCounters {
         }
     }
 
+    fun recordHttpFetchNanos(elapsedNanos: Long) {
+        val micros = (elapsedNanos.coerceAtLeast(0L) / 1_000L)
+        val _ = httpFetchCount.incrementAndGet()
+        val _ = httpFetchTotalMicros.addAndGet(micros)
+        httpFetchLastMicros.set(micros)
+        var prev = httpFetchMaxMicros.get()
+        while (micros > prev && !httpFetchMaxMicros.compareAndSet(prev, micros)) {
+            prev = httpFetchMaxMicros.get()
+        }
+    }
+
     fun snapshot(pending: Int): AssetFetcherTelemetry {
         val count = decodeCount.get()
         val avgMs = if (count > 0L) (decodeTotalMicros.get().toDouble() / count.toDouble() / 1_000.0).toFloat() else 0f
+        val fetchCount = httpFetchCount.get()
+        val fetchAvgMs = if (fetchCount > 0L) (httpFetchTotalMicros.get().toDouble() / fetchCount.toDouble() / 1_000.0).toFloat() else 0f
         return AssetFetcherTelemetry(
             ramHits = ramHits.get(),
             diskHits = diskHits.get(),
@@ -103,6 +121,10 @@ internal class AssetTelemetryCounters {
             decodeAvgMs = avgMs,
             decodeMaxMs = decodeMaxMicros.get() / 1_000f,
             decodeLastMs = decodeLastMicros.get() / 1_000f,
+            httpFetchCount = fetchCount,
+            httpFetchAvgMs = fetchAvgMs,
+            httpFetchMaxMs = httpFetchMaxMicros.get() / 1_000f,
+            httpFetchLastMs = httpFetchLastMicros.get() / 1_000f,
         )
     }
 
@@ -406,16 +428,20 @@ internal class CapabilityAssetCache<T>(
                         expectedDirGen = diskCache?.dirGeneration()
                         val responseLimit = maxResponseBytes
                         telemetry.beginHttpRequest()
+                        val httpStartNs = System.nanoTime()
                         val r = try {
                             http.get(
                                 capabilityAssetUrl(activeCap, queryParam, id),
                                 headers,
                                 timeoutMs,
                                 maxResponseBytes = responseLimit,
-                            )
+                            ).also {
+                                telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
+                            telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
                             telemetry.recordHttpError()
                             throw e
                         } finally {
@@ -448,7 +474,9 @@ internal class CapabilityAssetCache<T>(
                     throw CancellationException("CapabilityAssetCache reset for grid switch")
                 }
                 val decodeStartNs = System.nanoTime()
-                val decoded = decode(body)
+                val decoded = DiagnosticsTrace.section("Linkpoint.AssetDecode.$label") {
+                    decode(body)
+                }
                 telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                 if (generation.get() != reqGen) {
                     throw CancellationException("CapabilityAssetCache reset for grid switch")

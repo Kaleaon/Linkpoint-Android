@@ -285,6 +285,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1959,6 +1960,7 @@ private fun WorldScreenActiveContent(
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
+        HudSharedMediaProducerEffect()
         WorldInputHandlerEffects()
         WorldViewportAndOverlayHost()
     }
@@ -3432,6 +3434,38 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 }
 
 @Composable
+private fun WorldScreenState.HudSharedMediaProducerEffect() {
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+    val latestLanguageTag by rememberUpdatedState(appLanguageTag)
+    val producer = remember(ctx, host, activeGridCacheKey) {
+        HudSharedMediaWebViewProducer.createAndroid(
+            context = ctx,
+            session = host.session,
+            deviceTierProvider = { host.deviceTier },
+            webViewStorage = host.webViewStorage,
+            gridCacheKeyProvider = { activeGridCacheKey },
+            appLanguageTagProvider = { latestLanguageTag },
+        )
+    }
+    DisposableEffect(producer) {
+        onDispose {
+            producer.dispose()
+        }
+    }
+    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
+        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
+            producer.clear()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val _ = producer.pollAndProduce()
+            delay(producer.effectiveCaptureIntervalMs)
+        }
+    }
+}
+
+@Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
     LaunchedEffect(isActive, worldInputOverlaySuppressed) {
         host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false
@@ -3517,6 +3551,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         host.registerActiveRenderEngine(renderer)
         host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
             var sceneMd = ""
+            var sceneJson = ""
             var objCount = 0
             var drawnCount = 0
             if (includeScene) {
@@ -3534,6 +3569,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     initial
                 }
                 sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
+                sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
                 objCount = finalSnap.regionObjectCount
                 drawnCount = finalSnap.drawnCount
             }
@@ -3544,6 +3580,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
             }
             ViewerHost.CapturedWorldSceneBundle(
                 sceneReportMarkdown = sceneMd,
+                sceneReportJson = sceneJson,
                 sceneObjectCount = objCount,
                 sceneDrawnCount = drawnCount,
                 snapshot = capturedSnap,
@@ -5090,6 +5127,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     simTelemetry = simTelemetry,
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
+                                    circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
+                                    circuitPacketLossRatioProvider = { host.session.currentCircuit?.packetLossRatio },
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
@@ -8668,6 +8707,8 @@ internal fun WorldStatsAndPerformanceOverlay(
     simTelemetry: SimTelemetry = SimTelemetry(),
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
+    circuitPingRttMsProvider: () -> Long? = { null },
+    circuitPacketLossRatioProvider: () -> Float? = { null },
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
@@ -8681,6 +8722,8 @@ internal fun WorldStatsAndPerformanceOverlay(
             onDisableOverlay = onDisableLagMeter,
             modifier = modifier,
             maxOverlayWidth = maxOverlayWidth,
+            circuitPingRttMsProvider = circuitPingRttMsProvider,
+            circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
@@ -8813,6 +8856,8 @@ private fun WorldScopedLagMeterOverlay(
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    circuitPingRttMsProvider: () -> Long? = { null },
+    circuitPacketLossRatioProvider: () -> Float? = { null },
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
@@ -8823,6 +8868,8 @@ private fun WorldScopedLagMeterOverlay(
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
         maxWidth = maxOverlayWidth,
+        circuitPingRttMs = circuitPingRttMsProvider(),
+        circuitPacketLossRatio = circuitPacketLossRatioProvider(),
     )
 }
 
@@ -9664,7 +9711,6 @@ internal fun HudAdjustModeBanner(
         containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.85f),
-        shadowElevation = 6.dp,
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -9931,8 +9977,8 @@ internal fun ContextualFireButton(
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
+        tonalElevation = look.cardElevation,
+        shadowElevation = look.cardElevation,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .testTag("world_fire_button"),
@@ -10324,7 +10370,6 @@ internal fun WorldFrozenBanner(
         containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         borderColor = cs.outlineVariant.copy(alpha = 0.7f),
-        shadowElevation = 6.dp,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),

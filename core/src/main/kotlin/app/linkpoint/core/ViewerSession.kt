@@ -3262,7 +3262,13 @@ class ViewerSession(
         meanCollisionCooldowns.clear()
     }
 
+    internal fun validateUploaderUrl(uploaderUrl: String) {
+        val _ = EndpointPolicy.requireHttpsOrLoopback(uploaderUrl)
+        val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
+    }
+
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
+        val _ = EndpointPolicy.requireHttpsOrLoopback(base)
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
@@ -3309,6 +3315,20 @@ class ViewerSession(
                 } else {
                     enqueueEnvironmentRetry(base, parcelLocalId, generation)
                 }
+            } catch (e: IllegalArgumentException) {
+                if (environmentBaseUrl == base) environmentBaseUrl = null
+                errorRecoveryManager?.logTelemetry(
+                    "environment",
+                    "ENV_FETCH_BLOCKED",
+                    "ExtEnvironment blocked by transport policy: ${e.message}",
+                )
+            } catch (e: EndpointBlockedException) {
+                if (environmentBaseUrl == base) environmentBaseUrl = null
+                errorRecoveryManager?.logTelemetry(
+                    "environment",
+                    "ENV_FETCH_BLOCKED",
+                    "ExtEnvironment blocked by endpoint policy: ${e.message}",
+                )
             } catch (_: Exception) {
                 enqueueEnvironmentRetry(base, parcelLocalId, generation)
             }
@@ -6287,6 +6307,17 @@ class ViewerSession(
                             loginRaw = login?.raw,
                         ) ?: return@launch
                         publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
+                        if (seedResult.droppedCleartextCount > 0) {
+                            val detail =
+                                "Remote grids require HTTPS for capabilities; blocked ${seedResult.droppedCleartextCount} insecure capability URL(s)."
+                            errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
+                            _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = detail,
+                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(detail),
+                                ),
+                            )
+                        }
                         if (goneRefreshes == 0) {
                             replayPendingGroupSessions()
                         }
@@ -6491,6 +6522,17 @@ class ViewerSession(
                                                     )
                                                     if (updated != null) {
                                                         publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
+                                                        if (fetchedResult.droppedCleartextCount > 0) {
+                                                            val detail =
+                                                                "Remote grids require HTTPS for capabilities; blocked ${fetchedResult.droppedCleartextCount} insecure capability URL(s)."
+                                                            errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
+                                                            _notices.tryEmit(
+                                                                ViewerNotice.Error(
+                                                                    text = detail,
+                                                                    typedReason = SessionNoticeReason.CapabilitiesUnreachable(detail),
+                                                                ),
+                                                            )
+                                                        }
                                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                                     }
                                                 }
@@ -6610,6 +6652,7 @@ class ViewerSession(
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         _capabilities.value = emptyMap()
                         environmentBaseUrl = null
+                        _capabilitiesSettled.value = true
                         errorRecoveryManager?.logTelemetry(
                             "caps",
                             "CAPS_FETCH_GONE",
@@ -13166,6 +13209,7 @@ class ViewerSession(
                 ?: "Notecard upload denied by region."
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val payload = NotecardParser.encodeLindenNotecard(plainText, resolvedEmbeddedItemsBlock)
         val step2 = http.post(
             uploader,
@@ -17218,6 +17262,7 @@ class ViewerSession(
                     if (uploader == null) {
                         null
                     } else {
+                        validateUploaderUrl(uploader)
                         val step2 = uploadSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
                             http.post(
@@ -24254,9 +24299,14 @@ class ViewerSession(
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        val expectedCircuit = circuit!!
+        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
         scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
+        // Refill the invalidated contents list once the simulator has had a
+        // chance to process MoveTaskInventory; an immediate request could race
+        // it and cache the pre-move contents.
+        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -26967,6 +27017,7 @@ class ViewerSession(
                 ?: state.ifBlank { "Upload denied" }
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val quotedPrice = (m1["upload_price"] as? Number)?.toInt()
             ?: (m1["upload_fee"] as? Number)?.toInt()
             ?: (m1["expected_upload_cost"] as? Number)?.toInt()
@@ -27040,6 +27091,7 @@ class ViewerSession(
     ): AssetUploadResult {
         requireConnected()
         require(payload.isNotEmpty()) { "Encoded asset payload is empty" }
+        validateUploaderUrl(quote.uploaderUrl)
         val step2 = http.post(
             quote.uploaderUrl,
             payload,
@@ -28822,6 +28874,7 @@ class ViewerSession(
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: m1["state"]?.toString() ?: "Script upload denied"
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val step2 = http.post(
             uploader,
             source.toByteArray(Charsets.UTF_8),
@@ -28932,6 +28985,7 @@ class ViewerSession(
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: m1["state"]?.toString() ?: "Script upload denied"
             throw java.io.IOException(err)
         }
+        validateUploaderUrl(uploader)
         val step2 = http.post(
             uploader,
             source.toByteArray(Charsets.UTF_8),
@@ -36171,7 +36225,8 @@ class ViewerSession(
         val capUrl = _capabilities.value["SendUserReportWithScreenshot"]?.takeIf { it.isNotBlank() }
 
         if (screenshotBytes != null && capUrl != null) {
-            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            val _ = EndpointPolicy.requireHttpsOrLoopback(capUrl)
+            val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
             val screenshotId = request.screenshotId?.takeUnless { it == Messages.NULL_UUID } ?: UUID.randomUUID()
             val payloadMap = AbuseReportCodec.toLlsdMap(
                 request = request.copy(summary = cleanSummary, details = cleanDetails),
@@ -36195,7 +36250,7 @@ class ViewerSession(
             val m1 = Llsd.parseXml(step1.body).asLlsdMap().orEmpty()
             val uploader = m1["uploader"]?.toString()?.takeIf { it.isNotBlank() }
             if (uploader != null) {
-                endpointPolicy.validateUrl(uploader, allowUnresolvedHost = true)
+                validateUploaderUrl(uploader)
                 val step2 = http.post(
                     uploader,
                     screenshotBytes,

@@ -103,6 +103,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
@@ -4464,10 +4465,9 @@ private fun InventoryBulkActionBar(
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        useDefaultBorder = false,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+        shape = RectangleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("inventory_bulk_action_bar"),
