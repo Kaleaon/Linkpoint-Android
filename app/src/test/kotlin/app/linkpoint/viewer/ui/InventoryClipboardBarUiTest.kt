@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h740dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class InventoryClipboardBarUiTest {
 
     @get:Rule

@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w960dp-h1400dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
 class ShellDestinationBadgesRobolectricTest {
 
     @get:Rule
