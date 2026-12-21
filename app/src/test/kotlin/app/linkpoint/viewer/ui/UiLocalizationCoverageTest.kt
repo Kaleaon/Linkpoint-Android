@@ -14,6 +14,7 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchSortOrder
@@ -68,9 +69,11 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.SnapshotSource
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.labelRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2159,6 +2162,7 @@ class UiLocalizationCoverageTest {
             CameraRailEasing.entries.map { it.labelRes() }.toSet().size,
         )
         CameraSnapPreset.entries.forEach { record("CameraSnapPreset.${it.name}", it.labelRes()) }
+        ConnectionState.entries.forEach { record("ConnectionState.${it.name}", it.labelRes()) }
         GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
         GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
         GridSearchSortOrder.entries.forEach { record("GridSearchSortOrder.${it.name}", it.labelRes()) }
@@ -2267,6 +2271,7 @@ class UiLocalizationCoverageTest {
         SnapshotFormat.entries.forEach { record("SnapshotFormat.${it.name}", it.labelRes) }
         SnapshotResolution.entries.forEach { record("SnapshotResolution.${it.name}", it.labelRes) }
         SnapshotFramingMode.entries.forEach { record("SnapshotFramingMode.${it.name}", it.labelRes) }
+        SnapshotSource.entries.forEach { record("SnapshotSource.${it.name}", it.labelRes()) }
         VideoResolution.entries.forEach { record("VideoResolution.${it.name}", it.labelRes) }
         RenderEngineBackend.entries.forEach {
             record("RenderEngineBackend.${it.name}.display", it.displayNameRes)
