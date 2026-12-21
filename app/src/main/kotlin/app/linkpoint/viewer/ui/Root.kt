@@ -996,28 +996,7 @@ private fun Main(
 
     val zenBackPreviewState = rememberPredictiveBackPreviewState()
     val zenReducedMotion = rememberReducedMotionEnabled()
-    val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
-    val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
-    val automationUndoLabel = stringResource(R.string.automation_undo_button)
-
-    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
-        val current = automationBanner ?: return@LaunchedEffect
-        if (current.isRunning) {
-            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
-                hostState = snack,
-                message = current.message,
-                undoLabel = automationStopLabel,
-                onUndo = { host.stopQuickRoutine() },
-            )
-        } else if (current.canUndo) {
-            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
-                hostState = snack,
-                message = current.message,
-                undoLabel = automationUndoLabel,
-                onUndo = { host.undoLastAutomationExecution() },
-            )
-        }
-    }
+    AutomationBannerSnackbarEffect(host = host, snack = snack)
 
     CompositionLocalProvider(LocalSnackbarHostState provides snack) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
@@ -1228,6 +1207,35 @@ private fun RootModalDialogs(
     UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
     UriParcelInspectorDialog(host)
+}
+
+@Composable
+private fun AutomationBannerSnackbarEffect(
+    host: ViewerHost,
+    snack: SnackbarHostState,
+) {
+    val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
+    val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
+    val automationUndoLabel = stringResource(R.string.automation_undo_button)
+
+    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
+        val current = automationBanner ?: return@LaunchedEffect
+        if (current.isRunning) {
+            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
+                hostState = snack,
+                message = current.message,
+                undoLabel = automationStopLabel,
+                onUndo = { host.stopQuickRoutine() },
+            )
+        } else if (current.canUndo) {
+            val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
+                hostState = snack,
+                message = current.message,
+                undoLabel = automationUndoLabel,
+                onUndo = { host.undoLastAutomationExecution() },
+            )
+        }
+    }
 }
 
 @Composable
