@@ -353,7 +353,7 @@ internal fun panelChromeStyle(
             typography.titleMedium
         }
 
-        HeadStyle.EDITORIAL -> typography.titleLarge
+        HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
 
         HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = 1.5.sp)
 
@@ -455,9 +455,11 @@ internal fun panelChromeStyle(
         titleColor = headerFg,
         formatTitle = formatTitle,
         subtitlePlacement = subtitlePlacement,
-        subtitleStyle = typography.labelSmall.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) 1.2.sp else typography.labelSmall.letterSpacing,
-        ),
+        subtitleStyle = when {
+            look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
+            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = 1.2.sp)
+            else -> typography.labelSmall
+        },
         subtitleColor = subtitleColor,
         formatSubtitle = formatSubtitle,
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,

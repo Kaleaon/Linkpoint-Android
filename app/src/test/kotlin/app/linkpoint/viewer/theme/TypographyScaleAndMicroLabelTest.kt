@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.SettingsThemeStyle
@@ -248,6 +250,63 @@ class TypographyScaleAndMicroLabelTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun pressEditorialApplies15xDefaultBodyLeadingAndPreservesLargeTypeAndOtherPacks() {
+        val baseM3 = Typography()
+        val pressDefault = LayoutPacks.typographyFor(LayoutPacks.PRESS, largeTypeEnabled = false)
+        val pressLarge = LayoutPacks.typographyFor(LayoutPacks.PRESS, largeTypeEnabled = true)
+
+        assertTrue(
+            "Press default bodyLarge lineHeight must be >= 1.5x",
+            pressDefault.bodyLarge.lineHeight.value / pressDefault.bodyLarge.fontSize.value >= 1.5f,
+        )
+        assertTrue(
+            "Press default bodyMedium lineHeight must be >= 1.5x",
+            pressDefault.bodyMedium.lineHeight.value / pressDefault.bodyMedium.fontSize.value >= 1.5f,
+        )
+        assertTrue(
+            "Press default bodySmall lineHeight must be >= 1.5x",
+            pressDefault.bodySmall.lineHeight.value / pressDefault.bodySmall.fontSize.value >= 1.5f,
+        )
+        assertEquals(24.sp, pressDefault.bodyLarge.lineHeight)
+        assertEquals(21.sp, pressDefault.bodyMedium.lineHeight)
+        assertEquals(18.sp, pressDefault.bodySmall.lineHeight)
+
+        // Large Type preserves its >= 1.55x scale for Press.
+        assertEquals(18.sp, pressLarge.bodyLarge.fontSize)
+        assertEquals(29.sp, pressLarge.bodyLarge.lineHeight)
+        assertEquals(18.sp, pressLarge.bodyMedium.fontSize)
+        assertEquals(29.sp, pressLarge.bodyMedium.lineHeight)
+        assertEquals(16.sp, pressLarge.bodySmall.fontSize)
+        assertEquals(26.sp, pressLarge.bodySmall.lineHeight)
+        assertTrue(pressLarge.bodyLarge.lineHeight.value / pressLarge.bodyLarge.fontSize.value >= 1.55f)
+        assertTrue(pressLarge.bodyMedium.lineHeight.value / pressLarge.bodyMedium.fontSize.value >= 1.55f)
+        assertTrue(pressLarge.bodySmall.lineHeight.value / pressLarge.bodySmall.fontSize.value >= 1.55f)
+
+        // Editorial masthead and subtitle scale cleanly in both default and Large Type modes.
+        val defaultMasthead = LayoutPacks.editorialMastheadTitleStyle(LayoutPacks.PRESS, pressDefault)
+        val largeMasthead = LayoutPacks.editorialMastheadTitleStyle(LayoutPacks.PRESS, pressLarge)
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, defaultMasthead.fontFamily)
+        assertEquals(FontWeight.SemiBold, defaultMasthead.fontWeight)
+        assertEquals((-0.25f).sp, defaultMasthead.letterSpacing)
+        assertEquals(pressDefault.titleLarge.fontSize.value * 1.12f, defaultMasthead.lineHeight.value, 0.01f)
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, largeMasthead.fontFamily)
+        assertEquals(pressLarge.titleLarge.fontSize.value * 1.12f, largeMasthead.lineHeight.value, 0.01f)
+
+        val defaultSubtitle = LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressDefault)
+        val largeSubtitle = LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressLarge)
+        assertEquals(16.5.sp, defaultSubtitle.lineHeight)
+        assertEquals(22.sp, largeSubtitle.lineHeight)
+
+        // All other 20 layout packs keep Material 3 default body line heights unchanged.
+        for (pack in LayoutPacks.ALL.filter { it.navChrome != NavChrome.BOTTOM_EDITORIAL }) {
+            val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            assertEquals("${pack.key} bodyLarge lineHeight unchanged", baseM3.bodyLarge.lineHeight, typo.bodyLarge.lineHeight)
+            assertEquals("${pack.key} bodyMedium lineHeight unchanged", baseM3.bodyMedium.lineHeight, typo.bodyMedium.lineHeight)
+            assertEquals("${pack.key} bodySmall lineHeight unchanged", baseM3.bodySmall.lineHeight, typo.bodySmall.lineHeight)
         }
     }
 }

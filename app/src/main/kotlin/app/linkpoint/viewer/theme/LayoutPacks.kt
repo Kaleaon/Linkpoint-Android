@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -421,6 +422,7 @@ object LayoutPacks {
             else -> FontWeight.SemiBold
         }
         if (!largeTypeEnabled) {
+            val isEditorial = pack.navChrome == NavChrome.BOTTOM_EDITORIAL
             return Typography(
                 displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight),
                 displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight),
@@ -431,9 +433,21 @@ object LayoutPacks {
                 titleLarge = base.titleLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
                 titleMedium = base.titleMedium.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
                 titleSmall = base.titleSmall.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, letterSpacing = tracking),
-                bodyLarge = base.bodyLarge.copy(fontFamily = bf),
-                bodyMedium = base.bodyMedium.copy(fontFamily = bf),
-                bodySmall = base.bodySmall.copy(fontFamily = bf),
+                bodyLarge = if (isEditorial) {
+                    base.bodyLarge.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 24.sp)
+                } else {
+                    base.bodyLarge.copy(fontFamily = bf)
+                },
+                bodyMedium = if (isEditorial) {
+                    base.bodyMedium.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 21.sp)
+                } else {
+                    base.bodyMedium.copy(fontFamily = bf)
+                },
+                bodySmall = if (isEditorial) {
+                    base.bodySmall.copy(fontFamily = bf, fontSize = 12.sp, lineHeight = 18.sp)
+                } else {
+                    base.bodySmall.copy(fontFamily = bf)
+                },
                 labelLarge = base.labelLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold),
                 labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium),
                 labelSmall = base.labelSmall.copy(fontFamily = bf),
@@ -491,6 +505,47 @@ object LayoutPacks {
             labelLarge = base.labelLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
             labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp),
             labelSmall = base.labelSmall.copy(fontFamily = bf, fontSize = 14.sp, lineHeight = 22.sp),
+        )
+    }
+
+    /**
+     * Resolves the shared editorial masthead title style for [HeadStyle.EDITORIAL] chrome:
+     * serif [LayoutPack.bodyFontFamily], [FontWeight.SemiBold], tight negative tracking (`-0.25.sp`),
+     * and `1.12x` line height derived from the active [Typography.titleLarge] scale.
+     */
+    fun editorialMastheadTitleStyle(
+        pack: LayoutPack,
+        typography: Typography,
+    ): TextStyle {
+        val base = typography.titleLarge
+        val fontSize = base.fontSize
+        return base.copy(
+            fontFamily = pack.bodyFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.25f).sp,
+            lineHeight = if (fontSize.isSp) (fontSize.value * 1.12f).sp else base.lineHeight,
+        )
+    }
+
+    /**
+     * Resolves the shared editorial masthead subtitle style for [HeadStyle.EDITORIAL] chrome:
+     * serif [LayoutPack.bodyFontFamily] with at least `1.5x` line height derived from the active
+     * [Typography.labelSmall] scale.
+     */
+    fun editorialMastheadSubtitleStyle(
+        pack: LayoutPack,
+        typography: Typography,
+    ): TextStyle {
+        val base = typography.labelSmall
+        val fontSize = base.fontSize
+        val minLineHeight = if (fontSize.isSp) {
+            maxOf(if (base.lineHeight.isSp) base.lineHeight.value else 0f, fontSize.value * 1.5f).sp
+        } else {
+            base.lineHeight
+        }
+        return base.copy(
+            fontFamily = pack.bodyFontFamily,
+            lineHeight = minLineHeight,
         )
     }
 }

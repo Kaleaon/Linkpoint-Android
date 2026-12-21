@@ -3154,6 +3154,7 @@ internal fun ShellHeaderRow(
     titleColor: Color = Color.Unspecified,
     titleFontWeight: FontWeight? = null,
     titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
@@ -3176,7 +3177,7 @@ internal fun ShellHeaderRow(
             if (subtitleText.isNotBlank()) {
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = subtitleStyle,
                     color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -4712,10 +4713,12 @@ private fun PressEditorialShell(
                     host = state.host,
                     modifier = Modifier.background(cs.background),
                 ) {
+                    val typography = MaterialTheme.typography
                     ShellHeaderRow(
                         state = state,
                         modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-                        titleStyle = MaterialTheme.typography.titleLarge,
+                        titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
+                        subtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography),
                     )
                     ThemedHorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp),

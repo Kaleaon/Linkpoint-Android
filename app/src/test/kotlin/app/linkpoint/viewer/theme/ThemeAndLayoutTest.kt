@@ -1551,6 +1551,51 @@ class ThemeAndLayoutTest {
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
     }
 
+    @Test
+    fun pressEditorialMastheadUsesSerifNegativeTrackingAnd15xBodyLeading() {
+        val press = LayoutPacks.PRESS
+        val defaultTypo = LayoutPacks.typographyFor(press, largeTypeEnabled = false)
+        val largeTypo = LayoutPacks.typographyFor(press, largeTypeEnabled = true)
+
+        // Display and UI control tokens remain Jost sans-serif per canonical layout spec.
+        assertEquals(PackFontRegistry.JOST, defaultTypo.displayLarge.fontFamily)
+        assertEquals(PackFontRegistry.JOST, defaultTypo.headlineMedium.fontFamily)
+        assertEquals(PackFontRegistry.JOST, defaultTypo.labelLarge.fontFamily)
+
+        // Default Press body styles use Source Serif 4 with 1.5x line height.
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, defaultTypo.bodyLarge.fontFamily)
+        assertEquals(16.sp, defaultTypo.bodyLarge.fontSize)
+        assertEquals(24.sp, defaultTypo.bodyLarge.lineHeight)
+        assertEquals(14.sp, defaultTypo.bodyMedium.fontSize)
+        assertEquals(21.sp, defaultTypo.bodyMedium.lineHeight)
+        assertEquals(12.sp, defaultTypo.bodySmall.fontSize)
+        assertEquals(18.sp, defaultTypo.bodySmall.lineHeight)
+
+        // Shared editorial masthead title & subtitle resolvers apply Source Serif 4, SemiBold,
+        // negative tracking (-0.25.sp), 1.12x title line height, and >= 1.5x subtitle leading.
+        for (typo in listOf(defaultTypo, largeTypo)) {
+            val masthead = LayoutPacks.editorialMastheadTitleStyle(press, typo)
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, masthead.fontFamily)
+            assertEquals(FontWeight.SemiBold, masthead.fontWeight)
+            assertEquals((-0.25f).sp, masthead.letterSpacing)
+            assertTrue("Editorial masthead tracking must be negative", masthead.letterSpacing.value < 0f)
+            assertEquals(typo.titleLarge.fontSize, masthead.fontSize)
+            assertEquals(
+                typo.titleLarge.fontSize.value * 1.12f,
+                masthead.lineHeight.value,
+                0.01f,
+            )
+
+            val subtitle = LayoutPacks.editorialMastheadSubtitleStyle(press, typo)
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, subtitle.fontFamily)
+            assertEquals(typo.labelSmall.fontSize, subtitle.fontSize)
+            assertTrue(
+                "Editorial subtitle lineHeight must be >= 1.5x fontSize",
+                subtitle.lineHeight.value / subtitle.fontSize.value >= 1.5f,
+            )
+        }
+    }
+
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
         val ratio = ColorContrast.contrastRatio(fg, bg)
         assertTrue(
