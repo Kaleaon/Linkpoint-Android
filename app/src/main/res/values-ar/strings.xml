@@ -2002,6 +2002,12 @@
     <string name="uri_parcel_inspector_no_description">لا وصف.</string>
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
     <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
+    <string name="uri_routine_confirm_body">أكّد قبل تشغيل هذا الروتين المُطلق من %1$s:</string>
+    <string name="uri_routine_confirm_run">تشغيل الروتين</string>
+    <string name="uri_routine_confirm_steps_header">الخطوات (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">المصدر: %1$s</string>
+    <string name="uri_routine_confirm_title">تشغيل الروتين؟</string>
+    <string name="uri_routine_confirm_unknown_body">لا يوجد روتين محفوظ يطابق \"%1$s\" (المصدر: %2$s).</string>
     <string name="voice_action_busy_calling">جارٍ توصيل المكالمة الصوتية…</string>
     <string name="voice_action_busy_moderating">جارٍ تحديث إشراف الصوت…</string>
     <string name="voice_action_busy_switching">جارٍ تحديث قناة الصوت…</string>

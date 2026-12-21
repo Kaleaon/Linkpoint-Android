@@ -1834,6 +1834,12 @@
     <string name="uri_parcel_inspector_no_description">Sem descrição.</string>
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
+    <string name="uri_routine_confirm_body">Confirme antes de executar esta rotina acionada por %1$s:</string>
+    <string name="uri_routine_confirm_run">Executar rotina</string>
+    <string name="uri_routine_confirm_steps_header">Etapas (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origem: %1$s</string>
+    <string name="uri_routine_confirm_title">Executar rotina?</string>
+    <string name="uri_routine_confirm_unknown_body">Nenhuma rotina salva corresponde a \"%1$s\" (origem: %2$s).</string>
     <string name="voice_action_busy_calling">Conectando chamada de voz…</string>
     <string name="voice_action_busy_moderating">Atualizando moderação de voz…</string>
     <string name="voice_action_busy_switching">Atualizando canal de voz…</string>

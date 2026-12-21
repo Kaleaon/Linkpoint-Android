@@ -1722,6 +1722,12 @@
     <string name="uri_parcel_inspector_no_description">无所描述.</string>
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
+    <string name="uri_routine_confirm_body">运行由 %1$s 触发的此例程前请先确认：</string>
+    <string name="uri_routine_confirm_run">运行例程</string>
+    <string name="uri_routine_confirm_steps_header">步骤 (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">来源：%1$s</string>
+    <string name="uri_routine_confirm_title">运行例程？</string>
+    <string name="uri_routine_confirm_unknown_body">没有与\"%1$s\"匹配的已保存例程（来源：%2$s）。</string>
     <string name="voice_action_busy_calling">正在连接语音通话…</string>
     <string name="voice_action_busy_moderating">正在更新语音管理状态…</string>
     <string name="voice_action_busy_switching">正在更新语音频道…</string>

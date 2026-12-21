@@ -1294,8 +1294,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">by %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Collapse bottom cockpit</string>
     <string name="shell_root_collapse_side_cockpit">Collapse side cockpit</string>
-    <string name="shell_side_pane_hide">Hide side pane</string>
-    <string name="shell_side_pane_show">Show side pane</string>
     <string name="shell_root_confirm_logout_message">Disconnect from the current Second Life / OpenSim session and return to the login screen?</string>
     <string name="shell_root_confirm_logout_title">Log Out?</string>
     <string name="shell_root_connecting">Connecting…</string>
@@ -1350,6 +1348,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
+    <string name="shell_side_pane_hide">Hide side pane</string>
+    <string name="shell_side_pane_show">Show side pane</string>
     <string name="shell_skin_switch_metro_off">Off</string>
     <string name="shell_skin_switch_metro_on">On</string>
     <string name="shell_skin_switch_off">OFF</string>
