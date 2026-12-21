@@ -534,6 +534,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">PAUSIERT</string>
     <string name="parcel_audio_bar_badge_stopped">GESTOPPT</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Rhythmus-Haptik für Musik umschalten</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Rhythmus-Haptik aus</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Rhythmus-Haptik ein</string>
     <string name="parcel_audio_bar_collapse_cd">Parzellen-Musiksteuerung einklappen</string>
     <string name="parcel_audio_bar_collapsed_state">Eingeklappt</string>
     <string name="parcel_audio_bar_error_fallback">Stream-Fehler. Zum erneuten Verbinden antippen.</string>

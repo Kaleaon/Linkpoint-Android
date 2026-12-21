@@ -1591,6 +1591,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Скрывает голову, глаза и прикрепления области головы, оставляя тело и предметы в руках видимыми.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Отображает всё тело аватара и все прикрепления в режиме от первого лица.</string>
     <string name="settings_mouselook_self_visibility_title">Видимость аватара от первого лица</string>
+    <string name="settings_music_beat_haptics_intensity_label">Интенсивность вибрации в ритм</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Регулирует силу ритмичных басовых импульсов на телефоне или Bluetooth-геймпаде</string>
+    <string name="settings_music_beat_haptics_summary_off">Выключено — музыкальный поток участка не вызывает ритмичную вибрацию</string>
+    <string name="settings_music_beat_haptics_summary_on">Включено — басовые импульсы музыки участка ощущаются на телефоне или геймпаде в активном окне</string>
+    <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_notifications_allow_button">Разрешить уведомления</string>

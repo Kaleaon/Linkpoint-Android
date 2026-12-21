@@ -184,6 +184,8 @@ internal class ViewerHostSettingsBackupController(
         host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
         host.worldHapticsIntensity.value = prefs.worldHapticsIntensity
         host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
+        host.musicBeatHapticsEnabled.value = prefs.musicBeatHapticsEnabled
+        host.musicBeatHapticsIntensity.value = prefs.musicBeatHapticsIntensity
         if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
             host.worldHaptics.cancelAll()
         }

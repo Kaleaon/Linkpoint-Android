@@ -227,6 +227,7 @@ import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
+import app.linkpoint.viewer.audio.ParcelAudioBeatProcessor
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
@@ -351,6 +352,7 @@ import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
+import app.linkpoint.viewer.ui.components.WorldHapticEvent
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.ui.formatStatusLocalized
@@ -1068,6 +1070,9 @@ class ViewerHost(
     @Volatile
     private var griefPanicShieldControllerRef: GriefPanicShieldController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
+
+    @Volatile
+    private var worldHapticsRef: WorldHapticEngine? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     private var chatTranslationControllerRef: ChatTranslationController? = null
@@ -1789,6 +1794,13 @@ class ViewerHost(
     private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
     private val parcelAudioAutoReconnectActive = MutableStateFlow(false)
 
+    private val parcelAudioBeatProcessor = ParcelAudioBeatProcessor(
+        isAnalysisEnabled = { worldHapticsRef?.isMusicBeatDispatchAllowed() == true },
+        onBeatDetected = { strength ->
+            val _ = worldHapticsRef?.dispatch(WorldHapticEvent.MusicBeatPulse(strength = strength))
+        },
+    )
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1802,6 +1814,12 @@ class ViewerHost(
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
         autoReconnectActive = parcelAudioAutoReconnectActive,
+        musicBeatProcessor = parcelAudioBeatProcessor,
+        onMusicPlaybackInactive = {
+            if (prefs.musicBeatHapticsEnabled) {
+                worldHapticsRef?.cancelAll()
+            }
+        },
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -3951,6 +3969,12 @@ class ViewerHost(
     /** Quiet mode immediately silences world event vibrations without disabling UI touch haptics. */
     val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
 
+    /** Opt-in beat-reactive haptics driven by decoded parcel music PCM bass onsets. */
+    val musicBeatHapticsEnabled = MutableStateFlow(prefs.musicBeatHapticsEnabled)
+
+    /** Intensity multiplier (`0.0f..1.0f`) for beat-reactive parcel music haptics. */
+    val musicBeatHapticsIntensity = MutableStateFlow(prefs.musicBeatHapticsIntensity)
+
     /** Unified world-event haptic engine (phone LRA composition/waveform + dual-motor gamepad rumble). */
     val worldHaptics: WorldHapticEngine = WorldHapticEngine(
         backend = AndroidWorldHapticBackend(app),
@@ -3961,12 +3985,21 @@ class ViewerHost(
                 gamepadRumbleEnabled = gamepadRumbleEnabled.value,
                 intensityScale = worldHapticsIntensity.value,
                 quietMode = worldHapticsQuietMode.value,
+                musicBeatHapticsEnabled = musicBeatHapticsEnabled.value,
+                musicBeatHapticsIntensity = musicBeatHapticsIntensity.value,
             )
         },
         doNotDisturbProvider = { session.doNotDisturb.value },
         activeGamepadIdProvider = { worldInput.activeGamepadIdForHaptics() },
         isAppInForeground = { appInForeground.value },
-    )
+        batterySaverProvider = {
+            batterySaverEnabled.value || displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode
+        },
+        thermalThrottlingProvider = {
+            val ps = displayPowerMonitor.telemetry.value.powerState
+            ps.isThermalProtectionActive || ps.isSevereThermal
+        },
+    ).also { worldHapticsRef = it }
 
     private val worldHapticSessionBridge = WorldHapticSessionBridge(
         scope = scope,
@@ -4805,6 +4838,18 @@ class ViewerHost(
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
+            }
+        }
+        scope.launch {
+            var wasPowerOrThermalConstrained = false
+            displayPowerMonitor.telemetry.collect { telemetry ->
+                val ps = telemetry.powerState
+                val constrained = ps.osPowerSaveMode || ps.appBatterySaver ||
+                    ps.isThermalProtectionActive || ps.isSevereThermal
+                if (constrained && !wasPowerOrThermalConstrained && musicBeatHapticsEnabled.value) {
+                    worldHaptics.cancelAll()
+                }
+                wasPowerOrThermalConstrained = constrained
             }
         }
         scope.launch {
@@ -9947,6 +9992,9 @@ class ViewerHost(
         prefs.batterySaverEnabled = on
         batterySaverEnabled.value = on
         displayPowerMonitor.updateAppBatterySaver(on)
+        if (on && musicBeatHapticsEnabled.value) {
+            worldHaptics.cancelAll()
+        }
     }
 
     fun setVSyncMode(mode: VSyncMode) {
@@ -12116,6 +12164,19 @@ class ViewerHost(
         prefs.worldHapticsQuietMode = enabled
         worldHapticsQuietMode.value = enabled
         if (enabled) worldHaptics.cancelAll()
+    }
+
+    fun setMusicBeatHapticsEnabled(enabled: Boolean) {
+        prefs.musicBeatHapticsEnabled = enabled
+        musicBeatHapticsEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setMusicBeatHapticsIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.musicBeatHapticsIntensity = clamped
+        musicBeatHapticsIntensity.value = clamped
+        if (clamped <= 0f) worldHaptics.cancelAll()
     }
 
     fun setReduceMotionEnabled(enabled: Boolean) {
