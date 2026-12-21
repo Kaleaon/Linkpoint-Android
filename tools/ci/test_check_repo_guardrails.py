@@ -1187,6 +1187,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "      - name: Set up Android SDK 37\n"
                 "        id: android-sdk\n"
                 "        uses: ./.github/actions/setup-android-sdk\n"
+                "        with:\n"
+                "          include-ndk: false\n"
                 "\n"
                 "      - name: Compute version for this publish\n"
                 "        id: version\n"
@@ -3899,6 +3901,45 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug", result.stderr)
+
+    def test_fails_when_setup_android_sdk_cache_key_is_unexpected(self) -> None:
+        cases = (
+            (
+                "full_key_stale_v2",
+                "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2",
+            ),
+            (
+                "base_key_stale_v2",
+                "key: android-sdk-linux-37.0-37.0.0-v3",
+                "key: android-sdk-linux-37.0-37.0.0-v2",
+            ),
+        )
+        for case_name, target, replacement in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+                content = action_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                action_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Android SDK 37 cache key must be one of", result.stderr)
+
+    def test_fails_when_setup_android_sdk_cache_key_is_missing_or_duplicated(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+        content = action_path.read_text(encoding="utf-8")
+        target = "key: android-sdk-linux-37.0-37.0.0-v3"
+        replacement = "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3"
+        self.assertIn(target, content)
+        action_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing expected Android SDK 37 cache key(s)", result.stderr)
+        self.assertIn("duplicate Android SDK 37 cache key(s)", result.stderr)
 
 
 class _SynchronizedTestResult:
