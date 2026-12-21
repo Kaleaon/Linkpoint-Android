@@ -3808,18 +3808,22 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
-                    val nextFly = !host.session.isFlying.value
-                    host.session.setFlying(nextFly)
-                    if (!nextFly) {
-                        upStepJob?.cancel()
-                        stepUp = 0
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextFly = !host.session.isFlying.value
+                        host.session.setFlying(nextFly)
+                        if (!nextFly) {
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        }
                     }
                 }
 
                 WorldAction.TOGGLE_RUN -> {
-                    val nextRun = !host.session.alwaysRun.value
-                    if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
-                        host.session.setAlwaysRun(nextRun)
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextRun = !host.session.alwaysRun.value
+                        if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
+                            host.session.setAlwaysRun(nextRun)
+                        }
                     }
                 }
 
@@ -5621,6 +5625,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                             Box {
                                 WorldMovementPadOverlay(
                                     host = host,
+                                    isConnected = isConnected,
                                     bottomSlots = bottomSlots,
                                     extraHudPadH = extraHudPadH,
                                     trailingDrawerClearance = trailingDrawerClearance,
@@ -7250,6 +7255,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
 @Composable
 private fun BoxScope.WorldMovementPadOverlay(
     host: ViewerHost,
+    isConnected: Boolean,
     bottomSlots: WorldHudBottomSlots,
     extraHudPadH: Dp,
     trailingDrawerClearance: Dp,
@@ -7386,12 +7392,15 @@ private fun BoxScope.WorldMovementPadOverlay(
                 val alwaysRunButton: @Composable () -> Unit = {
                     AlwaysRunToggleButton(
                         alwaysRun = alwaysRun,
-                        enabled = rlvaCanAlwaysRun,
+                        enabled = isConnected && rlvaCanAlwaysRun,
+                        rlvaLocked = !rlvaCanAlwaysRun,
                         buttonSize = movementButtonSize,
                         onToggle = {
-                            val nextRun = !alwaysRun
-                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                            host.session.setAlwaysRun(nextRun)
+                            if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                val nextRun = !alwaysRun
+                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                host.session.setAlwaysRun(nextRun)
+                            }
                         },
                     )
                 }
@@ -7596,12 +7605,15 @@ private fun BoxScope.WorldMovementPadOverlay(
                                 )
                                 AlwaysRunToggleButton(
                                     alwaysRun = alwaysRun,
-                                    enabled = rlvaCanAlwaysRun,
+                                    enabled = isConnected && rlvaCanAlwaysRun,
+                                    rlvaLocked = !rlvaCanAlwaysRun,
                                     buttonSize = dpadButtonSize,
                                     onToggle = {
-                                        val nextRun = !alwaysRun
-                                        LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                                        host.session.setAlwaysRun(nextRun)
+                                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                            val nextRun = !alwaysRun
+                                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                            host.session.setAlwaysRun(nextRun)
+                                        }
                                     },
                                 )
                                 DirectionalPadButton(
@@ -8573,11 +8585,12 @@ private fun VerticalMovementButton(
 }
 
 @Composable
-private fun AlwaysRunToggleButton(
+internal fun AlwaysRunToggleButton(
     alwaysRun: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    rlvaLocked: Boolean = false,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -8586,7 +8599,7 @@ private fun AlwaysRunToggleButton(
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
         when {
-            !enabled -> R.string.world_always_run_state_locked
+            rlvaLocked -> R.string.world_always_run_state_locked
             alwaysRun -> R.string.world_always_run_state_on
             else -> R.string.world_always_run_state_off
         },
@@ -8623,7 +8636,7 @@ private fun AlwaysRunToggleButton(
                 imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
                 contentDescription = stringResource(
                     when {
-                        !enabled -> R.string.world_always_run_locked_cd
+                        rlvaLocked -> R.string.world_always_run_locked_cd
                         alwaysRun -> R.string.world_always_run_on_cd
                         else -> R.string.world_always_run_off_cd
                     },
@@ -8631,14 +8644,15 @@ private fun AlwaysRunToggleButton(
                 modifier = Modifier.size(22.dp),
             )
         }
-        if (!enabled) {
+        if (rlvaLocked) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
                     .background(cs.surfaceContainerHigh, look.badgeShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape),
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape)
+                    .testTag("world_always_run_rlva_lock_badge"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Lock,

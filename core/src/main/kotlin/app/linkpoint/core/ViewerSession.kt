@@ -34732,6 +34732,7 @@ class ViewerSession(
      * simulator confirms the transition.
      */
     fun setFlying(enabled: Boolean) {
+        if (_state.value != ConnectionState.CONNECTED) return
         if (enabled && _isSeated.value) {
             _notices.tryEmit(
                 ViewerNotice.Error(
