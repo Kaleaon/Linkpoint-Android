@@ -10,8 +10,8 @@ import android.hardware.SensorManager
 import android.view.Surface
 import androidx.annotation.StringRes
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.viewer.R
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.getPackageInfoCompat
 import app.linkpoint.viewer.queryIntentServicesCompat
 import app.linkpoint.viewer.resolveActiveDisplayRotation
@@ -250,6 +250,7 @@ class OpenXrSessionManager internal constructor(
                 } else {
                     XrRuntimeKind.STEREO_SIDE_BY_SIDE
                 }
+
                 detectedPkg.contains("oculus", true) || detectedPkg.contains("meta", true) -> XrRuntimeKind.META
                 detectedPkg.contains("google", true) || detectedPkg.contains("android.xr", true) -> XrRuntimeKind.ANDROID_XR
                 detectedPkg.contains("pico", true) -> XrRuntimeKind.PICO

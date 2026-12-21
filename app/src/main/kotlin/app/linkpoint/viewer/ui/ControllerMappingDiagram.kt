@@ -248,11 +248,12 @@ internal object ControllerMappingAccessibility {
         localizedPulled: String? = null,
         localizedBound: String = "Bound",
         localizedUnbound: String = "Unbound",
+        localizedPulledFormat: (Int) -> String = { percent -> "Pulled $percent%" },
     ): String = buildList {
         if (selected) add(localizedSelected)
         if (pressed) add(localizedPressed)
         val pullPercent = quantizePercent10(analogPull)
-        if (pullPercent > 0) add(localizedPulled ?: "Pulled $pullPercent%")
+        if (pullPercent > 0) add(localizedPulled ?: localizedPulledFormat(pullPercent))
         add(if (isBound) localizedBound else localizedUnbound)
     }.joinToString(", ")
 
@@ -1295,13 +1296,16 @@ fun AssignGamepadButtonDialog(
                     val existingNote = when {
                         action == currentAction -> stringResource(
                             R.string.settings_controller_mapping_currently_bound,
+                            R.string.settings_controller_mapping_currently_bound,
                             buttonSpec.shortGlyph,
                         )
+
                         existingButton != 0 -> stringResource(
                             R.string.settings_controller_mapping_currently_on_reassign,
                             catLabel,
                             KeyChord.gamepadButtonLabel(existingButton),
                         )
+
                         else -> stringResource(
                             R.string.settings_controller_mapping_category_unbound,
                             catLabel,
