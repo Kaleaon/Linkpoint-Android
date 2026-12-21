@@ -1,0 +1,353 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Behavioral Robolectric Compose UI tests verifying the full-bleed portrait map HUD overlays,
+ * non-overlapping adaptive zoom stack on short viewports (300dp and 360dp height), floating search
+ * suggestions + IME submit, persistent Teleport + Bookmark footer, conditional directional pan
+ * bar, and compact floating MiniMapView overlay.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", application = TestLinkpointApp::class)
+class MapPortraitFullBleedComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun assertPortraitHudFitsWithoutOverlap(
+        viewportWidth: Dp,
+        viewportHeight: Dp,
+    ) {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .size(width = viewportWidth, height = viewportHeight)
+                        .testTag("portrait_root"),
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("world_map_canvas"),
+                    ) {
+                        val zoomLayout = MapScreenAccessibility.resolveZoomStackLayout(
+                            availableCanvasHeightDp = maxHeight.value,
+                            reservedBottomDp = 68f,
+                        )
+                        val searchEndInset = when (zoomLayout) {
+                            MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> 64.dp
+                            MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 -> 112.dp
+                            MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> 8.dp
+                        }
+                        val searchTopInset = when (zoomLayout) {
+                            MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> 62.dp
+                            else -> 8.dp
+                        }
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .fillMaxWidth()
+                                .padding(top = searchTopInset, start = 8.dp, end = searchEndInset),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            WorldMapFloatingSearchBar(
+                                destination = "Ahern",
+                                onDestinationChange = {},
+                                parsedDestination = SlurlParser.parse("Ahern"),
+                                isConnected = true,
+                                isSearching = false,
+                                onFind = {},
+                                onImeSearch = {},
+                            )
+                        }
+                        WorldMapAdaptiveZoomStack(
+                            layout = zoomLayout,
+                            showLegendSheet = false,
+                            onZoomIn = {},
+                            onZoomOut = {},
+                            onRecenter = {},
+                            onToggleLegend = {},
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp),
+                        )
+                    }
+                    MapPortraitActionFooter(
+                        isConnected = true,
+                        canTeleport = true,
+                        onTeleport = {},
+                        onBookmark = {},
+                    )
+                }
+            }
+        }
+
+        val canvasBounds = composeRule.onNodeWithTag("world_map_canvas").getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("map_floating_search_bar").getUnclippedBoundsInRoot()
+        val zoomBounds = composeRule.onNodeWithTag("map_zoom_stack").getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("map_portrait_footer").getUnclippedBoundsInRoot()
+        val teleportBounds = composeRule.onNodeWithTag("map_teleport_button").getUnclippedBoundsInRoot()
+        val bookmarkBounds = composeRule.onNodeWithTag("map_create_landmark_button").getUnclippedBoundsInRoot()
+
+        // Canvas fills all space above the pinned footer
+        assertTrue(
+            "Canvas (${canvasBounds.height}) must fill height above footer (${footerBounds.height})",
+            canvasBounds.bottom <= footerBounds.top + 0.5.dp,
+        )
+        // Floating search bar sits clear of the top-right zoom stack
+        assertTrue(
+            "Search right (${searchBounds.right}) must not overlap zoom stack left (${zoomBounds.left})",
+            searchBounds.right <= zoomBounds.left + 0.5.dp || searchBounds.top >= zoomBounds.bottom - 0.5.dp,
+        )
+        // Zoom stack stays strictly within canvas vertical and horizontal bounds
+        assertTrue(
+            "Zoom stack bottom (${zoomBounds.bottom}) must fit within canvas (${canvasBounds.bottom})",
+            zoomBounds.bottom <= canvasBounds.bottom + 0.5.dp,
+        )
+        assertTrue(
+            "Zoom stack right (${zoomBounds.right}) must fit within viewport ($viewportWidth)",
+            zoomBounds.right <= viewportWidth + 0.5.dp,
+        )
+        // All interactive targets preserve 48dp minimum touch targets
+        for (tag in listOf("map_zoom_in", "map_zoom_out", "map_recenter", "map_legend_button", "map_find_button")) {
+            val b = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("$tag width (${b.width}) must be >= 48.dp", b.width >= 48.dp)
+            assertTrue("$tag height (${b.height}) must be >= 48.dp", b.height >= 48.dp)
+        }
+        assertTrue("Teleport button height (${teleportBounds.height}) must be >= 48.dp", teleportBounds.height >= 48.dp)
+        assertTrue("Bookmark button height (${bookmarkBounds.height}) must be >= 48.dp", bookmarkBounds.height >= 48.dp)
+        assertTrue("Footer bottom (${footerBounds.bottom}) must fit within $viewportHeight", footerBounds.bottom <= viewportHeight + 0.5.dp)
+    }
+
+    @Test
+    fun shortPortrait300DpFitsFloatingSearchAdaptiveZoomAndPinnedFooterWithoutOverlap() {
+        assertPortraitHudFitsWithoutOverlap(viewportWidth = 400.dp, viewportHeight = 300.dp)
+    }
+
+    @Test
+    fun compactPortrait360DpFitsFloatingSearchAdaptiveZoomAndPinnedFooterWithoutOverlap() {
+        assertPortraitHudFitsWithoutOverlap(viewportWidth = 400.dp, viewportHeight = 360.dp)
+    }
+
+    @Test
+    fun floatingSearchSuggestionsSelectRegionOnTapAndImeSubmit() {
+        val sampleResults = listOf(
+            MapBlockInfo(1000, 1000, "Ahern", access = 13, regionFlags = 0L, waterHeight = 20, agents = 5, mapImageId = Messages.NULL_UUID),
+            MapBlockInfo(1001, 1000, "Morris", access = 21, regionFlags = 0L, waterHeight = 20, agents = 2, mapImageId = Messages.NULL_UUID),
+        )
+        var query by mutableStateOf("")
+        var selectedRegion: String? = null
+        var imeSubmittedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                    WorldMapFloatingSearchBar(
+                        destination = query,
+                        onDestinationChange = { query = it },
+                        parsedDestination = SlurlParser.parse(query),
+                        isConnected = true,
+                        isSearching = false,
+                        onFind = {},
+                        onImeSearch = { imeSubmittedCount++ },
+                    )
+                    WorldMapFloatingSearchResultsOverlay(
+                        isSearching = false,
+                        searchError = null,
+                        searchResults = if (query.isNotBlank()) sampleResults else emptyList(),
+                        lastSearchQuery = query.takeIf { it.isNotBlank() },
+                        selectedTarget = null,
+                        onSelectResult = { block ->
+                            selectedRegion = block.name
+                            query = "${block.name}/128/128/30"
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("map_destination_input").performTextInput("Ah")
+        val _ = composeRule.onNodeWithTag("map_search_results_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_search_result_1001_1000").performClick()
+        assertEquals("Morris", selectedRegion)
+
+        composeRule.onNodeWithTag("map_destination_input").performImeAction()
+        assertEquals(1, imeSubmittedCount)
+    }
+
+    @Test
+    fun directionalPanBarPreserves48DpTargetsAndFiresCallbacks() {
+        var west = 0
+        var north = 0
+        var south = 0
+        var east = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                WorldMapDirectionalPanBar(
+                    onPanWest = { west++ },
+                    onPanNorth = { north++ },
+                    onPanSouth = { south++ },
+                    onPanEast = { east++ },
+                )
+            }
+        }
+
+        for (tag in listOf("map_pan_west", "map_pan_north", "map_pan_south", "map_pan_east")) {
+            val b = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("$tag width (${b.width}) must be >= 48.dp", b.width >= 48.dp)
+            assertTrue("$tag height (${b.height}) must be >= 48.dp", b.height >= 48.dp)
+            val _ = composeRule.onNodeWithTag(tag).performClick()
+        }
+        assertEquals(1, west)
+        assertEquals(1, north)
+        assertEquals(1, south)
+        assertEquals(1, east)
+    }
+
+    @Test
+    fun miniMapRendersAsCompactOverlayCardLeavingMapCanvasVisible() {
+        val region = RegionInfo(
+            name = "Ahern",
+            access = 13,
+            handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+        )
+        val agentPos = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 30f))
+        val nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Box(modifier = Modifier.size(width = 390.dp, height = 720.dp)) {
+                    Box(modifier = Modifier.fillMaxSize().testTag("underlying_world_map"))
+                    MiniMapView(
+                        availW = 390.dp,
+                        region = region,
+                        mapServerUrl = null,
+                        localTerrainTile = null,
+                        agentPositionFlow = agentPos,
+                        nearbyFlow = nearby,
+                        snack = remember { SnackbarHostState() },
+                        onRecenter = {},
+                        onTeleportHome = {},
+                        onBookmark = {},
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        val mapBounds = composeRule.onNodeWithTag("underlying_world_map").getUnclippedBoundsInRoot()
+        val miniBounds = composeRule.onNodeWithTag("map_mini_view").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
+
+        assertTrue(
+            "MiniMap overlay height (${miniBounds.height}) must leave underlying map canvas (${mapBounds.height}) visible",
+            miniBounds.height < mapBounds.height - 120.dp,
+        )
+        assertTrue(
+            "MiniMap overlay width (${miniBounds.width}) must stay compact (<= 320.dp)",
+            miniBounds.width <= 321.dp,
+        )
+    }
+
+    @Test
+    fun inspectorPeekHandleMeets48DpTargetAndTogglesExpandedState() {
+        val region = RegionInfo(
+            name = "Ahern",
+            access = 13,
+            handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+        )
+        val agentPos = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 30f))
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                MapInspectorPeekHandle(
+                    headerTitle = "Ahern",
+                    selectedTarget = null,
+                    region = region,
+                    agentPositionFlow = agentPos,
+                    resolvedX = 128f,
+                    resolvedY = 128f,
+                    resolvedZ = 30f,
+                    isExpanded = expanded,
+                    onExpandedChange = { expanded = it },
+                )
+            }
+        }
+
+        val handleBounds = composeRule.onNodeWithTag("map_inspector_handle").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Inspector peek handle height (${handleBounds.height}) must be >= 48.dp",
+            handleBounds.height >= 48.dp,
+        )
+        assertEquals(false, expanded)
+        val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
+        assertEquals(true, expanded)
+        val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
+        assertEquals(false, expanded)
+    }
+}

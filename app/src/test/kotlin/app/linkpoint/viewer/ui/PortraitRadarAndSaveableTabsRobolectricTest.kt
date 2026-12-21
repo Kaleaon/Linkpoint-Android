@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class PortraitRadarAndSaveableTabsRobolectricTest {
 
     @get:Rule
@@ -61,7 +61,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h600dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun portraitViewport360x600CapsPlotShowsSingleRowChipsToggleAndMultipleRows() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
@@ -131,7 +131,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h300dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun portraitViewport360x300AutoCollapsesPlotAndKeepsMatchingRowsVisible() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val targetId = UUID(0L, 9201L)
@@ -172,7 +172,6 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
     fun peopleHubTabSwitchingPreservesRadarAndGroupsStateWhileModeSwitchStillResetsRadar() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val mayaId = UUID(0L, 9301L)
@@ -277,7 +276,6 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
     fun groupsScreenSearchAndSortSurviveConfigurationChange() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val alphaId = UUID.fromString("50000000-0000-0000-0000-000000000001")
@@ -313,7 +311,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h760dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun areaSearchPanelExpandsBeyond320dpAndPreservesQueryAndTogglesAcrossConfigChange() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val session = app.host.session

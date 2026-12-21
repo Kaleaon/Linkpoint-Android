@@ -6,8 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineRunner
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TriggerSource
 
 /**
  * Typed `@StringRes` mappings for [BuiltInRoutines] names, summaries, and step labels.
@@ -117,6 +120,80 @@ object LocalizedQuickRoutines {
     fun localizedSummary(context: Context, routine: QuickRoutine): String {
         val res = if (routine.isBuiltIn) summaryResOrNull(routine.id) else null
         return if (res != null) context.getString(res) else routine.summary
+    }
+
+    fun localizedSummary(context: Context, routineId: String, fallbackSummary: String): String {
+        val res = summaryResOrNull(routineId)
+        return if (res != null) context.getString(res) else fallbackSummary
+    }
+
+    fun localizedTriggerSource(context: Context, source: TriggerSource): String = when (source) {
+        TriggerSource.Uri -> context.getString(R.string.quick_routine_trigger_source_uri)
+
+        TriggerSource.Nfc -> context.getString(R.string.quick_routine_trigger_source_nfc)
+
+        is TriggerSource.Qr -> {
+            val cleanTitle = source.title?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanTitle != null) {
+                context.getString(R.string.visual_lens_qr_source_with_title, cleanTitle)
+            } else {
+                context.getString(R.string.visual_lens_qr_source)
+            }
+        }
+
+        is TriggerSource.Custom -> source.label.trim().ifEmpty {
+            context.getString(R.string.quick_routine_trigger_source_uri)
+        }
+    }
+
+    fun localizedStepLabelByIndex(
+        context: Context,
+        routineId: String,
+        zeroBasedStepIndex: Int,
+        fallbackLabel: String,
+    ): String {
+        val res = stepLabelResOrNull(routineId, zeroBasedStepIndex)
+        return if (res != null) context.getString(res) else fallbackLabel
+    }
+
+    fun localizedCompletedSummary(
+        context: Context,
+        status: QuickRoutineStatus.Completed,
+        localizedRoutineName: String,
+    ): String {
+        val defaultEnglishSummary = "${status.routineName} complete (${status.stepsExecuted} steps)"
+        return if (status.summary.isBlank() || status.summary == defaultEnglishSummary) {
+            context.resources.getQuantityString(
+                R.plurals.quick_routine_status_completed,
+                status.stepsExecuted,
+                localizedRoutineName,
+                status.stepsExecuted,
+            )
+        } else {
+            status.summary
+        }
+    }
+
+    fun localizedCancelledReason(
+        context: Context,
+        reason: String,
+    ): String = when (reason) {
+        QuickRoutineRunner.DEFAULT_STOP_REASON -> context.getString(R.string.quick_routine_status_stopped_by_user)
+        QuickRoutineRunner.KILL_SWITCH_REASON -> context.getString(R.string.quick_routine_status_halted_by_kill_switch)
+        else -> reason
+    }
+
+    fun localizedFailedErrorMessage(
+        context: Context,
+        status: QuickRoutineStatus.Failed,
+    ): String {
+        val blockedEnglishMessage =
+            "Blocked: Quick Routines cannot execute world-building or restricted tool '${status.failedToolName}'."
+        return if (status.errorMessage == blockedEnglishMessage) {
+            context.getString(R.string.quick_routine_status_blocked_tool, status.failedToolName)
+        } else {
+            status.errorMessage
+        }
     }
 
     fun localizedStepLabel(
