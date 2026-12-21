@@ -88,6 +88,7 @@ import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -1523,7 +1524,10 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = {
+                                    val status = routinePresenceStatusOrNull(opt)
+                                    Text(status?.localizedShortLabel() ?: stringResource(routinePresenceLabelRes(opt)))
+                                },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1538,7 +1542,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineCameraPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1553,7 +1557,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineWeatherPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1568,7 +1572,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineGraphicsPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1883,20 +1887,7 @@ private fun RoutineEepPresetSelector(
             ThemedChip(
                 selected = selectedPreset.equals(opt, ignoreCase = true),
                 onClick = { onSelectPreset(opt) },
-                label = {
-                    Text(
-                        stringResource(
-                            when (opt) {
-                                "Region" -> R.string.world_quick_prefs_sky_preset_region
-                                "Sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
-                                "Midday" -> R.string.world_quick_prefs_sky_preset_midday
-                                "Sunset" -> R.string.world_quick_prefs_sky_preset_sunset
-                                "Midnight" -> R.string.world_quick_prefs_sky_preset_midnight
-                                else -> R.string.world_quick_prefs_sky_preset_region
-                            },
-                        ),
-                    )
-                },
+                label = { Text(stringResource(skyPresetLabelRes(opt))) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             )
         }

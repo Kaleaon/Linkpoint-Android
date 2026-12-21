@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">ルーチンを編集</string>
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
+    <string name="automation_camera_preset_reset">リセット</string>
     <string name="automation_cancel_button">キャンセル</string>
     <string name="automation_cancel_edit_button">編集をキャンセル</string>
     <string name="automation_cooldown_section_title">クールダウン時間</string>
@@ -2724,6 +2725,7 @@
     <string name="world_quick_prefs_property_lines">区画境界線</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">空とライティング</string>
+    <string name="world_quick_prefs_sky_preset_custom">カスタム</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">ゴールデンアワー</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">真夜中</string>
