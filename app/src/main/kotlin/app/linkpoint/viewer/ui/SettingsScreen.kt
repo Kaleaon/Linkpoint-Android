@@ -2224,6 +2224,9 @@ private fun SettingsChatCommandAndAutoReplaceSection(
     buttonShape: androidx.compose.ui.graphics.Shape,
 ) {
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val chatAllowMuPose by host.chatAllowMuPose.collectAsStateWithLifecycle()
+    val chatAutoCloseOoc by host.chatAutoCloseOoc.collectAsStateWithLifecycle()
+    val chatAutoSplitLongMessages by host.chatAutoSplitLongMessages.collectAsStateWithLifecycle()
     val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
     val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
     var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
@@ -2241,6 +2244,48 @@ private fun SettingsChatCommandAndAutoReplaceSection(
         checked = chatBarCommandLineEnabled,
         onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
         modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_allow_mu_pose_title),
+        summary =
+        stringResource(
+            if (chatAllowMuPose) {
+                R.string.settings_chat_allow_mu_pose_summary_on
+            } else {
+                R.string.settings_chat_allow_mu_pose_summary_off
+            },
+        ),
+        checked = chatAllowMuPose,
+        onCheckedChange = { enabled -> host.setChatAllowMuPose(enabled) },
+        modifier = Modifier.testTag("settings_chat_allow_mu_pose_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_auto_close_ooc_title),
+        summary =
+        stringResource(
+            if (chatAutoCloseOoc) {
+                R.string.settings_chat_auto_close_ooc_summary_on
+            } else {
+                R.string.settings_chat_auto_close_ooc_summary_off
+            },
+        ),
+        checked = chatAutoCloseOoc,
+        onCheckedChange = { enabled -> host.setChatAutoCloseOoc(enabled) },
+        modifier = Modifier.testTag("settings_chat_auto_close_ooc_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_auto_split_long_messages_title),
+        summary =
+        stringResource(
+            if (chatAutoSplitLongMessages) {
+                R.string.settings_chat_auto_split_long_messages_summary_on
+            } else {
+                R.string.settings_chat_auto_split_long_messages_summary_off
+            },
+        ),
+        checked = chatAutoSplitLongMessages,
+        onCheckedChange = { enabled -> host.setChatAutoSplitLongMessages(enabled) },
+        modifier = Modifier.testTag("settings_chat_auto_split_long_messages_toggle"),
     )
     ThemedSwitchRow(
         title = stringResource(R.string.settings_chat_auto_replace_title),

@@ -40,6 +40,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
+import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
@@ -1429,6 +1430,11 @@ class ViewerHost(
         maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
         maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
         presenceNoticeFormatter = AndroidPresenceNoticeFormatter(app),
+        initialChatOutboundOptions = ChatOutboundOptions(
+            allowMuPose = prefs.chatAllowMuPose,
+            autoCloseOoc = prefs.chatAutoCloseOoc,
+            autoSplitLongMessages = prefs.chatAutoSplitLongMessages,
+        ),
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2573,6 +2579,15 @@ class ViewerHost(
 
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
+
+    /** Firestorm-compatible MU* pose expansion (`:` / `:'` -> `/me `) toggle (default on). */
+    val chatAllowMuPose = MutableStateFlow(prefs.chatAllowMuPose)
+
+    /** Firestorm-compatible OOC delimiter auto-closing (`((` -> `))`, `[[` -> `]]`) toggle (default on). */
+    val chatAutoCloseOoc = MutableStateFlow(prefs.chatAutoCloseOoc)
+
+    /** Firestorm-compatible 1,023-byte UTF-8 outbound message splitting toggle (default on). */
+    val chatAutoSplitLongMessages = MutableStateFlow(prefs.chatAutoSplitLongMessages)
 
     /** Firestorm-compatible live chat auto-replace toggle (default off). */
     val chatAutoReplaceEnabled = MutableStateFlow(prefs.chatAutoReplaceEnabled)
@@ -9932,6 +9947,34 @@ class ViewerHost(
     fun setChatBarCommandLineEnabled(on: Boolean) {
         prefs.chatBarCommandLineEnabled = on
         chatBarCommandLineEnabled.value = on
+    }
+
+    fun setChatAllowMuPose(on: Boolean) {
+        prefs.chatAllowMuPose = on
+        chatAllowMuPose.value = on
+        syncChatOutboundOptionsToSession()
+    }
+
+    fun setChatAutoCloseOoc(on: Boolean) {
+        prefs.chatAutoCloseOoc = on
+        chatAutoCloseOoc.value = on
+        syncChatOutboundOptionsToSession()
+    }
+
+    fun setChatAutoSplitLongMessages(on: Boolean) {
+        prefs.chatAutoSplitLongMessages = on
+        chatAutoSplitLongMessages.value = on
+        syncChatOutboundOptionsToSession()
+    }
+
+    internal fun syncChatOutboundOptionsToSession() {
+        session.updateChatOutboundOptions(
+            ChatOutboundOptions(
+                allowMuPose = chatAllowMuPose.value,
+                autoCloseOoc = chatAutoCloseOoc.value,
+                autoSplitLongMessages = chatAutoSplitLongMessages.value,
+            ),
+        )
     }
 
     fun setChatAutoReplaceEnabled(on: Boolean) {
