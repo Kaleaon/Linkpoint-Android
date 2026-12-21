@@ -221,7 +221,9 @@ class McpUiAutomationTest {
         }
         assertTrue(caught)
         assertFalse(McpUiAutomation.isSyntheticInputActive)
+    }
 
+    @Test
     fun `resolveMcpActiveWindowRoots filters ineligible windows and preserves bottom-to-top order`() {
         val windows = listOf(
             McpUiWindowDescriptor("activity", attachedToWindow = true, visible = true, widthPx = 1080, heightPx = 2400),
