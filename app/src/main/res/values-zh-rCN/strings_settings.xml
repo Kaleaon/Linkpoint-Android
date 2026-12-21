@@ -1532,6 +1532,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">启用群组访问前，请先为此地块分配一个群组。</string>
     <string name="settings_parcel_admin_allow_group_access_summary">允许地块所属群组的成员无限制进入。</string>
     <string name="settings_parcel_admin_allowed">允许( %1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">已请求将 %1$s 加入允许列表。</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">应用Second Life 修改地平线刷子 以您目前的地平线坐标为中心</string>
     <string name="settings_parcel_admin_apply_brush_here">在此应用 %1$s 刷子</string>
     <string name="settings_parcel_admin_apply_permissions">应用权限</string>
@@ -1555,6 +1556,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">将 %1$s 封禁出此地块</string>
     <string name="settings_parcel_admin_ban_duration_temporary">临时</string>
     <string name="settings_parcel_admin_ban_duration_title">封禁时长</string>
+    <string name="settings_parcel_admin_ban_requested">已请求将居民加入封禁列表。</string>
+    <string name="settings_parcel_admin_ban_requested_named">已请求将 %1$s 加入封禁列表。</string>
     <string name="settings_parcel_admin_ban_resident">禁止居住</string>
     <string name="settings_parcel_admin_banned">被禁(%1$s)</string>
     <string name="settings_parcel_admin_brush_large">大</string>

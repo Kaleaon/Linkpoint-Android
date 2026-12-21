@@ -1658,6 +1658,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">Назначьте группу этому участку перед включением группового доступа.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">Разрешает участникам группы участка вход без ограничений.</string>
     <string name="settings_parcel_admin_allowed">Разрешённые (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">Запрошено добавление %1$s в список разрешённых.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Применяет кисть ландшафта Second Life ModifyLand в текущих координатах вашего аватара.</string>
     <string name="settings_parcel_admin_apply_brush_here">Применить кисть «%1$s» здесь</string>
     <string name="settings_parcel_admin_apply_permissions">Применить права</string>
@@ -1681,6 +1682,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">Забанить %1$s на этом участке</string>
     <string name="settings_parcel_admin_ban_duration_temporary">Временно</string>
     <string name="settings_parcel_admin_ban_duration_title">Длительность бана</string>
+    <string name="settings_parcel_admin_ban_requested">Запрошено добавление жителя в список банов.</string>
+    <string name="settings_parcel_admin_ban_requested_named">Запрошено добавление %1$s в список банов.</string>
     <string name="settings_parcel_admin_ban_resident">Забанить жителя</string>
     <string name="settings_parcel_admin_banned">Забаненные (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">Большая</string>

@@ -1579,6 +1579,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">Assign a group to this parcel before enabling group access.</string>
     <string name="settings_parcel_admin_allow_group_access_summary">Allow members of the parcel\'s group without restrictions.</string>
     <string name="settings_parcel_admin_allowed">Allowed (%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">Requested adding %1$s to Allowed list.</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applies a Second Life ModifyLand terrain brush centered on your avatar\'s current parcel coordinates.</string>
     <string name="settings_parcel_admin_apply_brush_here">Apply %1$s Brush Here</string>
     <string name="settings_parcel_admin_apply_permissions">Apply Permissions</string>
@@ -1602,6 +1603,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">Ban %1$s from this parcel</string>
     <string name="settings_parcel_admin_ban_duration_temporary">Temporary</string>
     <string name="settings_parcel_admin_ban_duration_title">Ban duration</string>
+    <string name="settings_parcel_admin_ban_requested">Requested adding resident to Ban list.</string>
+    <string name="settings_parcel_admin_ban_requested_named">Requested adding %1$s to Ban list.</string>
     <string name="settings_parcel_admin_ban_resident">Ban Resident</string>
     <string name="settings_parcel_admin_banned">Banned (%1$s)</string>
     <string name="settings_parcel_admin_brush_large">Large</string>

@@ -1532,6 +1532,7 @@
     <string name="settings_parcel_admin_allow_group_access_no_group">グループアクセスを有効にする前に、この区画にグループを割り当ててください。</string>
     <string name="settings_parcel_admin_allow_group_access_summary">区画のグループメンバーに制限なく入場を許可します。</string>
     <string name="settings_parcel_admin_allowed">許可される(%1$s)</string>
+    <string name="settings_parcel_admin_allowed_requested_named">%1$s を許可リストに追加するようリクエストしました。</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Second Life ModifyLandの地形ブラシは、アバターの現在のパーセル座標に集中しています。</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$sブラシをここに適用して下さい</string>
     <string name="settings_parcel_admin_apply_permissions">許可申請</string>
@@ -1555,6 +1556,8 @@
     <string name="settings_parcel_admin_ban_duration_subtitle">%1$s をこの区画から禁止</string>
     <string name="settings_parcel_admin_ban_duration_temporary">一時的</string>
     <string name="settings_parcel_admin_ban_duration_title">禁止期間</string>
+    <string name="settings_parcel_admin_ban_requested">居住者をBANリストに追加するようリクエストしました。</string>
+    <string name="settings_parcel_admin_ban_requested_named">%1$s をBANリストに追加するようリクエストしました。</string>
     <string name="settings_parcel_admin_ban_resident">バン・レジデント</string>
     <string name="settings_parcel_admin_banned">禁止(%1$s)</string>
     <string name="settings_parcel_admin_brush_large">大</string>

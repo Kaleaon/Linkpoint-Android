@@ -1820,20 +1820,20 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
         listOf(
-            ParcelFlags.ALLOW_FLY to "Allow Flying",
-            ParcelFlags.ALLOW_TERRAFORM to "Allow Edit Terrain",
-            ParcelFlags.CREATE_OBJECTS to "Allow Anyone to Build",
-            ParcelFlags.CREATE_GROUP_OBJECTS to "Allow Group to Build",
-            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to "Allow Object Entry",
-            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to "Allow Group Object Entry",
-            ParcelFlags.ALLOW_OTHER_SCRIPTS to "Allow Scripts (Everyone)",
-            ParcelFlags.ALLOW_GROUP_SCRIPTS to "Allow Group Scripts",
-            ParcelFlags.ALLOW_LANDMARK to "Allow Creating Landmarks",
-            ParcelFlags.ALLOW_VOICE_CHAT to "Enable Parcel Voice",
-            ParcelFlags.RESTRICT_PUSHOBJECT to "Restrict Push",
-            ParcelFlags.ALLOW_DAMAGE to "Allow Damage (Combat)",
-            ParcelFlags.USE_ACCESS_LIST to "Restrict Access to Allowed List",
-            ParcelFlags.USE_BAN_LIST to "Enforce Ban List",
+            ParcelFlags.ALLOW_FLY to stringResource(R.string.world_parcel_flag_allow_fly),
+            ParcelFlags.ALLOW_TERRAFORM to stringResource(R.string.world_parcel_flag_allow_terraform),
+            ParcelFlags.CREATE_OBJECTS to stringResource(R.string.world_parcel_flag_create_objects),
+            ParcelFlags.CREATE_GROUP_OBJECTS to stringResource(R.string.world_parcel_flag_create_group_objects),
+            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_all_object_entry),
+            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_group_object_entry),
+            ParcelFlags.ALLOW_OTHER_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_other_scripts),
+            ParcelFlags.ALLOW_GROUP_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_group_scripts),
+            ParcelFlags.ALLOW_LANDMARK to stringResource(R.string.world_parcel_flag_allow_landmark),
+            ParcelFlags.ALLOW_VOICE_CHAT to stringResource(R.string.world_parcel_flag_allow_voice_chat),
+            ParcelFlags.RESTRICT_PUSHOBJECT to stringResource(R.string.world_parcel_flag_restrict_pushobject),
+            ParcelFlags.ALLOW_DAMAGE to stringResource(R.string.world_parcel_flag_allow_damage),
+            ParcelFlags.USE_ACCESS_LIST to stringResource(R.string.world_parcel_flag_use_access_list),
+            ParcelFlags.USE_BAN_LIST to stringResource(R.string.world_parcel_flag_use_ban_list),
         )
     for ((bit, label) in flagDefs) {
         val checked = (activeDraft.flags and bit) != 0L
@@ -2510,9 +2510,9 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                     actionFeedback =
                         AsyncActionFeedback.Success(
                             if (banTargetToConfirm.clearManualInputs) {
-                                "Requested adding resident to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested)
                             } else {
-                                "Requested adding ${banTargetToConfirm.displayName} to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested_named, banTargetToConfirm.displayName)
                             },
                         )
                 } else {
@@ -3953,7 +3953,7 @@ private fun ParcelAccessResidentSuggestions(
                                 ).distinctBy { it.agentId },
                         )
                     ) {
-                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Allowed list.")
+                        onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
                     } else {
                         onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
                     }
