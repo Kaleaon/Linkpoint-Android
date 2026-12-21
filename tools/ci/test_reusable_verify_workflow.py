@@ -637,6 +637,39 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertGreater(warn_idx, last_report_idx)
                 self.assertEqual(warn_step.get("if"), warn_if)
 
+    def test_app_macrobenchmark_runs_blocking_build_and_aar_check_before_managed_device_tests(self) -> None:
+        steps = self._jobs["app-macrobenchmark"]["steps"]
+        by_id = {
+            s.get("id"): (idx, s)
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-macrobenchmark-check", by_id)
+        self.assertIn("app-macrobenchmark-tests", by_id)
+
+        check_idx, check_step = by_id["app-macrobenchmark-check"]
+        tests_idx, _ = by_id["app-macrobenchmark-tests"]
+        self.assertLess(
+            check_idx,
+            tests_idx,
+            "app-macrobenchmark must run AAR metadata and assembly checks before managed-device tests",
+        )
+        self.assertNotIn(
+            "continue-on-error",
+            check_step,
+            "app-macrobenchmark-check must remain blocking even when instrumentation_non_blocking is set",
+        )
+        check_cmd = str(check_step.get("run") or "")
+        for expected_flag in (
+            ":macrobenchmark:checkBenchmarkAarMetadata",
+            ":macrobenchmark:assembleBenchmark",
+            "-Plinkpoint.benchmarkAbis=x86_64",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-daemon",
+        ):
+            self.assertIn(expected_flag, check_cmd)
+
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
         preflight_steps = self._jobs["preflight"]["steps"]
         preflight_runs = "\n".join(
@@ -927,11 +960,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     for idx, s in enumerate(steps)
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                self.assertEqual(len(gradle_steps), 1)
-                gradle_idx, gradle_step = gradle_steps[0]
-                gradle_run = str(gradle_step.get("run") or "")
-                self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
-                self.assertIn("--dependency-verification=strict", gradle_run)
+                expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
+                self.assertEqual(len(gradle_steps), expected_gradle_steps)
+                for gradle_idx, gradle_step in gradle_steps:
+                    gradle_run = str(gradle_step.get("run") or "")
+                    self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+                    self.assertIn("--dependency-verification=strict", gradle_run)
 
                 stats_steps = [
                     (idx, s)
@@ -945,10 +979,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("!cancelled()", stats_if)
                 self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
 
-                self.assertLess(setup_idx, gradle_idx)
-                self.assertLess(restore_idx, gradle_idx)
-                self.assertGreater(stats_idx, gradle_idx)
-                self.assertGreater(save_idx, gradle_idx)
+                for gradle_idx, _ in gradle_steps:
+                    self.assertLess(setup_idx, gradle_idx)
+                    self.assertLess(restore_idx, gradle_idx)
+                    self.assertGreater(stats_idx, gradle_idx)
+                    self.assertGreater(save_idx, gradle_idx)
 
     def test_app_instrumentation_uploads_and_verifies_thermal_stability_reports(self) -> None:
         steps = self._jobs["app-instrumentation"]["steps"]

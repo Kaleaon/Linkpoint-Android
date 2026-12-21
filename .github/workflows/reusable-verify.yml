@@ -973,6 +973,19 @@ jobs:
             ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
             ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
+      - name: Verify macrobenchmark AAR metadata and assemble APK
+        id: app-macrobenchmark-check
+        run: >-
+          ./gradlew
+          :macrobenchmark:checkBenchmarkAarMetadata
+          :macrobenchmark:assembleBenchmark
+          -Plinkpoint.benchmarkAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
       # Same contract as app-instrumentation: the step timeout (80) fires
       # before the 90-minute job timeout, so a hang is a step failure the
       # manual-Publish override can absorb (warn step fires, reports still
