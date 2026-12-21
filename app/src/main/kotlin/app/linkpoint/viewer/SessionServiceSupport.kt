@@ -322,6 +322,13 @@ class PowerAndWifiLockManager(
     val activeWakeLockReasons: Set<String>
         get() = synchronized(lock) { activeWakeReasons.keys.toSet() }
 
+    fun isWakeLockReasonHeld(reason: String): Boolean {
+        val cleanReason = reason.trim().ifBlank { "handshake" }
+        return synchronized(lock) {
+            activeWakeReasons.containsKey(cleanReason) && wakeLock?.isHeld == true
+        }
+    }
+
     /**
      * Acquires the Wi-Fi lock iff [sessionActive] is true and either [voiceContinuityActive] is
      * active or [keepWifiOn] is enabled while the session is not idle-paused (`!agentPaused`) or

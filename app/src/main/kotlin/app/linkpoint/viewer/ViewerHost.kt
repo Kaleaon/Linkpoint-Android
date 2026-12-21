@@ -3286,7 +3286,7 @@ class ViewerHost(
         var syncJob: Job? = null
         val _ = reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
-            serviceRunning = ViewerService.isRunning,
+            serviceRunning = ViewerService.isRunning && !ViewerService.stopPending,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
@@ -3545,7 +3545,8 @@ class ViewerHost(
             ?: if (st == ConnectionState.RECONNECTING) autoReconnectState.value.formatStatusLocalized(app) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
-        if (ViewerService.isRunning) {
+        val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
+        if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
                 ViewerService.updateNotification(
                     context = app,
@@ -4665,14 +4666,13 @@ class ViewerHost(
             }
         }
         scope.launch {
-            var reconnectWakeLockHeld = false
             combine(session.state, networkMonitor.isOnline) { state, isOnline ->
                 state to isOnline
             }.distinctUntilChanged().collect { (state, isOnline) ->
-                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                val _ = syncReconnectWakeLockForState(
                     state = state,
                     isOnline = isOnline,
-                    currentlyHeld = reconnectWakeLockHeld,
+                    currentlyHeld = powerAndWifiLocks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
                     locks = powerAndWifiLocks,
                 )
             }
@@ -6258,9 +6258,10 @@ class ViewerHost(
         syncPowerWifiLock(loginInProgress = true)
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
+        val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (shouldSyncForegroundServiceAtLoginStart(
                 appInForeground = appInForeground.value,
-                serviceRunning = ViewerService.isRunning,
+                serviceRunning = serviceRunning,
             )
         ) {
             syncForegroundService()
@@ -7351,6 +7352,7 @@ class ViewerHost(
         clearForegroundServiceTimeoutState()
         connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
+        ViewerService.markStopPending()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
@@ -14543,7 +14545,7 @@ internal fun shouldStopForegroundServiceOnLoginAbort(
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
-    serviceRunning: Boolean = ViewerService.isRunning,
+    serviceRunning: Boolean = ViewerService.isRunning && !ViewerService.stopPending,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,
