@@ -142,4 +142,29 @@ target_link_libraries(
     m
 )
 
+add_library(
+    linkpoint_gles_timer
+    SHARED
+    linkpoint_gles_timer_jni.cpp
+)
+
+target_compile_features(linkpoint_gles_timer PRIVATE cxx_std_17)
+target_compile_options(
+    linkpoint_gles_timer
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
+target_link_options(linkpoint_gles_timer PRIVATE -Wl,-z,max-page-size=16384)
+target_link_libraries(
+    linkpoint_gles_timer
+    PRIVATE
+    EGL
+    GLESv2
+)
+
 

@@ -411,6 +411,7 @@ private fun DressingRoomHeader(
         }
         ThemedIconButton(
             onClick = onClose,
+            playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("offline_dressing_room_close"),

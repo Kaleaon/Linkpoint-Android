@@ -34,6 +34,17 @@ class PartialBatchCreateLinksException(
     val failedIndices: Set<Int> = emptySet(),
 ) : Exception(firstError.message ?: "Partial batch link creation failure", firstError)
 
+/**
+ * Thrown by [InventoryRepository.updateItemsPropertiesWithVersions] when one or more items in a
+ * batch succeeded (or returned updated category versions) before another item failed with a
+ * non-fallback error.
+ */
+class PartialBatchUpdateItemPropertiesException(
+    val partialResult: AisMutationResult<List<String?>>,
+    val firstError: Throwable,
+    val failedIndices: Set<Int> = emptySet(),
+) : Exception(firstError.message ?: "Partial batch item property update failure", firstError)
+
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource,
@@ -84,6 +95,12 @@ class InventoryRepository(
         data class AisSuccess(val result: AisMutationResult<Boolean>) : DeleteItemOutcome
         data object FallbackToUdp : DeleteItemOutcome
         data class PropagateError(val error: Throwable) : DeleteItemOutcome
+    }
+
+    private sealed interface UpdateItemPropertiesOutcome {
+        data class AisSuccess(val result: AisMutationResult<String>) : UpdateItemPropertiesOutcome
+        data object FallbackToUdp : UpdateItemPropertiesOutcome
+        data class PropagateError(val error: Throwable) : UpdateItemPropertiesOutcome
     }
 
     private val breakerLock = Any()
@@ -256,6 +273,124 @@ class InventoryRepository(
             AisMutationResult(value = id, categoryVersions = emptyMap(), usedAis = false)
         },
     )
+
+    suspend fun updateItemsPropertiesWithVersions(
+        updates: List<Pair<InventoryItem, InventoryItemPropertiesUpdate>>,
+        maxConcurrency: Int = 6,
+    ): AisMutationResult<List<String>> {
+        if (updates.isEmpty()) return AisMutationResult(emptyList())
+        val concurrency = maxConcurrency.coerceAtLeast(1)
+
+        // If AIS is unavailable, unsupported for UPDATE_ITEM_PROPERTIES, or circuit breaker is open, run directly over UDP.
+        val initialPermit = tryAcquireAisPermit(AisOperation.UPDATE_ITEM_PROPERTIES)
+            ?: return updateAllItemPropertiesOverUdp(updates)
+
+        val outcomes = arrayOfNulls<UpdateItemPropertiesOutcome>(updates.size)
+        var startIndex = 0
+
+        if (initialPermit.isProbe) {
+            val (firstItem, firstUpdate) = updates[0]
+            outcomes[0] = executeSingleAisUpdateItemProperties(
+                ais = initialPermit.ais,
+                itemId = firstItem.id.toString(),
+                update = firstUpdate,
+                isProbe = true,
+            )
+            startIndex = 1
+        }
+
+        if (startIndex < updates.size) {
+            val nextIndex = AtomicInteger(startIndex)
+            val workerCount = minOf(concurrency, updates.size - startIndex)
+            coroutineScope {
+                repeat(workerCount) {
+                    launch {
+                        while (true) {
+                            ensureActive()
+                            val idx = nextIndex.getAndIncrement()
+                            if (idx >= updates.size) break
+                            val permit = tryAcquireAisPermit(AisOperation.UPDATE_ITEM_PROPERTIES)
+                            outcomes[idx] = if (permit == null) {
+                                UpdateItemPropertiesOutcome.FallbackToUdp
+                            } else {
+                                val (updatedItem, update) = updates[idx]
+                                executeSingleAisUpdateItemProperties(
+                                    ais = permit.ais,
+                                    itemId = updatedItem.id.toString(),
+                                    update = update,
+                                    isProbe = permit.isProbe,
+                                )
+                            }
+                            yield()
+                        }
+                    }
+                }
+            }
+        }
+
+        val mergedVersions = LinkedHashMap<String, Int>()
+        val finalValues = arrayOfNulls<String>(updates.size)
+        var allUsedAis = true
+        var firstPropagatedError: Throwable? = null
+        val failedIndices = LinkedHashSet<Int>()
+
+        for (idx in updates.indices) {
+            when (val outcome = outcomes[idx] ?: UpdateItemPropertiesOutcome.FallbackToUdp) {
+                is UpdateItemPropertiesOutcome.AisSuccess -> {
+                    finalValues[idx] = outcome.result.value
+                    mergeCategoryVersions(mergedVersions, outcome.result.updatedCategoryVersions)
+                    if (!outcome.result.usedAis) {
+                        allUsedAis = false
+                    }
+                }
+
+                UpdateItemPropertiesOutcome.FallbackToUdp -> {
+                    allUsedAis = false
+                    val updatedItem = updates[idx].first
+                    try {
+                        val id = udpDataSource.updateItemProperties(updatedItem)
+                        onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
+                        finalValues[idx] = id
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (firstPropagatedError == null) {
+                            firstPropagatedError = e
+                        }
+                        failedIndices += idx
+                    }
+                }
+
+                is UpdateItemPropertiesOutcome.PropagateError -> {
+                    if (firstPropagatedError == null) {
+                        firstPropagatedError = outcome.error
+                    }
+                    failedIndices += idx
+                }
+            }
+        }
+
+        firstPropagatedError?.let { error ->
+            if (finalValues.any { it != null } || mergedVersions.isNotEmpty()) {
+                throw PartialBatchUpdateItemPropertiesException(
+                    partialResult = AisMutationResult(
+                        value = finalValues.toList(),
+                        categoryVersions = mergedVersions,
+                        usedAis = allUsedAis,
+                    ),
+                    firstError = error,
+                    failedIndices = failedIndices,
+                )
+            }
+            throw error
+        }
+
+        return AisMutationResult(
+            value = List(updates.size) { idx -> finalValues[idx]!! },
+            categoryVersions = mergedVersions,
+            usedAis = allUsedAis,
+        )
+    }
 
     /**
      * Persists a server-synced item thumbnail (`thumbnail.asset_id`) via AISv3 `PATCH /item/{itemId}`.
@@ -594,6 +729,92 @@ class InventoryRepository(
             )
         },
     )
+
+    private suspend fun executeSingleAisUpdateItemProperties(
+        ais: AisOperations,
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+        isProbe: Boolean,
+    ): UpdateItemPropertiesOutcome = try {
+        val result = ais.updateItemPropertiesWithVersions(itemId, update)
+        recordAisSuccess(isProbe)
+        UpdateItemPropertiesOutcome.AisSuccess(result)
+    } catch (e: CancellationException) {
+        releaseProbeOnCancel(isProbe)
+        throw e
+    } catch (e: Throwable) {
+        when (classifyError(e)) {
+            AisErrorKind.RESOURCE_ERROR -> {
+                recordReachableNonFault(isProbe)
+                UpdateItemPropertiesOutcome.PropagateError(e)
+            }
+
+            AisErrorKind.UNSUPPORTED_OPERATION -> {
+                recordOperationUnsupported(AisOperation.UPDATE_ITEM_PROPERTIES, isProbe)
+                UpdateItemPropertiesOutcome.FallbackToUdp
+            }
+
+            AisErrorKind.CAPABILITY_GONE -> {
+                recordCapabilityGone(isProbe)
+                UpdateItemPropertiesOutcome.FallbackToUdp
+            }
+
+            AisErrorKind.SERVICE_FAULT -> {
+                recordServiceFault(isProbe)
+                UpdateItemPropertiesOutcome.FallbackToUdp
+            }
+
+            AisErrorKind.PROPAGATE -> {
+                recordPropagatedError(e, isProbe)
+                UpdateItemPropertiesOutcome.PropagateError(e)
+            }
+        }
+    }
+
+    private fun updateAllItemPropertiesOverUdp(
+        updates: List<Pair<InventoryItem, InventoryItemPropertiesUpdate>>,
+    ): AisMutationResult<List<String>> {
+        val finalValues = arrayOfNulls<String>(updates.size)
+        var firstError: Throwable? = null
+        val failedIndices = LinkedHashSet<Int>()
+
+        for (idx in updates.indices) {
+            val updatedItem = updates[idx].first
+            try {
+                val id = udpDataSource.updateItemProperties(updatedItem)
+                onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
+                finalValues[idx] = id
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (firstError == null) {
+                    firstError = e
+                }
+                failedIndices += idx
+            }
+        }
+
+        firstError?.let { error ->
+            if (finalValues.any { it != null }) {
+                throw PartialBatchUpdateItemPropertiesException(
+                    partialResult = AisMutationResult(
+                        value = finalValues.toList(),
+                        categoryVersions = emptyMap(),
+                        usedAis = false,
+                    ),
+                    firstError = error,
+                    failedIndices = failedIndices,
+                )
+            }
+            throw error
+        }
+
+        return AisMutationResult(
+            value = List(updates.size) { idx -> finalValues[idx]!! },
+            categoryVersions = emptyMap(),
+            usedAis = false,
+        )
+    }
 
     private suspend fun executeSingleAisDelete(
         ais: AisOperations,

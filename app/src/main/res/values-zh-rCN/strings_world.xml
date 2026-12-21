@@ -405,6 +405,14 @@
     <string name="planet_viewport_content_description_named">3D 星球视口：%1$s</string>
     <string name="privacy_shield_redacted_chat_body">隐私护盾开启时消息已隐藏</string>
     <string name="privacy_shield_redacted_chat_sender">私密聊天</string>
+    <string name="quick_routine_status_blocked_tool">已阻止：快捷例程无法执行场景构建或受限工具“%1$s”。</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 已完成（%2$d 步）</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">已由紧急终止开关停止</string>
+    <string name="quick_routine_status_stopped_by_user">已由用户停止</string>
+    <string name="quick_routine_trigger_source_nfc">NFC 标签</string>
+    <string name="quick_routine_trigger_source_uri">URI 链接</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>

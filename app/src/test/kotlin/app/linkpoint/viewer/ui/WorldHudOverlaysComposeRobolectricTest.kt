@@ -1030,7 +1030,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
 
-        // Emit avatar nameplate + hover text (including low-alpha and zero-alpha hover text).
+        // Emit avatar nameplate + overhead chat bubble + hover text (including low-alpha and zero-alpha hover text).
         labelsFlow.value = listOf(
             ProjectedWorldLabel(
                 localId = 1L,
@@ -1040,6 +1040,15 @@ class WorldHudOverlaysComposeRobolectricTest {
                 screenX = 240f,
                 screenY = 320f,
                 distanceMeters = 8.4f,
+            ),
+            ProjectedWorldLabel(
+                localId = 1L,
+                kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
+                text = "Meet by the fountain after the live set!",
+                screenX = 240f,
+                screenY = 270f,
+                distanceMeters = 8.4f,
+                alpha = 0.85f,
             ),
             ProjectedWorldLabel(
                 localId = 2L,

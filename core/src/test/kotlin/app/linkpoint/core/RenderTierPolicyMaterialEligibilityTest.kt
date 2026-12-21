@@ -149,4 +149,11 @@ class RenderTierPolicyMaterialEligibilityTest {
         )
         assertTrue(missingOnDowngrade.isEmpty())
     }
+
+    @Test
+    fun `CONSTRAINED selects 32 px sky cubemap resolution while STANDARD and HIGH_END retain 64 px`() {
+        assertEquals(32, RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize)
+        assertEquals(64, RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize)
+        assertEquals(64, RenderTierPolicy.forTier(DeviceTier.HIGH_END).skyCubemapSize)
+    }
 }
