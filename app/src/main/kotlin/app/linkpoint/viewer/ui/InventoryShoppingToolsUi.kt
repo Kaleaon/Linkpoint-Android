@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -875,6 +876,34 @@ fun InventoryTexturePreviewDialog(
 }
 
 /**
+ * Serialized single-lane I/O dispatcher shared across [NotecardEditorDialog] draft operations
+ * (load, debounced autosave, save-clear, discard-clear, and dispose flush) so rapid edits,
+ * closes, discards, and immediate reopens preserve strict ordering off the main thread.
+ */
+internal object NotecardDraftIo {
+    @Volatile
+    private var dispatcherOverride: CoroutineDispatcher? = null
+
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    val dispatcher: CoroutineDispatcher
+        get() = dispatcherOverride ?: defaultDispatcher
+
+    internal fun withDispatcherOverrideForTest(
+        dispatcher: CoroutineDispatcher,
+        block: () -> Unit,
+    ) {
+        val previous = dispatcherOverride
+        dispatcherOverride = dispatcher.limitedParallelism(1)
+        try {
+            block()
+        } finally {
+            dispatcherOverride = previous
+        }
+    }
+}
+
+/**
  * Create or Edit an Inventory Notecard using `CreateInventoryItem` + two-step
  * `UpdateNotecardAgentInventory` capability upload.
  */
@@ -956,17 +985,15 @@ fun NotecardEditorDialog(
     fun persistDraft(draftTitle: String, draftBody: String) {
         val draft = NotecardDraft(draftKey, draftTitle, draftBody, System.currentTimeMillis())
         if (draft.hasMeaningfulChanges(isCreate, defaultNewTitle, initialBody)) {
-            host.notecardDraftStore.save(draftAccountKey, draftKey, draft)
+            val _ = host.notecardDraftStore.save(draftAccountKey, draftKey, draft)
         } else {
-            host.notecardDraftStore.clear(draftAccountKey, draftKey)
+            val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
         }
     }
     val latestTitle by rememberUpdatedState(title)
     val latestBody by rememberUpdatedState(body)
-    val latestDraftRestored by rememberUpdatedState(draftRestored)
-    val latestDraftCleared by rememberUpdatedState(draftCleared)
     LaunchedEffect(editorKey) {
-        val draft = withContext(Dispatchers.IO) {
+        val draft = withContext(NotecardDraftIo.dispatcher) {
             host.notecardDraftStore.load(draftAccountKey, draftKey)
         }
         if (draft != null &&
@@ -981,12 +1008,16 @@ fun NotecardEditorDialog(
     LaunchedEffect(editorKey, title, body, draftRestored, draftCleared) {
         if (!draftRestored || draftCleared) return@LaunchedEffect
         delay(NOTECARD_DRAFT_SAVE_DEBOUNCE_MS)
-        withContext(Dispatchers.IO) { persistDraft(title, body) }
+        withContext(NotecardDraftIo.dispatcher) { persistDraft(title, body) }
     }
     DisposableEffect(editorKey) {
         onDispose {
-            if (latestDraftRestored && !latestDraftCleared) {
-                persistDraft(latestTitle, latestBody)
+            if (draftRestored && !draftCleared) {
+                val flushTitle = title
+                val flushBody = body
+                host.scope.launch(NotecardDraftIo.dispatcher) {
+                    persistDraft(flushTitle, flushBody)
+                }
             }
         }
     }
@@ -1090,8 +1121,8 @@ fun NotecardEditorDialog(
                                         embeddedItemsBlock = serializedBlock,
                                     )
                                     draftCleared = true
-                                    withContext(Dispatchers.IO) {
-                                        host.notecardDraftStore.clear(draftAccountKey, draftKey)
+                                    withContext(NotecardDraftIo.dispatcher) {
+                                        val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                                     }
                                     onSaved(wireBody)
                                 }
@@ -1115,8 +1146,8 @@ fun NotecardEditorDialog(
                                         preserveExistingEmbeddedItems = false,
                                     )
                                     draftCleared = true
-                                    withContext(Dispatchers.IO) {
-                                        host.notecardDraftStore.clear(draftAccountKey, draftKey)
+                                    withContext(NotecardDraftIo.dispatcher) {
+                                        val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                                     }
                                     onSaved(restoredBody)
                                 }
@@ -1401,7 +1432,9 @@ fun NotecardEditorDialog(
             onConfirm = {
                 showDiscardConfirm = false
                 draftCleared = true
-                host.notecardDraftStore.clear(draftAccountKey, draftKey)
+                host.scope.launch(NotecardDraftIo.dispatcher) {
+                    val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
+                }
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },

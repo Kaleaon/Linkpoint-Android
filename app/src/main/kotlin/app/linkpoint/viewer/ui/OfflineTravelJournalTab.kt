@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -301,6 +302,14 @@ private fun OfflineJournalEntryCard(
             }
         } else {
             null
+        }
+    }
+    DisposableEffect(thumbnailBitmap) {
+        val current = thumbnailBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
         }
     }
     val externalUriResolvable by produceState<Boolean?>(
