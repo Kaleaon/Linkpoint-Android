@@ -89,7 +89,11 @@ class StarMaterialTest {
         // starsF.glsl:52-55 — mix the two bloom textures, × vertex colour.
         // getUV0()/getColor() are read in the fragment shader directly (as
         // particle.mat does) — matc 1.53.4 has no getUV0() in the vertex stage.
-        assertTrue("bloom mix", src.contains("vec4 col = mix(colA, colB, materialParams.uBlendFactor);"))
+        assertTrue(
+            "bloom mix guarded by uBlendFactor",
+            src.contains("if (materialParams.uBlendFactor > 0.001) {") &&
+                src.contains("col = mix(colA, colB, materialParams.uBlendFactor);"),
+        )
         assertTrue("bloom samplers", src.contains("vec4 colA = texture(materialParams_uBloom, getUV0());"))
         assertTrue("bloom srgb decode", src.contains("col.rgb = srgbToLinear(col.rgb);"))
         assertTrue("vertex colour srgb decode and multiply", src.contains("col.rgb *= srgbToLinear(getColor().rgb);"))
@@ -110,5 +114,14 @@ class StarMaterialTest {
         // toneMapSky (the s194 trap — a comment tripped the same assertion there).
         assertFalse("no tone mapping on the star term", src.contains("toneMapSky("))
         assertFalse("no atmosphere include", src.contains("atmosphere.glsl"))
+    }
+
+    @Test fun bloomNextFetchIsGuardedByBlendFactor() {
+        val starBlendGuardIdx = src.indexOf("if (materialParams.uBlendFactor > 0.001)")
+        val starNextFetchIdx = src.indexOf("texture(materialParams_uBloomNext, getUV0())")
+        assertTrue(
+            "stars.mat must guard uBloomNext behind if (materialParams.uBlendFactor > 0.001)",
+            starBlendGuardIdx in 0 until starNextFetchIdx,
+        )
     }
 }
