@@ -765,17 +765,29 @@ class WorldHudCoordinatorTest {
 
     @Test
     fun narrowRightHandMovementPadFallbackAccountsForTwoByTwoToolbarDpadAndAutoHide() {
-        // Narrow (< 430dp) joystick mode uses 2x2 toolbar (102dp tall) + 8dp spacing + 112dp joystick = 222dp
-        // (54dp taller than the previous 112 + 56 = 168dp undercount).
-        val (narrowJoyW, narrowJoyH) = computeMovementPadFallbackSizeDp(
+        // Phone (< 800dp) joystick mode uses 1-button toolbar (48dp tall) + 8dp spacing + 96dp compact joystick = 152dp.
+        val (phoneJoyW, phoneJoyH) = computeMovementPadFallbackSizeDp(
             isNarrowToolbar = true,
             useDpad = false,
             autoHideWhenIdle = false,
             movementPadRevealed = true,
             joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = false,
         )
-        assertEquals(112.dp, narrowJoyW)
-        assertEquals(222.dp, narrowJoyH)
+        assertEquals(HUD_COMPACT_JOYSTICK_DIAMETER, phoneJoyW)
+        assertEquals(152.dp, phoneJoyH)
+
+        // Tablet narrow joystick mode keeps the 3-button 2x2 toolbar (102dp tall) + 8dp spacing + 96dp joystick = 206dp.
+        val (tabletNarrowJoyW, tabletNarrowJoyH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            isTabletViewport = true,
+        )
+        assertEquals(102.dp, tabletNarrowJoyW)
+        assertEquals(206.dp, tabletNarrowJoyH)
 
         // D-pad mode uses single-row toolbar (48dp) + 8dp spacing + 152dp D-pad = 208dp.
         val (dpadW, dpadH) = computeMovementPadFallbackSizeDp(
@@ -1282,6 +1294,7 @@ class WorldHudCoordinatorTest {
             isNarrowToolbar = true,
             useDpad = false,
             autoHideWhenIdle = true,
+            isTabletViewport = true,
             scale = minScale,
         )
         assertTrue("2-col movement toolbar width ($narrowW) must fit two >=48dp buttons", narrowW >= 96f)

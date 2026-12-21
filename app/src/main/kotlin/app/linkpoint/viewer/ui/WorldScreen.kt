@@ -89,6 +89,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Gamepad
@@ -786,6 +787,7 @@ private data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val isCompactPhone: Boolean,
+    val isTabletViewport: Boolean,
     val isNarrowActionStack: Boolean,
     val isCompactMinimap: Boolean,
     val isCompactChatBar: Boolean,
@@ -4131,6 +4133,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     },
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
+                val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
@@ -4232,6 +4235,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
                     isCompactPhone = isCompactPhone,
+                    isTabletViewport = isTabletViewport,
                     isNarrowActionStack = isNarrowActionStack,
                     isCompactMinimap = isCompactMinimap,
                     isCompactChatBar = isCompactChatBar,
@@ -4550,6 +4554,23 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
     }
 }
 
+private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
+    ActiveWorldTool.TOOLS_MENU,
+    ActiveWorldTool.PHOTOTOOLS,
+    ActiveWorldTool.EEP_EDITOR,
+    ActiveWorldTool.POSER,
+    ActiveWorldTool.PLACES,
+    ActiveWorldTool.BODY_SHAPE,
+    ActiveWorldTool.OUTFITS,
+    ActiveWorldTool.AO,
+    ActiveWorldTool.RLVA_AUDIT,
+    ActiveWorldTool.LOVENSE_CONTROL,
+    ActiveWorldTool.AVATAR_HEALTH,
+    ActiveWorldTool.GESTURES,
+    ActiveWorldTool.ANIMATION_EXPLORER,
+    ActiveWorldTool.SCRIPT_DEBUG,
+)
+
 @Composable
 private fun WorldHudRestoreControls(
     quickPrefsOpen: Boolean,
@@ -4608,32 +4629,20 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
 ) {
     val cs = MaterialTheme.colorScheme
     with(metrics) {
-        val secondaryToolActive = activeTool in setOf(
-            ActiveWorldTool.TOOLS_MENU,
-            ActiveWorldTool.PHOTOTOOLS,
-            ActiveWorldTool.EEP_EDITOR,
-            ActiveWorldTool.POSER,
-            ActiveWorldTool.PLACES,
-            ActiveWorldTool.BODY_SHAPE,
-            ActiveWorldTool.OUTFITS,
-            ActiveWorldTool.AO,
-            ActiveWorldTool.RLVA_AUDIT,
-            ActiveWorldTool.LOVENSE_CONTROL,
-            ActiveWorldTool.AVATAR_HEALTH,
-            ActiveWorldTool.GESTURES,
-            ActiveWorldTool.ANIMATION_EXPLORER,
-            ActiveWorldTool.SCRIPT_DEBUG,
-        ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+        val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
+            quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         ThemedFlowActionRow(
             horizontalSpacing = topEssentialsSpacing,
         ) {
-            AudioMuteHudChip(
-                muted = audioSettings.masterMuted,
-                onToggle = host::toggleMasterMute,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                    .testTag("world_audio_mute_chip"),
-            )
+            if (isTabletViewport || audioSettings.masterMuted) {
+                AudioMuteHudChip(
+                    muted = audioSettings.masterMuted,
+                    onToggle = host::toggleMasterMute,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                        .testTag("world_audio_mute_chip"),
+                )
+            }
             VoiceCockpitPill(
                 host = host,
                 onOpenControls = {
@@ -4648,13 +4657,15 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 },
             )
-            LiveFaceHudChip(
-                state = liveFaceState,
-                onToggle = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    onToggleLiveFace()
-                },
-            )
+            if (isTabletViewport || liveFaceState.isStreaming || liveFaceState.userRequested) {
+                LiveFaceHudChip(
+                    state = liveFaceState,
+                    onToggle = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onToggleLiveFace()
+                    },
+                )
+            }
             ThemedHudChip(
                 label = stringResource(R.string.world_hud_quick_chip),
                 icon = Icons.Filled.Tune,
@@ -5128,9 +5139,10 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
                 movementPadRevealed = movementPadRevealed,
                 joystickDiameterDp = joystickDiameter,
+                isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH,
             )
             val fallbackRightBottomHeight = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                if (isNarrowActionStack) 156.dp else 102.dp
+                48.dp
             } else {
                 fallbackMovementPadHeight
             }
@@ -5266,6 +5278,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
                     movementPadRevealed = movementPadRevealed,
                     joystickDiameterDp = joystickDiameter,
+                    isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH,
                 )
                 val fallbackActionClusterWidth = computeActionClusterFallbackWidthDp(
                     compactActionRows = isNarrowActionStack,
@@ -5515,6 +5528,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                                     hapticsEnabled = hapticsEnabled,
                                     joystickHorizontalMode = joystickHorizontalMode,
                                     isNarrowActionStack = isNarrowActionStack,
+                                    isTabletViewport = isTabletViewport,
                                     joystickDiameter = joystickDiameter,
                                     dpadButtonSize = dpadButtonSize,
                                     movementButtonSize = movementButtonSize,
@@ -6420,6 +6434,11 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                             ActiveWorldTool.TOOLS_MENU -> {
                                 WorldToolsMenuSheetContent(
                                     avatarPoseEnabled = avatarPoseState.enabled,
+                                    liveFaceStreaming = liveFaceState.isStreaming || liveFaceState.userRequested,
+                                    onToggleLiveFace = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        onToggleLiveFace()
+                                    },
                                     aoEnabled = aoRuntime.enabled,
                                     aoSlotShortLabel = stringResource(aoRuntime.detectedSlot.shortLabelRes()),
                                     activeTool = activeTool,
@@ -7133,6 +7152,7 @@ private fun BoxScope.WorldMovementPadOverlay(
     hapticsEnabled: Boolean,
     joystickHorizontalMode: JoystickHorizontalMode,
     isNarrowActionStack: Boolean,
+    isTabletViewport: Boolean = false,
     joystickDiameter: Dp,
     dpadButtonSize: Dp,
     movementButtonSize: Dp,
@@ -7355,8 +7375,8 @@ private fun BoxScope.WorldMovementPadOverlay(
                         )
                     }
                 }
-                if (isNarrowActionStack && movementControlStyle == MovementControlStyle.JOYSTICK) {
-                    // Narrow widths (< 430dp): 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
+                if (isTabletViewport && isNarrowActionStack && movementControlStyle == MovementControlStyle.JOYSTICK) {
+                    // Narrow tablet split-pane: 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
                     Column(
                         horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(movementSpacing),
@@ -7385,7 +7405,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         styleToggleButton()
-                        if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                        if (isTabletViewport && movementControlStyle == MovementControlStyle.JOYSTICK) {
                             alwaysRunButton()
                             horizontalModeButton()
                         }
@@ -7815,30 +7835,41 @@ private fun BoxScope.WorldCamFlyActionCluster(
             }
         }
 
+        var postureExpanded by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(isFlying, isSeated) {
+            if (isFlying || isSeated) {
+                postureExpanded = false
+            }
+        }
+        val showPostureExpander = !isSeated && !isFlying
+        val autoExpandVertical = isFlying || (isSeated && shouldShowVerticalButtons(isSeated, scriptControls))
+
         if (shouldShowVerticalButtons(isSeated, scriptControls)) {
             val useFlightLabels = shouldUseFlightVerticalLabels(isFlying, isSeated, scriptControls)
             val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
             val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                VerticalMovementButton(
-                    label = upLabel,
-                    interactionSource = upInteraction,
-                    onStepClick = { onPulseVerticalStep(1) },
-                    onSustainedHoldRelease = onCancelVerticalStep,
-                    testTag = "world_fly_up",
-                    minHeight = actionChipMinHeight,
-                )
-                VerticalMovementButton(
-                    label = downLabel,
-                    interactionSource = downInteraction,
-                    onStepClick = { onPulseVerticalStep(-1) },
-                    onSustainedHoldRelease = onCancelVerticalStep,
-                    testTag = "world_fly_down",
-                    minHeight = actionChipMinHeight,
-                )
+            if (autoExpandVertical || postureExpanded) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VerticalMovementButton(
+                        label = upLabel,
+                        interactionSource = upInteraction,
+                        onStepClick = { onPulseVerticalStep(1) },
+                        onSustainedHoldRelease = onCancelVerticalStep,
+                        testTag = "world_fly_up",
+                        minHeight = actionChipMinHeight,
+                    )
+                    VerticalMovementButton(
+                        label = downLabel,
+                        interactionSource = downInteraction,
+                        onStepClick = { onPulseVerticalStep(-1) },
+                        onSustainedHoldRelease = onCancelVerticalStep,
+                        testTag = "world_fly_down",
+                        minHeight = actionChipMinHeight,
+                    )
+                }
             }
         }
 
@@ -7980,16 +8011,60 @@ private fun BoxScope.WorldCamFlyActionCluster(
             )
         }
 
+        val renderPostureToggleButton: @Composable () -> Unit = {
+            if (showPostureExpander) {
+                val postureStateText = stringResource(
+                    if (postureExpanded) {
+                        R.string.a11y_state_expanded
+                    } else {
+                        R.string.a11y_state_collapsed
+                    },
+                )
+                ThemedFilledTonalIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        postureExpanded = !postureExpanded
+                    },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (postureExpanded) {
+                            cs.primaryContainer
+                        } else {
+                            cs.surfaceContainerLow.copy(alpha = 0.78f)
+                        },
+                        contentColor = if (postureExpanded) cs.onPrimaryContainer else cs.onSurface,
+                    ),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics {
+                            stateDescription = postureStateText
+                        }
+                        .testTag("world_posture_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (postureExpanded) {
+                            Icons.Filled.KeyboardArrowDown
+                        } else {
+                            Icons.Filled.AccessibilityNew
+                        },
+                        contentDescription = stringResource(R.string.world_posture_controls_cd),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
         if (isNarrowActionStack) {
-            // Stack bottom-end action chips into two compact rows on narrow phones (< 430dp).
+            // Stack bottom-end action chips into compact rows on narrow phones (< 430dp).
             val showSitChip = !isGroundSitting && !isFlying
+            val showSitRow = showSitChip && (isSeated || postureExpanded)
             val showHudChip = wornHuds.isNotEmpty() || detachedSessionHuds.isNotEmpty()
-            if (showSitChip || showHudChip) {
+            if (showSitRow || showHudChip) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (showSitChip) renderSitChip()
+                    if (showSitRow) renderSitChip()
                     if (showHudChip) renderHudMenuChip()
                 }
             }
@@ -7997,6 +8072,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                renderPostureToggleButton()
                 renderCamChip()
                 renderFlyChip()
             }
@@ -8005,9 +8081,12 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                renderPostureToggleButton()
                 renderCamChip()
                 if (!isGroundSitting && !isFlying) {
-                    renderSitChip()
+                    if (isSeated || postureExpanded) {
+                        renderSitChip()
+                    }
                 }
                 renderFlyChip()
                 if (wornHuds.isNotEmpty() || detachedSessionHuds.isNotEmpty()) renderHudMenuChip()
@@ -10852,6 +10931,8 @@ internal fun WorldToolsMenuSheetContent(
     griefPanicShieldActive: Boolean = false,
     griefGuardIncidentCount: Int = 0,
     onToggleGriefPanicShield: () -> Unit = {},
+    liveFaceStreaming: Boolean = false,
+    onToggleLiveFace: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
@@ -10953,6 +11034,19 @@ internal fun WorldToolsMenuSheetContent(
                     selected = activeTool == ActiveWorldTool.GESTURES,
                     onClick = { onSelectTool(ActiveWorldTool.GESTURES) },
                     modifier = Modifier.testTag("world_gestures_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(
+                        if (liveFaceStreaming) {
+                            R.string.world_hud_live_face_on
+                        } else {
+                            R.string.world_hud_live_face
+                        },
+                    ),
+                    icon = if (liveFaceStreaming) Icons.Filled.Videocam else Icons.Filled.Face,
+                    selected = liveFaceStreaming,
+                    onClick = onToggleLiveFace,
+                    modifier = Modifier.testTag("world_tools_live_face_chip"),
                 ),
             )
             val navigationWorldChips = listOf(

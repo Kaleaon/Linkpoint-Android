@@ -1049,6 +1049,24 @@ private fun VoiceIncomingCallSection(
     )
 }
 
+@Composable
+private fun VoiceSheetReconnectingAndMuteHeader(
+    isConnected: Boolean,
+    masterMuted: Boolean,
+    host: ViewerHost,
+) {
+    if (!isConnected) {
+        SimulatorReconnectingBanner(testTag = "voice_reconnecting_banner")
+    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_audio_master_mute),
+        checked = masterMuted,
+        onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
+        invertAudioCue = true,
+        modifier = Modifier.testTag("voice_master_audio_mute"),
+    )
+}
+
 /**
  * Full WebRTC Voice Controls & Participant Mixer sheet styled with [ThemedToolPanel].
  * Can be shown as an overlay in `WorldScreen` or embedded inside `SoundScreen`.
@@ -1208,9 +1226,7 @@ fun VoiceControlsSheet(
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
-        if (!isConnected) {
-            SimulatorReconnectingBanner(testTag = "voice_reconnecting_banner")
-        }
+        VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         VoiceIncomingCallSection(
             host = host,
