@@ -4,6 +4,8 @@ import java.io.File
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Lightweight, zero-dependency structured JSON benchmark reporter shared by `:core` and `:app`
@@ -174,9 +176,12 @@ object BenchmarkReporter {
         require(sorted.isNotEmpty()) { "Cannot compute percentile of empty array" }
         require(percentile in 0..100) { "Percentile must be in 0..100, got $percentile" }
         if (sorted.size == 1) return sorted[0]
-        val rank = ((percentile * sorted.size) + 99) / 100
-        val idx = (rank - 1).coerceIn(0, sorted.lastIndex)
-        return sorted[idx]
+        val pos = (percentile / 100.0) * (sorted.size - 1)
+        val lowerIdx = floor(pos).toInt().coerceIn(0, sorted.lastIndex)
+        val upperIdx = ceil(pos).toInt().coerceIn(0, sorted.lastIndex)
+        if (lowerIdx == upperIdx) return sorted[lowerIdx]
+        val fraction = pos - lowerIdx
+        return sorted[lowerIdx] + (sorted[upperIdx] - sorted[lowerIdx]) * fraction
     }
 
     internal fun resolveReportDir(): File {

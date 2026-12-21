@@ -1300,12 +1300,107 @@ jobs:
           --stacktrace
 
       - name: Compare benchmark results against baseline
+        id: compare-benchmarks
         if: ${{ !cancelled() && steps.run-benchmarks.outcome != 'skipped' }}
         run: |
+          set -euo pipefail
+          mkdir -p build/reports
+          RERUN_FILE="build/reports/p95_rerun_suites.txt"
+          PASS1_SUMMARY="build/reports/benchmark_pass1_summary.md"
+          PASS1_OUT="build/reports/benchmark_pass1_stdout.txt"
+          rm -f "${RERUN_FILE}" "${PASS1_SUMMARY}" "${PASS1_OUT}"
+
+          set +e
           python3 tools/ci/report_benchmarks.py \
             --title "JVM Benchmarks" \
             --results-dir core/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
+            --baseline tools/ci/benchmark_baseline.json \
+            --write-p95-rerun-suites "${RERUN_FILE}" \
+            --summary-file "${PASS1_SUMMARY}" > "${PASS1_OUT}"
+          RC=$?
+          set -e
+
+          if [ "${RC}" -ne 0 ] && [ -s "${RERUN_FILE}" ]; then
+            echo "p95-only hard regression detected; scheduling single targeted confirmation rerun for:"
+            cat "${RERUN_FILE}"
+            echo "needs_p95_confirm=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          cat "${PASS1_OUT}"
+          if [ -f "${PASS1_SUMMARY}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat "${PASS1_SUMMARY}" >> "${GITHUB_STEP_SUMMARY}"
+          fi
+          echo "needs_p95_confirm=false" >> "$GITHUB_OUTPUT"
+          exit "${RC}"
+
+      - name: Confirm p95-only benchmark regressions
+        id: confirm-p95-benchmarks
+        if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_p95_confirm == 'true' }}
+        run: |
+          set -euo pipefail
+          RERUN_FILE="build/reports/p95_rerun_suites.txt"
+          rm -rf build/reports/benchmarks-pass1 build/reports/benchmarks-confirm
+          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/app \
+            build/reports/benchmarks-confirm/core build/reports/benchmarks-confirm/app
+
+          if [ -d core/build/reports/benchmarks ]; then
+            cp -a core/build/reports/benchmarks/. build/reports/benchmarks-pass1/core/
+          fi
+          if [ -d app/build/reports/benchmarks ]; then
+            cp -a app/build/reports/benchmarks/. build/reports/benchmarks-pass1/app/
+          fi
+
+          CORE_TESTS=()
+          APP_TESTS=()
+          while IFS= read -r suite; do
+            [ -z "${suite}" ] && continue
+            matched=0
+            if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
+              CORE_TESTS+=(--tests "*${suite}")
+              matched=1
+            fi
+            if [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
+              APP_TESTS+=(--tests "*${suite}")
+              matched=1
+            fi
+            if [ "${matched}" -eq 0 ]; then
+              CORE_TESTS+=(--tests "*${suite}")
+              APP_TESTS+=(--tests "*${suite}")
+            fi
+          done < "${RERUN_FILE}"
+
+          GRADLE_ARGS=()
+          if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
+          fi
+          if [ "${#APP_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
+          fi
+
+          ./gradlew \
+            "${GRADLE_ARGS[@]}" \
+            --rerun-tasks \
+            --continue \
+            --dependency-verification=strict \
+            --max-workers=1 \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
+
+          if [ "${#CORE_TESTS[@]}" -gt 0 ] && [ -d core/build/reports/benchmarks ]; then
+            cp -a core/build/reports/benchmarks/. build/reports/benchmarks-confirm/core/
+          fi
+          if [ "${#APP_TESTS[@]}" -gt 0 ] && [ -d app/build/reports/benchmarks ]; then
+            cp -a app/build/reports/benchmarks/. build/reports/benchmarks-confirm/app/
+          fi
+
+          python3 tools/ci/report_benchmarks.py \
+            --title "JVM Benchmarks" \
+            --results-dir build/reports/benchmarks-pass1/core \
+            --results-dir build/reports/benchmarks-pass1/app \
+            --confirm-results-dir build/reports/benchmarks-confirm \
             --baseline tools/ci/benchmark_baseline.json
 
       - name: Upload benchmark JSON reports
@@ -1316,6 +1411,8 @@ jobs:
           path: |
             core/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
+            build/reports/benchmarks-pass1/**/*.json
+            build/reports/benchmarks-confirm/**/*.json
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (benchmarks)

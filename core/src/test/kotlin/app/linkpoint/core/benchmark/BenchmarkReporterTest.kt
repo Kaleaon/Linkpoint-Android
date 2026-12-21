@@ -85,7 +85,7 @@ class BenchmarkReporterTest {
         assertEquals("lower_is_better", first["direction"]!!.jsonPrimitive.content)
         assertEquals(10, first["sampleCount"]!!.jsonPrimitive.int)
         assertEquals(11.0, first["median"]!!.jsonPrimitive.double, 1e-6)
-        assertEquals(20.0, first["p95"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(19.1, first["p95"]!!.jsonPrimitive.double, 1e-6)
         assertEquals(2.0, first["min"]!!.jsonPrimitive.double, 1e-6)
         assertEquals(20.0, first["max"]!!.jsonPrimitive.double, 1e-6)
 
@@ -114,6 +114,23 @@ class BenchmarkReporterTest {
         val root = Json.parseToJsonElement(reportFile.readText(Charsets.UTF_8)).jsonObject
         val first = root["cases"]!!.jsonArray[0].jsonObject
         assertEquals(2.0, first["median"]!!.jsonPrimitive.double, 1e-6)
-        assertEquals(3.0, first["p95"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(2.9, first["p95"]!!.jsonPrimitive.double, 1e-6)
+    }
+
+    @Test
+    fun computePercentileUsesType7LinearInterpolationForSmallSamples() {
+        // n = 1: single element returns itself
+        assertEquals(42.0, BenchmarkReporter.computePercentile(doubleArrayOf(42.0), 95), 1e-6)
+
+        // n = 3: pos = 0.95 * 2 = 1.9 -> 2.0 + 0.9 * (3.0 - 2.0) = 2.9
+        assertEquals(2.9, BenchmarkReporter.computePercentile(doubleArrayOf(1.0, 2.0, 3.0), 95), 1e-6)
+
+        // n = 10: pos = 0.95 * 9 = 8.55 -> 18.0 + 0.55 * (20.0 - 18.0) = 19.1
+        val ten = doubleArrayOf(2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0)
+        assertEquals(19.1, BenchmarkReporter.computePercentile(ten, 95), 1e-6)
+
+        // n = 15 with single outlier spike: pos = 0.95 * 14 = 13.3 -> 14.0 + 0.3 * (100.0 - 14.0) = 39.8
+        val fifteen = DoubleArray(15) { idx -> if (idx == 14) 100.0 else (idx + 1).toDouble() }
+        assertEquals(39.8, BenchmarkReporter.computePercentile(fifteen, 95), 1e-6)
     }
 }

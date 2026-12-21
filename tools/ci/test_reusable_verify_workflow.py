@@ -1091,6 +1091,31 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--dependency-verification=strict", raw)
         self.assertIn("baseline-profile-candidate-${{ github.run_attempt }}", raw)
 
+    def test_benchmarks_job_wires_single_targeted_p95_confirmation_rerun(self) -> None:
+        bench_job = self._jobs["benchmarks"]
+        steps = bench_job["steps"]
+        compare_steps = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("id") == "compare-benchmarks"
+        ]
+        confirm_steps = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("id") == "confirm-p95-benchmarks"
+        ]
+        self.assertEqual(len(compare_steps), 1)
+        self.assertEqual(len(confirm_steps), 1)
+
+        compare_run = str(compare_steps[0].get("run") or "")
+        self.assertIn("--write-p95-rerun-suites", compare_run)
+        self.assertIn("needs_p95_confirm=true", compare_run)
+
+        confirm_if = str(confirm_steps[0].get("if") or "")
+        self.assertIn("steps.compare-benchmarks.outputs.needs_p95_confirm == 'true'", confirm_if)
+        confirm_run = str(confirm_steps[0].get("run") or "")
+        self.assertIn("--rerun-tasks", confirm_run)
+        self.assertIn("--tests", confirm_run)
+        self.assertIn("--confirm-results-dir", confirm_run)
+
 
 if __name__ == "__main__":
     unittest.main()

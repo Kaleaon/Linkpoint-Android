@@ -71,10 +71,11 @@ class J2kDecoderBenchmarkTest {
         }
 
         val samples = 15
+        val probeSamples = 25
         val probeBatch = 500
         val fullSamplesNs = LongArray(samples)
         val discard1SamplesNs = LongArray(samples)
-        val probeSamplesNs = LongArray(samples)
+        val probeSamplesNs = LongArray(probeSamples)
         var checksum = 0
 
         for (s in 0 until samples) {
@@ -87,7 +88,11 @@ class J2kDecoderBenchmarkTest {
             val imgHalf = J2kDecoder.decode(codestream, discardLevels = 1)
             discard1SamplesNs[s] = System.nanoTime() - t1
             checksum += imgHalf.data[0].toInt() and 0xFF
+        }
 
+        // Measure probeDimensions in its own allocation-free loop so GC pauses triggered by
+        // full/discard J2K image decodes do not contaminate sub-millisecond probe samples.
+        for (s in 0 until probeSamples) {
             val t2 = System.nanoTime()
             repeat(probeBatch) {
                 val dims = J2kDecoder.probeDimensions(codestream)
