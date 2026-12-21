@@ -892,6 +892,10 @@
     <string name="settings_estate_admin_confirm_kick_action">踢出</string>
     <string name="settings_estate_admin_confirm_kick_message">确定立即将 %1$s 踢出此庄园吗？</string>
     <string name="settings_estate_admin_confirm_kick_title">踢出庄园？</string>
+    <string name="settings_estate_admin_confirm_return_action">退回物体</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">退回 %1$s 在此领地所有区域中符合条件的物体？此操作无法撤销。</string>
+    <string name="settings_estate_admin_confirm_return_region_message">退回 %1$s 在此区域中符合条件的物体？此操作无法撤销。</string>
+    <string name="settings_estate_admin_confirm_return_title">退回居民的物体？</string>
     <string name="settings_estate_admin_confirm_tp_all_action">将所有人传送回家</string>
     <string name="settings_estate_admin_confirm_tp_all_message">确定将当前在此区域的所有居民送回各自的家吗？</string>
     <string name="settings_estate_admin_confirm_tp_all_title">将所有居民传送回家？</string>
@@ -899,6 +903,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">禁用碰撞</string>
     <string name="settings_estate_admin_debug_disable_physics">禁用物理</string>
     <string name="settings_estate_admin_debug_disable_scripts">禁用脚本</string>
+    <string name="settings_estate_admin_debug_return_all_estate">在此领地的每个区域中</string>
+    <string name="settings_estate_admin_debug_return_btn">退回物体</string>
+    <string name="settings_estate_admin_debug_return_choose">选择</string>
+    <string name="settings_estate_admin_debug_return_others_land">仅限他人土地上</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">仅限含脚本的物体</string>
+    <string name="settings_estate_admin_debug_return_status_estate">已请求在全领地范围内退回 %1$s 的物体。</string>
+    <string name="settings_estate_admin_debug_return_status_region">已请求在全区域范围内退回 %1$s 的物体。</string>
+    <string name="settings_estate_admin_debug_return_target_label">居民名称或 UUID</string>
+    <string name="settings_estate_admin_debug_return_title">物体退回</string>
     <string name="settings_estate_admin_empty_list">此列表中没有条目。</string>
     <string name="settings_estate_admin_estate_allow_voice">允许语音聊天</string>
     <string name="settings_estate_admin_estate_apply">应用庄园设置</string>

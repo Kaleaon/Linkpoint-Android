@@ -936,6 +936,10 @@
     <string name="settings_estate_admin_confirm_kick_action">Espelli</string>
     <string name="settings_estate_admin_confirm_kick_message">Espellere immediatamente %1$s da questa tenuta?</string>
     <string name="settings_estate_admin_confirm_kick_title">Espellere dalla tenuta?</string>
+    <string name="settings_estate_admin_confirm_return_action">Restituisci oggetti</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">Restituire gli oggetti corrispondenti di proprietà di %1$s in ogni regione di questa tenuta? Questa azione non può essere annullata.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">Restituire gli oggetti corrispondenti di proprietà di %1$s in questa regione? Questa azione non può essere annullata.</string>
+    <string name="settings_estate_admin_confirm_return_title">Restituire gli oggetti del residente?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Teletrasporta tutti a casa</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Rimandare ogni residente attualmente in questa regione alla propria posizione iniziale?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Teletrasportare tutti i residenti a casa?</string>
@@ -943,6 +947,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">Disattiva collisioni</string>
     <string name="settings_estate_admin_debug_disable_physics">Disattiva fisica</string>
     <string name="settings_estate_admin_debug_disable_scripts">Disattiva script</string>
+    <string name="settings_estate_admin_debug_return_all_estate">In ogni regione di questa tenuta</string>
+    <string name="settings_estate_admin_debug_return_btn">Restituisci oggetti</string>
+    <string name="settings_estate_admin_debug_return_choose">Scegli</string>
+    <string name="settings_estate_admin_debug_return_others_land">Solo su terreno altrui</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">Solo con script</string>
+    <string name="settings_estate_admin_debug_return_status_estate">Richiesta restituzione oggetti in tutta la tenuta per %1$s.</string>
+    <string name="settings_estate_admin_debug_return_status_region">Richiesta restituzione oggetti in tutta la regione per %1$s.</string>
+    <string name="settings_estate_admin_debug_return_target_label">Nome residente o UUID</string>
+    <string name="settings_estate_admin_debug_return_title">Restituzione oggetti</string>
     <string name="settings_estate_admin_empty_list">Nessuna voce in questo elenco.</string>
     <string name="settings_estate_admin_estate_allow_voice">Consenti chat vocale</string>
     <string name="settings_estate_admin_estate_apply">Applica impostazioni tenuta</string>

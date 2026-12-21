@@ -914,6 +914,10 @@
     <string name="settings_estate_admin_confirm_kick_action">Ausweisen</string>
     <string name="settings_estate_admin_confirm_kick_message">%1$s sofort aus diesem Estate ausweisen?</string>
     <string name="settings_estate_admin_confirm_kick_title">Aus dem Estate ausweisen?</string>
+    <string name="settings_estate_admin_confirm_return_action">Objekte zurückgeben</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">Passende Objekte von %1$s in jeder Region dieses Estates zurückgeben? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">Passende Objekte von %1$s in dieser Region zurückgeben? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="settings_estate_admin_confirm_return_title">Objekte des Bewohners zurückgeben?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Alle nach Hause teleportieren</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Alle derzeit in dieser Region anwesenden Bewohner zurück zu ihrem Zuhause senden?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Alle Bewohner nach Hause teleportieren?</string>
@@ -921,6 +925,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">Kollisionen deaktivieren</string>
     <string name="settings_estate_admin_debug_disable_physics">Physik deaktivieren</string>
     <string name="settings_estate_admin_debug_disable_scripts">Skripte deaktivieren</string>
+    <string name="settings_estate_admin_debug_return_all_estate">In jeder Region dieses Estates</string>
+    <string name="settings_estate_admin_debug_return_btn">Objekte zurückgeben</string>
+    <string name="settings_estate_admin_debug_return_choose">Auswählen</string>
+    <string name="settings_estate_admin_debug_return_others_land">Nur auf fremdem Land</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">Nur mit Skripten</string>
+    <string name="settings_estate_admin_debug_return_status_estate">Estate-weite Objektrückgabe für %1$s angefordert.</string>
+    <string name="settings_estate_admin_debug_return_status_region">Regionsweite Objektrückgabe für %1$s angefordert.</string>
+    <string name="settings_estate_admin_debug_return_target_label">Bewohnername oder UUID</string>
+    <string name="settings_estate_admin_debug_return_title">Objektrückgabe</string>
     <string name="settings_estate_admin_empty_list">Keine Einträge in dieser Liste.</string>
     <string name="settings_estate_admin_estate_allow_voice">Sprachchat erlauben</string>
     <string name="settings_estate_admin_estate_apply">Estate-Einstellungen anwenden</string>

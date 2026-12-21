@@ -1002,6 +1002,10 @@
     <string name="settings_estate_admin_confirm_kick_action">طرد</string>
     <string name="settings_estate_admin_confirm_kick_message">هل تريد طرد %1$s من هذا العقار فوراً؟</string>
     <string name="settings_estate_admin_confirm_kick_title">طرد من العقار؟</string>
+    <string name="settings_estate_admin_confirm_return_action">إعادة العناصر</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">هل تريد إعادة العناصر المطابقة المملوكة لـ %1$s في كل منطقة من هذا العقار؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">هل تريد إعادة العناصر المطابقة المملوكة لـ %1$s في هذه المنطقة؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="settings_estate_admin_confirm_return_title">إعادة عناصر المقيم؟</string>
     <string name="settings_estate_admin_confirm_tp_all_action">إعادة الجميع إلى المنزل</string>
     <string name="settings_estate_admin_confirm_tp_all_message">هل تريد إعادة كل مقيم متواجد حالياً في هذه المنطقة إلى موقع منزله؟</string>
     <string name="settings_estate_admin_confirm_tp_all_title">إعادة جميع المقيمين إلى المنزل؟</string>
@@ -1009,6 +1013,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">تعطيل التصادمات</string>
     <string name="settings_estate_admin_debug_disable_physics">تعطيل الفيزياء</string>
     <string name="settings_estate_admin_debug_disable_scripts">تعطيل البرامج النصية</string>
+    <string name="settings_estate_admin_debug_return_all_estate">في كل منطقة من هذا العقار</string>
+    <string name="settings_estate_admin_debug_return_btn">إعادة العناصر</string>
+    <string name="settings_estate_admin_debug_return_choose">اختيار</string>
+    <string name="settings_estate_admin_debug_return_others_land">على أرض شخص آخر فقط</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">مع البرامج النصية فقط</string>
+    <string name="settings_estate_admin_debug_return_status_estate">تم طلب إعادة العناصر على مستوى العقار لـ %1$s.</string>
+    <string name="settings_estate_admin_debug_return_status_region">تم طلب إعادة العناصر على مستوى المنطقة لـ %1$s.</string>
+    <string name="settings_estate_admin_debug_return_target_label">اسم المقيم أو المعرف الفريد</string>
+    <string name="settings_estate_admin_debug_return_title">إعادة العناصر</string>
     <string name="settings_estate_admin_empty_list">لا توجد إدخالات في هذه القائمة.</string>
     <string name="settings_estate_admin_estate_allow_voice">السماح بالدردشة الصوتية</string>
     <string name="settings_estate_admin_estate_apply">تطبيق إعدادات العقار</string>

@@ -892,6 +892,10 @@
     <string name="settings_estate_admin_confirm_kick_action">キック</string>
     <string name="settings_estate_admin_confirm_kick_message">%1$s をこのエステートから即座にキックしますか？</string>
     <string name="settings_estate_admin_confirm_kick_title">エステートからキックしますか？</string>
+    <string name="settings_estate_admin_confirm_return_action">オブジェクトを返却</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">このエステートのすべてのリージョンで %1$s が所有する一致オブジェクトを返却しますか？この操作は元に戻せません。</string>
+    <string name="settings_estate_admin_confirm_return_region_message">このリージョンで %1$s が所有する一致オブジェクトを返却しますか？この操作は元に戻せません。</string>
+    <string name="settings_estate_admin_confirm_return_title">住人のオブジェクトを返却しますか？</string>
     <string name="settings_estate_admin_confirm_tp_all_action">全員をホームへテレポート</string>
     <string name="settings_estate_admin_confirm_tp_all_message">現在このリージョンにいるすべての住人をホームの位置に戻しますか？</string>
     <string name="settings_estate_admin_confirm_tp_all_title">すべての住人をホームへテレポートしますか？</string>
@@ -899,6 +903,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">衝突を無効化</string>
     <string name="settings_estate_admin_debug_disable_physics">物理演算を無効化</string>
     <string name="settings_estate_admin_debug_disable_scripts">スクリプトを無効化</string>
+    <string name="settings_estate_admin_debug_return_all_estate">このエステートのすべてのリージョンで</string>
+    <string name="settings_estate_admin_debug_return_btn">オブジェクトを返却</string>
+    <string name="settings_estate_admin_debug_return_choose">選択</string>
+    <string name="settings_estate_admin_debug_return_others_land">他人の土地上のみ</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">スクリプト付きのみ</string>
+    <string name="settings_estate_admin_debug_return_status_estate">%1$s のエステート全体のオブジェクト返却を要求しました。</string>
+    <string name="settings_estate_admin_debug_return_status_region">%1$s のリージョン全体のオブジェクト返却を要求しました。</string>
+    <string name="settings_estate_admin_debug_return_target_label">住人名またはUUID</string>
+    <string name="settings_estate_admin_debug_return_title">オブジェクト返却</string>
     <string name="settings_estate_admin_empty_list">このリストに項目はありません。</string>
     <string name="settings_estate_admin_estate_allow_voice">ボイスチャットを許可</string>
     <string name="settings_estate_admin_estate_apply">エステート設定を適用</string>

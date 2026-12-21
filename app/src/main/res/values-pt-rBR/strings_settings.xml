@@ -936,6 +936,10 @@
     <string name="settings_estate_admin_confirm_kick_action">Expulsar</string>
     <string name="settings_estate_admin_confirm_kick_message">Expulsar %1$s desta propriedade imediatamente?</string>
     <string name="settings_estate_admin_confirm_kick_title">Expulsar da propriedade?</string>
+    <string name="settings_estate_admin_confirm_return_action">Devolver objetos</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">Devolver os objetos correspondentes pertencentes a %1$s em todas as regiões desta propriedade? Esta ação não pode ser desfeita.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">Devolver os objetos correspondentes pertencentes a %1$s nesta região? Esta ação não pode ser desfeita.</string>
+    <string name="settings_estate_admin_confirm_return_title">Devolver objetos do residente?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Teleportar todos para casa</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Enviar todos os residentes atualmente nesta região de volta ao local de início?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Teleportar todos os residentes para casa?</string>
@@ -943,6 +947,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">Desativar colisões</string>
     <string name="settings_estate_admin_debug_disable_physics">Desativar física</string>
     <string name="settings_estate_admin_debug_disable_scripts">Desativar scripts</string>
+    <string name="settings_estate_admin_debug_return_all_estate">Em todas as regiões desta propriedade</string>
+    <string name="settings_estate_admin_debug_return_btn">Devolver objetos</string>
+    <string name="settings_estate_admin_debug_return_choose">Escolher</string>
+    <string name="settings_estate_admin_debug_return_others_land">Apenas no terreno de outra pessoa</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">Apenas com scripts</string>
+    <string name="settings_estate_admin_debug_return_status_estate">Devolução de objetos em toda a propriedade solicitada para %1$s.</string>
+    <string name="settings_estate_admin_debug_return_status_region">Devolução de objetos em toda a região solicitada para %1$s.</string>
+    <string name="settings_estate_admin_debug_return_target_label">Nome do residente ou UUID</string>
+    <string name="settings_estate_admin_debug_return_title">Devolução de objetos</string>
     <string name="settings_estate_admin_empty_list">Nenhuma entrada nesta lista.</string>
     <string name="settings_estate_admin_estate_allow_voice">Permitir chat de voz</string>
     <string name="settings_estate_admin_estate_apply">Aplicar configurações da propriedade</string>
