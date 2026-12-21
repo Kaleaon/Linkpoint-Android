@@ -848,6 +848,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "residents", label = "Residents", shortLabel = "RES", code = "02"),
                 SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
+                SubViewEntry(id = "sounds", label = "Sounds", shortLabel = "SND", code = "04"),
             ),
             SCREEN_OFFLINE_GRID to listOf(
                 SubViewEntry(id = "status", label = "Status", shortLabel = "STATUS", code = "01"),
