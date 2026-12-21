@@ -282,6 +282,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
@@ -1127,6 +1128,8 @@ private class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var effectiveShowChatBubbles by mutableStateOf(true)
+    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -2006,6 +2009,10 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
+    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
+    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
@@ -2221,12 +2228,34 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
+    val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canReceiveChat()
+    }
     val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
         savedShowAvatarNameplates = showAvatarNameplates,
         rlvaAllowsNames = allowAvatarNames,
     )
+    val effectiveShowChatBubbles = privacyShield.effectiveShowChatBubbles(
+        savedShowChatBubbles = showChatBubbles,
+        rlvaCanReceiveChat = rlvaCanReceiveChat,
+    )
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
+    }
+    LaunchedEffect(
+        renderer,
+        effectiveShowChatBubbles,
+        rlvaCanReceiveChat,
+        privacyShield.isActive,
+        showObjectChatBubbles,
+        chatBubbleOpacity,
+        chatBubbleFadeSeconds,
+    ) {
+        renderer.showChatBubbleLabels = effectiveShowChatBubbles
+        renderer.allowChatBubbleLabels = rlvaCanReceiveChat && !privacyShield.isActive
+        renderer.showObjectChatBubbleLabels = showObjectChatBubbles
+        renderer.chatBubbleOpacity = chatBubbleOpacity
+        renderer.chatBubbleFadeDurationMs = chatBubbleFadeSeconds * 1_000L
     }
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
@@ -2343,6 +2372,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.effectiveShowChatBubbles = effectiveShowChatBubbles
+    this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
     this.rlvaCanFly = rlvaCanFly
     this.rlvaCanSitGround = rlvaCanSitGround
@@ -4562,8 +4593,12 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
             labelsFlow = renderer.projectedWorldLabels,
-            visible = !zenMode && !capturing360 && (effectiveShowHoverText || effectiveShowAvatarNameplates),
+            visible = !zenMode &&
+                !capturing360 &&
+                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            allowChatBubbles = effectiveShowChatBubbles,
+            chatBubbleOpacity = chatBubbleOpacity,
         )
 
         ProjectedScriptErrorOverlay(

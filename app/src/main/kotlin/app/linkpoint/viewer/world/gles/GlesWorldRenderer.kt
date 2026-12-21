@@ -677,6 +677,36 @@ class GlesWorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var showChatBubbleLabels: Boolean
+        get() = projectedLabels.showChatBubbleLabels
+        set(value) {
+            projectedLabels.showChatBubbleLabels = value
+        }
+
+    override var allowChatBubbleLabels: Boolean
+        get() = projectedLabels.allowChatBubbleLabels
+        set(value) {
+            projectedLabels.allowChatBubbleLabels = value
+        }
+
+    override var showObjectChatBubbleLabels: Boolean
+        get() = projectedLabels.showObjectChatBubbleLabels
+        set(value) {
+            projectedLabels.showObjectChatBubbleLabels = value
+        }
+
+    override var chatBubbleOpacity: Float
+        get() = projectedLabels.chatBubbleOpacity
+        set(value) {
+            projectedLabels.chatBubbleOpacity = value
+        }
+
+    override var chatBubbleFadeDurationMs: Long
+        get() = projectedLabels.chatBubbleFadeDurationMs
+        set(value) {
+            projectedLabels.chatBubbleFadeDurationMs = value
+        }
+
     @Volatile override var showPropertyLines: Boolean = false
 
     @Volatile override var showLandOwners: Boolean = false

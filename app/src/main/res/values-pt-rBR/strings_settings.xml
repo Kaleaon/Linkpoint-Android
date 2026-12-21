@@ -1700,6 +1700,21 @@
     <string name="settings_outfits_status_deleted_outfit">Visual \"%1$s\" excluído</string>
     <string name="settings_outfits_status_removed_outfit">Removido %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Visual renomeado para \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Duração do esmaecimento</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d segundo</item>
+        <item quantity="many">%1$d segundos</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Desativado — apenas avatares próximos exibem balões de chat acima da cabeça</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Ativo — objetos falantes no mundo também exibem balões de chat</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Mostrar balões de chat de objetos com script</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Opacidade dos balões</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Ajuste a translucidez dos balões de fala no mundo de 40% a 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Balões de chat acima da cabeça no mundo</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Desativado — o chat local próximo aparece apenas no painel de chat</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Ativo — balões de fala flutuantes aparecem acima dos avatares que falam na cena 3D (separados das bolhas de notificação do Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Mostrar balões de chat acima da cabeça</string>
     <string name="settings_panel_category_appearance">Aparência</string>
     <string name="settings_panel_category_connectivity">Conectividade</string>
     <string name="settings_panel_category_controls">Controles</string>

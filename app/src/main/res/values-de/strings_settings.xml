@@ -1658,6 +1658,20 @@
     <string name="settings_outfits_status_deleted_outfit">Outfit „%1$s“ gelöscht</string>
     <string name="settings_outfits_status_removed_outfit">%1$s entfernt</string>
     <string name="settings_outfits_status_renamed_outfit">Outfit in „%1$s“ umbenannt</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Ausblenddauer</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d Sekunde</item>
+        <item quantity="other">%1$d Sekunden</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Aus — nur Avatare in der Nähe zeigen Chat-Sprechblasen über dem Kopf</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Aktiv — sprechende Objekte in der Welt zeigen ebenfalls ausblendende Sprechblasen</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Chat-Sprechblasen für geskriptete Objekte anzeigen</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Deckkraft der Sprechblasen</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Transparenz von Sprechblasen in der Welt zwischen 40 % und 100 % anpassen</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Chat-Sprechblasen über Köpfen in der Welt</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Aus — lokaler Chat in der Nähe erscheint nur im Chat-Fenster</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Aktiv — schwebende Sprechblasen erscheinen über sprechenden Avataren in der 3D-Szene (getrennt von Android-Benachrichtigungsblasen)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Chat-Sprechblasen über Köpfen anzeigen</string>
     <string name="settings_panel_category_appearance">Erscheinungsbild</string>
     <string name="settings_panel_category_connectivity">Konnektivität</string>
     <string name="settings_panel_category_controls">Steuerung</string>
