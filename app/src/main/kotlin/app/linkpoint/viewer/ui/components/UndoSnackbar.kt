@@ -213,8 +213,7 @@ internal object UndoSnackbarLabelRegistry {
         }
     }
 
-    fun resolve(hostState: SnackbarHostState): String? =
-        synchronized(lock) { labels[hostState]?.lastOrNull() }
+    fun resolve(hostState: SnackbarHostState): String? = synchronized(lock) { labels[hostState]?.lastOrNull() }
 }
 
 /**

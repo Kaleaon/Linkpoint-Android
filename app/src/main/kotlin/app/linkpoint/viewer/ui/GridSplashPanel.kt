@@ -194,12 +194,6 @@ internal fun rememberGridLiveInfoState(
     )
 }
 
-/**
- * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
- * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
- * the Splash or Destinations guide calls [onSelectDestination] so Login's "Start at" location
- * automatically locks onto that region and coordinates.
- */
 /** Localized viewer-authored status text; server descriptions pass through verbatim. */
 @Composable
 internal fun localizedGridStatusDescription(info: GridLiveInfo?): String? = when (info?.statusKind) {
@@ -220,6 +214,12 @@ internal fun localizedGridError(info: GridLiveInfo?): String? = when (val kind =
     GridLiveErrorKind.StatusUnreachable -> stringResource(R.string.shell_grid_splash_error_status_unreachable)
 }
 
+/**
+ * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
+ * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
+ * the Splash or Destinations guide calls [onSelectDestination] so Login's "Start at" location
+ * automatically locks onto that region and coordinates.
+ */
 @Composable
 fun GridSplashPanel(
     host: ViewerHost,
