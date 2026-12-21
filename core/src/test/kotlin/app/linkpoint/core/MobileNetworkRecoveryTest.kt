@@ -2175,4 +2175,249 @@ class MobileNetworkRecoveryTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun transportRecoveryCoordinatorOfflineHandoverDoesNotInterruptActiveWatchdog(): Unit = runBlocking {
+        val coordinator = TransportRecoveryCoordinator()
+        val sc = scope()
+        val watchdogStarted = CompletableDeferred<Unit>()
+        val releaseWatchdog = CompletableDeferred<Unit>()
+        val startedTriggers = CopyOnWriteArrayList<TransportRecoveryTrigger>()
+
+        try {
+            val job =
+                sc.launch {
+                    coordinator.requestRecovery(TransportRecoveryTrigger.WATCHDOG) { trigger, _ ->
+                        startedTriggers += trigger
+                        when (trigger) {
+                            TransportRecoveryTrigger.WATCHDOG -> {
+                                val _ = watchdogStarted.complete(Unit)
+                                releaseWatchdog.await()
+                                assertFalse(
+                                    "Offline handover must not interrupt an active WATCHDOG wait",
+                                    coordinator.shouldInterruptActiveProbe(),
+                                )
+                                assertFalse(coordinator.interruptActiveProbeFlow.value)
+                                TransportRecoveryCycleResult.RECOVERED
+                            }
+
+                            TransportRecoveryTrigger.HANDOVER -> TransportRecoveryCycleResult.RECOVERED
+
+                            TransportRecoveryTrigger.MANUAL -> TransportRecoveryCycleResult.RECOVERED
+                        }
+                    }
+                }
+
+            withTimeout(2_000) { watchdogStarted.await() }
+            coordinator.enqueue(TransportRecoveryTrigger.HANDOVER, allowInterrupt = false)
+            assertFalse(coordinator.shouldInterruptActiveProbe())
+            assertFalse(coordinator.interruptActiveProbeFlow.value)
+
+            val _ = releaseWatchdog.complete(Unit)
+            withTimeout(2_000) { job.join() }
+
+            assertEquals(
+                listOf(TransportRecoveryTrigger.WATCHDOG, TransportRecoveryTrigger.HANDOVER),
+                startedTriggers.toList(),
+            )
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun probeOrReconnectAfterHandoverWhileOfflineWaitsForOnlineRestorationAndRecoversInPlace(): Unit = runBlocking {
+        FakeSim("OfflineHandoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 5_000L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 120L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                val clientsBefore = sim.distinctClients
+                val portBefore = s.currentCircuit!!.localPort
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                val handoverJob = sc.launch { s.probeOrReconnectAfterHandover() }
+
+                // Wait well past 2 * reconnectProbeMs (240ms): offline handover must wait for
+                // connectivity rather than running doomed probes and tearing down.
+                delay(350L)
+                assertTrue("Expected offline handover to remain waiting for connectivity", handoverJob.isActive)
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals("Must not rebind UDP socket while offline", clientsBefore, sim.distinctClients)
+                assertEquals(portBefore, s.currentCircuit!!.localPort)
+
+                // Restoring connectivity lets the waiting handover rebind and recover in place.
+                monitor.setOnlineStatus(true)
+                withTimeout(2_000) { handoverJob.join() }
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue("Expected in-place UDP rebind after online restoration", sim.distinctClients > clientsBefore)
+                assertNotEquals(portBefore, s.currentCircuit!!.localPort)
+                assertTrue(
+                    "Expected no Disconnected notice when online returned within silenceTimeoutMs",
+                    notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun manualTransportRecoveryWhileOfflineWaitsForOnlineAndTearsDownAfterSilenceTimeout(): Unit = runBlocking {
+        FakeSim("OfflineManualRecoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 5_000L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 100L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val clientsBefore = sim.distinctClients
+                val portBefore = s.currentCircuit!!.localPort
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                val manualJob = sc.launch { s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL) }
+                delay(280L)
+                assertTrue("Expected offline MANUAL recovery to wait for connectivity", manualJob.isActive)
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals(clientsBefore, sim.distinctClients)
+
+                monitor.setOnlineStatus(true)
+                withTimeout(2_000) { manualJob.join() }
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue(sim.distinctClients > clientsBefore)
+                assertNotEquals(portBefore, s.currentCircuit!!.localPort)
+                assertTrue(notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+
+        // Bounded teardown: if device stays offline past silenceTimeoutMs, MANUAL recovery tears down cleanly.
+        FakeSim("OfflineManualTimeoutSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 250L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 100L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val clientsBefore = sim.distinctClients
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                withTimeout(2_000) { s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL) }
+
+                val _ =
+                    notices.awaitStateValue(timeoutMs = 2_000) {
+                        it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    }
+                val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.DISCONNECTED }
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                assertEquals("Must not probe offline before bounded teardown", clientsBefore, sim.distinctClients)
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun offlineHandoverDoesNotInterruptActiveWatchdogOfflineWaitAndRecoversWhenOnlineReturns(): Unit = runBlocking {
+        FakeSim("OfflineWatchdogHandoverSim").use { sim ->
+            val sc = scope()
+            val fakeMono = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    monotonicClock = fakeMono::get,
+                    silenceTimeoutMs = 5_000L,
+                    watchdogIntervalMs = 40L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 120L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                // Advance monotonic clock past silenceTimeoutMs so WATCHDOG enters RECONNECTING offline wait.
+                fakeMono.addAndGet(6_000L)
+                val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.RECONNECTING }
+                val clientsBefore = sim.distinctClients
+
+                // Submit an offline HANDOVER while WATCHDOG is waiting offline.
+                val handoverJob = sc.launch { s.probeOrReconnectAfterHandover() }
+
+                // Must not interrupt WATCHDOG or tear down within 2 * reconnectProbeMs.
+                delay(350L)
+                assertTrue("Expected offline handover to wait alongside WATCHDOG", handoverJob.isActive)
+                assertEquals(ConnectionState.RECONNECTING, s.state.value)
+                assertEquals("Must not rebind while offline", clientsBefore, sim.distinctClients)
+
+                // Connectivity returns within silenceTimeoutMs: session recovers in place.
+                monitor.setOnlineStatus(true)
+                withTimeout(2_000) { handoverJob.join() }
+                val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.CONNECTED }
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue("Expected in-place UDP rebind once online", sim.distinctClients > clientsBefore)
+                assertTrue(
+                    "Expected no Disconnected notice during offline WATCHDOG + HANDOVER recovery",
+                    notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

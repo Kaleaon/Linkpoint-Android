@@ -51,7 +51,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class PrivacyShieldComposeRobolectricTest {
 
     @get:Rule
@@ -130,7 +129,7 @@ class PrivacyShieldComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h900dp-port")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun topBarPrivacyShieldPillTurnsOffManualShieldAndHidesOnWideLayout() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -181,7 +180,7 @@ class PrivacyShieldComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun topBarPrivacyShieldPillRemainsVisibleOnNarrowLayoutAndShowsRecordingSnackbar() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -238,7 +237,6 @@ class PrivacyShieldComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun topOverlayStackStacksAlertToastAndScreenshotBannerWithoutOverlap() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

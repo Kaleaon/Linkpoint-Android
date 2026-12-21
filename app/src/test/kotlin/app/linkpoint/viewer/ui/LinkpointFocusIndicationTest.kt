@@ -91,10 +91,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class LinkpointFocusIndicationTest {
 
     @get:Rule
@@ -192,7 +190,6 @@ class LinkpointFocusIndicationTest {
         assertNull(tinyResult)
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun coreThemedControlsFocusAndRespondToTouchClicks() {
         val buttonFocus = FocusRequester()

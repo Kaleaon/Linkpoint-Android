@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -32,7 +31,6 @@ import org.robolectric.shadows.ShadowDialog
  * including when OS dark mode is active, when switching palettes live, and under custom light themes.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class DialogWindowSystemBarsRobolectricTest {
 
     @get:Rule
@@ -231,7 +229,7 @@ class DialogWindowSystemBarsRobolectricTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    @Config(sdk = [35], qualifiers = "night", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+night")
     fun themedBottomSheetFollowsLightPaletteEvenWhenOsDarkModeIsActive() {
         composeRule.setContent {
             LinkpointTheme(palette = lightPalette) {
@@ -250,7 +248,7 @@ class DialogWindowSystemBarsRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "night", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+night")
     fun customLightThemeOverDarkBasePaletteSyncsLightBarsOnModalDialog() {
         val customLightTheme = CustomTheme(
             active = true,

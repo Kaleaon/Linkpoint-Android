@@ -12,7 +12,6 @@ import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesParticleBatchPacker
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -32,7 +31,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -42,7 +40,6 @@ import java.util.UUID
  * Filament and OpenGL ES, including trim release, runtime tier reclassification, and context loss.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class EffectBufferTierScalingAndTrimTest {
 
     @Test

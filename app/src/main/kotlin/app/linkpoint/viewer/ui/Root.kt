@@ -492,6 +492,25 @@ private fun SyncPersistedZenMode(
     }
 }
 
+@Composable
+private fun DeepLinkNavigationEffect(
+    target: Any?,
+    currentDestination: NavDestination,
+    splitCockpitAvailable: Boolean,
+    onNavigate: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit,
+) {
+    LaunchedEffect(target) {
+        if (target != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = currentDestination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
+                )
+            onNavigate(nav.destination, nav.enableSplitCockpit, nav.splitPane, nav.exitZenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -529,54 +548,36 @@ private fun Main(
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val applyDeepLinkNavigation: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit =
+        { targetDestination, enableSplitCockpit, splitPane, exitZenMode ->
+            destination = targetDestination
+            if (enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (exitZenMode && targetDestination == NavDestination.WORLD) zenMode = false
+        }
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(imTarget) {
-        if (imTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = imTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(groupTarget) {
-        if (groupTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = groupTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(conferenceTarget) {
-        if (conferenceTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = conferenceTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
@@ -1173,7 +1174,6 @@ private fun BoxScope.RootModalAndStatusOverlays(
 ) {
     val session = host.session
     val context = LocalContext.current
-    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     TeleportModalSheet(
         session = session,
@@ -1189,15 +1189,12 @@ private fun BoxScope.RootModalAndStatusOverlays(
             onNavigateToMore()
         },
     )
-    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-        val autoPilotStoppedMessage =
-            stringResource(R.string.world_chat_status_autopilot_stopped)
-        AutoPilotFloatingChip(
-            autoPilot = autoPilot,
-            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-    }
+    RootAutoPilotChipOverlay(
+        isZen = isZen,
+        destination = currentDestination,
+        host = host,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
     SystemDialogSheetHost(
         host = host,
         modifier = Modifier.align(Alignment.BottomCenter),
@@ -1209,6 +1206,24 @@ private fun BoxScope.RootModalAndStatusOverlays(
                 onDismiss = host::dismissPaymentModal,
             )
         },
+    )
+}
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        modifier = modifier,
     )
 }
 
@@ -1701,19 +1716,62 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
 private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val trigger = pending ?: return
+    UriRoutineTriggerConfirmDialogContent(
+        trigger = trigger,
+        onDismiss = host::dismissPendingRoutineTrigger,
+        onConfirm = host::confirmPendingRoutineTrigger,
+    )
+}
+
+@Composable
+internal fun UriRoutineTriggerConfirmDialogContent(
+    trigger: app.linkpoint.viewer.PendingRoutineTrigger,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val sourceLabel = LocalizedQuickRoutines.localizedTriggerSource(context, trigger.triggerSource)
     val isKnownRoutine = !trigger.routineName.isNullOrBlank()
-    val displayName = trigger.routineName?.takeIf { it.isNotBlank() } ?: trigger.routineId
+    val displayName = if (isKnownRoutine) {
+        val rawName = trigger.routineName.orEmpty()
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedName(context, trigger.routineId, rawName)
+        } else {
+            rawName
+        }
+    } else {
+        trigger.routineId
+    }
+    val displaySummary = trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { rawSummary ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedSummary(context, trigger.routineId, rawSummary)
+        } else {
+            rawSummary
+        }
+    }
+    val displaySteps = trigger.stepSummaries.mapIndexed { index, rawLabel ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedStepLabelByIndex(
+                context = context,
+                routineId = trigger.routineId,
+                zeroBasedStepIndex = index,
+                fallbackLabel = rawLabel,
+            )
+        } else {
+            rawLabel
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.uri_routine_confirm_title),
-        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, trigger.sourceLabel),
+        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, sourceLabel),
         accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingRoutineTrigger,
+        onDismissRequest = onDismiss,
         modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = host::dismissPendingRoutineTrigger,
+                onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
             ) {
@@ -1722,7 +1780,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
         },
         confirmButton = {
             ThemedButton(
-                onClick = host::confirmPendingRoutineTrigger,
+                onClick = onConfirm,
                 enabled = isKnownRoutine,
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
@@ -1733,7 +1791,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     ) {
         if (isKnownRoutine) {
             Text(
-                text = stringResource(R.string.uri_routine_confirm_body, trigger.sourceLabel),
+                text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1751,20 +1809,20 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                     )
-                    trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                    displaySummary?.let { summary ->
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    if (trigger.stepSummaries.isNotEmpty()) {
+                    if (displaySteps.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.uri_routine_confirm_steps_header, trigger.stepSummaries.size),
+                            text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        trigger.stepSummaries.forEachIndexed { index, stepLabel ->
+                        displaySteps.forEachIndexed { index, stepLabel ->
                             Text(
                                 text = "${index + 1}. $stepLabel",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1779,7 +1837,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                 text = stringResource(
                     R.string.uri_routine_confirm_unknown_body,
                     trigger.routineId,
-                    trigger.sourceLabel,
+                    sourceLabel,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
