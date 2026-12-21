@@ -2293,7 +2293,7 @@ class ControlAudioCuesComposeTest {
                     WorldTouchCockpit(
                         presentationState = state,
                         cameraRig = cameraRig,
-                        bodyYawRadians = 0f,
+                        bodyYawRadiansProvider = { 0f },
                         onToggleShowWornHuds = { show ->
                             state = state.copy(showWornHudsOnExternalDisplay = show)
                         },

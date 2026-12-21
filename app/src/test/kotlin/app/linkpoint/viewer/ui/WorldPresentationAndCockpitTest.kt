@@ -31,6 +31,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraLookPreferences
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -50,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.PI
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
@@ -134,7 +136,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = state,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = { show ->
                         state = state.copy(showWornHudsOnExternalDisplay = show)
                     },
@@ -220,7 +222,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = state,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -306,7 +308,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = state,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -443,7 +445,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -630,7 +632,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -685,7 +687,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -1035,7 +1037,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -1143,7 +1145,7 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    bodyYawRadians = 0f,
+                    bodyYawRadiansProvider = { 0f },
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
                     chatContent = { Text("Mock Chat Pane") },
@@ -1187,5 +1189,82 @@ class WorldPresentationAndCockpitTest {
             "Trackpad arrow key should orbit camera when worldKeyboardFocusActive=false",
             cameraRig.yaw < yawBeforeTrackpadKey,
         )
+    }
+
+    @Test
+    fun `WorldTouchCockpit camera presets and reset read live body yaw lazily without recomposition`() {
+        val cameraRig = CameraRig()
+        var liveBodyYaw = 0f
+        val state = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = state,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { liveBodyYaw },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Mutate plain non-state yaw after initial composition without triggering recomposition.
+        liveBodyYaw = 0.85f
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_preset_behind").performClick()
+        composeRule.waitForIdle()
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        assertEquals("Behind preset must read updated live yaw", 0.85f, cameraRig.yaw, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_PITCH, cameraRig.pitch, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, cameraRig.distance, 0.0001f)
+
+        liveBodyYaw = -0.60f
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_preset_front").performClick()
+        composeRule.waitForIdle()
+        assertEquals(CameraMode.FOCUS, cameraRig.mode)
+        assertEquals(
+            "Front preset must read updated live yaw",
+            -0.60f + PI.toFloat(),
+            cameraRig.yaw,
+            0.0001f,
+        )
+
+        liveBodyYaw = 1.25f
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_preset_overhead").performClick()
+        composeRule.waitForIdle()
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        assertEquals("Overhead preset must read updated live yaw", 1.25f, cameraRig.yaw, 0.0001f)
+        assertEquals(1.15f, cameraRig.pitch, 0.0001f)
+        assertEquals(12.0f, cameraRig.distance, 0.0001f)
+
+        liveBodyYaw = -1.10f
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_preset_reset").performClick()
+        composeRule.waitForIdle()
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        assertEquals("Reset button must read updated live yaw", -1.10f, cameraRig.yaw, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_PITCH, cameraRig.pitch, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, cameraRig.distance, 0.0001f)
+
+        liveBodyYaw = 0.45f
+        val resetAction = composeRule
+            .onNodeWithTag("world_touch_cockpit_trackpad_surface")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+            .first { it.label == "Reset" }
+        assertTrue(resetAction.action())
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        assertEquals("TalkBack Reset action must read updated live yaw", 0.45f, cameraRig.yaw, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_PITCH, cameraRig.pitch, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, cameraRig.distance, 0.0001f)
     }
 }
