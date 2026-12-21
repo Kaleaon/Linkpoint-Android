@@ -23,6 +23,7 @@ import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -42,6 +43,9 @@ private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
 
 private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptErrorBadge>> =
     MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList()).asStateFlow()
+
+private val DefaultEmptyLookAtCrosshairsState: StateFlow<List<ProjectedLookAtCrosshair>> =
+    MutableStateFlow<List<ProjectedLookAtCrosshair>>(emptyList()).asStateFlow()
 
 private val DefaultInactiveGizmoState: StateFlow<ProjectedGizmoState> =
     MutableStateFlow(ProjectedGizmoState.INACTIVE).asStateFlow()
@@ -268,6 +272,18 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showHoverTextLabels: Boolean
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var showLookAtCrosshairs: Boolean
+        get() = false
+        set(_) {}
+    var showLookAtNames: Boolean
+        get() = true
+        set(_) {}
+    var hideOwnLookAtCrosshair: Boolean
+        get() = true
+        set(_) {}
+    var showLookAtLines: Boolean
+        get() = false
+        set(_) {}
     var showChatBubbleLabels: Boolean
     var allowChatBubbleLabels: Boolean
     var showObjectChatBubbleLabels: Boolean
@@ -285,6 +301,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
     val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>>
         get() = DefaultEmptyScriptErrorBadgesState
+    val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>>
+        get() = DefaultEmptyLookAtCrosshairsState
     val projectedGizmoState: StateFlow<ProjectedGizmoState>
         get() = DefaultInactiveGizmoState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>

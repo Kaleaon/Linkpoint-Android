@@ -61,6 +61,7 @@ import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
@@ -1974,7 +1975,7 @@ class WorldRenderer(
     private val sceneRemoveBatch = EntityBatchBuffer()
     private val pendingEvictedDrawn = ArrayList<Drawn>()
 
-    private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
+    private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures, textureDestroyer)
     private val causticsTintScratch = FloatArray(3)
     private val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     private var studioSkybox: Skybox? = null
@@ -2462,6 +2463,7 @@ class WorldRenderer(
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
+    override val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> get() = projectedLabels.projectedLookAtCrosshairs
 
     private val gizmoController = ViewportGizmoController(
         scene = session.scene,
@@ -2496,6 +2498,30 @@ class WorldRenderer(
         get() = projectedLabels.allowAvatarNameplateLabels
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
+        }
+
+    override var showLookAtCrosshairs: Boolean
+        get() = projectedLabels.showLookAtCrosshairs
+        set(value) {
+            projectedLabels.showLookAtCrosshairs = value
+        }
+
+    override var showLookAtNames: Boolean
+        get() = projectedLabels.showLookAtNames
+        set(value) {
+            projectedLabels.showLookAtNames = value
+        }
+
+    override var hideOwnLookAtCrosshair: Boolean
+        get() = projectedLabels.hideOwnLookAtCrosshair
+        set(value) {
+            projectedLabels.hideOwnLookAtCrosshair = value
+        }
+
+    override var showLookAtLines: Boolean
+        get() = projectedLabels.showLookAtLines
+        set(value) {
+            projectedLabels.showLookAtLines = value
         }
 
     override var showChatBubbleLabels: Boolean
@@ -14491,131 +14517,140 @@ class WorldRenderer(
         frameMetricsBridge.destroy()
         pssSampler.destroy()
         performanceHintController.close()
-        val initialBackendFlushed = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
-        if (!initialBackendFlushed) {
-            abandonStalledEngineOnDestroy()
-            return
-        }
-        for (d in drawn.values) destroyDrawn(d)
-        drawn.clear()
-        preparedStaticCandidateCache.clear()
-        staticInstancePool.destroyAll()
-        readyAttachmentsVersion++
-        animatedDrawnIds.clear()
-        flexDrawnIds.clear()
-        texAnimDrawnIds.clear()
-        cpuSkinRequiredIds.clear()
-        hasPendingStreams = false
-        lastMaterialCompletionVersion = -1L
-        lastLegacyMaterialCompletionVersion = -1L
-        if (beaconEntity != 0) {
-            if (beaconAddedToScene) scene.remove(beaconEntity)
-            engine.destroyEntity(beaconEntity)
-            EntityManager.get().destroy(beaconEntity)
-            beaconEntity = 0
-        }
-        destroyCategoryBeaconResources()
-        beaconFace?.destroy(engine)
-        beaconFace = null
-        if (beaconUsesCustomFilamat) {
-            beaconMaterial?.let { engine.destroyMaterialInstance(it) }
-        }
-        beaconMaterial = null
-        beaconUsesCustomFilamat = false
-        clearParcelOverlayRenderables()
-        for (avId in avatarSilhouetteOverlays.keys.toList()) destroyAvatarSilhouetteOverlay(avId)
-        for (avId in loadingAvatarSilhouetteMaterials.keys.toList()) destroyLoadingAvatarSilhouetteMaterial(avId)
-        avatarRevealCoordinator.clear()
-        pendingRiggedAttachmentOwners.clear()
-        avatarRenderer.clear()
-        ownerTransformCache.clear()
-        hudRenderer.destroy()
-        for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
-        lightFader.reset()
-        lightSyncGate.invalidate()
-        clearLightSyncScratch()
-        primCache.destroyAll { it.destroy(engine) }
-        foliageCache.destroyAll { it.destroy(engine) }
-        meshCache.destroyAll { it.destroy(engine) }
-        riggedMeshCache.destroyAll { it.destroy(engine) }
-        sculptCache.destroyAll { it.destroy(engine) }
-        destroyParticleBatches(touchTextures = false)
-        particleStepCoordinator.clear()
-        particleStepBatches.clear()
-        predictivePreloadCoordinator.clearWarmQueue()
-        if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
-            sharedPool.textureStreamer.onTexturePooled = null
-        }
-        gpuTextures.onBeforeDestroyTexture = null
-        // Destroy all renderers and MaterialInstances BEFORE gpuTextures.destroy() so Filament
-        // never observes a live MaterialInstance referencing a destroyed Texture.
-        bindWaterRefractionMap(null)
-        terrain.destroy()
-        environmentRenderer.destroy()
-        weatherRenderer.destroy()
-        scene.skybox = null
-        studioSkybox?.let { engine.destroySkybox(it) }
-        studioSkybox = null
-        view.colorGrading = null
-        appliedColorGrading?.let { engine.destroyColorGrading(it) }
-        appliedColorGrading = null
-        appliedColorGradingKey = null
-        lastColorGradingInputChangeNanos = null
-        engine.destroyColorGrading(neutralFallbackColorGrading)
-        waterPrimRenderer.destroy()
-        waterPrimSyncCache.clear()
-        refractionPass.destroy()
-        refractionPassLeft?.destroy()
-        refractionPassLeft = null
-        refractionPassRight?.destroy()
-        refractionPassRight = null
-        ibl.destroy(engine, scene)
-        activeLocalProbeTexture = null
-        activeLocalProbeSh = null
-        materials.unbindLocalBoxProbeToWhiteCubemap()
-        localProbeCapturePass.destroy()
-        reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
-        cubemapGgxPrefilterPass.destroy()
-        studioLightEntity?.let { entity ->
-            scene.remove(entity)
-            lm.destroy(entity)
-            engine.destroyEntity(entity)
-            EntityManager.get().destroy(entity)
-        }
-        studioLightEntity = null
-        _studioLightThermalCapActive.value = false
-        scene.remove(sunEntity)
-        engine.destroyEntity(sunEntity)
-        EntityManager.get().destroy(sunEntity)
-        materials.destroy()
-        if (legacyBumpCacheLazy.isInitialized()) {
-            legacyBumpCache.destroy()
-        }
-        planarMirrorPass.destroy()
-        projectorShadowPass.destroy()
-        gpuTextures.destroy()
-        pendingHdrCapture.getAndSet(null)?.let { req ->
-            req.cancelled.set(true)
-            req.finish(null)
-        }
-        val remainingHdr = synchronized(inFlightHdrResources) {
-            val copy = inFlightHdrResources.toList()
-            inFlightHdrResources.clear()
-            copy
-        }
-        for (res in remainingHdr) {
-            res.release(engine, textureDestroyer)
-        }
-        val hadSwapChains = swapChainCoordinator.hasAnySwapChain
-        val _ = finishFilamentEngineDestroyBounded(
-            initialBackendFlushed = true,
-            hasAnySwapChain = hadSwapChains,
+        val _ = destroyFilamentRendererBounded(
+            timeoutNanos = DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { ns -> engine.flushAndWait(ns) },
+            hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { waitedNanos ->
+                android.util.Log.w(
+                    "WorldRenderer",
+                    "Filament engine.flushAndWait($waitedNanos ns) timed out during renderer destroy",
+                )
+            },
+            onPostSwapChainFlushTimeout = { waitedNanos ->
+                android.util.Log.w(
+                    "WorldRenderer",
+                    "Filament engine.flushAndWait($waitedNanos ns) timed out during renderer swapchain destroy",
+                )
+            },
+            destroySceneResources = {
+                for (d in drawn.values) destroyDrawn(d)
+                drawn.clear()
+                preparedStaticCandidateCache.clear()
+                staticInstancePool.destroyAll()
+                readyAttachmentsVersion++
+                animatedDrawnIds.clear()
+                flexDrawnIds.clear()
+                texAnimDrawnIds.clear()
+                cpuSkinRequiredIds.clear()
+                hasPendingStreams = false
+                lastMaterialCompletionVersion = -1L
+                lastLegacyMaterialCompletionVersion = -1L
+                if (beaconEntity != 0) {
+                    if (beaconAddedToScene) scene.remove(beaconEntity)
+                    engine.destroyEntity(beaconEntity)
+                    EntityManager.get().destroy(beaconEntity)
+                    beaconEntity = 0
+                }
+                destroyCategoryBeaconResources()
+                beaconFace?.destroy(engine)
+                beaconFace = null
+                if (beaconUsesCustomFilamat) {
+                    beaconMaterial?.let { engine.destroyMaterialInstance(it) }
+                }
+                beaconMaterial = null
+                beaconUsesCustomFilamat = false
+                clearParcelOverlayRenderables()
+                for (avId in avatarSilhouetteOverlays.keys.toList()) destroyAvatarSilhouetteOverlay(avId)
+                for (avId in loadingAvatarSilhouetteMaterials.keys.toList()) destroyLoadingAvatarSilhouetteMaterial(avId)
+                avatarRevealCoordinator.clear()
+                pendingRiggedAttachmentOwners.clear()
+                avatarRenderer.clear()
+                ownerTransformCache.clear()
+                hudRenderer.destroy()
+                for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
+                lightFader.reset()
+                lightSyncGate.invalidate()
+                clearLightSyncScratch()
+                primCache.destroyAll { it.destroy(engine) }
+                foliageCache.destroyAll { it.destroy(engine) }
+                meshCache.destroyAll { it.destroy(engine) }
+                riggedMeshCache.destroyAll { it.destroy(engine) }
+                sculptCache.destroyAll { it.destroy(engine) }
+                destroyParticleBatches(touchTextures = false)
+                particleStepCoordinator.clear()
+                particleStepBatches.clear()
+                predictivePreloadCoordinator.clearWarmQueue()
+                if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
+                    sharedPool.textureStreamer.onTexturePooled = null
+                }
+                gpuTextures.onBeforeDestroyTexture = null
+                // Destroy all renderers and MaterialInstances BEFORE gpuTextures.destroy() so Filament
+                // never observes a live MaterialInstance referencing a destroyed Texture.
+                bindWaterRefractionMap(null)
+                terrain.destroy()
+                environmentRenderer.destroy()
+                weatherRenderer.destroy()
+                scene.skybox = null
+                studioSkybox?.let { engine.destroySkybox(it) }
+                studioSkybox = null
+                view.colorGrading = null
+                appliedColorGrading?.let { engine.destroyColorGrading(it) }
+                appliedColorGrading = null
+                appliedColorGradingKey = null
+                lastColorGradingInputChangeNanos = null
+                engine.destroyColorGrading(neutralFallbackColorGrading)
+                waterPrimRenderer.destroy()
+                waterPrimSyncCache.clear()
+                refractionPass.destroy()
+                refractionPassLeft?.destroy()
+                refractionPassLeft = null
+                refractionPassRight?.destroy()
+                refractionPassRight = null
+                ibl.destroy(engine, scene)
+                activeLocalProbeTexture = null
+                activeLocalProbeSh = null
+                materials.unbindLocalBoxProbeToWhiteCubemap()
+                localProbeCapturePass.destroy()
+                reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
+                cubemapGgxPrefilterPass.destroy()
+                studioLightEntity?.let { entity ->
+                    scene.remove(entity)
+                    lm.destroy(entity)
+                    engine.destroyEntity(entity)
+                    EntityManager.get().destroy(entity)
+                }
+                studioLightEntity = null
+                _studioLightThermalCapActive.value = false
+                scene.remove(sunEntity)
+                engine.destroyEntity(sunEntity)
+                EntityManager.get().destroy(sunEntity)
+                materials.destroy()
+                if (legacyBumpCacheLazy.isInitialized()) {
+                    legacyBumpCache.destroy()
+                }
+                planarMirrorPass.destroy()
+                projectorShadowPass.destroy()
+                gpuTextures.destroy()
+                pendingHdrCapture.getAndSet(null)?.let { req ->
+                    req.cancelled.set(true)
+                    req.finish(null)
+                }
+                val remainingHdr = synchronized(inFlightHdrResources) {
+                    val copy = inFlightHdrResources.toList()
+                    inFlightHdrResources.clear()
+                    copy
+                }
+                for (res in remainingHdr) {
+                    res.release(engine, textureDestroyer)
+                }
+            },
+            abandonResourcesCpuOnly = {
+                abandonStalledEngineOnDestroy()
+            },
             flushAllTextures = { textureDestroyer.flushAll() },
             destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
             abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
-            flushAfterSwapChainDestroy = {
-                flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer swapchain destroy")
-            },
             releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
             destroyEngineAndCoreHandles = {
                 view.scene = null
@@ -14640,9 +14675,9 @@ class WorldRenderer(
 
     /**
      * Emergency CPU-only teardown used when `engine.flushAndWait` timed out at the start of
-     * [destroy] because Filament's backend thread is wedged: clears Kotlin caches/listeners,
-     * stops worker threads, abandons SwapChains, and releases scratch buffers without enqueuing
-     * native `Engine.destroy*` calls onto a stalled Filament command buffer.
+     * [destroy] because Filament's backend thread is wedged: clears Kotlin caches/listeners and
+     * stops worker threads without enqueuing native `Engine.destroy*` calls onto a stalled
+     * Filament command buffer.
      */
     private fun abandonStalledEngineOnDestroy() {
         teardownAbandoned = true
@@ -14697,34 +14732,7 @@ class WorldRenderer(
         synchronized(inFlightHdrResources) {
             inFlightHdrResources.clear()
         }
-        val _ = finishFilamentEngineDestroyBounded(
-            initialBackendFlushed = false,
-            hasAnySwapChain = swapChainCoordinator.hasAnySwapChain,
-            flushAllTextures = {},
-            destroyAllSwapChains = {},
-            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
-            flushAfterSwapChainDestroy = { false },
-            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
-            destroyEngineAndCoreHandles = {},
-            onAbandonStalledBackend = { stage ->
-                android.util.Log.e(
-                    "WorldRenderer",
-                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
-                )
-            },
-        )
     }
-
-    private fun flushEngineBounded(timeoutNanos: Long, reason: String): Boolean = flushFilamentEngineBounded(
-        timeoutNanos = timeoutNanos,
-        flushAndWait = { ns -> engine.flushAndWait(ns) },
-        onTimeout = { waitedNanos ->
-            android.util.Log.w(
-                "WorldRenderer",
-                "Filament engine.flushAndWait($waitedNanos ns) timed out during $reason",
-            )
-        },
-    )
 
     private companion object {
         const val STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS
@@ -16105,22 +16113,6 @@ internal const val WORLD_DESTROY_FLUSH_TIMEOUT_NS: Long =
     SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
 
 /**
- * Execute a bounded Filament `engine.flushAndWait(timeoutNanos)` on the main thread, invoking
- * [onTimeout] if the backend fails to drain within [timeoutNanos].
- */
-internal inline fun flushFilamentEngineBounded(
-    timeoutNanos: Long,
-    flushAndWait: (Long) -> Boolean,
-    onTimeout: (Long) -> Unit,
-): Boolean {
-    val flushed = flushAndWait(timeoutNanos)
-    if (!flushed) {
-        onTimeout(timeoutNanos)
-    }
-    return flushed
-}
-
-/**
  * Flush Filament during a stopped memory trim with a bounded timeout and only call
  * [flushAllTextures] when the flush completes before [timeoutNanos], preventing `FTexture`
  * use-after-free if the backend thread is stalled.
@@ -16140,46 +16132,6 @@ internal inline fun flushStoppedTrimTexturesBounded(
         flushAllTextures()
     }
     return flushed
-}
-
-/**
- * Pure-Kotlin teardown coordinator for the synchronous end of [WorldRenderer.destroy].
- *
- * When [initialBackendFlushed] is true, runs the full synchronous Filament teardown
- * (`textureDestroyer.flushAll()` -> `swapChainCoordinator.destroyAll()` -> bounded post-swapchain
- * flush -> `engine.destroyView/Scene/Renderer/destroy()`). When [initialBackendFlushed] is false
- * (or the post-swapchain flush times out), abandons SwapChains without calling native
- * `Engine.destroySwapChain` (`Engine.nDestroySwapChain`) and skips `engine.destroy()` (which blocks
- * forever in `mDriverThread.join()`), preventing a permanent Android main-thread wedge while still
- * releasing CPU scratch buffers.
- */
-internal inline fun finishFilamentEngineDestroyBounded(
-    initialBackendFlushed: Boolean,
-    hasAnySwapChain: Boolean,
-    flushAllTextures: () -> Unit,
-    destroyAllSwapChains: () -> Unit,
-    abandonAllSwapChains: () -> Unit,
-    flushAfterSwapChainDestroy: () -> Boolean,
-    releaseScratchBuffers: () -> Unit,
-    destroyEngineAndCoreHandles: () -> Unit,
-    onAbandonStalledBackend: (stage: String) -> Unit,
-): Boolean {
-    if (!initialBackendFlushed) {
-        abandonAllSwapChains()
-        releaseScratchBuffers()
-        onAbandonStalledBackend("initial-flush-timeout")
-        return false
-    }
-    flushAllTextures()
-    destroyAllSwapChains()
-    val postSwapChainFlushed = if (hasAnySwapChain) flushAfterSwapChainDestroy() else true
-    releaseScratchBuffers()
-    if (!postSwapChainFlushed) {
-        onAbandonStalledBackend("swapchain-flush-timeout")
-        return false
-    }
-    destroyEngineAndCoreHandles()
-    return true
 }
 
 /**

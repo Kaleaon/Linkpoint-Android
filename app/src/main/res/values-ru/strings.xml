@@ -20,6 +20,7 @@
     <string name="app_functions_error_routine_not_found">Не найдена сохранённая быстрая процедура с id=\'%1$s\' name=\'%2$s\'. Доступные процедуры: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner не инициализирован.</string>
     <string name="app_functions_error_runtime_unavailable">Среда выполнения Linkpoint MCP недоступна.</string>
+    <string name="app_functions_error_tool_disabled">Доступ запрещён: инструмент «%1$s» отключён пользователем (Выкл.).</string>
     <string name="app_functions_error_unexpected">Непредвиденная ошибка при выполнении AppFunction.</string>
     <string name="app_functions_error_unknown_function">Неизвестная или запрещённая AppFunction: «%1$s».</string>
     <string name="appearance_grid_hover_max">+2,00 м</string>
@@ -5817,6 +5818,7 @@
     <string name="settings_parcel_script_info_toggle_show">Скрипты участка</string>
     <string name="settings_parcel_script_info_unavailable">Сведения о скриптах участка недоступны в этой сети или без подключения.</string>
     <string name="settings_parcel_terraform_mode_tab">Кисть терраформирования</string>
+    <string name="settings_privacy_lookat_section_title">Приватность LookAt и прицелы</string>
     <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
     <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>
     <string name="settings_privacy_system_search_title">Индексация в системном поиске</string>
@@ -6189,6 +6191,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">Снимок (%1$dx%2$d) прикреплён к отчёту об ошибке.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Выберите изображение ниже или сделайте снимок в 3D-мире / Фотоинструментах.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Прикреплённое изображение</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Текущий 3D-вид</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Снимок 3D-вида</string>
     <string name="shell_bug_report_snapshot_suffix"> + снимок</string>
     <string name="shell_bug_report_status_error">Ошибка</string>
     <string name="shell_bug_report_status_flagged">Отмечено</string>
@@ -8638,6 +8643,9 @@
     <string name="upload_perm_copy">Копировать</string>
     <string name="upload_perm_modify">Изменять</string>
     <string name="upload_perm_transfer">Передавать</string>
+    <string name="upload_pipeline_state_completed">Завершено</string>
+    <string name="upload_pipeline_state_in_progress">Выполняется</string>
+    <string name="upload_pipeline_state_pending">Ожидает</string>
     <string name="upload_progress_label">Загрузка %1$s в сеть…</string>
     <string name="upload_quote_badge_confirming">Подтверждение…</string>
     <string name="upload_quote_badge_expired">Расчёт устарел</string>
@@ -11166,6 +11174,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Подавлять все исходящие пакеты LookAt</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Не отправлять цели LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Передавать нейтральный фокус камеры вперёд</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Скрыть LookAt от других</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Исключить собственный прицел камеры</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Скрыть свой прицел</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Проецировать маркеры взгляда ближайших аватаров</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Показать прицелы LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Рисовать пунктирные линии взгляда от аватаров</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Показать линии взгляда</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Показывать имена жителей у прицелов</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Показать имена аватаров</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
     <string name="world_quick_prefs_panel_title">Быстрые настройки</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>

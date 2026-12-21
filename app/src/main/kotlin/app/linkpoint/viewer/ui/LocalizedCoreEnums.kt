@@ -13,6 +13,7 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchSortOrder
@@ -220,6 +221,15 @@ fun CameraSnapPreset.labelRes(): Int = when (this) {
     CameraSnapPreset.LEFT -> R.string.enum_camera_snap_preset_left
     CameraSnapPreset.RIGHT -> R.string.enum_camera_snap_preset_right
     CameraSnapPreset.OVERHEAD -> R.string.enum_camera_snap_preset_overhead
+}
+
+@StringRes
+fun ConnectionState.labelRes(): Int = when (this) {
+    ConnectionState.DISCONNECTED -> R.string.service_status_disconnected
+    ConnectionState.CONNECTING -> R.string.shell_login_connecting
+    ConnectionState.CONNECTED -> R.string.service_status_connected
+    ConnectionState.RECONNECTING -> R.string.shell_root_reconnecting
+    ConnectionState.LOGGING_OUT -> R.string.shell_root_logging_out
 }
 
 @StringRes

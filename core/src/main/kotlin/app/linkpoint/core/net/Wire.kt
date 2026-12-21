@@ -92,6 +92,9 @@ object Msg {
     val AttachedSound = medium(13)
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
+
+    /** ViewerEffect: Medium 17, NotTrusted, Zerocoded (message_template.msg). Broadcasts avatar LookAt, PointAt, and HUD effects. */
+    val ViewerEffect = medium(17)
     val UseCircuitCode = low(3)
 
     /** PlacesQuery: Low 29, NotTrusted, Zerocoded (message_template.msg). Query parcels owned by an agent or group. */

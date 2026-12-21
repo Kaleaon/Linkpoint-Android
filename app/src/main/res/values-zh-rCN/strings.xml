@@ -17,6 +17,7 @@
     <string name="app_functions_error_routine_not_found">未找到匹配 id=\'%1$s\' name=\'%2$s\' 的已保存快捷例程。可用例程：%3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner 尚未初始化。</string>
     <string name="app_functions_error_runtime_unavailable">Linkpoint MCP 运行时不可用。</string>
+    <string name="app_functions_error_tool_disabled">权限被拒绝：工具“%1$s”已被用户禁用（已关闭）。</string>
     <string name="app_functions_error_unexpected">执行 AppFunction 时发生意外错误。</string>
     <string name="app_functions_error_unknown_function">未知或不允许的 AppFunction：“%1$s”。</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -5364,6 +5365,7 @@
     <string name="settings_parcel_script_info_toggle_show">脚本信息</string>
     <string name="settings_parcel_script_info_unavailable">当前网格或未连接时无法获取地块脚本信息。</string>
     <string name="settings_parcel_terraform_mode_tab">地形画笔</string>
+    <string name="settings_privacy_lookat_section_title">注视点隐私与准星</string>
     <string name="settings_privacy_system_search_summary_off">已关闭。所有已索引的地标、好友和服装将从 Android 系统搜索中清除。</string>
     <string name="settings_privacy_system_search_summary_on">为已保存的地标、好友和服装建立 Android 系统搜索索引。绝不会索引聊天正文或账号凭据。</string>
     <string name="settings_privacy_system_search_title">系统搜索索引</string>
@@ -5688,6 +5690,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">已将截图（%1$dx%2$d）附加到错误报告。</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">从下方选择图片，或在 3D 世界 / 摄影工具中拍摄。</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">附加图片</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">实时 3D 视口</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D 视口快照</string>
     <string name="shell_bug_report_snapshot_suffix"> + 快照</string>
     <string name="shell_bug_report_status_error">错误</string>
     <string name="shell_bug_report_status_flagged">已标记</string>
@@ -7936,6 +7941,9 @@
     <string name="upload_perm_copy">复制</string>
     <string name="upload_perm_modify">修改</string>
     <string name="upload_perm_transfer">转让</string>
+    <string name="upload_pipeline_state_completed">已完成</string>
+    <string name="upload_pipeline_state_in_progress">进行中</string>
+    <string name="upload_pipeline_state_pending">待处理</string>
     <string name="upload_progress_label">正在上传 %1$s 到网格…</string>
     <string name="upload_quote_badge_confirming">确认中…</string>
     <string name="upload_quote_badge_expired">报价已过期</string>
@@ -10236,6 +10244,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">隐私护盾开启期间已隐藏（保留已保存的偏好设置）</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">屏蔽所有发出的注视点数据包</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">不发送任何注视目标</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">广播中性的正前方镜头焦点</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">对他人隐藏注视点</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">排除你自己的镜头准星</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">隐藏自己的准星</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">在视口中投影附近化身的注视标记</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">显示注视准星</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">从附近化身绘制虚线视线</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">显示视线连接线</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">在准星下方显示居民名称</string>
+    <string name="world_quick_prefs_lookat_show_names_title">显示化身名称</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">最大化身复杂度</string>
     <string name="world_quick_prefs_panel_title">快捷偏好</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>

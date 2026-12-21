@@ -22,6 +22,7 @@
     <string name="app_functions_error_routine_not_found">لم يطابق أي روتين سريع محفوظ المعرّف \'%1$s\' أو الاسم \'%2$s\'. الروتينات المتاحة: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">مشغّل الروتينات السريعة غير مهيّأ.</string>
     <string name="app_functions_error_runtime_unavailable">بيئة تشغيل Linkpoint MCP غير متاحة.</string>
+    <string name="app_functions_error_tool_disabled">تم رفض الإذن: الأداة «%1$s» معطّلة (متوقف) من قِبل المستخدم.</string>
     <string name="app_functions_error_unexpected">حدث خطأ غير متوقع أثناء تنفيذ AppFunction.</string>
     <string name="app_functions_error_unknown_function">AppFunction غير معروفة أو غير مسموح بها: «%1$s».</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -6119,6 +6120,7 @@
     <string name="settings_parcel_script_info_toggle_show">معلومات السكربتات</string>
     <string name="settings_parcel_script_info_unavailable">معلومات سكربتات القطعة غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="settings_parcel_terraform_mode_tab">فرشاة تشكيل الأرض</string>
+    <string name="settings_privacy_lookat_section_title">خصوصية نقطة النظر والمؤشرات</string>
     <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
     <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>
     <string name="settings_privacy_system_search_title">فهرسة بحث النظام</string>
@@ -6523,6 +6525,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">تم إرفاق اللقطة (%1$dx%2$d) بتقرير الخطأ.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">اختر صورة أدناه أو التقط واحدة من العالم 3D أو أدوات التصوير.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">صورة مرفقة</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">منفذ العرض ثلاثي الأبعاد المباشر</string>
+    <string name="shell_bug_report_snapshot_source_viewport">لقطة منفذ العرض ثلاثي الأبعاد</string>
     <string name="shell_bug_report_snapshot_suffix"> + لقطة</string>
     <string name="shell_bug_report_status_error">خطأ</string>
     <string name="shell_bug_report_status_flagged">معلّم</string>
@@ -9106,6 +9111,9 @@
     <string name="upload_perm_copy">نسخ</string>
     <string name="upload_perm_modify">تعديل</string>
     <string name="upload_perm_transfer">التحويل</string>
+    <string name="upload_pipeline_state_completed">اكتمل</string>
+    <string name="upload_pipeline_state_in_progress">قيد التقدم</string>
+    <string name="upload_pipeline_state_pending">قيد الانتظار</string>
     <string name="upload_progress_label">تحميل %1$s إلى الشبكة…</string>
     <string name="upload_quote_badge_confirming">جارٍ التأكيد…</string>
     <string name="upload_quote_badge_expired">انتهت صلاحية التسعيرة</string>
@@ -11786,6 +11794,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">مخفي أثناء تفعيل درع الخصوصية (يُحتفظ بالإعداد المحفوظ)</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
     <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">إيقاف إرسال جميع حزم نقطة النظر الصادرة</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">عدم إرسال أي أهداف نظر</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">بث تركيز كاميرا أمامي محايد للآخرين</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">إخفاء نقطة النظر عن الآخرين</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">استبعاد مؤشر الكاميرا الخاص بك</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">إخفاء مؤشر النظر الخاص بك</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">إسقاط علامات تركيز الصور الرمزية القريبة</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">إظهار مؤشرات نقطة النظر</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">رسم خطوط رؤية متقطعة من الصور الرمزية القريبة</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">إظهار خطوط الهدف</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">عرض أسماء المقيمين على مؤشرات النظر</string>
+    <string name="world_quick_prefs_lookat_show_names_title">إظهار أسماء الصور الرمزية</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">أقصى تعقيد للأفاتار</string>
     <string name="world_quick_prefs_panel_title">تفضيلات سريعة</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>

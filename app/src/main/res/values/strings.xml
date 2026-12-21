@@ -18,6 +18,7 @@
     <string name="app_functions_error_routine_not_found">No saved Quick Routine matched id=\'%1$s\' name=\'%2$s\'. Available routines: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner is not initialized.</string>
     <string name="app_functions_error_runtime_unavailable">Linkpoint MCP runtime is not available.</string>
+    <string name="app_functions_error_tool_disabled">Permission denied: tool \'%1$s\' is disabled (OFF) by the user.</string>
     <string name="app_functions_error_unexpected">Unexpected error executing AppFunction.</string>
     <string name="app_functions_error_unknown_function">Unknown or disallowed AppFunction: \'%1$s\'.</string>
     <string name="app_name" translatable="false">Linkpoint</string>
@@ -5578,6 +5579,7 @@
     <string name="settings_parcel_script_info_toggle_show">Script Info</string>
     <string name="settings_parcel_script_info_unavailable">Parcel script info is unavailable on this grid or while disconnected.</string>
     <string name="settings_parcel_terraform_mode_tab">Terraform Brush</string>
+    <string name="settings_privacy_lookat_section_title">LookAt privacy &amp; crosshairs</string>
     <string name="settings_privacy_system_search_summary_off">Off. All indexed landmarks, friends, and outfits are cleared from Android system search.</string>
     <string name="settings_privacy_system_search_summary_on">Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.</string>
     <string name="settings_privacy_system_search_title">System search indexing</string>
@@ -5918,6 +5920,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Attached snapshot (%1$dx%2$d) to bug report.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Pick an image below or capture from 3D World / Phototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Attached Image</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Live 3D Viewport</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D Viewport Snapshot</string>
     <string name="shell_bug_report_snapshot_suffix"> + snapshot</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>
@@ -8239,6 +8244,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_perm_copy">Copy</string>
     <string name="upload_perm_modify">Modify</string>
     <string name="upload_perm_transfer">Transfer</string>
+    <string name="upload_pipeline_state_completed">Completed</string>
+    <string name="upload_pipeline_state_in_progress">In progress</string>
+    <string name="upload_pipeline_state_pending">Pending</string>
     <string name="upload_progress_label">Uploading %1$s to grid…</string>
     <string name="upload_quote_badge_confirming">Confirming…</string>
     <string name="upload_quote_badge_expired">Quote Expired</string>
@@ -10622,6 +10630,18 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Hidden while Privacy Shield is active (saved preference kept)</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
     <string name="world_quick_prefs_land_owners">Land Owners</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suppress all outgoing LookAt packets</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Don\'t send any LookAt targets</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Broadcast neutral forward camera focus</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Hide LookAt from others</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Exclude your own camera reticle</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Hide own crosshair</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Project nearby avatar focus markers</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Show LookAt crosshairs</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Draw dashed sightlines from nearby avatars</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Show target lines</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Display resident names on crosshairs</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Show avatar names</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max Avatar Complexity</string>
     <string name="world_quick_prefs_panel_title">Quick-Prefs</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>

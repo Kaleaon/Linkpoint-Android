@@ -18,6 +18,7 @@
     <string name="app_functions_error_routine_not_found">Keine gespeicherte Schnellroutine passt zu id=\'%1$s\' name=\'%2$s\'. Verfügbare Routinen: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner ist nicht initialisiert.</string>
     <string name="app_functions_error_runtime_unavailable">Die Linkpoint-MCP-Laufzeit ist nicht verfügbar.</string>
+    <string name="app_functions_error_tool_disabled">Berechtigung verweigert: Das Werkzeug ‚%1$s‘ ist vom Benutzer deaktiviert (Aus).</string>
     <string name="app_functions_error_unexpected">Unerwarteter Fehler beim Ausführen von AppFunction.</string>
     <string name="app_functions_error_unknown_function">Unbekannte oder nicht zulässige AppFunction: ‚%1$s‘.</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -5515,6 +5516,7 @@
     <string name="settings_parcel_script_info_toggle_show">Skriptinfos</string>
     <string name="settings_parcel_script_info_unavailable">Parzellen-Skriptinfos sind in diesem Grid oder offline nicht verfügbar.</string>
     <string name="settings_parcel_terraform_mode_tab">Terraform-Pinsel</string>
+    <string name="settings_privacy_lookat_section_title">LookAt-Datenschutz &amp; Fadenkreuze</string>
     <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
     <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>
     <string name="settings_privacy_system_search_title">Systemsuch-Indizierung</string>
@@ -5855,6 +5857,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Schnappschuss (%1$dx%2$d) an Fehlerbericht angehängt.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Wähle unten ein Bild aus oder nimm eines aus 3D-Welt / Phototools auf.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Angehängtes Bild</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Live-3D-Ansicht</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D-Ansichtsschnappschuss</string>
     <string name="shell_bug_report_snapshot_suffix"> + Schnappschuss</string>
     <string name="shell_bug_report_status_error">Fehler</string>
     <string name="shell_bug_report_status_flagged">Markiert</string>
@@ -8170,6 +8175,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_perm_copy">Kopie</string>
     <string name="upload_perm_modify">Ändern</string>
     <string name="upload_perm_transfer">Übertragung</string>
+    <string name="upload_pipeline_state_completed">Abgeschlossen</string>
+    <string name="upload_pipeline_state_in_progress">In Bearbeitung</string>
+    <string name="upload_pipeline_state_pending">Ausstehend</string>
     <string name="upload_progress_label">Hochladen von %1$s ins Grid…</string>
     <string name="upload_quote_badge_confirming">Bestätige…</string>
     <string name="upload_quote_badge_expired">Angebot abgelaufen</string>
@@ -10546,6 +10554,18 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Bei aktivem Datenschutzschild ausgeblendet (gespeicherte Einstellung bleibt erhalten)</string>
     <string name="world_quick_prefs_labels_section">Beschriftungen &amp; Namensschilder</string>
     <string name="world_quick_prefs_land_owners">Landeigentümer</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Alle ausgehenden LookAt-Pakete unterdrücken</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Keine LookAt-Ziele senden</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Neutralen Vorwärts-Kamerafokus senden</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">LookAt vor anderen verbergen</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Eigenes Kamera-Fadenkreuz ausblenden</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Eigenes Fadenkreuz ausblenden</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Fokusmarkierungen naher Avatare projizieren</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAt-Fadenkreuze anzeigen</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Gestrichelte Sichtlinien von nahen Avataren zeichnen</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Ziellinien anzeigen</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Namen auf Fadenkreuzen einblenden</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Avatarnamen anzeigen</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max. Avatar-Komplexität</string>
     <string name="world_quick_prefs_panel_title">Schnelleinstellungen</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>

@@ -19,6 +19,7 @@
     <string name="app_functions_error_routine_not_found">Ninguna rutina rápida guardada coincide con id=\'%1$s\' name=\'%2$s\'. Rutinas disponibles: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner no está inicializado.</string>
     <string name="app_functions_error_runtime_unavailable">El entorno de ejecución de Linkpoint MCP no está disponible.</string>
+    <string name="app_functions_error_tool_disabled">Permiso denegado: el usuario desactivó la herramienta «%1$s» (Desactivado).</string>
     <string name="app_functions_error_unexpected">Error inesperado al ejecutar AppFunction.</string>
     <string name="app_functions_error_unknown_function">AppFunction desconocida o no permitida: «%1$s».</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -5666,6 +5667,7 @@
     <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
     <string name="settings_parcel_script_info_unavailable">La información de scripts de la parcela no está disponible en esta red o sin conexión.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformación</string>
+    <string name="settings_privacy_lookat_section_title">Privacidad LookAt y retículas</string>
     <string name="settings_privacy_system_search_summary_off">Desactivado. Se borran todos los hitos, amigos y atuendos indexados de la búsqueda de Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa hitos guardados, amigos y atuendos para la búsqueda de Android. Nunca se indexan mensajes de chat ni credenciales.</string>
     <string name="settings_privacy_system_search_title">Indexación en búsqueda del sistema</string>
@@ -6022,6 +6024,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Captura (%1$dx%2$d) adjuntada al informe de error.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Elige una imagen abajo o captura desde Mundo 3D / Fotoherramientas.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Imagen adjunta</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Vista 3D en vivo</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Captura de vista 3D</string>
     <string name="shell_bug_report_snapshot_suffix"> + captura</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Marcado</string>
@@ -8404,6 +8409,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_perm_copy">Copiado</string>
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferencia</string>
+    <string name="upload_pipeline_state_completed">Completado</string>
+    <string name="upload_pipeline_state_in_progress">En curso</string>
+    <string name="upload_pipeline_state_pending">Pendiente</string>
     <string name="upload_progress_label">Subiendo %1$s a la red…</string>
     <string name="upload_quote_badge_confirming">Confirmando…</string>
     <string name="upload_quote_badge_expired">Cotización expirada</string>
@@ -10856,6 +10864,18 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto mientras el Escudo de privacidad está activo (se conserva tu preferencia)</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
     <string name="world_quick_prefs_land_owners">Propietarios de terreno</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suprimir todos los paquetes LookAt salientes</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">No enviar objetivos LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Emitir un enfoque frontal neutro de cámara</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Ocultar LookAt a los demás</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Excluir tu propia retícula de cámara</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Ocultar retícula propia</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Proyectar marcadores de enfoque de avatares cercanos</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Mostrar retículas LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Dibujar líneas discontinuas desde avatares cercanos</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Mostrar líneas de objetivo</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Mostrar nombres de residentes en las retículas</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Mostrar nombres de avatares</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complejidad máxima de avatar</string>
     <string name="world_quick_prefs_panel_title">Preferencias rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
