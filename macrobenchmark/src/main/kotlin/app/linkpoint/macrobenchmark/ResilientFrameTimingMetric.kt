@@ -101,6 +101,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
 
         val cpuDurationsMs = ArrayList<Double>()
         val overrunsMs = ArrayList<Double>()
+        var usedSurfaceFlingerFrameTimeline = false
 
         if (captureInfo.apiLevel >= 31 && actualSlices.isNotEmpty() && expectedSlices.isNotEmpty()) {
             val actualById = HashMap<Long, TraceSlice>(actualSlices.size)
@@ -130,18 +131,20 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 val _ = cpuDurationsMs.add(cpuNs / NS_PER_MS)
                 val _ = overrunsMs.add(overrunNs / NS_PER_MS)
             }
+            usedSurfaceFlingerFrameTimeline = cpuDurationsMs.isNotEmpty()
         }
 
         val usedCpuFallback: Boolean
-        if (cpuDurationsMs.isEmpty()) {
+        if (!usedSurfaceFlingerFrameTimeline) {
             usedCpuFallback = true
             lastTimingSource = TimingSource.CPU_ONLY_FALLBACK
             Log.w(
                 TAG,
                 "timingSource=${TimingSource.CPU_ONLY_FALLBACK.label}: " +
                     "SurfaceFlinger FrameTimeline slices unavailable for $pkg on API ${captureInfo.apiLevel} " +
-                    "(ui=${uiSlices.size}, rt=${rtSlices.size}, actual=${actualSlices.size}, " +
-                    "expected=${expectedSlices.size}); falling back to Choreographer+RenderThread pairing " +
+                    "(frameTimingGpuBacked=0.0, ui=${uiSlices.size}, rt=${rtSlices.size}, " +
+                    "actual=${actualSlices.size}, expected=${expectedSlices.size}); " +
+                    "falling back to Choreographer+RenderThread pairing " +
                     "(GPU and presentation latency excluded).",
             )
             val uiById = HashMap<Long, TraceSlice>(uiSlices.size)
@@ -167,7 +170,8 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 TAG,
                 "timingSource=${TimingSource.SURFACE_FLINGER_FRAME_TIMELINE.label}: " +
                     "paired ${cpuDurationsMs.size} SurfaceFlinger FrameTimeline frame(s) for $pkg " +
-                    "on API ${captureInfo.apiLevel} (GPU and presentation latency included).",
+                    "on API ${captureInfo.apiLevel} (frameTimingGpuBacked=1.0, " +
+                    "GPU and presentation latency included).",
             )
         }
 
@@ -180,6 +184,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
             Measurement("frameDurationCpuMs", cpuDurationsMs),
             Measurement("frameOverrunMs", overrunsMs),
             Measurement("frameCount", cpuDurationsMs.size.toDouble()),
+            Measurement(METRIC_GPU_BACKED, if (usedSurfaceFlingerFrameTimeline) 1.0 else 0.0),
             Measurement(METRIC_CPU_FALLBACK, if (usedCpuFallback) 1.0 else 0.0),
         )
     }
@@ -187,6 +192,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
     companion object {
         internal const val METRIC_CPU_FALLBACK = "frameTimingCpuFallback"
         private const val TAG = "ResilientFrameTiming"
+        const val METRIC_GPU_BACKED = "frameTimingGpuBacked"
         private const val PREFIX_UI = "Choreographer#doFrame"
         private const val PREFIX_RT = "DrawFrame"
         private const val PREFIX_ACTUAL = "actual "

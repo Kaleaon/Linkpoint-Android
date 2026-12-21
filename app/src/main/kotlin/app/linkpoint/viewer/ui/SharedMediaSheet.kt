@@ -103,6 +103,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -384,6 +385,20 @@ object SharedMediaLogic {
     }
 
     /**
+     * True when [url] may be launched in an external browser: the active probe must not have
+     * blocked the target, and [url] must satisfy [StreamUrlResolver.isPlayableHttpUrl] and
+     * [EndpointPolicy.isParcelMediaUrlAllowed] (credential-free, public host literal, and no
+     * cleartext `http://` to trusted Linden Lab grid hosts).
+     */
+    fun canOpenExternalUrl(url: String, isBlockedByGuard: Boolean): Boolean {
+        if (isBlockedByGuard) return false
+        val trimmed = url.trim()
+        return isHttpOrHttps(trimmed) &&
+            StreamUrlResolver.isPlayableHttpUrl(trimmed) &&
+            EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+    }
+
+    /**
      * Normalizes a probed `Content-Type` header so HLS playlists (`application/vnd.apple.mpegurl`,
      * `application/x-mpegurl`) map cleanly into [ObjectMediaPlayback.resolvePlugin] as video.
      */
@@ -488,18 +503,34 @@ internal object SharedMediaWebViewGuard {
 
     /**
      * Fast, non-blocking syntactic check for main-thread navigation / load guards: allows
-     * `about:blank` or HTTP(S) URLs that pass [StreamUrlResolver.isPlayableHttpUrl].
+     * `about:blank` or HTTP(S) URLs that pass [StreamUrlResolver.isPlayableHttpUrl] and
+     * [EndpointPolicy.isParcelMediaUrlAllowed].
      */
     fun isSyntacticallyAllowedNavigationUrl(url: String): Boolean {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return false
         if (SharedMediaLogic.isAboutBlank(trimmed)) return true
-        return SharedMediaLogic.isHttpOrHttps(trimmed) && StreamUrlResolver.isPlayableHttpUrl(trimmed)
+        return SharedMediaLogic.isHttpOrHttps(trimmed) &&
+            StreamUrlResolver.isPlayableHttpUrl(trimmed) &&
+            EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+    }
+
+    /**
+     * Returns true when a top-level navigation from [currentUrl] to [candidateUrl] would
+     * downgrade a secure `https://` page to cleartext `http://`. Upgrades (`http://` -> `https://`),
+     * same-scheme navigations, and `about:blank` are permitted.
+     */
+    fun isHttpsToHttpDowngrade(currentUrl: String?, candidateUrl: String): Boolean {
+        val current = currentUrl?.trim().orEmpty()
+        val candidate = candidateUrl.trim()
+        return current.startsWith("https://", ignoreCase = true) &&
+            candidate.startsWith("http://", ignoreCase = true)
     }
 
     /**
      * Full SSRF check for HTTP(S) URLs: validates scheme, [StreamUrlResolver.isPlayableHttpUrl],
-     * and DNS resolution via [ParcelMediaHttpGuard.PublicOnlyDns]. Must be called off the UI thread.
+     * [EndpointPolicy.isParcelMediaUrlAllowed], and DNS resolution via
+     * [ParcelMediaHttpGuard.PublicOnlyDns]. Must be called off the UI thread.
      */
     fun isAllowedPublicHttpUrl(
         url: String,
@@ -508,6 +539,7 @@ internal object SharedMediaWebViewGuard {
         val trimmed = url.trim()
         if (!SharedMediaLogic.isHttpOrHttps(trimmed)) return false
         if (!StreamUrlResolver.isPlayableHttpUrl(trimmed)) return false
+        if (!EndpointPolicy.isParcelMediaUrlAllowed(trimmed)) return false
         val host = trimmed.toHttpUrlOrNull()?.host?.takeIf { it.isNotBlank() } ?: return false
         return try {
             dns.lookup(host).isNotEmpty()
@@ -575,7 +607,10 @@ internal object SharedMediaProber {
         if (SharedMediaLogic.isAboutBlank(trimmed)) {
             return ProbeResult(contentType = null, plugin = MediaPlugin.WEB)
         }
-        if (!SharedMediaLogic.isHttpOrHttps(trimmed) || !StreamUrlResolver.isPlayableHttpUrl(trimmed)) {
+        if (!SharedMediaLogic.isHttpOrHttps(trimmed) ||
+            !StreamUrlResolver.isPlayableHttpUrl(trimmed) ||
+            !EndpointPolicy.isParcelMediaUrlAllowed(trimmed)
+        ) {
             return ProbeResult(contentType = null, plugin = MediaPlugin.UNKNOWN, blockedByGuard = true)
         }
         return withContext(Dispatchers.IO) {
@@ -776,6 +811,7 @@ fun SharedMediaSheet(
     var activeUrl by remember(targetId, activeFaceIndex) {
         mutableStateOf(SharedMediaLogic.activeUrlFor(activeEntry, implState))
     }
+    var isBlockedByGuard by remember(targetId, activeFaceIndex, activeUrl) { mutableStateOf(false) }
     var urlInput by remember(targetId, activeFaceIndex) { mutableStateOf(activeUrl) }
     var resolvedPlugin by remember(targetId, activeFaceIndex) { mutableStateOf(MediaPlugin.UNKNOWN) }
     var probing by remember(targetId, activeFaceIndex) { mutableStateOf(false) }
@@ -825,7 +861,7 @@ fun SharedMediaSheet(
     }
 
     fun openExternalUrl() {
-        if (!SharedMediaLogic.isHttpOrHttps(activeUrl)) return
+        if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard)) return
         scope.launch {
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
@@ -885,13 +921,16 @@ fun SharedMediaSheet(
     // Probe the active URL with OkHttp HEAD and dispatch navigateObjectMedia + playObjectMedia.
     LaunchedEffect(activeUrl, activeFaceIndex, reloadNonce) {
         if (activeUrl.isBlank()) {
+            isBlockedByGuard = false
             resolvedPlugin = MediaPlugin.UNKNOWN
             probing = false
             return@LaunchedEffect
         }
+        isBlockedByGuard = false
         probing = true
         val probe = SharedMediaProber.probe(activeUrl)
         probing = false
+        isBlockedByGuard = probe.blockedByGuard
         if (probe.blockedByGuard) {
             resolvedPlugin = MediaPlugin.UNKNOWN
             activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
@@ -1115,7 +1154,7 @@ fun SharedMediaSheet(
                     val fatalStatus = activeStatus!!
                     SharedMediaRecoveryOverlay(
                         status = fatalStatus,
-                        canOpenExternal = SharedMediaLogic.isHttpOrHttps(activeUrl),
+                        canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard),
                         onRetry = { performReloadOrRetry() },
                         onOpenExternal = { openExternalUrl() },
                     )
@@ -1151,6 +1190,10 @@ fun SharedMediaSheet(
                             }
                             if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(candidateUrl)) {
                                 activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
+                                return@SharedMediaWebViewCanvas true
+                            }
+                            if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(activeUrl, candidateUrl)) {
+                                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade)
                                 return@SharedMediaWebViewCanvas true
                             }
                             if (candidateUrl == lastBounceBackUrl) {
@@ -1587,7 +1630,7 @@ fun SharedMediaSheet(
                         .testTag("shared_media_action_focus"),
                 )
             }
-            if (SharedMediaLogic.isHttpOrHttps(activeUrl)) {
+            if (SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard)) {
                 ThemedChip(
                     selected = null,
                     onClick = { openExternalUrl() },
@@ -1937,6 +1980,7 @@ internal fun SharedMediaRecoveryOverlay(
 internal class SharedMediaWebViewClient(
     private val dns: Dns = SharedMediaWebViewGuard.defaultPublicOnlyDns,
     private val isMutedProvider: () -> Boolean = { false },
+    private val currentUrlProvider: () -> String? = { null },
     private val onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit = { _, _, _ -> },
     private val onInterceptNavigation: (String) -> Boolean = { false },
     private val onError: (SharedMediaStatus) -> Unit = {},
@@ -1959,6 +2003,11 @@ internal class SharedMediaWebViewClient(
             return true
         }
         if (!req.isForMainFrame) return false
+        val currentUrl = view?.url?.takeIf { it.isNotBlank() } ?: currentUrlProvider()
+        if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(currentUrl, candidate)) {
+            onError(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade))
+            return true
+        }
         return onInterceptNavigation(candidate)
     }
 
@@ -2034,6 +2083,7 @@ internal fun SharedMediaWebViewCanvas(
         onPausedByLifecycleOrFocus = onPausedByLifecycleOrFocus,
     )
     val latestMuted by rememberUpdatedState(effectiveMuted)
+    val latestUrl by rememberUpdatedState(url)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDark = !LocalLinkpoint.current.isLight
@@ -2073,6 +2123,7 @@ internal fun SharedMediaWebViewCanvas(
                     }
                     webViewClient = SharedMediaWebViewClient(
                         isMutedProvider = { latestMuted },
+                        currentUrlProvider = { latestUrl },
                         onNavStateChanged = onNavStateChanged,
                         onInterceptNavigation = onInterceptNavigation,
                         onError = onError,
