@@ -13,7 +13,6 @@ import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadLine
 import org.junit.Assert.assertEquals
@@ -25,11 +24,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ChatDirectReplyQueuedNotificationRobolectricTest {
 
     private lateinit var context: Context

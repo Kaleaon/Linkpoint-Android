@@ -104,6 +104,10 @@ internal class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.showChatBubbles.value = prefs.showChatBubbles
+        host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
+        host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
+        host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode
