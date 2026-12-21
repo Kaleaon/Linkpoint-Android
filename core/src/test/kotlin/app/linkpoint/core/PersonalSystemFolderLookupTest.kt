@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.BuyObjectResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PendingOffer
@@ -23,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -497,6 +499,53 @@ class PersonalSystemFolderLookupTest {
         } finally {
             val _ = runCatching { session.logout() }
             sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun buyObjectAndBuyObjectAsyncPreserveDisconnectContracts() = runBlocking {
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            // Disconnected state: buyObjectAsync returns Disconnected while buyObject throws IllegalStateException
+            assertEquals(
+                BuyObjectResult.Disconnected,
+                session.buyObjectAsync(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
+            )
+            val _ = assertThrows(IllegalStateException::class.java) {
+                val _ = session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box")
+            }
+
+            // Connected state with null circuit: both return BuyObjectResult.Disconnected without throwing
+            @Suppress("UNCHECKED_CAST")
+            val stateFlow = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+                .get(session) as MutableStateFlow<ConnectionState>
+            stateFlow.value = ConnectionState.CONNECTED
+            assertEquals(
+                BuyObjectResult.Disconnected,
+                session.buyObjectAsync(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
+            )
+            assertEquals(
+                BuyObjectResult.Disconnected,
+                session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
+            )
+        } finally {
             scope.cancel()
         }
     }

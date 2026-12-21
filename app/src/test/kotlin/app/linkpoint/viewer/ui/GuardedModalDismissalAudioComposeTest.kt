@@ -25,10 +25,12 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -414,5 +416,255 @@ class GuardedModalDismissalAudioComposeTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    fun offlineDressingRoomSheetCloseButtonEmitsOnlyDrawerClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val captured = mutableListOf<UiInteractionSound>()
+        var sheetOpen by mutableStateOf(true)
+        val account = OfflineHubAccountOption(
+            gridKey = "secondlife",
+            gridLabel = "Second Life",
+            residentName = "Test Resident",
+            canonicalScope = "secondlife::test_resident",
+            legacyAccountKey = "test_resident",
+        )
+        val entry = OfflineOutfitEntry(
+            folderId = UUID.randomUUID(),
+            name = "Evening Jacket",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (sheetOpen) {
+                        OfflineDressingRoomSheet(
+                            host = host,
+                            account = account,
+                            entry = entry,
+                            fallbackTitle = "Outfit",
+                            isQueuedForNextLogin = false,
+                            onQueueForNextLogin = {},
+                            onThumbnailSaved = {},
+                            onDismiss = { sheetOpen = false },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_close")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun autoReplaceSettingsBackButtonSuppressesButtonTapInModalAndKeepsItStandalone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val captured = mutableListOf<UiInteractionSound>()
+        var modalOpen by mutableStateOf(true)
+        var standaloneBackCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (modalOpen) {
+                        ThemedModalDialog(onDismissRequest = { modalOpen = false }) { dismiss ->
+                            AutoReplaceSettingsScreen(
+                                host = host,
+                                onBack = dismiss,
+                            )
+                        }
+                    } else {
+                        AutoReplaceSettingsScreen(
+                            host = host,
+                            onBack = { standaloneBackCount++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Modal-hosted back button emits only DRAWER_CLOSE (no BUTTON_TAP).
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("auto_replace_back_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(modalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // Standalone-hosted back button emits BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("auto_replace_back_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(1, standaloneBackCount)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun cameraTextureCaptureDialogBlockedBusyDismissalDoesNotEmitOrLatchDrawerClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val title = app.getString(R.string.upload_camera_dialog_title)
+        val captured = mutableListOf<UiInteractionSound>()
+        var dialogOpen by mutableStateOf(true)
+        var isConfirmBusy by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (dialogOpen) {
+                        CameraTextureCaptureDialog(
+                            onCaptured = { _, _ -> },
+                            onDismiss = { dialogOpen = false },
+                            isConfirmBusy = isConfirmBusy,
+                            cameraSessionBinder = { _, _, _, _, _, _, _ -> {} },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Blocked dismissal while busy must stay silent and keep the dialog open.
+        captured.clear()
+        val _ = composeRule.onNodeWithContentDescription("Close $title")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(dialogOpen)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Once no longer busy, real dismissal emits DRAWER_CLOSE once (not latched).
+        isConfirmBusy = false
+        composeRule.waitForIdle()
+
+        captured.clear()
+        val _ = composeRule.onNodeWithContentDescription("Close $title")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(dialogOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun localTexturePickerSheetBlockedImportDismissalStaysSilentAndIdleDismissalEmitsDrawerClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val title = app.getString(R.string.world_build_studio_local_texture_title)
+        val captured = mutableListOf<UiInteractionSound>()
+        var showBusySheet by mutableStateOf(true)
+        var showIdleSheet by mutableStateOf(false)
+
+        // Manual clock avoids Espresso idling timeout while the importing progress indicator animates.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                        if (showBusySheet) {
+                            LocalTexturePickerSheet(
+                                host = host,
+                                onApplyLocalTexture = { true },
+                                onPromoteToUpload = {},
+                                onDismiss = { showBusySheet = false },
+                                initialImporting = true,
+                            )
+                        }
+                        if (showIdleSheet) {
+                            LocalTexturePickerSheet(
+                                host = host,
+                                onApplyLocalTexture = { true },
+                                onPromoteToUpload = {},
+                                onDismiss = { showIdleSheet = false },
+                                initialImporting = false,
+                            )
+                        }
+                    }
+                }
+            }
+            advanceManualFrames()
+            assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+            // Blocked dismissal while importing emits zero cues and stays open.
+            captured.clear()
+            val _ = composeRule.onNodeWithContentDescription("Close $title")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            advanceManualFrames()
+            assertTrue(showBusySheet)
+            assertEquals(emptyList<UiInteractionSound>(), captured)
+
+            // Idle sheet dismissal emits DRAWER_CLOSE once.
+            showBusySheet = false
+            showIdleSheet = true
+            advanceManualFrames()
+
+            captured.clear()
+            val _ = composeRule.onNodeWithContentDescription("Close $title")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            advanceManualFrames()
+            assertFalse(showIdleSheet)
+            assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun notificationCenterFilterTabsEmitTabSwitchOnlyWhenChangingTab() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    NotificationCenterDrawer(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Ensure ALL filter is active before asserting re-tap silence and tab-switch cues.
+        val _ = composeRule.onNodeWithTag("notification_filter_all")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        captured.clear()
+
+        // Re-tapping active ALL tab stays silent.
+        val _ = composeRule.onNodeWithTag("notification_filter_all")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Switching to ACTIONABLE emits TAB_SWITCH.
+        val _ = composeRule.onNodeWithTag("notification_filter_actionable")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
+
+        // Re-tapping ACTIONABLE stays silent.
+        val _ = composeRule.onNodeWithTag("notification_filter_actionable")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
     }
 }

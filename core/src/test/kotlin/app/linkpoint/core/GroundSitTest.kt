@@ -896,4 +896,129 @@ class GroundSitTest {
             }
         }
     }
+
+    @Test
+    fun queuedGroundSitAfterStandSkipsAirborneUnparentAndConsumesPendingRequest() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Queued Airborne Sit", "pw", deviceId = "queued-airborne-sit"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+
+                // 1. Object-to-ground sit that unparents into a falling state must skip ground-sit latch
+                // and consume pendingGroundSitAfterStand so landing later does not sit unexpectedly.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench before fall test") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench before fall test") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                assertEquals(0, grid.sitOnGroundCount.get())
+
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.FALL_ID))
+                val _ = session.locomotion.awaitState(what = "falling posture active before unparent") { it.isFalling }
+
+                grid.dropInitialStandUpPackets = 0
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented while falling") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                delay(150)
+                assertEquals("Queued ground sit must not send SIT_ON_GROUND while falling", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertFalse(session.isSeated.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+                assertTrue("Falling posture must remain intact when queued ground sit is skipped", session.locomotion.value.isFalling)
+
+                // Landing later must not trigger the consumed ground-sit request.
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.STAND_ID))
+                val _ = session.locomotion.awaitState(what = "falling cleared after landing") { !it.isFalling }
+                session.followOwnAvatar()
+                delay(150)
+                assertEquals("Consumed airborne ground sit must not fire on landing", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertFalse(session.isSeated.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                // 2. Object-to-ground sit that unparents into a flying state must skip ground-sit latch,
+                // preserve flight state, and consume pendingGroundSitAfterStand.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench before fly test") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench before fly test") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                assertEquals(0, grid.sitOnGroundCount.get())
+
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.FLY_ID))
+                val _ = session.isFlying.awaitState(what = "flying state active before unparent") { it }
+                assertTrue(session.locomotion.value.isFlying)
+
+                grid.dropInitialStandUpPackets = 0
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented while flying") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                delay(150)
+                assertEquals("Queued ground sit must not send SIT_ON_GROUND while flying", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertFalse(session.isSeated.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+                assertTrue("Flight state must remain intact when queued ground sit is skipped", session.isFlying.value)
+                assertTrue(session.locomotion.value.isFlying)
+
+                // Stopping flight later must not trigger the consumed ground-sit request.
+                grid.sendAvatarAnimations(listOf(AvatarAnimations.STAND_ID))
+                val _ = session.isFlying.awaitState(what = "flying cleared after landing") { !it }
+                session.followOwnAvatar()
+                delay(150)
+                assertEquals("Consumed flying ground sit must not fire on landing", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertFalse(session.isSeated.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                // 3. Grounded unparenting still latches ground sit cleanly.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench before grounded test") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench before grounded test") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                assertEquals(0, grid.sitOnGroundCount.get())
+
+                grid.dropInitialStandUpPackets = 0
+                grid.awaitCondition(what = "grounded queued SIT_ON_GROUND sent after unparent") {
+                    it.sitOnGroundCount.get() >= 1
+                }
+                val _ = session.isGroundSitting.awaitState(what = "ground sitting confirmed after grounded unparent") { it }
+                val _ = session.scene.awaitSceneValue(what = "unparented ground-sit animation after grounded unparent") { scene ->
+                    val me = scene.get(40L)
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (me != null && me.parentId == 0L && AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

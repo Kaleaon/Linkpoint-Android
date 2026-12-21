@@ -330,6 +330,7 @@
         <item quantity="other">%1$d conversazioni</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Menu script in attesa di risposta</string>
+    <string name="notif_direct_reply_blocked_text">Risposta non inviata — bloccata da Privacy Shield o RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Riconnetti</string>
     <string name="notif_direct_reply_disconnected_text">Risposta non inviata — disconnesso. Tocca per riconnetterti.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -695,6 +696,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletrasporta set</string>
     <string name="social_contact_sets_title">Set di contatti</string>
+    <string name="social_contacts_delete_cd">Elimina contatto %1$s</string>
     <string name="social_contacts_empty_hint">Salva amici dalla scheda Persone per tenerli qui.</string>
     <string name="social_contacts_no_note_or_links">Nessuna nota o link</string>
     <string name="social_contacts_open_profile_cd">Apri profilo di %1$s</string>

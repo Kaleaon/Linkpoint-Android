@@ -904,4 +904,100 @@ class InventoryClipboardTest {
             ),
         )
     }
+
+    @Test
+    fun libraryItemsAllowPasteCopyOnlyAndNeverPasteAsLink() {
+        val libraryCopyable = item(
+            id = "10000000-0000-4000-8000-000000000090",
+            parentId = libraryId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+            name = "Library Copyable",
+        )
+        val libraryNoCopy = item(
+            id = "10000000-0000-4000-8000-000000000091",
+            parentId = libraryId,
+            ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER,
+            name = "Library NoCopy",
+        )
+        val libraryLink = item(
+            id = "10000000-0000-4000-8000-000000000092",
+            parentId = libraryId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = libraryCopyable.id,
+            name = "Library Link",
+        )
+        val personalLinkToLibrary = item(
+            id = "10000000-0000-4000-8000-000000000093",
+            parentId = customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = libraryCopyable.id,
+            name = "Personal Link to Library",
+        )
+        val base = state()
+        val stateWithLibrary = base.copy(
+            items = base.items +
+                (libraryId to listOf(libraryCopyable, libraryNoCopy, libraryLink)) +
+                (customId to (base.items[customId].orEmpty() + personalLinkToLibrary)),
+        )
+
+        // Copyable non-link Library item: copyable for Paste-Copy, never Paste as Link.
+        assertTrue(InventoryClipboardPolicy.canCopyToClipboard(stateWithLibrary, libraryCopyable))
+        val copyableClip = InventoryClipboardItem.from(libraryCopyable)
+        assertTrue(copyableClip.canPasteCopy)
+        assertTrue(InventoryClipboardPolicy.canPaste(stateWithLibrary, customId, copyableClip))
+        assertTrue(InventoryClipboardPolicy.canPasteAny(stateWithLibrary, customId, listOf(copyableClip)))
+        assertFalse(InventoryClipboardPolicy.canPasteAsLink(stateWithLibrary, customId, copyableClip))
+        assertFalse(InventoryClipboardPolicy.canPasteAsLinkAny(stateWithLibrary, customId, listOf(copyableClip)))
+        assertNull(InventoryClipboardPolicy.resolvePasteLinkTarget(stateWithLibrary, copyableClip))
+
+        // Non-copyable and linked Library items: hidden from clipboard Copy completely.
+        assertFalse(InventoryClipboardPolicy.canCopyToClipboard(stateWithLibrary, libraryNoCopy))
+        assertFalse(InventoryClipboardPolicy.canCopyToClipboard(stateWithLibrary, libraryLink))
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                stateWithLibrary,
+                InventoryClipboardItem.from(libraryNoCopy),
+            ),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                stateWithLibrary,
+                InventoryClipboardItem.from(libraryLink),
+            ),
+        )
+        assertEquals(
+            listOf(libraryCopyable.id),
+            InventoryClipboardPolicy.captureSelection(
+                stateWithLibrary,
+                listOf(libraryCopyable, libraryNoCopy, libraryLink),
+            ).map { it.itemId },
+        )
+
+        // Personal link whose unwrapped target is a Library item must also reject Paste as Link.
+        val linkToLibraryClip = InventoryClipboardItem.from(personalLinkToLibrary)
+        assertNull(InventoryClipboardPolicy.resolvePasteLinkTarget(stateWithLibrary, linkToLibraryClip))
+        assertFalse(InventoryClipboardPolicy.canPasteAsLink(stateWithLibrary, customId, linkToLibraryClip))
+
+        // Unloaded personal link whose assetId resolves to a loaded Library item must also reject Paste as Link.
+        val unloadedLinkToLibraryClip = linkToLibraryClip.copy(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000094"),
+        )
+        assertNull(InventoryClipboardPolicy.resolvePasteLinkTarget(stateWithLibrary, unloadedLinkToLibraryClip))
+
+        // Capability table aligns with InventoryState.canCreateLinkTo.
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                stateWithLibrary,
+                InventoryTarget.Item(libraryCopyable),
+            ).canCreateLink,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                stateWithLibrary,
+                InventoryTarget.Item(notecard),
+            ).canCreateLink,
+        )
+    }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -79,9 +80,93 @@ data class LindenLedgerRecord(
 class LindenLedgerStore(
     private val rootDir: File,
     maxRecords: Int = DEFAULT_MAX_RECORDS,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
-    private val effectiveMaxRecords: Int = maxRecords.coerceAtLeast(1)
+    @Volatile
+    private var effectiveMaxRecords: Int = maxRecords.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    internal val maxRecords: Int get() = effectiveMaxRecords
+    internal val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
     private val lock = Any()
+
+    /**
+     * Updates the per-account record limit and global byte cap in place and immediately trims
+     * excess oldest records across all stored accounts.
+     */
+    fun updateLimits(
+        maxRecords: Int,
+        maxTotalBytes: Long,
+    ) {
+        val clampedRecords = maxRecords.coerceAtLeast(1)
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(lock) {
+            effectiveMaxRecords = clampedRecords
+            effectiveMaxTotalBytes = clampedBytes
+            for (accountDir in collectAllAccountDirsLocked()) {
+                val existing = loadAllLocked(accountDir)
+                if (existing.size > clampedRecords) {
+                    writeAllLocked(accountDir, existing.take(clampedRecords))
+                }
+            }
+            enforceGlobalByteCapLocked()
+        }
+    }
+
+    /** Total bytes currently occupied by all `ledger.tsv` files across canonical and legacy accounts. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
+    /** Per-grid ledger bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/ledger.tsv` dirs. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val children = rootDir.listFiles() ?: return@synchronized emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val grandChildren = child.listFiles() ?: continue
+            val gridKey = GridCacheKey.sanitize(child.name)
+            var gridBytes = 0L
+            for (grandChild in grandChildren) {
+                if (!grandChild.isDirectory) continue
+                val file = ledgerFile(grandChild)
+                if (file.isFile) {
+                    gridBytes += file.length().coerceAtLeast(0L)
+                }
+            }
+            if (gridBytes > 0L) {
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
+            }
+        }
+        byGrid
+    }
+
+    /** Total bytes stored under non-canonical flat `<rootDir>/<accountDir>/ledger.tsv` directories. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized 0L
+        val children = rootDir.listFiles() ?: return@synchronized 0L
+        var total = 0L
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val file = ledgerFile(child)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
+    /** Reclaims up to [bytesToFree] bytes by dropping oldest ledger rows across all accounts. */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimOldestRecordsLocked(bytesToFree)
+        }
+    }
 
     fun loadAll(accountKey: String): List<LindenLedgerRecord> = synchronized(lock) {
         loadAllLocked(dirForAccount(accountKey))
@@ -111,7 +196,8 @@ class LindenLedgerStore(
                 .sortedWith(compareByDescending<LindenLedgerRecord> { it.timestampMs }.thenByDescending { it.recordKey })
                 .take(effectiveMaxRecords)
             writeAllLocked(accountDir, ordered)
-            ordered
+            enforceGlobalByteCapLocked()
+            loadAllLocked(accountDir)
         }
     }
 
@@ -185,6 +271,101 @@ class LindenLedgerStore(
         }
     }
 
+    private fun collectAllAccountDirsLocked(): List<File> {
+        if (!rootDir.isDirectory) return emptyList()
+        val children = rootDir.listFiles() ?: return emptyList()
+        val out = ArrayList<File>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            if (ledgerFile(child).isFile) {
+                val _ = out.add(child)
+            }
+            val grandChildren = child.listFiles() ?: continue
+            for (grandChild in grandChildren) {
+                if (grandChild.isDirectory && ledgerFile(grandChild).isFile) {
+                    val _ = out.add(grandChild)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun totalBytesOnDiskLocked(): Long = collectAllAccountDirsLocked().sumOf { dir ->
+        val file = ledgerFile(dir)
+        if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+    }
+
+    private fun enforceGlobalByteCapLocked() {
+        val budget = effectiveMaxTotalBytes
+        if (budget <= 0L) return
+        while (true) {
+            val overflow = totalBytesOnDiskLocked() - budget
+            if (overflow <= 0L) break
+            val res = reclaimOldestRecordsLocked(overflow)
+            if (res.bytesFreed <= 0L) break
+        }
+    }
+
+    private fun reclaimOldestRecordsLocked(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val accountDirs = collectAllAccountDirsLocked()
+        if (accountDirs.isEmpty()) return PurgeResult()
+
+        val beforeSizes = HashMap<File, Long>(accountDirs.size)
+        val remainingByDir = LinkedHashMap<File, MutableList<LindenLedgerRecord>>(accountDirs.size)
+        val allRows = ArrayList<Pair<File, LindenLedgerRecord>>()
+        for (dir in accountDirs) {
+            val file = ledgerFile(dir)
+            beforeSizes[dir] = file.length().coerceAtLeast(0L)
+            val rows = loadAllLocked(dir).toMutableList()
+            remainingByDir[dir] = rows
+            for (row in rows) {
+                val _ = allRows.add(dir to row)
+            }
+        }
+        if (allRows.isEmpty()) return PurgeResult()
+
+        allRows.sortWith(
+            compareBy<Pair<File, LindenLedgerRecord>> { it.second.timestampMs }
+                .thenBy { it.second.recordKey }
+                .thenBy { it.first.absolutePath },
+        )
+
+        val touchedDirs = LinkedHashSet<File>()
+        var estimatedFreed = 0L
+        for ((dir, record) in allRows) {
+            if (estimatedFreed >= bytesToFree) break
+            val list = remainingByDir[dir] ?: continue
+            val idx = list.indexOfFirst { it.recordKey == record.recordKey }
+            if (idx >= 0) {
+                val _ = list.removeAt(idx)
+                val _ = touchedDirs.add(dir)
+                estimatedFreed += encodeRecord(record).toByteArray(Charsets.UTF_8).size.toLong() + 1L
+            }
+        }
+
+        var filesRemoved = 0
+        var actualBytesFreed = 0L
+        for (dir in touchedDirs) {
+            val before = beforeSizes[dir] ?: 0L
+            val remaining = remainingByDir[dir].orEmpty()
+            val target = ledgerFile(dir)
+            if (remaining.isEmpty()) {
+                val _ = runCatching { target.delete() }
+                pruneEmptyParents(dir)
+            } else {
+                writeAllLocked(dir, remaining)
+            }
+            val after = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            val freed = (before - after).coerceAtLeast(0L)
+            if (freed > 0L) {
+                actualBytesFreed += freed
+                filesRemoved++
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = actualBytesFreed)
+    }
+
     private fun pruneEmptyParents(dir: File?) {
         var current = dir
         while (current != null && current != rootDir) {
@@ -197,6 +378,7 @@ class LindenLedgerStore(
 
     companion object {
         const val DEFAULT_MAX_RECORDS = 5_000
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
         internal const val LEDGER_FILENAME = "ledger.tsv"
         const val CSV_HEADER = "timestamp,direction,status,counterparty,owner,amount,balance_after,description"
 
