@@ -4269,13 +4269,29 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                             }
                         }
                     }
-                    .onFocusChanged { focusState ->
-                        composeHudFocused = focusState.hasFocus
-                        if (!focusState.hasFocus) {
-                            val wf = hostWindowView.findFocus()
-                            surfaceHasViewFocus = wf == null || wf === surfaceViewRef
-                        }
-                    },
+                    .worldHudFocusAndEscape(
+                        onFocusChanged = { hasFocus ->
+                            composeHudFocused = hasFocus
+                            if (!hasFocus) {
+                                val wf = hostWindowView.findFocus()
+                                surfaceHasViewFocus = wf == null || wf === surfaceViewRef
+                            }
+                        },
+                        canClearFocusOnEscape = {
+                            shouldClearStandardHudFocusOnEscape(
+                                isActive = isActive,
+                                isInPip = isInPip,
+                                theaterCockpitActive = theaterCockpitActive,
+                                composeHudFocused = composeHudFocused,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = textInputFocused,
+                                imeVisible = imeVisible,
+                            )
+                        },
+                        onClearFocusOnEscape = {
+                            requestViewportFocus(clearComposeFocus = true)
+                        },
+                    ),
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
                 val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
@@ -7048,7 +7064,7 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                             }
                         }
                     }
-                    .theaterCockpitFocusAndEscape(
+                    .worldHudFocusAndEscape(
                         onFocusChanged = { hasFocus ->
                             composeHudFocused = hasFocus
                             if (!hasFocus) {
@@ -10287,6 +10303,22 @@ internal fun resolveWorldInputOverlaySuppressed(
     theaterCockpitTab: TouchCockpitTab,
 ): Boolean = anyOverlayOpen || (theaterCockpitActive && theaterCockpitTab != TouchCockpitTab.TRACKPAD)
 
+internal fun shouldClearStandardHudFocusOnEscape(
+    isActive: Boolean,
+    isInPip: Boolean,
+    theaterCockpitActive: Boolean,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = isActive &&
+    !isInPip &&
+    !theaterCockpitActive &&
+    composeHudFocused &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
 internal fun shouldClearTheaterCockpitFocusOnEscape(
     theaterCockpitActive: Boolean,
     theaterCockpitTab: TouchCockpitTab,
@@ -10313,7 +10345,7 @@ internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
         textInputFocused = textInputFocused,
     )
 
-internal fun Modifier.theaterCockpitFocusAndEscape(
+internal fun Modifier.worldHudFocusAndEscape(
     onFocusChanged: (Boolean) -> Unit,
     canClearFocusOnEscape: () -> Boolean,
     onClearFocusOnEscape: () -> Unit,
