@@ -536,7 +536,8 @@ object McpUiAutomation {
      * semantics tree (the same nodes TalkBack would see), dispatching actions through
      * semantics actions or [View.performAccessibilityAction].
      */
-    @Suppress("DEPRECATION") // AccessibilityNodeInfo.isChecked: no non-deprecated equivalent across supported API levels
+    // isChecked has no non-deprecated equivalent across supported API levels.
+    @Suppress("DEPRECATION")
     private fun collectLiveNodes(activity: Activity, maxNodes: Int, maxDepth: Int): CollectedTree {
         val decor = activity.window.decorView
         val density = activity.resources.displayMetrics.density
