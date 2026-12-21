@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Niebla brumosa</string>
     <string name="enum_weather_preset_northern_lights">Aurora boreal</string>
     <string name="enum_weather_preset_thunderstorm">Tormenta eléctrica</string>
+    <string name="hud_layout_cluster_action_cluster_label">Grupo de acciones</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barra de chat</string>
+    <string name="hud_layout_cluster_minimap_label">Minimapa</string>
+    <string name="hud_layout_cluster_movement_pad_label">Panel de movimiento</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Monitor de rendimiento</string>
+    <string name="hud_layout_cluster_scales_label">Escala de grupos HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barra superior</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala por pellizco individual.</string>
     <string name="hud_layout_padding_bottom_label">Relleno inferior</string>
@@ -1622,6 +1629,7 @@
     <string name="world_eep_editor_confirm_parcel_title">¿Aplicar a Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Sobreescribir el entorno EEP para la región \"%1$s\"? Todos los residentes en esta región verán inmediatamente este cambio.</string>
     <string name="world_eep_editor_confirm_region_title">¿Aplicar a la Región?</string>
+    <string name="world_eep_editor_default_asset_name">Entorno de Linkpoint</string>
     <string name="world_eep_editor_eep_environment_studio">Estudio de entorno EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fijo + Agua</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor para inspeccionar escena 3D</string>

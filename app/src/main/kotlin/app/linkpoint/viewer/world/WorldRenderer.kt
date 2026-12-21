@@ -5661,6 +5661,18 @@ class WorldRenderer(
         syncLights(dt, shouldSyncNow)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
+            val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+            )
+            val terrainShadowRadiusMeters = TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+                shadowsEnabled = shadowsSupported && sunShadowsEnabled(effectiveShadowDetail),
+            )
             val terrainUpdate = terrain.update(
                 h = session.heightmap,
                 info = region.terrain,
@@ -5672,6 +5684,8 @@ class WorldRenderer(
                 camZ = camPos[2],
                 effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
                 budgetTier = currentBudget.tier,
+                maxChunksPerFrame = maxTerrainChunksPerFrame,
+                shadowRadiusMeters = terrainShadowRadiusMeters,
             )
             if (terrainUpdate.shadowDirty) {
                 projectorShadowSceneMotionDirty = true

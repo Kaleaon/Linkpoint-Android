@@ -176,7 +176,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
         assertTrue(
             "WorldScreen must collect host.session.region",
-            worldSrc.contains("host.session.region.collectAsState()"),
+            worldSrc.contains("host.session.region.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "WorldScreen must key region-crossing LaunchedEffect on regionId and handle",
