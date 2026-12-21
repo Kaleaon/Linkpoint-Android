@@ -78,12 +78,39 @@ class PhototoolsAndEepStudioTest {
         for (tag in listOf(
             "eep_editor_dialog",
             "eep_tab_\${tab.name.lowercase()}",
+            "eep_tab_body",
+            "eep_pinned_footer",
             "eep_sun_az",
             "eep_revert_local",
             "eep_apply_parcel",
             "eep_apply_region",
+            "eep_load_inventory_button",
+            "eep_open_save_dialog_button",
+            "eep_save_inventory_button",
+            "eep_asset_name_input",
         )) {
             assertTrue("EepEditorDialog must preserve testTag '$tag'", eep.contains(tag))
+        }
+
+        // Pin mode tabs and commit/inventory chrome outside the weighted scrollable slider body.
+        for ((message, snippet) in listOf(
+            "EepEditorDialog must pass scrollableBody = false to ThemedToolPanel" to "scrollableBody = false",
+            "EepEditorDialog must apply weight(1f, fill = false) to the inner tab body" to ".weight(1f, fill = false)",
+            "EepEditorDialog must apply verticalScroll to the inner tab body" to ".verticalScroll(",
+            "EepEditorDialog must reset inner scroll position when activeTab changes" to "LaunchedEffect(activeTab)",
+        )) {
+            assertTrue(message, eep.contains(snippet))
+        }
+
+        // Inventory load and save controls must not be gated behind EepTab.DAY_CYCLE.
+        val dayCycleBranch = eep
+            .substringAfter("EepTab.DAY_CYCLE ->")
+            .substringBefore("ThemedHorizontalDivider()")
+        for (tag in listOf("eep_load_inventory_button", "eep_save_inventory_button", "eep_asset_name_input")) {
+            assertFalse(
+                "EepEditorDialog must not gate '$tag' behind EepTab.DAY_CYCLE",
+                dayCycleBranch.contains(tag),
+            )
         }
     }
 

@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Editar rutina</string>
     <string name="automation_builder_new_title">Nueva rutina</string>
     <string name="automation_builtin_routines_heading">Rutinas integradas</string>
+    <string name="automation_camera_preset_reset">Restablecer</string>
     <string name="automation_cancel_button">Cancelar</string>
     <string name="automation_cancel_edit_button">Cancelar edición</string>
     <string name="automation_cooldown_section_title">Tiempo de espera</string>
@@ -2891,6 +2892,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto mientras el Escudo de privacidad está activo (se conserva tu preferencia)</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
     <string name="world_quick_prefs_land_owners">Propietarios de terreno</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suprimir todos los paquetes LookAt salientes</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">No enviar objetivos LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Emitir un enfoque frontal neutro de cámara</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Ocultar LookAt a los demás</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Excluir tu propia retícula de cámara</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Ocultar retícula propia</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Proyectar marcadores de enfoque de avatares cercanos</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Mostrar retículas LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Dibujar líneas discontinuas desde avatares cercanos</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Mostrar líneas de objetivo</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Mostrar nombres de residentes en las retículas</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Mostrar nombres de avatares</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complejidad máxima de avatar</string>
     <string name="world_quick_prefs_panel_title">Preferencias rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
@@ -2902,6 +2915,7 @@
     <string name="world_quick_prefs_property_lines">Límites de propiedad</string>
     <string name="world_quick_prefs_reset_0_00m">Restablecer 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Cielo e iluminación</string>
+    <string name="world_quick_prefs_sky_preset_custom">Personalizado</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Hora dorada</string>
     <string name="world_quick_prefs_sky_preset_midday">Mediodía</string>
     <string name="world_quick_prefs_sky_preset_midnight">Medianoche</string>

@@ -125,6 +125,7 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 
@@ -702,7 +703,7 @@ fun DiagnosticsAndBugReportsContent(
                     } else {
                         stringResource(R.string.shell_bug_report_session_diag_title)
                     },
-                    subtitle = "${connState.name} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
+                    subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
                     modifier = Modifier.testTag(
                         if (gridProfileFilter != null) {
                             "diagnostics_profile_${gridProfileFilter.lowercase()}"
@@ -1013,7 +1014,7 @@ fun DiagnosticsAndBugReportsContent(
                         summary = if (activeSnapshot != null) {
                             stringResource(
                                 R.string.shell_bug_report_snapshot_attached_summary,
-                                activeSnapshot.sourceLabel,
+                                stringResource(activeSnapshot.source.labelRes()),
                                 activeSnapshot.width,
                                 activeSnapshot.height,
                             )
@@ -1081,11 +1082,12 @@ fun DiagnosticsAndBugReportsContent(
                                 modifier = Modifier.padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                val snapshotSourceLabel = stringResource(activeSnapshot.source.labelRes())
                                 val previewBmp = activePreviewBitmap
                                 if (previewBmp != null) {
                                     Image(
                                         bitmap = previewBmp,
-                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, activeSnapshot.sourceLabel),
+                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, snapshotSourceLabel),
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1108,7 +1110,7 @@ fun DiagnosticsAndBugReportsContent(
                                     }
                                 }
                                 Text(
-                                    text = "${activeSnapshot.sourceLabel} · ${activeSnapshot.width}x${activeSnapshot.height}",
+                                    text = "$snapshotSourceLabel · ${activeSnapshot.width}x${activeSnapshot.height}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )

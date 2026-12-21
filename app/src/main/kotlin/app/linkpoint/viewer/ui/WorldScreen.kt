@@ -218,7 +218,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -1089,7 +1088,7 @@ private class WorldScreenState(
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
     )
     var passthroughPermissionDenied by mutableStateOf(false)
     var passthroughCameraError by mutableStateOf<String?>(null)
@@ -1129,6 +1128,8 @@ private class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var showLookAtCrosshairs by mutableStateOf(false)
+    var showLookAtLines by mutableStateOf(false)
     var effectiveShowChatBubbles by mutableStateOf(true)
     var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
@@ -1312,7 +1313,7 @@ private class WorldScreenState(
             performHaptic(HapticEffect.REJECT)
             return
         }
-        val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+        val granted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         passthroughPermissionGranted = granted
         if (!granted) {
@@ -2044,6 +2045,14 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, showLookAtCrosshairs) { renderer.showLookAtCrosshairs = showLookAtCrosshairs }
+    LaunchedEffect(renderer, showLookAtNames) { renderer.showLookAtNames = showLookAtNames }
+    LaunchedEffect(renderer, hideOwnLookAtCrosshair) { renderer.hideOwnLookAtCrosshair = hideOwnLookAtCrosshair }
+    LaunchedEffect(renderer, showLookAtLines) { renderer.showLookAtLines = showLookAtLines }
     val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
     val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
     val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
@@ -2340,7 +2349,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
-            passthroughPermissionGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+            passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         }
     }
@@ -2408,6 +2417,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.showLookAtCrosshairs = showLookAtCrosshairs
+    this.showLookAtLines = showLookAtLines
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
     this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
@@ -4676,6 +4687,13 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
             chatBubbleOpacity = chatBubbleOpacity,
+        )
+
+        ProjectedLookAtCrosshairOverlay(
+            crosshairsFlow = renderer.projectedLookAtCrosshairs,
+            visible = !zenMode && !capturing360 && showLookAtCrosshairs,
+            allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            showLines = showLookAtLines,
         )
 
         ProjectedScriptErrorOverlay(
@@ -12215,7 +12233,7 @@ internal fun defaultPassthroughCameraSessionBinder(
     lifecycleOwner: LifecycleOwner,
     onCameraError: (String?) -> Unit,
     providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
-    mainExecutorProvider: (Context) -> Executor = ContextCompat::getMainExecutor,
+    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
 ): () -> Unit {
     val ctx = previewView.context
     val disposed = AtomicBoolean(false)

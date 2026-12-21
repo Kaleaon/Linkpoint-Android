@@ -14,6 +14,7 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchSortOrder
@@ -68,9 +69,11 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.SnapshotSource
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.labelRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2159,6 +2162,7 @@ class UiLocalizationCoverageTest {
             CameraRailEasing.entries.map { it.labelRes() }.toSet().size,
         )
         CameraSnapPreset.entries.forEach { record("CameraSnapPreset.${it.name}", it.labelRes()) }
+        ConnectionState.entries.forEach { record("ConnectionState.${it.name}", it.labelRes()) }
         GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
         GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
         GridSearchSortOrder.entries.forEach { record("GridSearchSortOrder.${it.name}", it.labelRes()) }
@@ -2267,6 +2271,7 @@ class UiLocalizationCoverageTest {
         SnapshotFormat.entries.forEach { record("SnapshotFormat.${it.name}", it.labelRes) }
         SnapshotResolution.entries.forEach { record("SnapshotResolution.${it.name}", it.labelRes) }
         SnapshotFramingMode.entries.forEach { record("SnapshotFramingMode.${it.name}", it.labelRes) }
+        SnapshotSource.entries.forEach { record("SnapshotSource.${it.name}", it.labelRes()) }
         VideoResolution.entries.forEach { record("VideoResolution.${it.name}", it.labelRes) }
         RenderEngineBackend.entries.forEach {
             record("RenderEngineBackend.${it.name}.display", it.displayNameRes)
@@ -3210,5 +3215,228 @@ class UiLocalizationCoverageTest {
             }
         }
         assertEquals("Missing localized keys for typed :core result models", emptyList<String>(), missing)
+    }
+
+    @Test
+    fun centralizedSkyAndRoutineLabelMappersCoverAllKeysAndSixScreensAvoidRawLiterals() {
+        val skyCases = listOf(
+            "Region" to R.string.world_quick_prefs_sky_preset_region,
+            "Sunrise" to R.string.world_quick_prefs_sky_preset_sunrise,
+            "Midday" to R.string.world_quick_prefs_sky_preset_midday,
+            "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
+            "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
+            "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
+            "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
+            "Custom" to R.string.world_quick_prefs_sky_preset_custom,
+        )
+        for ((key, expectedRes) in skyCases) {
+            assertEquals("skyPresetLabelResOrNull($key)", expectedRes, skyPresetLabelResOrNull(key))
+            assertEquals("skyPresetLabelRes($key)", expectedRes, skyPresetLabelRes(key))
+            assertEquals(
+                "Case-insensitive skyPresetLabelRes($key)",
+                expectedRes,
+                skyPresetLabelRes(key.lowercase()),
+            )
+        }
+        assertEquals(skyCases.size, skyCases.map { it.second }.toSet().size)
+        assertNull(skyPresetLabelResOrNull("unknown_sky"))
+        assertEquals(R.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
+
+        val presenceCases = listOf(
+            "online" to (PresenceStatus.ONLINE to PresenceStatus.ONLINE.presenceShortLabelRes()),
+            "away" to (PresenceStatus.AWAY to PresenceStatus.AWAY.presenceShortLabelRes()),
+            "busy" to (PresenceStatus.BUSY to PresenceStatus.BUSY.presenceShortLabelRes()),
+        )
+        for ((key, expected) in presenceCases) {
+            assertEquals("routinePresenceStatusOrNull($key)", expected.first, routinePresenceStatusOrNull(key))
+            assertEquals("routinePresenceLabelRes($key)", expected.second, routinePresenceLabelRes(key))
+        }
+        assertNull(routinePresenceStatusOrNull("unknown_presence"))
+
+        val cameraCases = listOf(
+            "behind" to CameraSnapPreset.BEHIND.labelRes(),
+            "shoulder" to CameraSnapPreset.SHOULDER.labelRes(),
+            "front" to CameraSnapPreset.FRONT.labelRes(),
+            "left" to CameraSnapPreset.LEFT.labelRes(),
+            "right" to CameraSnapPreset.RIGHT.labelRes(),
+            "overhead" to CameraSnapPreset.OVERHEAD.labelRes(),
+            "reset" to R.string.automation_camera_preset_reset,
+        )
+        for ((key, expectedRes) in cameraCases) {
+            assertEquals("routineCameraPresetLabelResOrNull($key)", expectedRes, routineCameraPresetLabelResOrNull(key))
+            assertEquals("routineCameraPresetLabelRes($key)", expectedRes, routineCameraPresetLabelRes(key))
+        }
+        assertEquals(cameraCases.size, cameraCases.map { it.second }.toSet().size)
+        assertNull(routineCameraPresetLabelResOrNull("unknown_camera"))
+
+        val weatherCases = listOf(
+            "clear" to WeatherPreset.CLEAR.labelRes(),
+            "light_rain" to WeatherPreset.LIGHT_RAIN.labelRes(),
+            "thunderstorm" to WeatherPreset.THUNDERSTORM.labelRes(),
+            "gentle_snow" to WeatherPreset.GENTLE_SNOW.labelRes(),
+            "blizzard" to WeatherPreset.BLIZZARD.labelRes(),
+            "misty_fog" to WeatherPreset.MISTY_FOG.labelRes(),
+            "northern_lights" to WeatherPreset.NORTHERN_LIGHTS.labelRes(),
+        )
+        for ((key, expectedRes) in weatherCases) {
+            assertEquals(
+                "routineWeatherPresetLabelResOrNull($key)",
+                expectedRes,
+                routineWeatherPresetLabelResOrNull(key),
+            )
+            assertEquals("routineWeatherPresetLabelRes($key)", expectedRes, routineWeatherPresetLabelRes(key))
+        }
+        assertEquals(weatherCases.size, weatherCases.map { it.second }.toSet().size)
+        assertNull(routineWeatherPresetLabelResOrNull("unknown_weather"))
+
+        val graphicsCases = listOf(
+            "low" to GraphicsPreset.LOW.labelRes,
+            "low_mid" to GraphicsPreset.LOW_MID.labelRes,
+            "mid" to GraphicsPreset.MID.labelRes,
+            "medium" to GraphicsPreset.MID.labelRes,
+            "mid_high" to GraphicsPreset.MID_HIGH.labelRes,
+            "high" to GraphicsPreset.HIGH.labelRes,
+            "high_ultra" to GraphicsPreset.HIGH_ULTRA.labelRes,
+            "ultra" to GraphicsPreset.ULTRA.labelRes,
+        )
+        for ((key, expectedRes) in graphicsCases) {
+            assertEquals(
+                "routineGraphicsPresetLabelResOrNull($key)",
+                expectedRes,
+                routineGraphicsPresetLabelResOrNull(key),
+            )
+            assertEquals("routineGraphicsPresetLabelRes($key)", expectedRes, routineGraphicsPresetLabelRes(key))
+        }
+        assertNull(routineGraphicsPresetLabelResOrNull("unknown_graphics"))
+
+        // Verify all new string keys exist in default + all 10 shipped locales.
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val requiredByCatalog = mapOf(
+            "strings_world.xml" to setOf(
+                "automation_camera_preset_reset",
+                "world_object_perm_none",
+                "world_quick_prefs_sky_preset_custom",
+                "world_quick_prefs_sky_preset_golden_hour",
+                "world_quick_prefs_sky_preset_midday",
+                "world_quick_prefs_sky_preset_midnight",
+                "world_quick_prefs_sky_preset_portrait",
+                "world_quick_prefs_sky_preset_region",
+                "world_quick_prefs_sky_preset_sunrise",
+                "world_quick_prefs_sky_preset_sunset",
+            ),
+            "strings_social.xml" to setOf("social_profile_action_im"),
+            "strings_settings.xml" to setOf(
+                "settings_appearance_preview_chip_nearby",
+                "settings_appearance_preview_chip_friends",
+                "settings_appearance_preview_chip_groups",
+            ),
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missingKeys = mutableListOf<String>()
+        for (dirName in localeDirs) {
+            for ((catalogFile, requiredKeys) in requiredByCatalog) {
+                val xmlFile = File(File(resDir, dirName), catalogFile)
+                assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val found = mutableSetOf<String>()
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        found += node.getAttribute("name")
+                    }
+                }
+                for (key in requiredKeys - found) {
+                    missingKeys += "$dirName/$catalogFile missing <string name=\"$key\">"
+                }
+            }
+        }
+        assertEquals("Missing localized keys for sky/routine/secondary controls", emptyList<String>(), missingKeys)
+
+        // Verify the six affected screens route through centralized mappers / string resources
+        // and do not render raw preset literals or formatted snake_case keys.
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val phototoolsSrc = readUtf8(File(uiDir, "PhototoolsDrawer.kt"))
+        assertTrue("PhototoolsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in phototoolsSrc)
+        assertFalse("PhototoolsDrawer must not render raw Text(preset)", "Text(preset)" in phototoolsSrc)
+
+        val quickPrefsSrc = readUtf8(File(uiDir, "QuickPrefsDrawer.kt"))
+        assertTrue("QuickPrefsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in quickPrefsSrc)
+        assertFalse("QuickPrefsDrawer must not render raw Text(preset)", "Text(preset)" in quickPrefsSrc)
+
+        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt"))
+        assertTrue("RoutinesAndRulesScreen should use skyPresetLabelRes", "skyPresetLabelRes(opt)" in routinesSrc)
+        assertTrue(
+            "RoutinesAndRulesScreen should use localizedShortLabel",
+            "localizedShortLabel()" in routinesSrc,
+        )
+        assertTrue(
+            "RoutinesAndRulesScreen should use routineCameraPresetLabelRes",
+            "routineCameraPresetLabelRes(opt)" in routinesSrc,
+        )
+        assertTrue(
+            "RoutinesAndRulesScreen should use routineWeatherPresetLabelRes",
+            "routineWeatherPresetLabelRes(opt)" in routinesSrc,
+        )
+        assertTrue(
+            "RoutinesAndRulesScreen should use routineGraphicsPresetLabelRes",
+            "routineGraphicsPresetLabelRes(opt)" in routinesSrc,
+        )
+        assertFalse(
+            "RoutinesAndRulesScreen must not format raw keys with replaceFirstChar",
+            "opt.replaceFirstChar" in routinesSrc,
+        )
+        assertFalse(
+            "RoutinesAndRulesScreen must not format snake_case keys with replace('_', ' ')",
+            "opt.replace('_', ' ')" in routinesSrc,
+        )
+
+        val buildStudioSrc = readUtf8(File(uiDir, "BuildStudioSheet.kt"))
+        assertTrue(
+            "BuildStudioSheet should use inventory_properties_perm_modify",
+            "R.string.inventory_properties_perm_modify" in buildStudioSrc,
+        )
+        assertTrue(
+            "BuildStudioSheet should use world_object_perm_none",
+            "R.string.world_object_perm_none" in buildStudioSrc,
+        )
+        assertFalse("BuildStudioSheet must not hardcode Modify", "add(\"Modify\")" in buildStudioSrc)
+        assertFalse("BuildStudioSheet must not hardcode Copy", "add(\"Copy\")" in buildStudioSrc)
+        assertFalse("BuildStudioSheet must not hardcode Transfer", "add(\"Transfer\")" in buildStudioSrc)
+        assertFalse("BuildStudioSheet must not hardcode None", "listOf(\"None\")" in buildStudioSrc)
+
+        val appearanceSrc = readUtf8(File(uiDir, "AppearancePicker.kt"))
+        assertTrue(
+            "AppearancePicker should use settings_appearance_preview_chip_nearby",
+            "R.string.settings_appearance_preview_chip_nearby" in appearanceSrc,
+        )
+        assertTrue(
+            "AppearancePicker should use settings_appearance_preview_chip_friends",
+            "R.string.settings_appearance_preview_chip_friends" in appearanceSrc,
+        )
+        assertTrue(
+            "AppearancePicker should use settings_appearance_preview_chip_groups",
+            "R.string.settings_appearance_preview_chip_groups" in appearanceSrc,
+        )
+
+        val profileExtrasSrc = readUtf8(File(uiDir, "ProfileExtrasDialog.kt"))
+        assertTrue(
+            "ProfileExtrasDialog should use social_profile_action_im",
+            "R.string.social_profile_action_im" in profileExtrasSrc,
+        )
+        assertFalse("ProfileExtrasDialog must not hardcode Text(\"IM\")", "Text(\"IM\")" in profileExtrasSrc)
     }
 }

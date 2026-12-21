@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Редактировать сценарий</string>
     <string name="automation_builder_new_title">Новый сценарий</string>
     <string name="automation_builtin_routines_heading">Встроенные сценарии</string>
+    <string name="automation_camera_preset_reset">Сброс</string>
     <string name="automation_cancel_button">Отмена</string>
     <string name="automation_cancel_edit_button">Отменить правку</string>
     <string name="automation_cooldown_section_title">Пауза повтора</string>
@@ -2980,6 +2981,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Подавлять все исходящие пакеты LookAt</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Не отправлять цели LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Передавать нейтральный фокус камеры вперёд</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Скрыть LookAt от других</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Исключить собственный прицел камеры</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Скрыть свой прицел</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Проецировать маркеры взгляда ближайших аватаров</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Показать прицелы LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Рисовать пунктирные линии взгляда от аватаров</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Показать линии взгляда</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Показывать имена жителей у прицелов</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Показать имена аватаров</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
     <string name="world_quick_prefs_panel_title">Быстрые настройки</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
@@ -2991,6 +3004,7 @@
     <string name="world_quick_prefs_property_lines">Границы участков</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_sky_lighting">Небо и освещение</string>
+    <string name="world_quick_prefs_sky_preset_custom">Своё</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Золотой час</string>
     <string name="world_quick_prefs_sky_preset_midday">Полдень</string>
     <string name="world_quick_prefs_sky_preset_midnight">Полночь</string>

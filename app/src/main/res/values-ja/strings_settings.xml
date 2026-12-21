@@ -13,6 +13,7 @@
     <string name="app_functions_error_routine_not_found">id=\'%1$s\'、name=\'%2$s\' に一致する保存済みクイックルーチンがありません。利用可能なルーチン：%3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner が初期化されていません。</string>
     <string name="app_functions_error_runtime_unavailable">Linkpoint MCP ランタイムを利用できません。</string>
+    <string name="app_functions_error_tool_disabled">権限が拒否されました：ツール「%1$s」はユーザーによって無効（オフ）にされています。</string>
     <string name="app_functions_error_unexpected">AppFunction の実行中に予期しないエラーが発生しました。</string>
     <string name="app_functions_error_unknown_function">不明または許可されていない AppFunction です：「%1$s」。</string>
     <string name="automation_routine_copy_name">%1$s のコピー</string>
@@ -1853,6 +1854,7 @@
     <string name="settings_parcel_script_info_toggle_show">スクリプト情報</string>
     <string name="settings_parcel_script_info_unavailable">このグリッドまたはオフライン時は区画のスクリプト情報を利用できません。</string>
     <string name="settings_parcel_terraform_mode_tab">地形編集ブラシ</string>
+    <string name="settings_privacy_lookat_section_title">LookAtプライバシーとクロスヘア</string>
     <string name="settings_privacy_system_search_summary_off">オフ。インデックス済みのランドマーク、フレンド、アウトフィットはAndroidシステム検索から削除されます。</string>
     <string name="settings_privacy_system_search_summary_on">保存済みのランドマーク、フレンド、アウトフィットをAndroidシステム検索に登録します。チャット本文や認証情報は登録されません。</string>
     <string name="settings_privacy_system_search_title">システム検索のインデックス作成</string>

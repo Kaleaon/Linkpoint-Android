@@ -482,11 +482,13 @@ private fun PipelineStepPill(
         active -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerLowest
     }
-    val milestoneState = when {
-        done -> "Completed"
-        active -> "In progress"
-        else -> "Pending"
-    }
+    val milestoneState = stringResource(
+        when {
+            done -> R.string.upload_pipeline_state_completed
+            active -> R.string.upload_pipeline_state_in_progress
+            else -> R.string.upload_pipeline_state_pending
+        },
+    )
     val stepGlyph = when {
         done -> "✓"
         active -> "▶"
