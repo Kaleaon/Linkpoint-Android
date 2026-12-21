@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-12-21T17:24:00Z",
+  "commit": {
+    "sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1",
+    "branch": "main"
+  },
+  "environment": {
+    "os": "Linux",
+    "opensimVersion": "0.9.3.0"
+  },
+  "defaults": {
+    "softThresholdPct": 50.0,
+    "hardThresholdPct": 150.0,
+    "minDeltaMs": 250.0
+  },
+  "metrics": {
+    "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::radar_presence": {
+      "elapsedMs": 3911.0
+    },
+    "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::radar_name_resolve": {
+      "elapsedMs": 50.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::radar_reciprocal": {
+      "elapsedMs": 50.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {
+      "elapsedMs": 106.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {
+      "elapsedMs": 101.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::friend_offer_delivery": {
+      "elapsedMs": 101.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::friend_accept_sync": {
+      "elapsedMs": 202.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_to_neighbour": {
+      "elapsedMs": 3095.0,
+      "minDeltaMs": 1000.0
+    },
+    "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_delivery": {
+      "elapsedMs": 103.0,
+      "minDeltaMs": 500.0
+    },
+    "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_arrival": {
+      "elapsedMs": 37645.0,
+      "minDeltaMs": 5000.0
+    },
+    "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::profile_request": {
+      "elapsedMs": 176.0,
+      "minDeltaMs": 500.0
+    }
+  }
+}

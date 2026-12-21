@@ -1219,10 +1219,10 @@ private fun RootAutoPilotChipOverlay(
     if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
     val session = host.session
     val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
-    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    val context = LocalContext.current
     AutoPilotFloatingChip(
         autoPilot = autoPilot,
-        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        onStop = { session.stopAutoPilot(context.getString(R.string.world_chat_status_autopilot_stopped)) },
         modifier = modifier,
     )
 }

@@ -247,6 +247,101 @@ def parse_latency_reports(latency_paths):
     return reports
 
 
+DEFAULT_LATENCY_SOFT_THRESHOLD_PCT = 50.0
+DEFAULT_LATENCY_HARD_THRESHOLD_PCT = 150.0
+DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
+
+
+def load_latency_baseline(baseline_path):
+    if not baseline_path or not os.path.isfile(baseline_path):
+        return None
+    try:
+        with open(baseline_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def compare_latency_against_baseline(latency_reports, baseline_doc):
+    """Compare live-latency operation timings against a committed latency baseline JSON."""
+    if not latency_reports or not isinstance(baseline_doc, dict):
+        return []
+    defaults = baseline_doc.get("defaults") if isinstance(baseline_doc.get("defaults"), dict) else {}
+    default_soft = float(defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT))
+    default_hard = float(defaults.get("hardThresholdPct", DEFAULT_LATENCY_HARD_THRESHOLD_PCT))
+    default_min_delta = float(defaults.get("minDeltaMs", DEFAULT_LATENCY_MIN_DELTA_MS))
+    metrics_map = baseline_doc.get("metrics") if isinstance(baseline_doc.get("metrics"), dict) else {}
+
+    rows = []
+    for report in latency_reports:
+        suite = report.get("suite") or ""
+        test_name = report.get("testName") or ""
+        label = f"{suite}.{test_name}" if suite else test_name
+        for op in report.get("operations") or []:
+            if not isinstance(op, dict):
+                continue
+            op_name = op.get("name")
+            elapsed = op.get("elapsedMs")
+            if not op_name or not isinstance(elapsed, (int, float)):
+                continue
+            key = f"{label}::{op_name}"
+            base_entry = metrics_map.get(key)
+            if not isinstance(base_entry, dict):
+                continue
+            base_ms = base_entry.get("elapsedMs")
+            if not isinstance(base_ms, (int, float)):
+                continue
+            soft_pct = float(base_entry.get("softThresholdPct", default_soft))
+            hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
+            min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
+
+            delta_ms = float(elapsed) - float(base_ms)
+            if base_ms > 0:
+                delta_pct = (delta_ms / float(base_ms)) * 100.0
+            else:
+                delta_pct = 0.0 if delta_ms <= 0 else float("inf")
+
+            status = "PASS"
+            if delta_ms >= min_delta and delta_pct >= hard_pct:
+                status = "FAIL"
+            elif delta_ms >= min_delta and delta_pct >= soft_pct:
+                status = "WARN"
+
+            rows.append({
+                "key": key,
+                "label": label,
+                "operation": op_name,
+                "currentMs": float(elapsed),
+                "baselineMs": float(base_ms),
+                "deltaMs": delta_ms,
+                "deltaPct": delta_pct,
+                "softThresholdPct": soft_pct,
+                "hardThresholdPct": hard_pct,
+                "minDeltaMs": min_delta,
+                "status": status,
+            })
+    return rows
+
+
+def emit_latency_baseline_annotations(latency_comparison, stream=None):
+    out = stream or sys.stdout
+    for row in latency_comparison or []:
+        status = row.get("status")
+        if status not in ("WARN", "FAIL"):
+            continue
+        level = "error" if status == "FAIL" else "warning"
+        title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
+        pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
+        body = escape_annotation_value(
+            f"{row['key']} measured {row['currentMs']:.0f}ms vs baseline {row['baselineMs']:.0f}ms "
+            f"({row['deltaMs']:+.0f}ms / {pct_str}, thresholds warn>={row['softThresholdPct']:.0f}% fail>={row['hardThresholdPct']:.0f}%)"
+        )
+        print(f"::{level} title={title}::{body}", file=out)
+
+
 def _format_latency_cell_ops(operations):
     parts = []
     for op in operations:
@@ -323,6 +418,7 @@ def render_markdown(
     log_title="Console Log (tail)",
     log_name="log file",
     latency_reports=None,
+    latency_comparison=None,
 ):
     lines = [f"## {title}", ""]
     if step_outcome:
@@ -425,6 +521,22 @@ def render_markdown(
                 lines.append(f"- **`{label}`**: {msg}")
             lines.append("")
 
+        if latency_comparison:
+            lines.extend([
+                "#### Live Latency Baseline Comparison",
+                "",
+                "| Test / Operation | Current (ms) | Baseline (ms) | Delta | Status |",
+                "| :--- | ---: | ---: | ---: | :--- |",
+            ])
+            for row in latency_comparison:
+                pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
+                delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
+                lines.append(
+                    f"| `{_escape_md_cell(row['key'])}` | {row['currentMs']:.0f} | "
+                    f"{row['baselineMs']:.0f} | {delta_str} | `{row['status']}` |"
+                )
+            lines.append("")
+
     if include_log_section:
         lines.append(f"### {log_title}")
         lines.append("")
@@ -499,6 +611,16 @@ def build_arg_parser():
         help="Optional directory, JSON file, or glob pattern containing live latency metrics (may be repeated).",
     )
     ap.add_argument(
+        "--latency-baseline",
+        default="",
+        help="Optional committed live-latency baseline JSON to compare operation timings against.",
+    )
+    ap.add_argument(
+        "--fail-on-latency-regression",
+        action="store_true",
+        help="Exit non-zero if any live-latency operation breaches its hard regression threshold.",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -513,7 +635,10 @@ def main(argv=None):
     result_inputs = list(args.results) + list(args.paths)
     totals, failures = parse_junit_reports(result_inputs, slowest_limit=args.slowest_tests)
     latency_reports = parse_latency_reports(args.latency_dirs)
+    latency_baseline = load_latency_baseline(args.latency_baseline) if args.latency_baseline else None
+    latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
+    emit_latency_baseline_annotations(latency_comparison)
 
     include_log = False
     log_tail = None
@@ -533,6 +658,7 @@ def main(argv=None):
         log_title=args.log_title,
         log_name=log_name,
         latency_reports=latency_reports,
+        latency_comparison=latency_comparison,
     )
 
     if args.summary_file:
@@ -541,6 +667,8 @@ def main(argv=None):
             f.write(markdown)
     else:
         print(markdown)
+    if args.fail_on_latency_regression and any(r.get("status") == "FAIL" for r in latency_comparison):
+        return 1
     return 0
 
 
