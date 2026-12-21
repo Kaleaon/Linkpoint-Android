@@ -958,6 +958,7 @@ class GlesWorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
     )
 
     override fun setVramBudgetMb(mb: Int) {
