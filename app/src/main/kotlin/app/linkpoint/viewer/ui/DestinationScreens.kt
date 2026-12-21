@@ -26,9 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -36,11 +39,14 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -140,6 +146,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
@@ -218,6 +225,23 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
 
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
+
+    /**
+     * Local LindeX benchmark approximation (`~248.5 L$/USD`) used solely to display
+     * clearly labeled estimated USD equivalents without making network requests.
+     */
+    const val LINDEX_BENCHMARK_LINDEN_PER_USD = 248.5
+
+    fun estimateUsdFromLinden(amountLinden: Int): Double = amountLinden.toDouble() / LINDEX_BENCHMARK_LINDEN_PER_USD
+
+    fun formatUsdDecimal(
+        amountLinden: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = LocaleFormatters.formatDecimal(
+        value = estimateUsdFromLinden(amountLinden),
+        decimals = 2,
+        locale = locale,
+    )
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -679,20 +703,11 @@ fun TransactionsScreen(
                     }
                 } else {
                     items(filtered, key = { it.id }) { notice ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { selectedReceipt = notice }
-                                .testTag("transactions_notice_row_${notice.id}"),
-                        ) {
-                            PaymentNoticeRow(
-                                notice = notice,
-                                okColor = lp.ok,
-                                errColor = cs.error,
-                                infoColor = lp.info,
-                            )
-                        }
+                        TransactionLedgerCard(
+                            notice = notice,
+                            onViewReceipt = { selectedReceipt = notice },
+                            onOpenProfile = { id, name -> host.openProfile(id, name) },
+                        )
                     }
                 }
             }
@@ -768,6 +783,7 @@ fun TransactionsScreen(
         val locale = Locale.getDefault()
         val receiptLabels = rememberReceiptLabels()
         val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
+        val residentTargetId = receipt.targetId.takeIf { receipt.isResident }
         val formattedReceipt = remember(receipt, locale, receiptLabels) {
             TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
         }
@@ -788,21 +804,44 @@ fun TransactionsScreen(
                 }
             },
             confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
-                            )
-                            statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
-                            selectedReceipt = null
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp,
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.transactions_receipt_copy))
+                    if (residentTargetId != null) {
+                        ThemedButton(
+                            onClick = {
+                                selectedReceipt = null
+                                host.openProfile(residentTargetId, receipt.targetName)
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("transactions_receipt_view_profile_button"),
+                        ) {
+                            Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.transactions_action_view_profile))
+                        }
+                    }
+                    ThemedButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
+                                )
+                                statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
+                                selectedReceipt = null
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("transactions_copy_receipt_button"),
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.transactions_receipt_copy))
+                    }
                 }
             },
             dismissButton = {
@@ -815,6 +854,216 @@ fun TransactionsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun TransactionLedgerCard(
+    notice: PaymentNotice,
+    onViewReceipt: () -> Unit,
+    onOpenProfile: (UUID, String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val currentLocale = Locale.getDefault()
+    val timeText = remember(notice.timestampMs, currentLocale) {
+        LocaleFormatters.formatLocalizedTime(notice.timestampMs, locale = currentLocale)
+    }
+    val accentColor = when {
+        notice.status == PaymentStatus.FAILED -> cs.error
+        notice.direction == PaymentDirection.INCOMING -> lp.ok
+        notice.direction == PaymentDirection.OUTGOING -> lp.warn
+        else -> lp.info
+    }
+    val directionIcon = when {
+        notice.status == PaymentStatus.FAILED -> Icons.Filled.ErrorOutline
+        notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
+        notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
+        else -> Icons.Filled.Info
+    }
+    val directionDescription = stringResource(
+        when {
+            notice.status == PaymentStatus.FAILED -> R.string.transactions_direction_failed
+            notice.direction == PaymentDirection.INCOMING -> R.string.transactions_direction_incoming
+            notice.direction == PaymentDirection.OUTGOING -> R.string.transactions_direction_outgoing
+            else -> R.string.transactions_direction_system
+        },
+    )
+    val statusLabel = stringResource(
+        when (notice.status) {
+            PaymentStatus.SENT -> R.string.commerce_payment_status_sent
+            PaymentStatus.CONFIRMED -> R.string.commerce_payment_status_confirmed
+            PaymentStatus.RECEIVED -> R.string.commerce_payment_status_received
+            PaymentStatus.FAILED -> R.string.commerce_payment_status_failed
+        },
+    )
+    val signedAmount = when (notice.direction) {
+        PaymentDirection.OUTGOING -> LocaleFormatters.formatSignedLinden(-notice.amount, locale = currentLocale)
+
+        PaymentDirection.INCOMING -> LocaleFormatters.formatSignedLinden(
+            notice.amount,
+            alwaysShowPositiveSign = true,
+            locale = currentLocale,
+        )
+
+        PaymentDirection.SYSTEM -> if (notice.amount > 0) {
+            LocaleFormatters.formatLinden(notice.amount, locale = currentLocale)
+        } else {
+            LocaleFormatters.lindenFallback(locale = currentLocale)
+        }
+    }
+    val counterpartyLabel = notice.targetName
+        .takeIf { it.isNotBlank() }
+        ?.let { LocaleFormatters.isolateBidi(it, locale = currentLocale) }
+        ?: "—"
+    val ownerMeta = if (!notice.isResident && !notice.ownerName.isNullOrBlank()) {
+        stringResource(
+            R.string.commerce_payment_notice_owner_prefix,
+            LocaleFormatters.isolateBidi(notice.ownerName.orEmpty(), locale = currentLocale),
+        )
+    } else {
+        null
+    }
+    val balanceMeta = notice.balanceAfter?.let {
+        stringResource(
+            R.string.commerce_payment_notice_balance_prefix,
+            LocaleFormatters.formatLinden(it, locale = currentLocale),
+        )
+    }
+    val residentTargetId = notice.targetId.takeIf { notice.isResident }
+
+    ThemedCard(
+        accentBarColor = accentColor,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("transactions_notice_row_${notice.id}"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedSurface(
+                    shape = look.badgeShape,
+                    containerColor = accentColor.copy(alpha = 0.14f),
+                    useDefaultBorder = false,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("transactions_notice_direction_badge_${notice.id}"),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = directionIcon,
+                            contentDescription = directionDescription,
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = counterpartyLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = signedAmount,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = accentColor,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
+                    )
+                    if (notice.amount > 0) {
+                        val usdDecimal = remember(notice.amount, currentLocale) {
+                            TransactionsLogic.formatUsdDecimal(notice.amount, locale = currentLocale)
+                        }
+                        Text(
+                            text = LocaleFormatters.isolateLtr(
+                                stringResource(R.string.transactions_approx_usd_format, usdDecimal),
+                                locale = currentLocale,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = look.monoFontFamily,
+                            ),
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
+                        )
+                    }
+                }
+            }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 4.dp,
+            ) {
+                ThemedButton(
+                    onClick = onViewReceipt,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_notice_receipt_button_${notice.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.transactions_action_view_receipt))
+                }
+                if (residentTargetId != null) {
+                    ThemedButton(
+                        onClick = { onOpenProfile(residentTargetId, notice.targetName) },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("transactions_notice_profile_button_${notice.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.transactions_action_profile))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -879,6 +1128,25 @@ private fun TransactionsHeroCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("transactions_balance_amount"),
                     )
+                    if (isConnected && balance != null) {
+                        val currentLocale = Locale.getDefault()
+                        val usdDecimal = remember(balance, currentLocale) {
+                            TransactionsLogic.formatUsdDecimal(balance, locale = currentLocale)
+                        }
+                        Text(
+                            text = LocaleFormatters.isolateLtr(
+                                stringResource(R.string.transactions_hero_approx_usd_format, usdDecimal),
+                                locale = currentLocale,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                            ),
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("transactions_balance_usd"),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 ThemedButton(
@@ -980,21 +1248,23 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("transactions_time_window_chips"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val windows = listOf(
+            val windows = remember {
+                listOf(
                     Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
                     Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
                     Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
                     Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
                     Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
                 )
-                windows.forEach { (window, labelRes, tagSuffix) ->
+            }
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transactions_time_window_chips"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(windows, key = { (_, _, tagSuffix) -> tagSuffix }) { (window, labelRes, tagSuffix) ->
                     ThemedChip(
                         selected = activeWindow == window,
                         onClick = { onWindowSelected(window) },
@@ -1002,11 +1272,10 @@ private fun TransactionsHeroCard(
                             Text(
                                 text = stringResource(labelRes),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("transactions_window_$tagSuffix"),
                     )

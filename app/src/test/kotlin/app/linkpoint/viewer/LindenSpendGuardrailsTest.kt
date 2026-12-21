@@ -420,4 +420,12 @@ class LindenSpendGuardrailsTest {
         assertNull(outOfRange.singleLimitValue)
         assertNull(outOfRange.duplicateWindowValue)
     }
+
+    @Test
+    fun `TransactionsLogic formats approximate USD from local LindeX benchmark`() {
+        assertEquals(1.0, TransactionsLogic.estimateUsdFromLinden(2485) / 10.0, 0.0001)
+        assertEquals("10.06", TransactionsLogic.formatUsdDecimal(2500, locale = java.util.Locale.forLanguageTag("en-US")))
+        assertEquals("10,06", TransactionsLogic.formatUsdDecimal(2500, locale = java.util.Locale.forLanguageTag("de-DE")))
+        assertEquals("0.00", TransactionsLogic.formatUsdDecimal(0, locale = java.util.Locale.forLanguageTag("en-US")))
+    }
 }
