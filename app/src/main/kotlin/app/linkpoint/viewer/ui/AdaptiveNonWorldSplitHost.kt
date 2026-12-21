@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -26,6 +31,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -121,6 +127,12 @@ internal fun NonWorldSplitHost(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
+    // Declutter slice 4 (#2444): the 44% side pane is opt-in. Root defaults it
+    // collapsed so Chat (and every non-world destination) opens content-dominant;
+    // the 48.dp rail below is the only permanent affordance. Direct callers keep
+    // the historical visible default.
+    sidePaneVisible: Boolean = true,
+    onToggleSidePaneVisible: () -> Unit = {},
     primaryContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -144,6 +156,54 @@ internal fun NonWorldSplitHost(
                 )
             }
         }
+    }
+
+    val sidePaneToggleRail: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .clickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .testTag("non_world_side_pane_toggle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (sidePaneVisible) {
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight
+                } else {
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                },
+                contentDescription = stringResource(
+                    if (sidePaneVisible) {
+                        R.string.shell_side_pane_hide
+                    } else {
+                        R.string.shell_side_pane_show
+                    },
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (!sidePaneVisible) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("non_world_split_host"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("non_world_split_primary_pane"),
+            ) {
+                primaryContent()
+            }
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            sidePaneToggleRail()
+        }
+        return
     }
 
     when (splitMode) {
@@ -200,6 +260,7 @@ internal fun NonWorldSplitHost(
                     )
                 }
                 secondaryContent(Modifier.weight(1f).fillMaxHeight())
+                sidePaneToggleRail()
             }
         }
 
@@ -223,6 +284,7 @@ internal fun NonWorldSplitHost(
                         .weight(NON_WORLD_SPLIT_SECONDARY_WEIGHT)
                         .fillMaxHeight(),
                 )
+                sidePaneToggleRail()
             }
         }
     }

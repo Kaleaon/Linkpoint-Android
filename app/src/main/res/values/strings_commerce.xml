@@ -462,6 +462,7 @@
     <string name="transactions_window_session">Session</string>
     <string name="transactions_window_today">Today</string>
     <string name="upload_camera_capturing">Capturing…</string>
+    <string name="upload_camera_decode_failed">Failed to decode captured frame</string>
     <string name="upload_camera_dialog_title">Capture Texture Photo</string>
     <string name="upload_camera_encoding">Preparing…</string>
     <string name="upload_camera_flip">Flip Camera</string>
