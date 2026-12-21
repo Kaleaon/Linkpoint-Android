@@ -926,6 +926,8 @@
     <string name="inventory_multi_select_done">Modo de seleção de saída</string>
     <string name="inventory_multi_select_select_all">Selecionar tudo</string>
     <string name="inventory_multi_select_toggle">Selecione os itens</string>
+    <string name="inventory_open_folder_action">Abrir pasta</string>
+    <string name="inventory_open_item_action">Abrir item</string>
     <string name="inventory_picker_root_my_inventory">Meu inventário</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_asset_uuid">UUID do recurso</string>
@@ -1422,6 +1424,7 @@
     <string name="outfits_tag_facet_style">Estilo</string>
     <string name="outfits_tag_filter_all">Todas as etiquetas</string>
     <string name="outfits_update_in_place_fallback_success">Visual ativo atualizado</string>
+    <string name="outfits_updating_folder_status">Atualizando %1$s…</string>
     <string name="pay_price_load_failed">A região não relatou opções de pagamento para este objeto.</string>
     <string name="payment_notices_empty">Nenhum aviso de pagamento da L$ nesta sessão ainda.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
@@ -1440,6 +1443,7 @@
     <string name="phototools_backend_filament_full">Filament · Paridade total</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modo Direto</string>
     <string name="phototools_backend_gles_full">%1$s · Paridade total</string>
+    <string name="phototools_backend_thermal_limit">%1$s · Limite térmico</string>
     <string name="phototools_camera_rail_clear">Limpar</string>
     <string name="phototools_camera_rail_delete">Excluir trilho de câmera</string>
     <string name="phototools_camera_rail_duration">Duração do trilho</string>
@@ -1469,6 +1473,7 @@
     <string name="phototools_mode_video">Modo vídeo</string>
     <string name="phototools_offscreen_disabled_battery_saver">A classificação de cores e bokeh são pausados enquanto Battery Saver está ativa.</string>
     <string name="phototools_offscreen_disabled_es2">Os cenários do estúdio, isolamento avatar e clima dinâmico permanecem ativos.</string>
+    <string name="phototools_offscreen_disabled_thermal">A gradação de cores e o bokeh ficam pausados enquanto a proteção térmica estiver ativa. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
     <string name="phototools_status_capturing_2d">Capturando uma foto 2D…</string>
     <string name="phototools_status_saved_2d">Salvado %1$s para imagens / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">O snapshot falhou</string>

@@ -314,6 +314,98 @@ class LiveHarnessTest(unittest.TestCase):
         mock_gradle.assert_not_called()
         mock_opensim.assert_not_called()
 
+    def test_check_big_oar_source_flag_exits_early_without_checking_toolchain(self):
+        default_args = live.build_arg_parser().parse_args([])
+        self.assertFalse(default_args.check_big_oar_source)
+
+        check_args = live.build_arg_parser().parse_args(["--check-big-oar-source"])
+        self.assertTrue(check_args.check_big_oar_source)
+
+        with mock.patch.object(live, "check_big_oar_source", return_value=True) as mock_check, \
+             mock.patch.object(live, "need") as mock_need, \
+             mock.patch.object(live, "gradle") as mock_gradle, \
+             mock.patch.object(live, "OpenSim") as mock_opensim:
+            rc = live.main(["--check-big-oar-source"])
+
+        self.assertEqual(rc, 0)
+        mock_check.assert_called_once_with()
+        mock_need.assert_not_called()
+        mock_gradle.assert_not_called()
+        mock_opensim.assert_not_called()
+
+    def test_prepare_big_oar_with_part_urls_reassembles_verifies_and_indexes(self):
+        oar_bytes = self._build_sample_oar_bytes([
+            "assets/dddddddd-1111-2222-3333-444444444444_mesh.llmesh",
+            "assets/eeeeeeee-1111-2222-3333-444444444444_texture.jp2",
+        ])
+        oar_sha = hashlib.sha256(oar_bytes).hexdigest()
+        split1 = len(oar_bytes) // 3
+        split2 = (2 * len(oar_bytes)) // 3
+        chunks = [oar_bytes[:split1], oar_bytes[split1:split2], oar_bytes[split2:]]
+        part_urls = (
+            "https://example.invalid/OAR-Furniture_Vault(1X1).tgz.part.aa",
+            "https://example.invalid/OAR-Furniture_Vault(1X1).tgz.part.ab",
+            "https://example.invalid/OAR-Furniture_Vault(1X1).tgz.part.ac",
+        )
+        url_to_chunk = dict(zip(part_urls, chunks))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(url_to_chunk[cmd[-1]])
+                return 0
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "BIG_OAR", live.DEFAULT_BIG_OAR), \
+                 mock.patch.object(live, "BIG_OAR_MIRROR_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_PART_URLS", part_urls), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", oar_sha), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live, "preflight_url_status", return_value=200), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_curl, \
+                 mock.patch.object(live, "OpenSim") as mock_opensim, \
+                 mock.patch.object(live, "gradle") as mock_gradle:
+                rc = live.main(["--prepare-big-oar"])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(mock_curl.call_count, 3)
+            mock_opensim.assert_not_called()
+            mock_gradle.assert_not_called()
+            oar_path = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            ids_path = oar_path + ".ids"
+            self.assertTrue(os.path.isfile(oar_path))
+            self.assertTrue(os.path.isfile(ids_path))
+            self.assertEqual(sorted(os.listdir(tmp)), sorted([live.BIG_OAR_FILENAME, live.BIG_OAR_FILENAME + ".ids"]))
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(
+                    f.read().splitlines(),
+                    [
+                        "dddddddd-1111-2222-3333-444444444444",
+                        "eeeeeeee-1111-2222-3333-444444444444",
+                    ],
+                )
+
+    def test_opensim_live_workflow_preflights_big_oar_before_toolchain_setup(self):
+        wf_path = os.path.join(live.ROOT, ".github", "workflows", "opensim-live.yml")
+        with open(wf_path, encoding="utf-8") as f:
+            wf = f.read()
+
+        restore_pos = wf.index("id: restore-big-oar")
+        preflight_pos = wf.index("id: check-big-oar-source")
+        jdk_pos = wf.index("- name: Set up JDK 21")
+        dotnet_pos = wf.index("- name: Set up .NET 8")
+        gdiplus_pos = wf.index("- name: Install libgdiplus for OpenSim")
+        gradle_pos = wf.index("- name: Set up Gradle")
+
+        self.assertLess(restore_pos, preflight_pos)
+        self.assertLess(preflight_pos, jdk_pos)
+        self.assertLess(preflight_pos, dotnet_pos)
+        self.assertLess(preflight_pos, gdiplus_pos)
+        self.assertLess(preflight_pos, gradle_pos)
+        self.assertIn("python3 tools/opensim/live.py --check-big-oar-source", wf)
+        self.assertEqual(wf.count("OPENSIM_BIG_OAR_PART_URLS: ${{ vars.OPENSIM_BIG_OAR_PART_URLS }}"), 3)
+
 
 class ReportJunitTest(unittest.TestCase):
     def test_defaults_results_dir_to_live_test_reports(self):
