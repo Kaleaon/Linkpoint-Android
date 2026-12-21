@@ -317,6 +317,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "median": 0.01,
                     "p95": 0.02,
                     "minDeltaAbs": 0.05,
+                    "allowUncappedNoiseFloor": True,
                 }
             },
         }
@@ -1513,6 +1514,356 @@ class ReportBenchmarksTest(unittest.TestCase):
         good_doc["commit"] = {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"}
         self.assertIs(report_benchmarks.validate_baseline_document(good_doc, require_commit=True), good_doc)
         self.assertEqual(report_benchmarks.compare_against_baseline(records, good_doc, in_ci=True)["warnings"], [])
+
+    def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
+        # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(
+                100.0,
+                "ms",
+                metric_override=500.0,
+                min_delta_rel_cap=0.15,
+            ),
+            15.0,
+        )
+        # Non-zero metric: tighter explicit override below relative cap is preserved
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(
+                100.0,
+                "ms",
+                metric_override=5.0,
+                min_delta_rel_cap=0.15,
+            ),
+            5.0,
+        )
+        # Opt-out preserves uncapped explicit override
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(
+                2.0,
+                "ms",
+                metric_override=8.0,
+                min_delta_rel_cap=0.15,
+                allow_uncapped=True,
+            ),
+            8.0,
+        )
+        # min_delta_rel_cap == 0 disables relative capping
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(
+                2.0,
+                "ms",
+                metric_override=8.0,
+                min_delta_rel_cap=0.0,
+            ),
+            8.0,
+        )
+        # Zero-median metric preserves explicit override or unit floor
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(
+                0.0,
+                "ms",
+                metric_override=250.0,
+                min_delta_rel_cap=0.15,
+            ),
+            250.0,
+        )
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(
+                0.0,
+                "ms",
+                min_delta_abs_by_unit={"ms": 150.0},
+                min_delta_rel_cap=0.15,
+            ),
+            150.0,
+        )
+
+        # In compare_against_baseline, a stale minDeltaAbs no longer blinds a regression
+        records = {
+            "SuiteA::decode_ms": {
+                "key": "SuiteA::decode_ms",
+                "suite": "SuiteA",
+                "metric": "decode_ms",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 2.0,
+                "p95": 2.2,
+            }
+        }
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 90.0,
+                "minDeltaAbs": 150.0,
+                "minDeltaRelCap": 0.15,
+            },
+            "benchmarks": {
+                "SuiteA::decode_ms": {
+                    "suite": "SuiteA",
+                    "metric": "decode_ms",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 1.0,
+                    "p95": 1.1,
+                    "minDeltaAbs": 500.0,
+                }
+            },
+        }
+        comp = report_benchmarks.compare_against_baseline(records, baseline)
+        self.assertEqual(len(comp["failures"]), 1)
+        self.assertAlmostEqual(comp["rows"][0]["effectiveNoiseFloor"], 0.15)
+        self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+
+    def test_build_baseline_document_sanitizes_stale_min_delta_abs_on_refresh(self) -> None:
+        existing_baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 100.0,
+                "minDeltaAbs": 150.0,
+                "minDeltaRelCap": 0.15,
+                "minDeltaAbsByUnit": {"ms": 150.0, "MiB": 8.0},
+                "minSamples": 5,
+            },
+            "benchmarks": {
+                "SuiteA::improved_10x": {
+                    "suite": "SuiteA",
+                    "metric": "improved_10x",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "minDeltaAbs": 100.0,
+                },
+                "SuiteA::tight_override": {
+                    "suite": "SuiteA",
+                    "metric": "tight_override",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "minDeltaAbs": 10.0,
+                },
+                "SuiteA::zero_metric": {
+                    "suite": "SuiteA",
+                    "metric": "zero_metric",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 0.0,
+                    "p95": 0.0,
+                    "minDeltaAbs": 250.0,
+                },
+                "SuiteA::opted_out_jitter": {
+                    "suite": "SuiteA",
+                    "metric": "opted_out_jitter",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 2.0,
+                    "p95": 28.0,
+                    "minDeltaAbs": 8.0,
+                    "allowUncappedNoiseFloor": True,
+                },
+            },
+        }
+        commit = {
+            "sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1",
+            "ref": "main",
+            "timestampUtc": "2026-12-21T00:00:00Z",
+        }
+        records = {
+            "SuiteA::improved_10x": {
+                "suite": "SuiteA",
+                "metric": "improved_10x",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 100.0,  # 10x lower than prior 1000.0 -> old 100.0 override exceeds 15.0 cap
+                "p95": 110.0,
+                "commit": commit,
+            },
+            "SuiteA::tight_override": {
+                "suite": "SuiteA",
+                "metric": "tight_override",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 100.0,  # 10.0 <= 15.0 cap and < 35.0 soft threshold -> preserved
+                "p95": 110.0,
+                "commit": commit,
+            },
+            "SuiteA::zero_metric": {
+                "suite": "SuiteA",
+                "metric": "zero_metric",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 0.0,
+                "p95": 0.0,
+                "commit": commit,
+            },
+            "SuiteA::opted_out_jitter": {
+                "suite": "SuiteA",
+                "metric": "opted_out_jitter",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 1.5,
+                "p95": 20.0,
+                "commit": commit,
+            },
+        }
+
+        refreshed = report_benchmarks.build_baseline_document(records, existing_baseline=existing_baseline)
+        # Candidate must pass strict baseline validation
+        self.assertIs(report_benchmarks.validate_baseline_document(refreshed, require_commit=True), refreshed)
+        self.assertNotIn("minDeltaAbs", refreshed["benchmarks"]["SuiteA::improved_10x"])
+        self.assertEqual(refreshed["benchmarks"]["SuiteA::tight_override"]["minDeltaAbs"], 10.0)
+        self.assertEqual(refreshed["benchmarks"]["SuiteA::zero_metric"]["minDeltaAbs"], 250.0)
+        self.assertEqual(refreshed["benchmarks"]["SuiteA::opted_out_jitter"]["minDeltaAbs"], 8.0)
+        self.assertIs(refreshed["benchmarks"]["SuiteA::opted_out_jitter"]["allowUncappedNoiseFloor"], True)
+
+    def test_validate_baseline_rejects_blinded_noise_floor_unless_opted_out(self) -> None:
+        def _doc(entry_extra: dict[str, object], defaults_extra: dict[str, object] | None = None) -> dict[str, object]:
+            defaults: dict[str, object] = {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 90.0,
+                "minDeltaAbs": 150.0,
+                "minDeltaRelCap": 0.15,
+            }
+            if defaults_extra:
+                defaults.update(defaults_extra)
+            entry: dict[str, object] = {
+                "suite": "SuiteA",
+                "metric": "blinded_metric",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 10.0,
+                "p95": 12.0,
+            }
+            entry.update(entry_extra)
+            return {
+                "schemaVersion": 1,
+                "commit": {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"},
+                "defaults": defaults,
+                "benchmarks": {"SuiteA::blinded_metric": entry},
+            }
+
+        # Explicit minDeltaAbs >= 50% of median (5.0) without opt-out -> rejected
+        blinded = _doc({"minDeltaAbs": 5.0})
+        with self.assertRaises(ValueError) as ctx:
+            report_benchmarks.validate_baseline_document(blinded, require_commit=True)
+        self.assertIn("SuiteA::blinded_metric", str(ctx.exception))
+
+        # CLI --validate-baseline exits 1 and names the blinded metric on stderr
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "blinded_baseline.json")
+            _write_json(bad_path, blinded)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("SuiteA::blinded_metric", stderr_buf.getvalue())
+
+        # Uncapped unit floor via minDeltaRelCap=0 blinding the metric -> rejected
+        uncapped_unit_blinded = _doc({}, defaults_extra={"minDeltaRelCap": 0.0, "minDeltaAbsByUnit": {"ms": 10.0}})
+        with self.assertRaises(ValueError) as ctx2:
+            report_benchmarks.validate_baseline_document(uncapped_unit_blinded, require_commit=True)
+        self.assertIn("SuiteA::blinded_metric", str(ctx2.exception))
+
+        # Non-boolean allowUncappedNoiseFloor -> rejected
+        with self.assertRaises(ValueError):
+            report_benchmarks.validate_baseline_document(_doc({"allowUncappedNoiseFloor": "yes"}))
+
+        # Explicit allowUncappedNoiseFloor: true -> accepted
+        opted_out = _doc({"minDeltaAbs": 50.0, "allowUncappedNoiseFloor": True})
+        self.assertIs(report_benchmarks.validate_baseline_document(opted_out, require_commit=True), opted_out)
+
+        # Zero-median metric with explicit minDeltaAbs -> accepted without opt-out
+        zero_doc = _doc({"median": 0.0, "p95": 0.0, "minDeltaAbs": 250.0})
+        self.assertIs(report_benchmarks.validate_baseline_document(zero_doc, require_commit=True), zero_doc)
+
+    def test_opensim_workload_baseline_has_zero_blinded_non_zero_metrics_and_clean_pr_run(self) -> None:
+        ci_dir = os.path.dirname(__file__)
+        for filename in (
+            "benchmark_baseline.json",
+            "macrobenchmark_baseline.json",
+            "opensim_workload_baseline.json",
+        ):
+            baseline_path = os.path.join(ci_dir, filename)
+            with self.subTest(baseline=filename):
+                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+                self.assertEqual(rc, 0)
+
+        opensim_path = os.path.join(ci_dir, "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(opensim_path, require_commit=True)
+        assert baseline is not None
+        defaults = baseline["defaults"]
+        default_soft = float(defaults["softThresholdPct"])
+        default_min_abs = float(defaults["minDeltaAbs"])
+        default_rel_cap = float(defaults.get("minDeltaRelCap", report_benchmarks.DEFAULT_MIN_DELTA_REL_CAP))
+        unit_floors = report_benchmarks._merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
+
+        non_zero_count = 0
+        zero_count = 0
+        for key, entry in baseline["benchmarks"].items():
+            med = float(entry["median"])
+            if med == 0.0:
+                zero_count += 1
+                self.assertGreater(float(entry.get("minDeltaAbs", 0.0)), 0.0)
+                continue
+            non_zero_count += 1
+            self.assertNotIn("minDeltaAbs", entry, f"Non-zero entry {key} should not carry stale minDeltaAbs")
+            entry_soft = float(entry.get("softThresholdPct", default_soft))
+            soft_abs = abs(med) * (entry_soft / 100.0)
+            eff_floor = report_benchmarks.resolve_noise_floor(
+                med,
+                str(entry["unit"]),
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_rel_cap,
+            )
+            self.assertLess(
+                eff_floor,
+                soft_abs,
+                f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
+            )
+        self.assertEqual(non_zero_count, 28)
+        self.assertEqual(zero_count, 4)
+
+        # Single healthy sparse-baseline PR run with --min-samples 1 emits zero warnings
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "sparse-baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            payload: dict[str, object] = {"profile": "sparse-baseline"}
+            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+                payload[metric] = baseline["benchmarks"][f"sparse-baseline::{metric}"]["median"]
+            _write_json(report_path, payload)
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "OpenSim Workload Benchmark (sparse-baseline)",
+                    "--results-dir", report_path,
+                    "--baseline", opensim_path,
+                    "--suite", "sparse-baseline",
+                    "--min-samples", "1",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("`PASSED`", summary)
+            self.assertNotIn("Insufficient sample count", summary)
 
 
 if __name__ == "__main__":
