@@ -778,7 +778,6 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -970,15 +969,12 @@ private fun Main(
                             destination = NavDestination.MORE
                         },
                     )
-                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        val autoPilotStoppedMessage =
-                            stringResource(R.string.world_chat_status_autopilot_stopped)
-                        AutoPilotFloatingChip(
-                            autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
+                    RootAutoPilotChipOverlay(
+                        isZen = isZen,
+                        destination = currentDestination,
+                        host = host,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                     SystemDialogSheetHost(
                         host = host,
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -1191,6 +1187,24 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        modifier = modifier,
+    )
 }
 
 @Composable
