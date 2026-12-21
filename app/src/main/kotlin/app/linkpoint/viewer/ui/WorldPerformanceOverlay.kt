@@ -294,7 +294,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     gameModeText,
                     gpuOverloadText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
             )
@@ -467,7 +467,7 @@ private fun PerfOverlayAssetSection(
                 meshHttpText,
                 matHttpText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_http_row"),
         )
@@ -639,7 +639,7 @@ private fun PerfOverlayNetworkSection(
                 simAgentMsText,
                 simImageMsText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
         )

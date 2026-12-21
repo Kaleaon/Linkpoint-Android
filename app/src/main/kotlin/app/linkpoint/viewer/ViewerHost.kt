@@ -17,6 +17,7 @@ import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.LookAtPrivacyPolicy
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -2358,6 +2359,28 @@ class ViewerHost(
 
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
+
+    /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
+    val hideLookAtFromOthers = MutableStateFlow(prefs.hideLookAtFromOthers)
+
+    /** Suppress all outgoing `ViewerEffect` `EffectLookAt` packets. */
+    val dontSendAnyLookAt = MutableStateFlow(prefs.dontSendAnyLookAt)
+
+    /** Project nearby avatar LookAt targets as color-coded 2D crosshairs over the 3D viewport. */
+    val showLookAtCrosshairs = MutableStateFlow(prefs.showLookAtCrosshairs)
+
+    /** Show resident names under projected LookAt crosshairs (gated by Privacy Shield and RLVa). */
+    val showLookAtNames = MutableStateFlow(prefs.showLookAtNames)
+
+    /** Hide the resident's own LookAt crosshair reticle. */
+    val hideOwnLookAtCrosshair = MutableStateFlow(prefs.hideOwnLookAtCrosshair)
+
+    /** Draw faint dashed sightlines from source avatars to their projected LookAt crosshairs. */
+    val showLookAtLines = MutableStateFlow(prefs.showLookAtLines)
+
+    init {
+        syncLookAtPrivacyToSession()
+    }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
     val showPropertyLines = MutableStateFlow(prefs.showPropertyLines)
@@ -9128,6 +9151,47 @@ class ViewerHost(
     fun setShowAvatarNameplates(enabled: Boolean) {
         prefs.showAvatarNameplates = enabled
         showAvatarNameplates.value = enabled
+    }
+
+    fun setHideLookAtFromOthers(enabled: Boolean) {
+        prefs.hideLookAtFromOthers = enabled
+        hideLookAtFromOthers.value = enabled
+        syncLookAtPrivacyToSession()
+    }
+
+    fun setDontSendAnyLookAt(enabled: Boolean) {
+        prefs.dontSendAnyLookAt = enabled
+        dontSendAnyLookAt.value = enabled
+        syncLookAtPrivacyToSession()
+    }
+
+    fun setShowLookAtCrosshairs(enabled: Boolean) {
+        prefs.showLookAtCrosshairs = enabled
+        showLookAtCrosshairs.value = enabled
+    }
+
+    fun setShowLookAtNames(enabled: Boolean) {
+        prefs.showLookAtNames = enabled
+        showLookAtNames.value = enabled
+    }
+
+    fun setHideOwnLookAtCrosshair(enabled: Boolean) {
+        prefs.hideOwnLookAtCrosshair = enabled
+        hideOwnLookAtCrosshair.value = enabled
+    }
+
+    fun setShowLookAtLines(enabled: Boolean) {
+        prefs.showLookAtLines = enabled
+        showLookAtLines.value = enabled
+    }
+
+    private fun syncLookAtPrivacyToSession() {
+        session.setLookAtPrivacyPolicy(
+            LookAtPrivacyPolicy(
+                dontSendLookAtToOthers = hideLookAtFromOthers.value,
+                dontSendAnyLookAt = dontSendAnyLookAt.value,
+            ),
+        )
     }
 
     fun setShowPropertyLines(enabled: Boolean) {

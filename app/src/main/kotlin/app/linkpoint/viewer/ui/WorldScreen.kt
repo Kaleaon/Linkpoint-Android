@@ -1127,6 +1127,8 @@ private class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var showLookAtCrosshairs by mutableStateOf(false)
+    var showLookAtLines by mutableStateOf(false)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -2006,6 +2008,14 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, showLookAtCrosshairs) { renderer.showLookAtCrosshairs = showLookAtCrosshairs }
+    LaunchedEffect(renderer, showLookAtNames) { renderer.showLookAtNames = showLookAtNames }
+    LaunchedEffect(renderer, hideOwnLookAtCrosshair) { renderer.hideOwnLookAtCrosshair = hideOwnLookAtCrosshair }
+    LaunchedEffect(renderer, showLookAtLines) { renderer.showLookAtLines = showLookAtLines }
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
@@ -2343,6 +2353,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.showLookAtCrosshairs = showLookAtCrosshairs
+    this.showLookAtLines = showLookAtLines
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
     this.rlvaCanFly = rlvaCanFly
     this.rlvaCanSitGround = rlvaCanSitGround
@@ -4564,6 +4576,13 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             labelsFlow = renderer.projectedWorldLabels,
             visible = !zenMode && !capturing360 && (effectiveShowHoverText || effectiveShowAvatarNameplates),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+        )
+
+        ProjectedLookAtCrosshairOverlay(
+            crosshairsFlow = renderer.projectedLookAtCrosshairs,
+            visible = !zenMode && !capturing360 && showLookAtCrosshairs,
+            allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            showLines = showLookAtLines,
         )
 
         ProjectedScriptErrorOverlay(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.LookAtTargetState
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AvatarPose
@@ -23,6 +24,9 @@ class SharedProjectedWorldLabelCoordinator {
 
     private val _projectedScriptErrorBadges = MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList())
     val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> = _projectedScriptErrorBadges.asStateFlow()
+
+    private val _projectedLookAtCrosshairs = MutableStateFlow<List<ProjectedLookAtCrosshair>>(emptyList())
+    val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> = _projectedLookAtCrosshairs.asStateFlow()
 
     @Volatile private var lastProjectedLabelsNanos = 0L
 
@@ -55,7 +59,49 @@ class SharedProjectedWorldLabelCoordinator {
                 lastProjectedLabelsNanos = 0L
                 if (!value) {
                     pruneProjectedLabelsImmediate()
+                    pruneLookAtNamesImmediate()
                 }
+            }
+        }
+
+    @Volatile var showLookAtCrosshairs: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value && _projectedLookAtCrosshairs.value.isNotEmpty()) {
+                    _projectedLookAtCrosshairs.value = emptyList()
+                }
+            }
+        }
+
+    @Volatile var showLookAtNames: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneLookAtNamesImmediate()
+                }
+            }
+        }
+
+    @Volatile var hideOwnLookAtCrosshair: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (value && _projectedLookAtCrosshairs.value.any { it.isSelf }) {
+                    _projectedLookAtCrosshairs.value = _projectedLookAtCrosshairs.value.filterNot { it.isSelf }
+                }
+            }
+        }
+
+    @Volatile var showLookAtLines: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
             }
         }
 
@@ -67,6 +113,9 @@ class SharedProjectedWorldLabelCoordinator {
         }
         if (_projectedScriptErrorBadges.value.isNotEmpty()) {
             _projectedScriptErrorBadges.value = emptyList()
+        }
+        if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
+            _projectedLookAtCrosshairs.value = emptyList()
         }
     }
 
@@ -116,6 +165,8 @@ class SharedProjectedWorldLabelCoordinator {
             hideSelfAttachments = hideSelfAttachments,
             hideSelfHeadOnly = hideSelfHeadOnly,
             scriptDebugGroups = session.scriptDebugState.value.groups,
+            lookAtTargets = session.lookAtTargets.value,
+            regionHandle = session.region.value?.handle ?: 0L,
         )
     }
 
@@ -145,12 +196,15 @@ class SharedProjectedWorldLabelCoordinator {
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
         scriptDebugGroups: List<ScriptDebugObjectGroup> = emptyList(),
+        lookAtTargets: List<LookAtTargetState> = emptyList(),
+        regionHandle: Long = 0L,
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
         val allowAvatarNames = allowAvatarNameplateLabels
         val allowAvatars = showAvatars && allowAvatarNames
         val hasScriptErrors = scriptDebugGroups.isNotEmpty()
+        val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
@@ -158,15 +212,21 @@ class SharedProjectedWorldLabelCoordinator {
             if (_projectedScriptErrorBadges.value.isNotEmpty()) {
                 _projectedScriptErrorBadges.value = emptyList()
             }
+            if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
+                _projectedLookAtCrosshairs.value = emptyList()
+            }
             return
         }
         if (!allowHover && !allowAvatars) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
-            if (!hasScriptErrors) {
+            if (!hasScriptErrors && !wantLookAt) {
                 if (_projectedScriptErrorBadges.value.isNotEmpty()) {
                     _projectedScriptErrorBadges.value = emptyList()
+                }
+                if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
+                    _projectedLookAtCrosshairs.value = emptyList()
                 }
                 return
             }
@@ -248,6 +308,39 @@ class SharedProjectedWorldLabelCoordinator {
         if (WorldLabelProjector.scriptErrorBadgesChanged(_projectedScriptErrorBadges.value, nextBadges)) {
             _projectedScriptErrorBadges.value = nextBadges
         }
+        val nextCrosshairs = if (wantLookAt) {
+            WorldLabelProjector.projectLookAtCrosshairs(
+                scene = scene,
+                targets = lookAtTargets,
+                selfAvatarId = selfAvatarId,
+                regionHandle = regionHandle,
+                knownNameProvider = knownNameProvider,
+                pose = activePose,
+                fovDegrees = fovDegrees,
+                nearPlane = nearPlane,
+                farPlane = farPlane,
+                width = viewportWidth,
+                height = viewportHeight,
+                showNames = showLookAtNames,
+                allowAvatarNames = allowAvatarNames,
+                hideOwnCrosshair = hideOwnLookAtCrosshair,
+                showTargetLines = showLookAtLines,
+                nowNanos = nowNanos,
+                viewportOffsetX = 0,
+                viewportWidth = vpWidth,
+            )
+        } else {
+            emptyList()
+        }
+        if (WorldLabelProjector.lookAtCrosshairsChanged(_projectedLookAtCrosshairs.value, nextCrosshairs)) {
+            _projectedLookAtCrosshairs.value = nextCrosshairs
+        }
+    }
+
+    private fun pruneLookAtNamesImmediate() {
+        val current = _projectedLookAtCrosshairs.value
+        if (current.isEmpty() || current.none { it.displayName != null }) return
+        _projectedLookAtCrosshairs.value = current.map { it.copy(displayName = null) }
     }
 
     private fun pruneProjectedLabelsImmediate() {
