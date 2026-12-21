@@ -74,7 +74,7 @@ class SettingsSearchAndRoutingTest {
             key = "settings_synthetic_top_panel",
             titleRes = R.string.settings_brand_header_title,
             keywords = listOf("synthetic"),
-            category = SettingsPanelCategory.OVERVIEW,
+            category = SettingsPanelCategory.SYSTEM_DATA,
         )
         val withInsertedTop = listOf(syntheticPanel) + SETTINGS_PANEL_DESCRIPTORS
         assertEquals(
@@ -172,9 +172,9 @@ class SettingsSearchAndRoutingTest {
 
     @Test
     fun filterSettingsPanelsMatchesPanelCategory() {
-        // Category names appear in no title/keyword for these panels, so
-        // only the descriptor category can match (pc searchable
-        // preferences parity). Empty titles isolate category+keywords.
+        // Legacy category terms ("storage", "connectivity", "overview", "diagnostics")
+        // remain searchable via panel keywords, while consolidated category names
+        // ("integrations", "safety", "alerts") match their assigned panels.
         fun keysFor(query: String) = filterSettingsPanels(
             descriptors = SETTINGS_PANEL_DESCRIPTORS,
             query = query,
@@ -183,8 +183,11 @@ class SettingsSearchAndRoutingTest {
 
         assertEquals(listOf(SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY), keysFor("storage"))
         assertEquals(listOf(SETTINGS_CONNECTION_PANEL_KEY), keysFor("connectivity"))
+        assertEquals(listOf(SETTINGS_BRAND_HEADER_KEY), keysFor("overview"))
+        assertEquals(listOf(SETTINGS_DIAGNOSTICS_PANEL_KEY), keysFor("diagnostics"))
         assertEquals(
             listOf(
+                SETTINGS_CONNECTION_PANEL_KEY,
                 SETTINGS_LOVENSE_PANEL_KEY,
                 SETTINGS_ADVANCED_PANEL_KEY,
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
@@ -193,12 +196,20 @@ class SettingsSearchAndRoutingTest {
         )
         assertEquals(
             listOf(
+                SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_MATURITY_PANEL_KEY,
+                SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            keysFor("safety"),
+        )
+        assertEquals(
+            listOf(
                 SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
                 SETTINGS_NOTIFICATIONS_PANEL_KEY,
                 SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
                 SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
             ),
-            keysFor("notifications"),
+            keysFor("alerts"),
         )
     }
 
@@ -235,6 +246,7 @@ class SettingsSearchAndRoutingTest {
     fun panelCategoryTitlesResolveDistinctly() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val titles = SettingsPanelCategory.entries.map { app.getString(it.titleRes) }
+        assertEquals(6, SettingsPanelCategory.entries.size)
         assertTrue(titles.all { it.isNotBlank() })
         assertEquals(titles.size, titles.toSet().size)
     }
@@ -509,12 +521,12 @@ class SettingsSearchAndRoutingTest {
         val dotlessPanel = SettingsPanelDescriptor(
             key = "tr_dotless",
             titleRes = R.string.settings_graphics_panel_title,
-            category = SettingsPanelCategory.GRAPHICS,
+            category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         )
         val dottedPanel = SettingsPanelDescriptor(
             key = "tr_dotted",
             titleRes = R.string.settings_connection_panel_title,
-            category = SettingsPanelCategory.CONNECTIVITY,
+            category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         )
         val trTitles = mapOf(
             "tr_dotless" to "Işık",
@@ -604,26 +616,67 @@ class SettingsSearchAndRoutingTest {
 
     @Test
     fun filterSettingsPanelsByCategoryScopesPanelsDeterministically() {
+        assertEquals(6, SettingsPanelCategory.entries.size)
         assertEquals(
             SETTINGS_PANEL_DESCRIPTORS,
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, null),
         )
         for (category in SettingsPanelCategory.entries) {
             val filtered = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, category)
-            assertTrue("Category $category must match at least one panel", filtered.isNotEmpty())
+            assertTrue(
+                "Category $category must map to 2..4 panels (got ${filtered.size})",
+                filtered.size in 2..4,
+            )
             assertTrue("All filtered panels must belong to $category", filtered.all { it.category == category })
         }
         assertEquals(
-            listOf(SETTINGS_GRAPHICS_PANEL_KEY),
-            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.GRAPHICS).map { it.key },
+            listOf(
+                SETTINGS_APPEARANCE_PANEL_KEY,
+                SETTINGS_LANGUAGE_PANEL_KEY,
+            ),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.APPEARANCE).map { it.key },
         )
         assertEquals(
             listOf(
+                SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_MATURITY_PANEL_KEY,
+                SETTINGS_SECURITY_PANEL_KEY,
+            ),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.ACCOUNT_SAFETY).map { it.key },
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
+                SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+                SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
+            ),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.CHAT_ALERTS).map { it.key },
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_GRAPHICS_PANEL_KEY,
+                SETTINGS_CONTROLS_PANEL_KEY,
+                SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+            ),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.GRAPHICS_CONTROLS).map { it.key },
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_CONNECTION_PANEL_KEY,
                 SETTINGS_LOVENSE_PANEL_KEY,
                 SETTINGS_ADVANCED_PANEL_KEY,
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
             ),
-            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.INTEGRATIONS).map { it.key },
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.CONNECTIONS_INTEGRATIONS).map { it.key },
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_BRAND_HEADER_KEY,
+                SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                SETTINGS_DIAGNOSTICS_PANEL_KEY,
+            ),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.SYSTEM_DATA).map { it.key },
         )
     }
 
@@ -651,17 +704,19 @@ class SettingsSearchAndRoutingTest {
             val _ = pill.assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
         }
 
-        // Tap Graphics category pill -> only Graphics panel is shown
-        val graphicsPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.GRAPHICS))
-        val _ = graphicsPill.assertIsDisplayed().performClick()
+        // Tap Account & Safety pill -> Display Name, Account Maturity, and Security panels are shown
+        val accountSafetyPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.ACCOUNT_SAFETY))
+        val _ = accountSafetyPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        val _ = graphicsPill.assertIsSelected()
+        val _ = accountSafetyPill.assertIsSelected()
         val _ = allPill.assertIsDisplayed().assertIsNotSelected()
-        val _ = composeRule.onNodeWithTag("${SETTINGS_GRAPHICS_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_DISPLAY_NAME_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_MATURITY_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_SECURITY_PANEL_KEY}_header").assertIsDisplayed()
         composeRule.onNodeWithTag("${SETTINGS_APPEARANCE_PANEL_KEY}_header").assertDoesNotExist()
 
-        // Search for a panel in another category while Graphics is selected -> empty state
+        // Search for a panel in another category while Account & Safety is selected -> empty state
         composeRule.onNodeWithTag("settings_search_input").performTextInput("Lovense")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("settings_search_empty_state").assertIsDisplayed()
@@ -674,11 +729,14 @@ class SettingsSearchAndRoutingTest {
         val _ = allPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
 
-        // Select Integrations category, search within it, then clear search (keeping Integrations active)
-        val integrationsPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.INTEGRATIONS))
-        val _ = integrationsPill.assertIsDisplayed().performClick()
+        // Select Connections & Integrations category, search within it, then clear search (keeping category active)
+        val connectionsIntegrationsPill = composeRule.onNodeWithTag(
+            settingsCategoryPillTag(SettingsPanelCategory.CONNECTIONS_INTEGRATIONS),
+        )
+        val _ = connectionsIntegrationsPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        val _ = integrationsPill.assertIsSelected()
+        val _ = connectionsIntegrationsPill.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_CONNECTION_PANEL_KEY}_header").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
         composeRule.onNodeWithTag("${SETTINGS_SECURITY_PANEL_KEY}_header").assertDoesNotExist()
 
@@ -689,10 +747,10 @@ class SettingsSearchAndRoutingTest {
 
         val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
         composeRule.waitForIdle()
-        val _ = integrationsPill.assertIsDisplayed().assertIsSelected()
+        val _ = connectionsIntegrationsPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
 
-        // Deep-link to a panel outside Integrations resets category to All, expands target, and scrolls to it
+        // Deep-link to a panel outside Connections & Integrations resets category to All, expands target, and scrolls to it
         app.host.openSettingsTargetKey.value = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY
         composeRule.waitForIdle()
         assertNull(app.host.openSettingsTargetKey.value)
