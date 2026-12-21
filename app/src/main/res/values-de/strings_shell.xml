@@ -688,6 +688,7 @@
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Biometrische Eingabeaufforderung kann nicht gestartet werden.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Crash-Report ist fertig und sendet ihn an den Reporting-Endpunkt, GitHub-Probleme, Downloads oder Details.</string>
     <string name="shell_bug_report_all_count">Alle (%1$d)</string>

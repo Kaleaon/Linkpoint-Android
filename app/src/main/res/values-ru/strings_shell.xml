@@ -736,6 +736,7 @@
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Не удалось запустить биометрический запрос.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Очищенный отчёт о сбое готов. Отправьте его на сервер отчётов, в GitHub Issues, сохраните в Загрузки или просмотрите детали.</string>
     <string name="shell_bug_report_all_count">Все (%1$d)</string>

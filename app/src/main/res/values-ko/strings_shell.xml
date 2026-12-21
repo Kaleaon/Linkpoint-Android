@@ -664,6 +664,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">읽지 않음 %1$d건</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">생체 인증 프롬프트를 실행할 수 없습니다.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">질화 된 추락 보고서가 준비되었습니다. 보고서 엔드포인트, GitHub Issues, 다운로드 또는 세부 사항을 검사하십시오.</string>
     <string name="shell_bug_report_all_count">전체 (%1$d)</string>
