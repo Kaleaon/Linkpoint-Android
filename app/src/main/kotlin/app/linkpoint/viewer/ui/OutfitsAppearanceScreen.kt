@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -114,6 +115,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -1328,6 +1330,9 @@ private fun OutfitsAndWornTab(
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
+    var editTagsTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    val outfitTagsByFolder by host.outfitTagsByFolder.collectAsState()
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
     var showSaveOutfit by remember { mutableStateOf(false) }
@@ -1487,10 +1492,22 @@ private fun OutfitsAndWornTab(
             )
         }
     val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
+    val availableOutfitTags = remember(outfitFolders, outfitTagsByFolder) {
+        collectDistinctOutfitTags(outfitFolders.map { outfitTagsByFolder[it.id].orEmpty() })
+    }
+    val effectiveSelectedTag = remember(selectedTag, availableOutfitTags) {
+        selectedTag?.takeIf { sel -> availableOutfitTags.any { it.matchesTag(sel) } }
+    }
     val filteredOutfitFolders =
-        remember(outfitFolders, inv, searchQuery, pinnedIds) {
+        remember(outfitFolders, inv, searchQuery, pinnedIds, outfitTagsByFolder, effectiveSelectedTag) {
             OutfitLookbookStore.sortOutfitsWithPinnedFirst(
-                InventoryActionLogic.filterSavedOutfits(outfitFolders, inv, searchQuery),
+                InventoryActionLogic.filterSavedOutfits(
+                    folders = outfitFolders,
+                    state = inv,
+                    query = searchQuery,
+                    tagsByFolderId = outfitTagsByFolder,
+                    selectedTag = effectiveSelectedTag,
+                ),
                 pinnedIds,
             )
         }
@@ -1534,7 +1551,7 @@ private fun OutfitsAndWornTab(
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
             )
         }
-    val isSearchActive = searchQuery.isNotBlank()
+    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null
     val onRebakeAction: () -> Unit = {
         executeRebakeAction(
             isConnected = isConnected,
@@ -1726,6 +1743,16 @@ private fun OutfitsAndWornTab(
                     )
                 }
             }
+            if (availableOutfitTags.isNotEmpty()) {
+                item(key = "saved_outfit_tag_filters") {
+                    OutfitTagFilterChipsRow(
+                        availableTags = availableOutfitTags,
+                        selectedTag = effectiveSelectedTag,
+                        onSelectTag = { selectedTag = it },
+                        testTagPrefix = "outfits",
+                    )
+                }
+            }
             if (filteredOutfitFolders.isEmpty() && !loading) {
                 item(key = "no_saved_outfits") {
                     Text(
@@ -1864,6 +1891,8 @@ private fun OutfitsAndWornTab(
                             }
                         },
                         onRename = { renameTarget = folder },
+                        onEditTags = { editTagsTarget = folder },
+                        tags = outfitTagsByFolder[folder.id].orEmpty(),
                         onDelete = { deleteTarget = folder },
                         onFindOriginalItem = { contentItem ->
                             val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
@@ -2167,83 +2196,21 @@ private fun OutfitsAndWornTab(
         )
     }
 
-    val pendingRename = renameTarget
-    if (pendingRename != null) {
-        val canConfirmRename = isConnected && !isOutfitMutationBusy
-        RenameOutfitDialog(
-            host = host,
-            initialName = pendingRename.name,
-            confirmEnabled = canConfirmRename,
-            onDismiss = { renameTarget = null },
-            onRename = { newName ->
-                if (!isConnected || isOutfitMutationBusy) return@RenameOutfitDialog
-                val target = pendingRename
-                renameTarget = null
-                scope.launch {
-                    try {
-                        val res = host.session.renameInventoryFolderResult(target.id, newName)
-                        status = OutfitStatusMessage(
-                            text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ctx.getString(R.string.settings_outfits_status_renamed_outfit, newName) },
-                            isError = !res.isSuccess,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        status = OutfitStatusMessage(
-                            text = e.toUserFacingError(ctx, fallbackResId = R.string.settings_outfits_error_rename_outfit),
-                            isError = true,
-                        )
-                    }
-                }
-            },
-        )
-    }
-
-    val pendingDelete = deleteTarget
-    if (pendingDelete != null) {
-        val canConfirmDelete = isConnected && !isOutfitMutationBusy
-        ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
-            onDismissRequest = { deleteTarget = null },
-            confirmButton = {
-                ThemedButton(
-                    enabled = canConfirmDelete,
-                    onClick = {
-                        if (!isConnected || isOutfitMutationBusy) return@ThemedButton
-                        val target = pendingDelete
-                        deleteTarget = null
-                        scope.launch {
-                            try {
-                                val res = host.session.deleteInventoryFolderResult(target.id)
-                                if (res is OutfitActionResult.Success) {
-                                    host.deleteOutfitLookbookEntry(target.id)
-                                }
-                                status = OutfitStatusMessage(
-                                    text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                        ctx.getString(R.string.settings_outfits_status_deleted_outfit, target.name)
-                                    },
-                                    isError = !res.isSuccess,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                val fallback = ctx.getString(R.string.settings_outfits_error_delete_outfit, target.name)
-                                status = OutfitStatusMessage(text = e.toUserFacingError(ctx, fallbackMessage = fallback), isError = true)
-                            }
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
-                ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
-            },
-            dismissButton = {
-                ThemedButton(onClick = {
-                    deleteTarget = null
-                }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
-            },
-        ) {
-            Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
-        }
-    }
+    OutfitsAndWornFolderActionDialogs(
+        host = host,
+        ctx = ctx,
+        scope = scope,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        outfitTagsByFolder = outfitTagsByFolder,
+        editTagsTarget = editTagsTarget,
+        onDismissEditTags = { editTagsTarget = null },
+        renameTarget = renameTarget,
+        onDismissRename = { renameTarget = null },
+        deleteTarget = deleteTarget,
+        onDismissDelete = { deleteTarget = null },
+        onStatus = { status = it },
+    )
 
     val pendingStrip = confirmStripAction
     if (pendingStrip != null) {
@@ -2371,6 +2338,130 @@ private fun OutfitsAndWornTab(
                 attachPickerItem = null
             },
         )
+    }
+}
+
+@Composable
+private fun OutfitsAndWornFolderActionDialogs(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    outfitTagsByFolder: Map<UUID, List<OutfitTag>>,
+    editTagsTarget: app.linkpoint.core.model.InventoryFolder?,
+    onDismissEditTags: () -> Unit,
+    renameTarget: app.linkpoint.core.model.InventoryFolder?,
+    onDismissRename: () -> Unit,
+    deleteTarget: app.linkpoint.core.model.InventoryFolder?,
+    onDismissDelete: () -> Unit,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    editTagsTarget?.let { target ->
+        OutfitTagEditorDialog(
+            outfitName = target.name,
+            initialTags = outfitTagsByFolder[target.id].orEmpty(),
+            onSave = { updatedTags ->
+                host.saveOutfitTags(
+                    folderId = target.id,
+                    tags = updatedTags,
+                    fallbackName = target.name,
+                )
+                onDismissEditTags()
+            },
+            onDismiss = onDismissEditTags,
+        )
+    }
+    val pendingRename = renameTarget
+    if (pendingRename != null) {
+        val canConfirmRename = isConnected && !isOutfitMutationBusy
+        RenameOutfitDialog(
+            host = host,
+            initialName = pendingRename.name,
+            confirmEnabled = canConfirmRename,
+            onDismiss = onDismissRename,
+            onRename = { newName ->
+                if (!isConnected || isOutfitMutationBusy) return@RenameOutfitDialog
+                val target = pendingRename
+                onDismissRename()
+                scope.launch {
+                    try {
+                        val res = host.session.renameInventoryFolderResult(target.id, newName)
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                    ctx.getString(R.string.settings_outfits_status_renamed_outfit, newName)
+                                },
+                                isError = !res.isSuccess,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onStatus(
+                            OutfitStatusMessage(
+                                text = e.toUserFacingError(ctx, fallbackResId = R.string.settings_outfits_error_rename_outfit),
+                                isError = true,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    val pendingDelete = deleteTarget
+    if (pendingDelete != null) {
+        val canConfirmDelete = isConnected && !isOutfitMutationBusy
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
+            onDismissRequest = onDismissDelete,
+            confirmButton = {
+                ThemedButton(
+                    enabled = canConfirmDelete,
+                    onClick = {
+                        if (!isConnected || isOutfitMutationBusy) return@ThemedButton
+                        val target = pendingDelete
+                        onDismissDelete()
+                        scope.launch {
+                            try {
+                                val res = host.session.deleteInventoryFolderResult(target.id)
+                                if (res is OutfitActionResult.Success) {
+                                    host.deleteOutfitLookbookEntry(target.id)
+                                }
+                                onStatus(
+                                    OutfitStatusMessage(
+                                        text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                            ctx.getString(R.string.settings_outfits_status_deleted_outfit, target.name)
+                                        },
+                                        isError = !res.isSuccess,
+                                    ),
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                val fallback = ctx.getString(R.string.settings_outfits_error_delete_outfit, target.name)
+                                onStatus(
+                                    OutfitStatusMessage(
+                                        text = e.toUserFacingError(ctx, fallbackMessage = fallback),
+                                        isError = true,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
+                ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = onDismissDelete,
+                    variant = ThemedButtonVariant.TEXT,
+                ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+            },
+        ) {
+            Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+        }
     }
 }
 
@@ -3162,6 +3253,8 @@ internal fun SavedOutfitLookbookCard(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    tags: List<OutfitTag> = emptyList(),
+    onEditTags: (() -> Unit)? = null,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
     wornWearables: Map<WearableType, List<app.linkpoint.core.model.WornWearable>> = emptyMap(),
@@ -3246,6 +3339,10 @@ internal fun SavedOutfitLookbookCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                OutfitTagBadgesRow(
+                    tags = tags,
+                    modifier = Modifier.testTag("outfit_tags_${folder.id}"),
+                )
                 if (isExpanded) {
                     SavedOutfitContentsList(
                         folderId = folder.id,
@@ -3263,6 +3360,7 @@ internal fun SavedOutfitLookbookCard(
                         onEditWearableItem = onEditWearableItem,
                     )
                 }
+                val editTagsLabel = stringResource(R.string.outfits_action_edit_tags)
                 val refreshThumbLabel = stringResource(R.string.outfits_action_refresh_thumbnail)
                 val renameLabel = stringResource(R.string.outfits_action_rename)
                 val deleteLabel = stringResource(R.string.settings_outfits_appearance_delete_2)
@@ -3281,29 +3379,45 @@ internal fun SavedOutfitLookbookCard(
                     onWear = onWear,
                     onAdd = onAdd,
                     onRemove = onRemove,
-                    extraOverflowActions = listOf(
-                        OutfitFolderOverflowAction(
-                            label = refreshThumbLabel,
-                            icon = Icons.Filled.PhotoCamera,
-                            testTag = "outfit_refresh_thumb_${folder.id}",
-                            onClick = onRefreshThumbnail,
-                        ),
-                        OutfitFolderOverflowAction(
-                            label = renameLabel,
-                            icon = Icons.Filled.Edit,
-                            testTag = "outfit_rename_${folder.id}",
-                            enabled = isConnected && !isOutfitSwapBusy,
-                            onClick = onRename,
-                        ),
-                        OutfitFolderOverflowAction(
-                            label = deleteLabel,
-                            icon = Icons.Filled.Delete,
-                            testTag = "outfit_delete_${folder.id}",
-                            enabled = isConnected && !isOutfitSwapBusy,
-                            isDestructive = true,
-                            onClick = onDelete,
-                        ),
-                    ),
+                    extraOverflowActions = buildList {
+                        if (onEditTags != null) {
+                            add(
+                                OutfitFolderOverflowAction(
+                                    label = editTagsLabel,
+                                    icon = Icons.Filled.LocalOffer,
+                                    testTag = "outfit_edit_tags_${folder.id}",
+                                    onClick = onEditTags,
+                                ),
+                            )
+                        }
+                        add(
+                            OutfitFolderOverflowAction(
+                                label = refreshThumbLabel,
+                                icon = Icons.Filled.PhotoCamera,
+                                testTag = "outfit_refresh_thumb_${folder.id}",
+                                onClick = onRefreshThumbnail,
+                            ),
+                        )
+                        add(
+                            OutfitFolderOverflowAction(
+                                label = renameLabel,
+                                icon = Icons.Filled.Edit,
+                                testTag = "outfit_rename_${folder.id}",
+                                enabled = isConnected && !isOutfitSwapBusy,
+                                onClick = onRename,
+                            ),
+                        )
+                        add(
+                            OutfitFolderOverflowAction(
+                                label = deleteLabel,
+                                icon = Icons.Filled.Delete,
+                                testTag = "outfit_delete_${folder.id}",
+                                enabled = isConnected && !isOutfitSwapBusy,
+                                isDestructive = true,
+                                onClick = onDelete,
+                            ),
+                        )
+                    },
                     trailingContent = if (isThisOutfitBusy) {
                         {
                             CrystalLoader(

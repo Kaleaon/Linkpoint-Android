@@ -182,6 +182,14 @@
     <string name="inventory_create_new_script">새 스크립트</string>
     <string name="inventory_create_upload_local_asset">로컬 에셋 업로드</string>
     <string name="inventory_create_wearable_notice">\"%1$s\"을(를) 만들었습니다.</string>
+    <string name="inventory_demo_filter_chip">데모</string>
+    <string name="inventory_demo_filter_toggle">데모만 표시</string>
+    <string name="inventory_demo_trash_action">데모 휴지통으로 (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="other">데모 항목 %1$d개를 휴지통으로 이동할까요? 현재 의상, 라이브러리 및 보호된 시스템 폴더는 건너뜁니다. 영구 삭제되지 않습니다.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">휴지통으로 이동</string>
+    <string name="inventory_demo_trash_dialog_title">데모를 휴지통으로 이동할까요?</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>

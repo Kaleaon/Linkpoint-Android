@@ -270,6 +270,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -2242,6 +2243,7 @@ class ViewerHost(
     private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
     internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
+    val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
@@ -4704,6 +4706,7 @@ class ViewerHost(
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
+                        outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
                         hydrateRecentPeopleForAccount(accountKey)
                         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
@@ -5309,9 +5312,13 @@ class ViewerHost(
                         .ifEmpty { prefs.rememberedName.trim() }
                     if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
                     val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
-                    withContext(Dispatchers.IO) {
-                        outfitLookbookStore.saveOutfitMetadata(accountScope, entries)
+                    val merged = withContext(Dispatchers.IO) {
+                        outfitLookbookStore.syncOutfitMetadataPreservingTags(accountScope, entries)
                     }
+                    outfitTagsByFolder.value = merged
+                        .asSequence()
+                        .filter { it.tags.isNotEmpty() }
+                        .associate { it.folderId to it.tags }
                     outfitThumbnailRevision.value += 1L
                     scheduleAppSearchOutfitsSync(accountScope)
                 }
@@ -6773,6 +6780,7 @@ class ViewerHost(
             val _ = offlineOutboxStore.flushPendingPeers()
         }
         pinnedOutfitIds.value = emptySet()
+        outfitTagsByFolder.value = emptyMap()
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         batchTeleportJob?.cancel()
@@ -12435,6 +12443,7 @@ class ViewerHost(
     fun refreshOutfitLookbookState(syncAppSearch: Boolean = true) {
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
+        outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountScope)
         outfitThumbnailRevision.value += 1L
         if (syncAppSearch) {
             scheduleAppSearchOutfitsSync(accountScope)
@@ -12447,6 +12456,26 @@ class ViewerHost(
         pinnedOutfitIds.value = updated
         scheduleAppSearchOutfitsSync(accountScope)
         return folderId in updated
+    }
+
+    fun saveOutfitTags(
+        folderId: UUID,
+        tags: List<OutfitTag>,
+        fallbackName: String? = null,
+    ) {
+        val accountScope = activeAccountKey()
+        val saved = outfitLookbookStore.saveOutfitTags(
+            accountScope = accountScope,
+            folderId = folderId,
+            tags = tags,
+            fallbackName = fallbackName,
+        )
+        outfitTagsByFolder.value = if (saved.isEmpty()) {
+            outfitTagsByFolder.value - folderId
+        } else {
+            outfitTagsByFolder.value + (folderId to saved)
+        }
+        scheduleAppSearchOutfitsSync(accountScope)
     }
 
     fun saveOutfitThumbnail(
@@ -12518,6 +12547,7 @@ class ViewerHost(
     fun deleteOutfitLookbookEntry(folderId: UUID) {
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
+        outfitTagsByFolder.value = outfitTagsByFolder.value - folderId
         outfitThumbnailRevision.value += 1L
         scheduleAppSearchOutfitsSync(accountScope)
     }
@@ -12575,6 +12605,7 @@ class ViewerHost(
                         name = meta.name,
                         itemCount = meta.itemCount,
                         pinned = meta.folderId in pinned,
+                        tags = meta.tags.map { it.value },
                     )
                 }
                 val _ = appSearchIndexManager.syncOutfits(accountScope, entries, generation)

@@ -200,6 +200,16 @@
     <string name="inventory_create_new_script">Novo script</string>
     <string name="inventory_create_upload_local_asset">Enviar recurso local</string>
     <string name="inventory_create_wearable_notice">\"%1$s\" criado.</string>
+    <string name="inventory_demo_filter_chip">Testes</string>
+    <string name="inventory_demo_filter_toggle">Somente demos</string>
+    <string name="inventory_demo_trash_action">Mover demos (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Mover %1$d item demo para a lixeira? Itens do traje atual, da biblioteca e de pastas do sistema são ignorados. Nada é excluído permanentemente.</item>
+        <item quantity="many">Mover %1$d itens demo para a lixeira? Itens do traje atual, da biblioteca e de pastas do sistema são ignorados. Nada é excluído permanentemente.</item>
+        <item quantity="other">Mover %1$d itens demo para a lixeira? Itens do traje atual, da biblioteca e de pastas do sistema são ignorados. Nada é excluído permanentemente.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Mover para a lixeira</string>
+    <string name="inventory_demo_trash_dialog_title">Mover demos para a lixeira?</string>
     <string name="inventory_filter_more_types_helper">Selecionar um tipo extra limpa o filtro de categoria.</string>
     <string name="inventory_filter_section_category">Categoria (seleção única)</string>
     <string name="inventory_filter_section_more_types">Mais tipos (seleção múltipla)</string>

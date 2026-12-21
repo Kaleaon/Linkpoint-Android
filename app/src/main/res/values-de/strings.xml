@@ -1205,6 +1205,7 @@
     <string name="offline_grid_reset_password_btn">Passwort zurücksetzen</string>
     <string name="outfits_action_add_count">Hinzufügen (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Aktion ist durch RLVa eingeschränkt.</string>
+    <string name="outfits_action_edit_tags">Tags bearbeiten</string>
     <string name="outfits_action_failed">Outfit-Aktion fehlgeschlagen.</string>
     <string name="outfits_action_mandatory_body_part">Erforderliches %1$s kann nicht ohne Ersatz entfernt werden.</string>
     <string name="outfits_action_mandatory_body_part_generic">Erforderliches Körperteil kann nicht ohne Ersatz entfernt werden.</string>
@@ -1260,6 +1261,17 @@
     <string name="outfits_save_in_place_cd">Änderungen im aktiven Outfit speichern</string>
     <string name="outfits_search_clear_cd">Outfit-Suche löschen</string>
     <string name="outfits_search_placeholder">Outfits &amp; getragene Objekte suchen…</string>
+    <string name="outfits_tag_editor_add_cd">Tag hinzufügen</string>
+    <string name="outfits_tag_editor_count_hint">%1$d von %2$d Tags</string>
+    <string name="outfits_tag_editor_empty">Noch keine Tags. Wähle oben eine Kategorie und füge ein Tag hinzu.</string>
+    <string name="outfits_tag_editor_placeholder">z. B. Maitreya, EvoX, Addams, Casual</string>
+    <string name="outfits_tag_editor_remove_cd">Tag %1$s entfernen</string>
+    <string name="outfits_tag_editor_title">Tags für %1$s</string>
+    <string name="outfits_tag_facet_body">Körper</string>
+    <string name="outfits_tag_facet_brand">Marke</string>
+    <string name="outfits_tag_facet_head">Kopf</string>
+    <string name="outfits_tag_facet_style">Stil</string>
+    <string name="outfits_tag_filter_all">Alle Tags</string>
     <string name="outfits_update_in_place_fallback_success">Aktives Outfit aktualisiert</string>
     <string name="pay_price_load_failed">Die Region hat keine Zahlungsoptionen für dieses Objekt gemeldet.</string>
     <string name="payment_notices_empty">Keine L$ Zahlungsbenachrichtigungen in dieser Sitzung noch.</string>

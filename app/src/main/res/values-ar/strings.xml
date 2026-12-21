@@ -1405,6 +1405,7 @@
     <string name="offline_grid_reset_password_btn">إعادة تعيين كلمة المرور</string>
     <string name="outfits_action_add_count">إضافة (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">الإجراء مقيد بواسطة RLVa.</string>
+    <string name="outfits_action_edit_tags">تعديل الوسوم</string>
     <string name="outfits_action_failed">فشل إجراء الزي.</string>
     <string name="outfits_action_mandatory_body_part">لا يمكن إزالة %1$s المطلوب دون بديل.</string>
     <string name="outfits_action_mandatory_body_part_generic">لا يمكن إزالة جزء الجسم المطلوب دون بديل.</string>
@@ -1460,6 +1461,17 @@
     <string name="outfits_save_in_place_cd">حفظ التغييرات في الزي النشط</string>
     <string name="outfits_search_clear_cd">مسح بحث الأزياء</string>
     <string name="outfits_search_placeholder">البحث في الأزياء والعناصر المرتداة…</string>
+    <string name="outfits_tag_editor_add_cd">إضافة وسم</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d وسم</string>
+    <string name="outfits_tag_editor_empty">لا توجد وسوم بعد. اختر فئة وأضف وسماً أعلاه.</string>
+    <string name="outfits_tag_editor_placeholder">مثال: Maitreya، EvoX، Addams، كاجوال</string>
+    <string name="outfits_tag_editor_remove_cd">إزالة الوسم %1$s</string>
+    <string name="outfits_tag_editor_title">وسوم %1$s</string>
+    <string name="outfits_tag_facet_body">الجسم</string>
+    <string name="outfits_tag_facet_brand">العلامة التجارية</string>
+    <string name="outfits_tag_facet_head">الرأس</string>
+    <string name="outfits_tag_facet_style">الأسلوب</string>
+    <string name="outfits_tag_filter_all">كل الوسوم</string>
     <string name="outfits_update_in_place_fallback_success">تم تحديث الزي النشط</string>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات L$ في هذه الدورة بعد.</string>
