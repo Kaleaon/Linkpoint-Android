@@ -423,6 +423,15 @@ class Prefs(
     var chatBarCommandLineEnabled: Boolean
         get() = sp.getBoolean("chat_bar_command_line_enabled", true)
         set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
+    var chatAllowMuPose: Boolean
+        get() = sp.getBoolean(KEY_CHAT_ALLOW_MU_POSE, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_ALLOW_MU_POSE, v) }
+    var chatAutoCloseOoc: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_CLOSE_OOC, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_CLOSE_OOC, v) }
+    var chatAutoSplitLongMessages: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, v) }
     var chatAutoReplaceEnabled: Boolean
         get() = sp.getBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, v) }
@@ -735,6 +744,9 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_CHAT_ALLOW_MU_POSE = "chat_allow_mu_pose"
+        const val KEY_CHAT_AUTO_CLOSE_OOC = "chat_auto_close_ooc"
+        const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
         const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
