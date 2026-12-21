@@ -1237,10 +1237,14 @@ fun BuildStudioSheet(
         }
     }
 
-    LaunchedEffect(selectedObjectId, activeTab, isConnected) {
+    val selectedTaskInventoryMissing = objId != null && taskInventories[objId] == null && taskInventoryStates[objId] == null
+    LaunchedEffect(selectedObjectId, activeTab, isConnected, selectedTaskInventoryMissing) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            val _ = runConnectedSessionAction(session) {
-                session.requestTaskInventory(selectedObject.localId)
+            val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
+            if (selectedTaskInventoryMissing || !alreadyLoading) {
+                val _ = runConnectedSessionAction(session) {
+                    session.requestTaskInventory(selectedObject.localId)
+                }
             }
         }
     }
@@ -4758,7 +4762,6 @@ internal fun BuildStudioContentsTab(
             }
         val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
         val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
-        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4826,25 +4829,26 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_and_wear))
             }
         }
-        if (copyWearFeedback is AsyncActionFeedback.Running) {
-            val runningLabel = copyWearFeedback.label
-                ?.takeIf { it.isNotBlank() }
-                ?: copyingContentsLabel
-            LinkpointLoadingState(
-                layout = LinkpointLoadingLayout.Inline,
-                label = runningLabel,
-                modifier = Modifier.testTag("contents_copying_indicator"),
-            )
-        } else {
-            LinkpointInlineStatusBanner(
-                feedback = copyWearFeedback,
-                onDismiss = {
-                    onClearCopyWearError()
-                    host.dismissUnpackProgress()
-                },
-                testTag = "contents_copy_wear_feedback",
-            )
-        }
+    }
+    if (copyWearFeedback is AsyncActionFeedback.Running) {
+        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
+        val runningLabel = copyWearFeedback.label
+            ?.takeIf { it.isNotBlank() }
+            ?: copyingContentsLabel
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = runningLabel,
+            modifier = Modifier.testTag("contents_copying_indicator"),
+        )
+    } else {
+        LinkpointInlineStatusBanner(
+            feedback = copyWearFeedback,
+            onDismiss = {
+                onClearCopyWearError()
+                host.dismissUnpackProgress()
+            },
+            testTag = "contents_copy_wear_feedback",
+        )
     }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
@@ -4904,7 +4908,7 @@ internal fun BuildStudioContentsTab(
             }
         }
 
-        loadState is TaskInventoryLoadState.Loading || items == null -> {
+        items == null -> {
             Text(
                 stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
                 style = MaterialTheme.typography.bodySmall,
