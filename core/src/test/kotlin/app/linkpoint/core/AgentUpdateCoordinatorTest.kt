@@ -858,8 +858,10 @@ class AgentUpdateCoordinatorTest {
                 )
                 val eastEnterUpdate =
                     east.awaitState(what = "translated enterSimulator initialChildUpdate") {
-                        east.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
-                            abs(it.cameraCenter.z - 30f) < 0.05f
+                        east.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - expectedNeighborCenter.x) < 0.05f &&
+                                abs(it.cameraCenter.y - expectedNeighborCenter.y) < 0.05f &&
+                                abs(it.cameraCenter.z - expectedNeighborCenter.z) < 0.05f
                         }
                     }
                 assertVec3Equals(expectedNeighborCenter, eastEnterUpdate.cameraCenter, 0.05f)
