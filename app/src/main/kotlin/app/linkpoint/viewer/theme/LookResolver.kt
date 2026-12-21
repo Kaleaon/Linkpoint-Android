@@ -497,8 +497,25 @@ object LookResolver {
         )
     }
 
-    /** Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile]. */
-    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens = densityTokensFor(layout.densityProfile)
+    /**
+     * Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile],
+     * preserving the Swiss Grid 8dp / 16dp / 24dp modular rhythm when [LayoutPack.navChrome]
+     * is [NavChrome.SWISS_GRID].
+     */
+    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
+        val base = densityTokensFor(layout.densityProfile)
+        return if (layout.navChrome == NavChrome.SWISS_GRID) {
+            base.copy(
+                rowVerticalPadding = 16.dp,
+                listSpacing = 16.dp,
+                screenPadding = 16.dp,
+                cardPadding = 16.dp,
+                sectionSpacing = 24.dp,
+            )
+        } else {
+            base
+        }
+    }
 
     /**
      * Resolves the navigation indicator shape directly from [LayoutPack.navIndicatorRadius]

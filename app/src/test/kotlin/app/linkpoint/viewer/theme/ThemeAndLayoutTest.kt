@@ -1156,9 +1156,16 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} densityProfile", pack.densityProfile, tokens.densityProfile)
             assertEquals(
                 "${pack.key} densityTokens match resolver",
-                LookResolver.densityTokensFor(pack.densityProfile),
+                LookResolver.densityTokensFor(pack),
                 tokens,
             )
+            if (pack.navChrome != NavChrome.SWISS_GRID) {
+                assertEquals(
+                    "${pack.key} densityTokens match profile defaults",
+                    LookResolver.densityTokensFor(pack.densityProfile),
+                    tokens,
+                )
+            }
             assertTrue(
                 "${pack.key} must preserve >= 48.dp minimum touch target",
                 tokens.minTouchTarget >= 48.dp,

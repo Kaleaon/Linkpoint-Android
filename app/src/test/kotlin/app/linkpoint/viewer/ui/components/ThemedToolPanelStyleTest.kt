@@ -447,4 +447,21 @@ class ThemedToolPanelStyleTest {
             }
         }
     }
+
+    @Test
+    fun panelChromeStylePreservesSwiss16DpBodyGap() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val swiss = LayoutPacks.SWISS
+        val cs = buildLinkpointColorScheme(palette, swiss)
+        val extra = buildLinkpointExtraColors(palette, swiss)
+        val style = panelChromeStyle(
+            pack = swiss,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = typo,
+            extra = extra,
+        )
+        assertEquals(16.dp, style.bodySpacing)
+    }
 }

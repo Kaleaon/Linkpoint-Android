@@ -1108,11 +1108,27 @@ class LookTokenAndControlContractTest {
             }
         }
 
-        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
+        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile,
+        // while Swiss Grid preserves its canonical 16dp / 24dp modular rhythm.
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
         assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
-        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.FRUTIGER_AERO))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.POLISHED))
+        assertEquals(16.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+
+        val swissDensity = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(16.dp, swissDensity.listSpacing)
+        assertEquals(24.dp, swissDensity.sectionSpacing)
+        assertEquals(16.dp, swissDensity.screenPadding)
+        assertEquals(16.dp, swissDensity.cardPadding)
+        assertEquals(16.dp, swissDensity.rowVerticalPadding)
+        assertTrue("Swiss Grid minTouchTarget must stay >= 48.dp", swissDensity.minTouchTarget >= 48.dp)
+
+        val m3Density = LookResolver.densityTokensFor(LayoutPacks.M3_EXPRESSIVE)
+        assertEquals(14.dp, m3Density.listSpacing)
+        assertEquals(20.dp, m3Density.sectionSpacing)
         for (pack in LayoutPacks.ALL) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)

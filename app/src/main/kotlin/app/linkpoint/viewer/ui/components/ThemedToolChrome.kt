@@ -410,7 +410,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = resolved.look.gap.coerceIn(6.dp, 14.dp)
+    val bodyGap = resolved.look.gap.coerceIn(6.dp, 16.dp)
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
