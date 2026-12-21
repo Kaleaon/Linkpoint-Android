@@ -1726,10 +1726,10 @@ class Materials(
     val water = load("water")
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
-    var waterLit: Material? = if (shouldLoadWaterLitAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
-    } else {
+    var waterLit: Material? = if (!shouldLoadWaterLitAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
     }
         private set
 
@@ -1775,10 +1775,10 @@ class Materials(
         private set
 
     /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, gated on [RenderTierPolicy.allowPlanarMirrors]). */
-    var primMirror: Material? = if (shouldLoadPrimMirrorAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
-    } else {
+    var primMirror: Material? = if (!shouldLoadPrimMirrorAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
     }
         private set
 
@@ -3985,13 +3985,13 @@ class Materials(
             "weather_precip",
             "probe_ggx_prefilter",
             "avatar_silhouette",
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_WATER_LIT,
         )
 
         /** Optional and tier-gated materials eligible for async staging on runtime tier upgrades. */
         val TIER_STAGEABLE_MATERIAL_NAMES: List<String> =
             OPTIONAL_MATERIAL_NAMES + listOf(
-                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
-                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -4007,10 +4007,16 @@ class Materials(
         }
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
+        fun shouldLoadPrimMirrorAtStartup(
+            deviceTier: DeviceTier,
+            deferOptionalMaterials: Boolean = false,
+        ): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
 
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
+        fun shouldLoadWaterLitAtStartup(
+            deviceTier: DeviceTier,
+            deferOptionalMaterials: Boolean = false,
+        ): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],
