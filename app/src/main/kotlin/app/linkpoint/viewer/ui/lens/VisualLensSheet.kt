@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.lens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -69,7 +68,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
  * Bottom sheet presenting Visual Lens OCR text, decoded QR payloads, safe SLURL/web link chips,
  * source switching between prim texture and viewport crop, and governed offline translation.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VisualLensSheet(
     title: String,
@@ -261,7 +259,6 @@ fun VisualLensSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VisualLensErrorCard(
     reason: VisualLensScanFailureReason,
@@ -354,7 +351,6 @@ private fun VisualLensPartialFailureNotice(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VisualLensSourceControlRow(
     sourceKind: VisualLensSourceKind,
@@ -521,7 +517,6 @@ private fun VisualLensActionChip(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VisualLensExtractedTextSection(
     extractedText: String,

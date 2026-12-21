@@ -422,8 +422,12 @@
     <string name="transactions_30d_outflow">Saídas (30 dias)</string>
     <string name="transactions_7d_inflow">Entradas (7 dias)</string>
     <string name="transactions_7d_outflow">Saídas (7 dias)</string>
+    <string name="transactions_action_profile">Perfil</string>
+    <string name="transactions_action_view_profile">Ver perfil</string>
+    <string name="transactions_action_view_receipt">Ver recibo</string>
     <string name="transactions_all_inflow">Entradas totais</string>
     <string name="transactions_all_outflow">Saídas totais</string>
+    <string name="transactions_approx_usd_format">≈ US$ %1$s (aprox.)</string>
     <string name="transactions_budget_over_pill">Limite excedido +%1$s</string>
     <string name="transactions_clear_history">Limpar histórico</string>
     <string name="transactions_clear_history_confirm">Limpar</string>
@@ -433,6 +437,10 @@
     <string name="transactions_daily_budget_over">Limite diário atingido (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d hoje</string>
     <string name="transactions_daily_budget_title">Orçamento diário L$</string>
+    <string name="transactions_direction_failed_cd">Transferência falhou</string>
+    <string name="transactions_direction_incoming_cd">Crédito recebido</string>
+    <string name="transactions_direction_outgoing_cd">Pagamento enviado</string>
+    <string name="transactions_direction_system_cd">Aviso do sistema</string>
     <string name="transactions_export_csv">Exportar CSV</string>
     <string name="transactions_export_csv_failed">Falha ao exportar CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">Não foi possível abrir o destino CSV</string>
@@ -456,6 +464,7 @@
     <string name="transactions_guardrails_saved">Limites de gasto salvos.</string>
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
+    <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (aprox., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Análises e limites</string>
     <string name="transactions_net_flow">Fluxo líquido</string>
     <string name="transactions_today_inflow">Entradas hoje</string>
