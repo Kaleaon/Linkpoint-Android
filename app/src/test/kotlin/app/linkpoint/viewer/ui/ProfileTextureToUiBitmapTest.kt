@@ -3,19 +3,16 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.nio.ByteBuffer
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ProfileTextureToUiBitmapTest {
 

@@ -330,7 +330,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                                             Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .testTag("contact_delete_${c.id}"),
-                                        ) { Icon(Icons.Filled.Delete, "Delete") }
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = stringResource(R.string.social_contacts_delete_cd, c.name),
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier.audioClickable(role = Role.Button) { editing = c },

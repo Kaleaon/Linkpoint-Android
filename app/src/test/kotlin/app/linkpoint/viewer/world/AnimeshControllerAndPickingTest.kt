@@ -887,4 +887,208 @@ class AnimeshControllerAndPickingTest {
         assertEquals(0f, coordinator.stateFor(301L)!!.pelvisOffsetZ, 1e-5f)
         assertEquals(0f, coordinator.animeshStateFor(302L)!!.pelvisOffsetZ, 1e-5f)
     }
+
+    @Test
+    fun updateGlesObjectTransformUsesInterpolatedRootTransformForMovingWorldAnimeshChild() {
+        val t0 = 1_000_000_000L
+        val t1 = t0 + 250_000_000L // +0.25s
+        val scene = SceneStore(clockNanos = { t0 })
+        val coordinator = SharedAvatarPoseCoordinator()
+        val meshId = UUID.randomUUID()
+
+        val root = SimObject(
+            localId = 400L,
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            position = Vec3(100f, 120f, 25f),
+            rotation = Quat.IDENTITY,
+            velocity = Vec3(4f, 0f, 0f),
+            angularVelocity = Vec3(0f, 0f, (Math.PI / 2.0).toFloat()),
+            motionTimestampNanos = t0,
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        val child = SimObject(
+            localId = 401L,
+            parentId = 400L,
+            pcode = PCode.PRIM,
+            isAnimesh = false,
+            position = Vec3(0.5f, 0.25f, 0.1f),
+            rotation = Quat.IDENTITY,
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        scene.putForTest(root)
+        scene.putForTest(child)
+
+        val expectedInterp = scene.interpolatedWorldTransform(root, t1)!!
+        val staticRoot = scene.worldTransform(root)!!
+        assertNotEquals(
+            "Moving Animesh root interpolated position must differ from static position",
+            staticRoot.first.x,
+            expectedInterp.first.x,
+            1e-3f,
+        )
+
+        val glesChild = GlesDrawnObject(
+            localId = child.localId,
+            signature = 1,
+            faces = emptyList(),
+            apps = emptyList(),
+            isRiggedAttachment = false,
+            isAnimesh = true,
+            animeshRootLocalId = root.localId,
+            riggedSkin = sampleSkin(),
+        )
+
+        // When nowNanos is provided, the child prim must track the root's interpolated transform.
+        updateGlesObjectTransform(
+            d = glesChild,
+            o = child,
+            pos = Vec3(999f, 999f, 999f),
+            rot = Quat.IDENTITY,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = coordinator,
+            scene = scene,
+            nowNanos = t1,
+        )
+        assertEquals(expectedInterp.first.x, glesChild.worldCenterPos.x, 1e-4f)
+        assertEquals(expectedInterp.first.y, glesChild.worldCenterPos.y, 1e-4f)
+        assertEquals(expectedInterp.first.z, glesChild.worldCenterPos.z, 1e-4f)
+        assertEquals(
+            1f,
+            kotlin.math.abs(glesChild.worldCenterRot.dot(expectedInterp.second)),
+            1e-4f,
+        )
+        assertEquals(Vec3(1f, 1f, 1f), glesChild.appliedScale)
+
+        // When nowNanos is omitted, static scene.worldTransform(root) fallback is preserved.
+        updateGlesObjectTransform(
+            d = glesChild,
+            o = child,
+            pos = Vec3(999f, 999f, 999f),
+            rot = Quat.IDENTITY,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = coordinator,
+            scene = scene,
+        )
+        assertEquals(staticRoot.first.x, glesChild.worldCenterPos.x, 1e-4f)
+        assertEquals(staticRoot.first.y, glesChild.worldCenterPos.y, 1e-4f)
+        assertEquals(staticRoot.first.z, glesChild.worldCenterPos.z, 1e-4f)
+        assertEquals(
+            1f,
+            kotlin.math.abs(glesChild.worldCenterRot.dot(staticRoot.second)),
+            1e-4f,
+        )
+        assertEquals(Vec3(1f, 1f, 1f), glesChild.appliedScale)
+
+        // When the animesh root is missing from scene, fall back to caller-supplied pos/rot.
+        val orphanChild = GlesDrawnObject(
+            localId = child.localId,
+            signature = 1,
+            faces = emptyList(),
+            apps = emptyList(),
+            isRiggedAttachment = false,
+            isAnimesh = true,
+            animeshRootLocalId = 9999L,
+            riggedSkin = sampleSkin(),
+        )
+        val callerPos = Vec3(50f, 60f, 22f)
+        val callerRot = Quat.aroundZ(0.5f)
+        updateGlesObjectTransform(
+            d = orphanChild,
+            o = child,
+            pos = callerPos,
+            rot = callerRot,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = coordinator,
+            scene = scene,
+            nowNanos = t1,
+        )
+        assertEquals(callerPos.x, orphanChild.worldCenterPos.x, 1e-4f)
+        assertEquals(callerPos.y, orphanChild.worldCenterPos.y, 1e-4f)
+        assertEquals(callerPos.z, orphanChild.worldCenterPos.z, 1e-4f)
+        assertEquals(1f, kotlin.math.abs(orphanChild.worldCenterRot.dot(callerRot)), 1e-4f)
+        assertEquals(Vec3(1f, 1f, 1f), orphanChild.appliedScale)
+    }
+
+    @Test
+    fun updateGlesObjectTransformKeepsAttachedAnimeshUnchangedWhenNowNanosProvided() {
+        val t0 = 1_000_000_000L
+        val t1 = t0 + 250_000_000L
+        val scene = SceneStore(clockNanos = { t0 })
+        val coordinator = SharedAvatarPoseCoordinator()
+        val meshId = UUID.randomUUID()
+
+        val avPos = Vec3(128f, 128f, 25f)
+        val avRot = Quat.IDENTITY
+        val avatar = SimObject(
+            localId = 500L,
+            pcode = PCode.AVATAR,
+            position = avPos,
+            rotation = avRot,
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        val attachRoot = SimObject(
+            localId = 501L,
+            parentId = avatar.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 4, // Right Shoulder
+            isAnimesh = true,
+            position = Vec3(0.15f, -0.05f, 0.2f),
+            velocity = Vec3(10f, 0f, 0f),
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        val attachChild = SimObject(
+            localId = 502L,
+            parentId = attachRoot.localId,
+            pcode = PCode.PRIM,
+            isAnimesh = false,
+            position = Vec3(0.4f, 0.3f, 0.2f),
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(attachRoot)
+        scene.putForTest(attachChild)
+
+        val expectedAttach = coordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avPos,
+            avatarWorldRot = avRot,
+            attachRoot = attachRoot,
+            member = attachChild,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = true,
+        )!!
+
+        val glesAttached = GlesDrawnObject(
+            localId = attachChild.localId,
+            signature = 1,
+            faces = emptyList(),
+            apps = emptyList(),
+            isRiggedAttachment = false,
+            isAnimesh = true,
+            animeshRootLocalId = attachRoot.localId,
+            ownerAvatarLocalId = avatar.localId,
+            riggedSkin = sampleSkin(),
+            isBodyAttachment = true,
+        )
+        updateGlesObjectTransform(
+            d = glesAttached,
+            o = attachChild,
+            pos = avPos,
+            rot = avRot,
+            ownerAv = avatar,
+            attachRoot = attachRoot,
+            avatarTracker = coordinator,
+            scene = scene,
+            nowNanos = t1,
+        )
+        assertEquals(expectedAttach.first.x, glesAttached.worldCenterPos.x, 1e-4f)
+        assertEquals(expectedAttach.first.y, glesAttached.worldCenterPos.y, 1e-4f)
+        assertEquals(expectedAttach.first.z, glesAttached.worldCenterPos.z, 1e-4f)
+        assertEquals(Vec3(1f, 1f, 1f), glesAttached.appliedScale)
+    }
 }

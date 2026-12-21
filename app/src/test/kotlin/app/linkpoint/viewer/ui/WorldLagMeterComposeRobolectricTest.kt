@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,11 +23,13 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.diagnostics.LagSeverity
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,7 +45,7 @@ import org.robolectric.annotation.Config
  * (`computeTopStartAvailableWidth`), C.17 stale telemetry handling, and >= 48dp touch targets.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class WorldLagMeterComposeRobolectricTest {
 
     @get:Rule
@@ -239,5 +244,88 @@ class WorldLagMeterComposeRobolectricTest {
         assertTrue("Lag Meter preference should persist when enabled", prefs.showLagMeter)
         prefs.showLagMeter = false
         assertFalse("Lag Meter preference should persist when disabled", prefs.showLagMeter)
+    }
+
+    @Test
+    fun worldStatsAndPerformanceOverlayScopesSimTelemetrySubscriptionToLagMeterVisibility() {
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(SimTelemetry())
+        var showLagMeter by mutableStateOf(false)
+        var rootRecompositions = 0
+
+        composeRule.setContent {
+            rootRecompositions++
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldStatsAndPerformanceOverlay(
+                    perfMonitorEnabled = false,
+                    showRenderStats = false,
+                    latestWorldStatsFlow = latestWorldStatsFlow,
+                    preloadTelemetryFlow = preloadTelemetryFlow,
+                    vramBudgetMb = 512,
+                    developerMode = false,
+                    onDisablePerfMonitor = {},
+                    showLagMeter = showLagMeter,
+                    simTelemetryFlow = simTelemetryFlow,
+                    regionName = "Sandbox",
+                    onDisableLagMeter = { showLagMeter = false },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Initial composition must run root once", 1, rootRecompositions)
+        assertEquals(
+            "Hidden lag meter must not subscribe to simTelemetryFlow",
+            0,
+            simTelemetryFlow.subscriptionCount.value,
+        )
+
+        repeat(3) { idx ->
+            simTelemetryFlow.value =
+                sampleServerLagTelemetry(nowMs = System.currentTimeMillis()).copy(
+                    simFps = 45.0f - idx,
+                    updatedAtMs = System.currentTimeMillis() + idx,
+                )
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(
+            "1 Hz simTelemetry emissions must not recompose root while lag meter is hidden",
+            1,
+            rootRecompositions,
+        )
+        assertEquals(0, simTelemetryFlow.subscriptionCount.value)
+
+        showLagMeter = true
+        composeRule.waitForIdle()
+        val rootCountAfterShow = rootRecompositions
+        assertEquals(
+            "Visible lag meter must subscribe to simTelemetryFlow",
+            1,
+            simTelemetryFlow.subscriptionCount.value,
+        )
+        val _ = composeRule.onNodeWithTag("world_lag_meter_overlay").assertIsDisplayed()
+
+        simTelemetryFlow.value =
+            sampleServerLagTelemetry(nowMs = System.currentTimeMillis()).copy(
+                simFps = 39.5f,
+                updatedAtMs = System.currentTimeMillis() + 1_000L,
+            )
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "simTelemetry emissions while lag meter is visible must not recompose root",
+            rootCountAfterShow,
+            rootRecompositions,
+        )
+
+        showLagMeter = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "Hiding lag meter must unsubscribe from simTelemetryFlow",
+            0,
+            simTelemetryFlow.subscriptionCount.value,
+        )
     }
 }
