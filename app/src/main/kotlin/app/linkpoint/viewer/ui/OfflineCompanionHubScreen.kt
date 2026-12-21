@@ -154,6 +154,9 @@ internal fun OfflineCompanionHubScreen(
             canonicalScopeResolver = { gridKey, residentName ->
                 host.prefs.canonicalAccountScope(gridKey, residentName, customGrids)
             },
+            gridCacheKeyResolver = { gridKey ->
+                host.prefs.canonicalGridCacheKey(gridKey, customGrids)
+            },
         )
     }
     var selectedScope by rememberSaveable { mutableStateOf("") }

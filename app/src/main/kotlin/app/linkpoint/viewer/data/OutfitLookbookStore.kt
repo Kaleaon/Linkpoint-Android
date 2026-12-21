@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.graphics.scale
 import app.linkpoint.core.DeviceTierDefaults
@@ -10,6 +9,7 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.util.LocaleCollation
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
@@ -614,7 +614,11 @@ class OutfitLookbookStore(
     ): Bitmap? {
         val file = thumbnailFile(accountScope, folderId)
         if (!file.isFile) return null
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        return BoundedBitmapDecoder.decodeFile(
+            file = file,
+            maxWidthPx = MAX_THUMB_WIDTH,
+            maxHeightPx = MAX_THUMB_HEIGHT,
+        )
     }
 
     fun deleteThumbnail(

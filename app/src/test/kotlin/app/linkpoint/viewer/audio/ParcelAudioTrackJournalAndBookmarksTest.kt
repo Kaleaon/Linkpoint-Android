@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.audio
 
 import android.content.Context
+import android.os.StrictMode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamBookmark
+import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
+import app.linkpoint.viewer.data.TrackJournalEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -159,6 +163,8 @@ class ParcelAudioTrackJournalAndBookmarksTest {
         // Simulate app restart with a fresh ParcelAudioPlayer pointing at the same store file.
         val restarted = createHarness(storeFile = storeFile)
         try {
+            assertTrue(restarted.player.trackJournal.value.isEmpty())
+            restarted.ioScheduler.advanceUntilIdle()
             assertEquals(2, restarted.player.trackJournal.value.size)
             assertEquals("Track Two", restarted.player.trackJournal.value[0].title)
             assertEquals("Club Neon", restarted.player.trackJournal.value[0].station)
@@ -246,6 +252,192 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             assertTrue(harness.player.removeBookmark(added.id))
             harness.flushAll()
             assertTrue(harness.player.bookmarks.value.isEmpty())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun constructionDoesNotReadStreamLibrarySynchronouslyBeforeIoSchedulerAdvances() {
+        val storeFile = File(tempFolder.root, "stream_library_async_init.json")
+        val seeded = StreamLibrarySnapshot(
+            trackJournal = listOf(
+                TrackJournalEntry(
+                    id = "persisted-track-1",
+                    title = "Persisted Track",
+                    station = "Night FM",
+                    streamUrl = "https://radio.example/night.mp3",
+                    recordedAtMs = 1_700_000_001_000L,
+                ),
+            ),
+            bookmarks = listOf(
+                StreamBookmark(
+                    id = "persisted-bm-1",
+                    label = "Night FM",
+                    url = "https://radio.example/night.mp3",
+                    createdAtMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        assertTrue(StreamLibraryStore(storeFile).save(seeded))
+
+        val previousPolicy = StrictMode.getThreadPolicy()
+        val harness = try {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .penaltyDeath()
+                    .build(),
+            )
+            createHarness(storeFile = storeFile)
+        } finally {
+            StrictMode.setThreadPolicy(previousPolicy)
+        }
+        try {
+            // Neither trackJournal nor bookmarks are read synchronously during construction.
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            assertTrue(harness.player.bookmarks.value.isEmpty())
+
+            harness.ioScheduler.advanceUntilIdle()
+
+            assertEquals(1, harness.player.trackJournal.value.size)
+            assertEquals("Persisted Track", harness.player.trackJournal.value.single().title)
+            assertEquals(1, harness.player.bookmarks.value.size)
+            assertEquals("Night FM", harness.player.bookmarks.value.single().label)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun earlyMutationsBeforeHydrationMergeWithPersistedLibraryAndPersistBoth() {
+        val storeFile = File(tempFolder.root, "stream_library_early_merge.json")
+        val seeded = StreamLibrarySnapshot(
+            trackJournal = listOf(
+                TrackJournalEntry(
+                    id = "persisted-track-1",
+                    title = "Old Persisted Track",
+                    station = "Retro FM",
+                    streamUrl = "https://radio.example/retro.mp3",
+                    recordedAtMs = 1_700_000_001_000L,
+                ),
+            ),
+            bookmarks = listOf(
+                StreamBookmark(
+                    id = "persisted-bm-1",
+                    label = "Retro FM",
+                    url = "https://radio.example/retro.mp3",
+                    createdAtMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        assertTrue(StreamLibraryStore(storeFile).save(seeded))
+
+        val harness = createHarness(storeFile = storeFile, clockMs = { 1_700_000_200_000L })
+        try {
+            // Mutate before hydration completes.
+            val earlyBookmark = harness.player.addBookmark("Early Club", "https://radio.example/early.mp3")
+            assertNotNull(earlyBookmark)
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(
+                    nowPlaying = "Early Live Track",
+                    station = "Early Club",
+                    resolvedUrl = "https://radio.example/early.mp3",
+                ),
+                fallbackStreamUrl = null,
+            )
+
+            // In-memory state reflects early mutations immediately, while disk still retains seeded data untouched.
+            assertEquals(listOf("Early Live Track"), harness.player.trackJournal.value.map { it.title })
+            assertEquals(listOf("Early Club"), harness.player.bookmarks.value.map { it.label })
+            val untouchedDisk = StreamLibraryStore(storeFile).load()
+            assertEquals(listOf("Old Persisted Track"), untouchedDisk.trackJournal.map { it.title })
+            assertEquals(listOf("Retro FM"), untouchedDisk.bookmarks.map { it.label })
+
+            // Advance I/O scheduler: hydration merges persisted + early entries and persists both sets.
+            harness.ioScheduler.advanceUntilIdle()
+
+            assertEquals(
+                listOf("Early Live Track", "Old Persisted Track"),
+                harness.player.trackJournal.value.map { it.title },
+            )
+            assertEquals(
+                listOf("Early Club", "Retro FM"),
+                harness.player.bookmarks.value.map { it.label },
+            )
+
+            val persistedAfterMerge = StreamLibraryStore(storeFile).load()
+            assertEquals(
+                listOf("Early Live Track", "Old Persisted Track"),
+                persistedAfterMerge.trackJournal.map { it.title },
+            )
+            assertEquals(
+                listOf("Early Club", "Retro FM"),
+                persistedAfterMerge.bookmarks.map { it.label },
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun earlyClearTrackJournalBeforeHydrationDoesNotResurrectPersistedTracks() {
+        val storeFile = File(tempFolder.root, "stream_library_early_clear.json")
+        val seeded = StreamLibrarySnapshot(
+            trackJournal = listOf(
+                TrackJournalEntry(
+                    id = "persisted-track-1",
+                    title = "Stale Track",
+                    station = "Old FM",
+                    streamUrl = "https://radio.example/old.mp3",
+                    recordedAtMs = 1_700_000_001_000L,
+                ),
+            ),
+            bookmarks = listOf(
+                StreamBookmark(
+                    id = "persisted-bm-1",
+                    label = "Kept Bookmark",
+                    url = "https://radio.example/kept.mp3",
+                    createdAtMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        assertTrue(StreamLibraryStore(storeFile).save(seeded))
+
+        val harness = createHarness(storeFile = storeFile)
+        try {
+            harness.player.clearTrackJournal()
+            harness.ioScheduler.advanceUntilIdle()
+
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            assertEquals(listOf("Kept Bookmark"), harness.player.bookmarks.value.map { it.label })
+
+            val persisted = StreamLibraryStore(storeFile).load()
+            assertTrue(persisted.trackJournal.isEmpty())
+            assertEquals(listOf("Kept Bookmark"), persisted.bookmarks.map { it.label })
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun rapidMutationsAfterHydrationPersistFinalStateInStrictOrder() {
+        val storeFile = File(tempFolder.root, "stream_library_rapid_order.json")
+        val harness = createHarness(storeFile = storeFile)
+        try {
+            harness.ioScheduler.advanceUntilIdle()
+
+            val first = harness.player.addBookmark("Station A", "https://radio.example/a.mp3")!!
+            val second = harness.player.addBookmark("Station B", "https://radio.example/b.mp3")!!
+            assertTrue(harness.player.renameBookmark(first.id, "Station A Renamed"))
+            assertTrue(harness.player.removeBookmark(second.id))
+
+            harness.ioScheduler.advanceUntilIdle()
+
+            val persisted = StreamLibraryStore(storeFile).load()
+            assertEquals(listOf("Station A Renamed"), persisted.bookmarks.map { it.label })
+            assertEquals(listOf("https://radio.example/a.mp3"), persisted.bookmarks.map { it.url })
         } finally {
             harness.close()
         }

@@ -573,4 +573,37 @@ class OfflineOutboxStoreTest {
         assertFalse(File(File(rootDir, scope), "peers.enc").exists())
         assertEquals(1, store.loadItems(scope).size)
     }
+
+    @Test
+    fun perGridBytesOnDiskReportsEncryptedOutboxAndPeersByCanonicalGrid() {
+        val rootDir = File(tempFolder.root, "offline_outbox_bytes")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            keyProvider = { key },
+            peerFlushScheduler = { _, _ -> },
+        )
+        val agniA = "agni_${"a".repeat(64)}"
+        val agniB = "agni_${"b".repeat(64)}"
+        val osgridA = "osgrid_${"c".repeat(64)}"
+
+        assertTrue(store.enqueueNotecardDraft(agniA, "Title A", "", "Body A") is OfflineOutboxResult.Ok)
+        assertTrue(store.recordImPeer(agniA, "im_a", UUID.randomUUID(), "Peer A"))
+        assertTrue(store.recordImPeer(agniB, "im_b", UUID.randomUUID(), "Peer B"))
+        assertTrue(store.enqueueImReply(osgridA, UUID.randomUUID(), "Peer O", "Hello OpenSim") is OfflineOutboxResult.Ok)
+        assertTrue(store.flushPendingPeers())
+
+        val expectedAgni = File(File(rootDir, OfflineOutboxStore.sanitizeScope(agniA)), "outbox.enc").length() +
+            File(File(rootDir, OfflineOutboxStore.sanitizeScope(agniA)), "peers.enc").length() +
+            File(File(rootDir, OfflineOutboxStore.sanitizeScope(agniB)), "peers.enc").length()
+        val expectedOsgrid = File(File(rootDir, OfflineOutboxStore.sanitizeScope(osgridA)), "outbox.enc").length()
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(expectedAgni, perGrid["agni"])
+        assertEquals(expectedOsgrid, perGrid["osgrid"])
+
+        val _ = store.clearGrid("agni")
+        assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
+        assertEquals(expectedOsgrid, store.perGridBytesOnDisk()["osgrid"])
+    }
 }

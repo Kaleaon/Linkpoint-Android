@@ -3,7 +3,8 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FrustumCuller
-import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleBatchSet
+import app.linkpoint.core.scene.ParticleSpriteBuffer
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.world.resolveParticleBillboardBasis
 import java.nio.ByteBuffer
@@ -67,8 +68,8 @@ internal class GlesParticleBatchPacker(
     private var batchFirstQuads = IntArray(INITIAL_BATCH_CAPACITY)
     private var batchQuadCounts = IntArray(INITIAL_BATCH_CAPACITY)
 
-    private var sortSprites = arrayOfNulls<ParticleSprite>(0)
-    private var sortTextureIds = arrayOfNulls<UUID>(0)
+    private var sortBatchIndex = IntArray(0)
+    private var sortSpriteIndex = IntArray(0)
     private var sortEmissives = BooleanArray(0)
     private var sortDistSq = FloatArray(0)
     private var sortOrder = IntArray(0)
@@ -141,7 +142,7 @@ internal class GlesParticleBatchPacker(
      */
     fun packFrame(
         outBuffer: ByteBuffer,
-        particleBatches: Map<Pair<UUID, Boolean>, List<ParticleSprite>>,
+        particleBatches: ParticleBatchSet,
         beacon: WorldBeacon?,
         categoryBeacons: List<CategoryBeacon>,
         rx: Float,
@@ -175,25 +176,24 @@ internal class GlesParticleBatchPacker(
 
         var nextQuad = 0
         val spriteBudget = minOf(maxSpritesTotal.coerceIn(0, maxParticles), effectiveMaxQuads)
-        if (spriteBudget > 0 && particleBatches.isNotEmpty()) {
+        if (spriteBudget > 0 && particleBatches.isNotEmpty) {
             var spriteCount = 0
-            for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty()) continue
+            for (b in 0 until particleBatches.batchCount) {
+                val sprites = particleBatches.bufferAt(b)
+                if (sprites.isEmpty) continue
                 val available = spriteBudget - spriteCount
                 if (available <= 0) break
                 val takeCount = minOf(sprites.size, available)
                 ensureSortCapacity(spriteCount + takeCount)
-                val texId = key.first
-                val batchEmissive = key.second
+                val batchEmissive = particleBatches.emissiveAt(b)
                 for (i in 0 until takeCount) {
-                    val s = sprites[i]
-                    val dx = s.x - camX
-                    val dy = s.y - camY
-                    val dz = s.z - camZ
+                    val dx = sprites.x(i) - camX
+                    val dy = sprites.y(i) - camY
+                    val dz = sprites.z(i) - camZ
                     val d2 = dx * dx + dy * dy + dz * dz
-                    sortSprites[spriteCount] = s
-                    sortTextureIds[spriteCount] = texId
-                    sortEmissives[spriteCount] = s.emissive || batchEmissive
+                    sortBatchIndex[spriteCount] = b
+                    sortSpriteIndex[spriteCount] = i
+                    sortEmissives[spriteCount] = sprites.isEmissive(i) || batchEmissive
                     sortDistSq[spriteCount] = if (d2.isFinite()) d2 else Float.MAX_VALUE
                     sortOrder[spriteCount] = spriteCount
                     spriteCount++
@@ -203,15 +203,18 @@ internal class GlesParticleBatchPacker(
             if (spriteCount > 0) {
                 sortIndicesBackToFront(spriteCount)
 
-                var runTexId = sortTextureIds[sortOrder[0]]!!
-                var runEmissive = sortEmissives[sortOrder[0]]
+                val firstIdx = sortOrder[0]
+                var runTexId = particleBatches.textureIdAt(sortBatchIndex[firstIdx])
+                var runEmissive = sortEmissives[firstIdx]
                 var runFirstQuad = nextQuad
                 var runCount = 0
 
                 for (i in 0 until spriteCount) {
                     val idx = sortOrder[i]
-                    val s = sortSprites[idx]!!
-                    val texId = sortTextureIds[idx]!!
+                    val bIdx = sortBatchIndex[idx]
+                    val sIdx = sortSpriteIndex[idx]
+                    val sprites = particleBatches.bufferAt(bIdx)
+                    val texId = particleBatches.textureIdAt(bIdx)
                     val emissive = sortEmissives[idx]
 
                     if (runCount > 0 && (texId != runTexId || emissive != runEmissive)) {
@@ -222,11 +225,12 @@ internal class GlesParticleBatchPacker(
                         runCount = 0
                     }
 
+                    val flags = sprites.flags(sIdx)
                     resolveParticleBillboardBasis(
-                        followVelocity = s.followVelocity,
-                        vx = s.vx,
-                        vy = s.vy,
-                        vz = s.vz,
+                        followVelocity = ParticleSpriteBuffer.isFollowVelocityFlag(flags),
+                        vx = sprites.vx(sIdx),
+                        vy = sprites.vy(sIdx),
+                        vz = sprites.vz(sIdx),
                         rx = rx,
                         ry = ry,
                         rz = rz,
@@ -241,29 +245,33 @@ internal class GlesParticleBatchPacker(
                     val bux = basisScratch[3]
                     val buy = basisScratch[4]
                     val buz = basisScratch[5]
-                    val hx = s.sizeX * 0.5f
-                    val hy = s.sizeY * 0.5f
-                    val glow = if (s.glow.isFinite()) s.glow.coerceIn(0f, 1f) else 0f
+                    val sx = sprites.x(sIdx)
+                    val sy = sprites.y(sIdx)
+                    val sz = sprites.z(sIdx)
+                    val hx = sprites.sizeX(sIdx) * 0.5f
+                    val hy = sprites.sizeY(sIdx) * 0.5f
+                    val rawGlow = sprites.glow(sIdx)
+                    val glow = if (rawGlow.isFinite()) rawGlow.coerceIn(0f, 1f) else 0f
                     val emissiveFlag = if (emissive) 1f else 0f
 
                     putQuad(
                         outBuffer,
-                        s.x - brx * hx - bux * hy,
-                        s.y - bry * hx - buy * hy,
-                        s.z - brz * hx - buz * hy,
-                        s.x + brx * hx - bux * hy,
-                        s.y + bry * hx - buy * hy,
-                        s.z + brz * hx - buz * hy,
-                        s.x + brx * hx + bux * hy,
-                        s.y + bry * hx + buy * hy,
-                        s.z + brz * hx + buz * hy,
-                        s.x - brx * hx + bux * hy,
-                        s.y - bry * hx + buy * hy,
-                        s.z - brz * hx + buz * hy,
-                        s.r,
-                        s.g,
-                        s.b,
-                        s.a,
+                        sx - brx * hx - bux * hy,
+                        sy - bry * hx - buy * hy,
+                        sz - brz * hx - buz * hy,
+                        sx + brx * hx - bux * hy,
+                        sy + bry * hx - buy * hy,
+                        sz + brz * hx - buz * hy,
+                        sx + brx * hx + bux * hy,
+                        sy + bry * hx + buy * hy,
+                        sz + brz * hx + buz * hy,
+                        sx - brx * hx + bux * hy,
+                        sy - bry * hx + buy * hy,
+                        sz - brz * hx + buz * hy,
+                        sprites.r(sIdx),
+                        sprites.g(sIdx),
+                        sprites.b(sIdx),
+                        sprites.a(sIdx),
                         glow,
                         emissiveFlag,
                     )
@@ -272,11 +280,6 @@ internal class GlesParticleBatchPacker(
                 }
                 if (runCount > 0) {
                     recordParticleBatch(runTexId, runEmissive, runFirstQuad, runCount)
-                }
-
-                for (i in 0 until spriteCount) {
-                    sortSprites[i] = null
-                    sortTextureIds[i] = null
                 }
             }
         }
@@ -401,8 +404,8 @@ internal class GlesParticleBatchPacker(
             nextCapacity *= 2
         }
         nextCapacity = minOf(nextCapacity, maxParticles.coerceAtLeast(required))
-        sortSprites = sortSprites.copyOf(nextCapacity)
-        sortTextureIds = sortTextureIds.copyOf(nextCapacity)
+        sortBatchIndex = sortBatchIndex.copyOf(nextCapacity)
+        sortSpriteIndex = sortSpriteIndex.copyOf(nextCapacity)
         sortEmissives = sortEmissives.copyOf(nextCapacity)
         sortDistSq = sortDistSq.copyOf(nextCapacity)
         sortOrder = sortOrder.copyOf(nextCapacity)

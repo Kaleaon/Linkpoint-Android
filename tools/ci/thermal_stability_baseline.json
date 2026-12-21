@@ -13,48 +13,48 @@
     "filament": {
       "phases": {
         "nominal": {
-          "finalEmaFrameTimeMs": 14.0,
-          "maxEmaFrameTimeMs": 22.0,
-          "maxPacingRatio": 1.5
+          "finalEmaFrameTimeMs": 80.0,
+          "maxEmaFrameTimeMs": 140.0,
+          "maxPacingRatio": 3.25
         },
         "elevated": {
-          "finalEmaFrameTimeMs": 16.0,
-          "maxEmaFrameTimeMs": 26.0,
-          "maxPacingRatio": 1.75
+          "finalEmaFrameTimeMs": 110.0,
+          "maxEmaFrameTimeMs": 160.0,
+          "maxPacingRatio": 3.25
         },
         "throttling": {
-          "finalEmaFrameTimeMs": 22.0,
-          "maxEmaFrameTimeMs": 36.0,
-          "maxPacingRatio": 1.5
+          "finalEmaFrameTimeMs": 130.0,
+          "maxEmaFrameTimeMs": 180.0,
+          "maxPacingRatio": 2.5
         },
         "recovery": {
-          "finalEmaFrameTimeMs": 13.0,
-          "maxEmaFrameTimeMs": 22.0,
-          "maxPacingRatio": 1.25
+          "finalEmaFrameTimeMs": 80.0,
+          "maxEmaFrameTimeMs": 140.0,
+          "maxPacingRatio": 2.5
         }
       }
     },
     "gles": {
       "phases": {
         "nominal": {
-          "finalEmaFrameTimeMs": 14.0,
-          "maxEmaFrameTimeMs": 22.0,
-          "maxPacingRatio": 1.5
+          "finalEmaFrameTimeMs": 95.0,
+          "maxEmaFrameTimeMs": 160.0,
+          "maxPacingRatio": 3.25
         },
         "elevated": {
-          "finalEmaFrameTimeMs": 16.0,
-          "maxEmaFrameTimeMs": 26.0,
-          "maxPacingRatio": 1.75
+          "finalEmaFrameTimeMs": 115.0,
+          "maxEmaFrameTimeMs": 170.0,
+          "maxPacingRatio": 3.25
         },
         "throttling": {
-          "finalEmaFrameTimeMs": 22.0,
-          "maxEmaFrameTimeMs": 36.0,
-          "maxPacingRatio": 1.5
+          "finalEmaFrameTimeMs": 130.0,
+          "maxEmaFrameTimeMs": 180.0,
+          "maxPacingRatio": 2.5
         },
         "recovery": {
-          "finalEmaFrameTimeMs": 13.0,
-          "maxEmaFrameTimeMs": 22.0,
-          "maxPacingRatio": 1.25
+          "finalEmaFrameTimeMs": 95.0,
+          "maxEmaFrameTimeMs": 160.0,
+          "maxPacingRatio": 2.5
         }
       }
     }

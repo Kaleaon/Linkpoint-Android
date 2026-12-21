@@ -5,7 +5,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FilamentRenderPolicy
-import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleSpriteBuffer
 import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -282,6 +282,99 @@ internal class DirectVertexBufferRing(
 }
 
 /**
+ * Packs visible camera-facing particle quads from a packed [ParticleSpriteBuffer] into [outData]
+ * using Filament's vertex layout (`FLOAT3 position + HALF4 linear HDR color + FLOAT2 uv`),
+ * clamping runaway sizes and softly fading particles near the camera lens.
+ *
+ * @return Number of visible particle quads written into [outData].
+ */
+internal fun packFilamentParticleBatch(
+    sprites: ParticleSpriteBuffer,
+    outData: ByteBuffer,
+    capacity: Int,
+    rx: Float,
+    ry: Float,
+    rz: Float,
+    ux: Float,
+    uy: Float,
+    uz: Float,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    irradianceR: Float = 1f,
+    irradianceG: Float = 1f,
+    irradianceB: Float = 1f,
+    basisScratch: FloatArray = FloatArray(6),
+): Int {
+    outData.clear()
+    var written = 0
+    val count = sprites.size
+    for (i in 0 until count) {
+        if (written >= capacity) break
+        val sx = sprites.x(i)
+        val sy = sprites.y(i)
+        val sz = sprites.z(i)
+        val dx = sx - camX
+        val dy = sy - camY
+        val dz = sz - camZ
+        val dist = sqrt(dx * dx + dy * dy + dz * dz)
+        val nearFade = FilamentRenderPolicy.particleNearCameraAlphaFactor(dist)
+        val effectiveAlpha = (sprites.a(i).coerceIn(0f, 1f) * nearFade)
+        if (effectiveAlpha <= 0.004f) continue
+
+        val hx = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(i)) * 0.5f
+        val hy = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeY(i)) * 0.5f
+        val flags = sprites.flags(i)
+        val emissive = ParticleSpriteBuffer.isEmissiveFlag(flags)
+        val followVelocity = ParticleSpriteBuffer.isFollowVelocityFlag(flags)
+        val glow = sprites.glow(i)
+        val rHalf = floatToHalfBits(computeParticleHdrChannel(sprites.r(i), emissive, irradianceR, glow))
+        val gHalf = floatToHalfBits(computeParticleHdrChannel(sprites.g(i), emissive, irradianceG, glow))
+        val bHalf = floatToHalfBits(computeParticleHdrChannel(sprites.b(i), emissive, irradianceB, glow))
+        val aHalf = floatToHalfBits(effectiveAlpha)
+
+        resolveParticleBillboardBasis(
+            followVelocity = followVelocity,
+            vx = sprites.vx(i),
+            vy = sprites.vy(i),
+            vz = sprites.vz(i),
+            rx = rx,
+            ry = ry,
+            rz = rz,
+            ux = ux,
+            uy = uy,
+            uz = uz,
+            outBasis = basisScratch,
+        )
+        val rxH = basisScratch[0] * hx
+        val ryH = basisScratch[1] * hx
+        val rzH = basisScratch[2] * hx
+        val uxH = basisScratch[3] * hy
+        val uyH = basisScratch[4] * hy
+        val uzH = basisScratch[5] * hy
+        // Bottom-left (-1, -1, 0, 0)
+        outData.putFloat(sx - rxH - uxH).putFloat(sy - ryH - uyH).putFloat(sz - rzH - uzH)
+            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+            .putFloat(0f).putFloat(0f)
+        // Bottom-right (+1, -1, 1, 0)
+        outData.putFloat(sx + rxH - uxH).putFloat(sy + ryH - uyH).putFloat(sz + rzH - uzH)
+            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+            .putFloat(1f).putFloat(0f)
+        // Top-right (+1, +1, 1, 1)
+        outData.putFloat(sx + rxH + uxH).putFloat(sy + ryH + uyH).putFloat(sz + rzH + uzH)
+            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+            .putFloat(1f).putFloat(1f)
+        // Top-left (-1, +1, 0, 1)
+        outData.putFloat(sx - rxH + uxH).putFloat(sy - ryH + uyH).putFloat(sz - rzH + uzH)
+            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+            .putFloat(0f).putFloat(1f)
+        written++
+    }
+    outData.flip()
+    return written
+}
+
+/**
  * Draws up to [capacity] camera-facing particle quads in one renderable. Vertices are rebuilt on
  * the CPU each frame in world space, so the entity keeps an identity transform.
  */
@@ -339,7 +432,7 @@ class ParticleBatch(
      * @return Number of visible particle quads written into the GPU vertex buffer.
      */
     fun update(
-        sprites: List<ParticleSprite>,
+        sprites: ParticleSpriteBuffer?,
         rx: Float,
         ry: Float,
         rz: Float,
@@ -353,69 +446,29 @@ class ParticleBatch(
         irradianceG: Float = 1f,
         irradianceB: Float = 1f,
     ): Int {
-        if (sprites.isEmpty()) {
+        if (sprites == null || sprites.isEmpty) {
             rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 0)
             return 0
         }
         val data = dataRing.acquire()
-        val basis = quadBasis
-        var written = 0
-        for (i in sprites.indices) {
-            if (written >= capacity) break
-            val s = sprites[i]
-            val dx = s.x - camX
-            val dy = s.y - camY
-            val dz = s.z - camZ
-            val dist = sqrt(dx * dx + dy * dy + dz * dz)
-            val nearFade = FilamentRenderPolicy.particleNearCameraAlphaFactor(dist)
-            val effectiveAlpha = (s.a.coerceIn(0f, 1f) * nearFade)
-            if (effectiveAlpha <= 0.004f) continue
-
-            val hx = FilamentRenderPolicy.sanitizeParticleScale(s.sizeX) * 0.5f
-            val hy = FilamentRenderPolicy.sanitizeParticleScale(s.sizeY) * 0.5f
-            val rHalf = floatToHalfBits(computeParticleHdrChannel(s.r, s.emissive, irradianceR, s.glow))
-            val gHalf = floatToHalfBits(computeParticleHdrChannel(s.g, s.emissive, irradianceG, s.glow))
-            val bHalf = floatToHalfBits(computeParticleHdrChannel(s.b, s.emissive, irradianceB, s.glow))
-            val aHalf = floatToHalfBits(effectiveAlpha)
-
-            resolveParticleBillboardBasis(
-                followVelocity = s.followVelocity,
-                vx = s.vx,
-                vy = s.vy,
-                vz = s.vz,
-                rx = rx,
-                ry = ry,
-                rz = rz,
-                ux = ux,
-                uy = uy,
-                uz = uz,
-                outBasis = basis,
-            )
-            val rxH = basis[0] * hx
-            val ryH = basis[1] * hx
-            val rzH = basis[2] * hx
-            val uxH = basis[3] * hy
-            val uyH = basis[4] * hy
-            val uzH = basis[5] * hy
-            // Bottom-left (-1, -1, 0, 0)
-            data.putFloat(s.x - rxH - uxH).putFloat(s.y - ryH - uyH).putFloat(s.z - rzH - uzH)
-                .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-                .putFloat(0f).putFloat(0f)
-            // Bottom-right (+1, -1, 1, 0)
-            data.putFloat(s.x + rxH - uxH).putFloat(s.y + ryH - uyH).putFloat(s.z + rzH - uzH)
-                .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-                .putFloat(1f).putFloat(0f)
-            // Top-right (+1, +1, 1, 1)
-            data.putFloat(s.x + rxH + uxH).putFloat(s.y + ryH + uyH).putFloat(s.z + rzH + uzH)
-                .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-                .putFloat(1f).putFloat(1f)
-            // Top-left (-1, +1, 0, 1)
-            data.putFloat(s.x - rxH + uxH).putFloat(s.y - ryH + uyH).putFloat(s.z - rzH + uzH)
-                .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-                .putFloat(0f).putFloat(1f)
-            written++
-        }
-        data.flip()
+        val written = packFilamentParticleBatch(
+            sprites = sprites,
+            outData = data,
+            capacity = capacity,
+            rx = rx,
+            ry = ry,
+            rz = rz,
+            ux = ux,
+            uy = uy,
+            uz = uz,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            irradianceR = irradianceR,
+            irradianceG = irradianceG,
+            irradianceB = irradianceB,
+            basisScratch = quadBasis,
+        )
         if (written > 0) vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
         rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, written * 6)
         return written
