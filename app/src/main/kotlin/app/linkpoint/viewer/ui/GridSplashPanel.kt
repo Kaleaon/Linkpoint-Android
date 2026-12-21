@@ -61,6 +61,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
@@ -479,6 +480,7 @@ fun GridSplashPanel(
                     reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
                     gridCacheKey = GridCacheKey.fromGrid(grid),
                     webViewStorage = host.webViewStorage,
+                    audioFocusCoordinator = host.audioFocusCoordinator,
                     controller = webController,
                     contentDescription = webViewDescription,
                     appLanguageTag = appLanguageTag,
@@ -921,6 +923,7 @@ internal fun SlurlWebView(
     modifier: Modifier = Modifier,
     gridCacheKey: String = GridCacheKey.DEFAULT,
     webViewStorage: GridWebViewStorageManager? = null,
+    audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     controller: SlurlWebViewController = rememberSlurlWebViewController(),
     contentDescription: String? = null,
     appLanguageTag: String = "",
@@ -935,6 +938,25 @@ internal fun SlurlWebView(
     var retryCount by remember(reloadKey, url, gridCacheKey, appLanguageTag) { mutableIntStateOf(0) }
     var crashOrErrorMessage by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<String?>(null) }
     var webViewRef by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<WebView?>(null) }
+    var isAudioPlaybackActive by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf(true) }
+
+    val effectiveMuted = bindWebViewOverlayAudio(
+        webView = webViewRef,
+        isPlaybackActive = isAudioPlaybackActive && crashOrErrorMessage == null,
+        isUserMuted = false,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onPausedByLifecycleOrFocus = {
+            isAudioPlaybackActive = false
+        },
+    )
+    val latestEffectiveMuted by rememberUpdatedState(effectiveMuted)
+
+    fun resumePausedWebViewIfNeeded(wv: WebView) {
+        if (!isAudioPlaybackActive) {
+            val _ = runCatching { wv.onResume() }
+            isAudioPlaybackActive = true
+        }
+    }
 
     BackHandler(enabled = controller.canGoBack) {
         controller.goBack()
@@ -944,6 +966,7 @@ internal fun SlurlWebView(
         controller.onGoBack = {
             webViewRef?.let { wv ->
                 if (wv.canGoBack()) {
+                    resumePausedWebViewIfNeeded(wv)
                     wv.goBack()
                     controller.canGoBack = wv.canGoBack()
                 } else {
@@ -957,6 +980,7 @@ internal fun SlurlWebView(
                 lastLoaded = ""
                 retryCount++
             } else {
+                resumePausedWebViewIfNeeded(wv)
                 wv.reload()
             }
         }
@@ -1053,6 +1077,7 @@ internal fun SlurlWebView(
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
+                                view?.let { wv -> applySharedMediaWebViewMute(wv, latestEffectiveMuted) }
                                 controller.onPageFinished(canGoBack = view?.canGoBack() == true)
                             }
 
@@ -1063,7 +1088,11 @@ internal fun SlurlWebView(
                                     latestCallback(parsed)
                                     return true
                                 }
-                                return shouldBlockSplashNavigation(target)
+                                if (shouldBlockSplashNavigation(target)) {
+                                    return true
+                                }
+                                view?.let { wv -> resumePausedWebViewIfNeeded(wv) }
+                                return false
                             }
 
                             override fun shouldInterceptRequest(

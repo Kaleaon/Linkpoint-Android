@@ -64,17 +64,18 @@ class SplashGestureSearchParcelTest {
         val openSimXml = """
             <gridinfo>
                 <gridname>OSGrid</gridname>
-                <welcome>http://www.osgrid.org/splash/</welcome>
-                <economy>http://www.osgrid.org/economy/</economy>
-                <help>http://www.osgrid.org/help/</help>
+                <welcome>https://www.osgrid.org/splash/</welcome>
+                <economy>https://www.osgrid.org/economy/</economy>
+                <help>https://www.osgrid.org/help/</help>
                 <register>http://www.osgrid.org/register/</register>
             </gridinfo>
         """.trimIndent()
         val info = GridInfoClient.parseOpenSimGridInfo(openSimXml, "Fallback")
         assertEquals("OSGrid", info.gridName)
         assertEquals("online", info.statusIndicator)
-        assertEquals("http://www.osgrid.org/splash/", info.welcomeUrl)
-        assertEquals("http://www.osgrid.org/help/", info.helpUrl)
+        assertEquals("https://www.osgrid.org/splash/", info.welcomeUrl)
+        assertEquals("https://www.osgrid.org/help/", info.helpUrl)
+        assertEquals("", info.registerUrl)
 
         val statusJson = """
             {

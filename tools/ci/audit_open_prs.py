@@ -43,6 +43,7 @@ DEPENDABOT_REBASE_MARKER_PREFIX = "<!-- linkpoint-pr-audit-dependabot-rebase:"
 _DEPENDABOT_REBASE_MARKER_RE = re.compile(
     r"<!--\s*linkpoint-pr-audit-dependabot-rebase:([^\s>]+)\s*-->"
 )
+DEPENDABOT_REBASE_REJECTION_PHRASE = "only users with push access"
 
 DEFAULT_BOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
     {
@@ -515,6 +516,7 @@ class AuditActionPlan:
     direct_merge_fallback_on_unprocessable: bool = False
     request_dependabot_rebase: bool = False
     dependabot_rebase_comment_body: str | None = None
+    dependabot_rebase_method: str = "none"  # "none" | "update-branch" | "comment"
 
 
 def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
@@ -1014,7 +1016,12 @@ def classify_pr(
     )
 
 
-def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> str:
+def render_triage_comment(
+    decision: AuditDecision,
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> str:
     """Render a deterministic Markdown triage comment containing ``COMMENT_MARKER``."""
     lines: list[str] = [
         COMMENT_MARKER,
@@ -1096,6 +1103,41 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
                 f"All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `{merge_state_label}` status and ready for direct merge."
             )
 
+    rejected_rebase_sha = detect_dependabot_rebase_rejection(
+        pr, allowed_bot_logins=allowed_bot_logins
+    )
+    if rejected_rebase_sha is not None:
+        lines.append("")
+        lines.append("#### Dependabot Update Guidance")
+        lines.append(
+            "A previous automated `@dependabot rebase` command was rejected by Dependabot "
+            "(`only users with push access`)."
+        )
+        lines.append(
+            "- A maintainer with push access can comment `@dependabot rebase` manually "
+            "(or configure the optional `DEPENDABOT_REBASE_TOKEN` repository secret) to trigger a rebase."
+        )
+        lines.append(
+            f"- If checks remain blocked by Gradle dependency verification metadata drift, "
+            f"run the `refresh-verification-metadata.yml` workflow via `workflow_dispatch` for PR #{pr.number}."
+        )
+    elif (
+        is_dependabot_author(pr.author_login)
+        and decision.is_stale
+        and decision.is_conflicting
+        and decision.failing_checks
+    ):
+        lines.append("")
+        lines.append("#### Dependabot Update Guidance")
+        lines.append(
+            "Automatic `update-branch` cannot update this Dependabot PR while merge conflicts exist."
+        )
+        lines.append(
+            "- A maintainer with push access can comment `@dependabot rebase` manually "
+            "(or configure `DEPENDABOT_REBASE_TOKEN`), and run `refresh-verification-metadata.yml` "
+            f"for PR #{pr.number} if Gradle dependency verification metadata drift persists."
+        )
+
     return "\n".join(lines) + "\n"
 
 
@@ -1162,6 +1204,42 @@ def _parse_iso_timestamp(value: str) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def detect_dependabot_rebase_rejection(
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> str | None:
+    """Return the rejected head SHA if Dependabot rejected the latest bot rebase command."""
+    last_marker_idx: int | None = None
+    last_marker_sha: str | None = None
+    last_marker_ts: datetime | None = None
+
+    for idx, comment in enumerate(pr.comments):
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        match = _DEPENDABOT_REBASE_MARKER_RE.search(comment.body)
+        if not match:
+            continue
+        last_marker_idx = idx
+        last_marker_sha = match.group(1)
+        last_marker_ts = _parse_iso_timestamp(comment.created_at)
+
+    if last_marker_idx is None or last_marker_sha is None:
+        return None
+
+    for reply in pr.comments[last_marker_idx + 1 :]:
+        if not is_dependabot_author(reply.author_login):
+            continue
+        if DEPENDABOT_REBASE_REJECTION_PHRASE not in reply.body.lower():
+            continue
+        reply_ts = _parse_iso_timestamp(reply.created_at)
+        if last_marker_ts is not None and reply_ts is not None and reply_ts < last_marker_ts:
+            continue
+        return last_marker_sha
+
+    return None
+
+
 def should_request_dependabot_rebase(
     pr: PullRequestSnapshot,
     decision: AuditDecision,
@@ -1169,8 +1247,9 @@ def should_request_dependabot_rebase(
     allowed_bot_logins: Iterable[str] | None = None,
     now: datetime | None = None,
     cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+    use_update_branch: bool = False,
 ) -> bool:
-    """Return True if a stale, failing Dependabot PR should receive `@dependabot rebase`."""
+    """Return True if a stale, failing Dependabot PR should be updated or rebased."""
     if pr.is_draft or not is_dependabot_author(pr.author_login):
         return False
     if not decision.is_stale or not decision.failing_checks:
@@ -1178,6 +1257,12 @@ def should_request_dependabot_rebase(
     if decision.pending_checks or pr.in_merge_queue or not pr.check_contexts_complete:
         return False
     if not pr.head_ref_oid:
+        return False
+    if use_update_branch and (
+        decision.is_conflicting
+        or pr.mergeable.upper() == "CONFLICTING"
+        or pr.merge_state_status.upper() == "DIRTY"
+    ):
         return False
 
     current_time = (
@@ -1209,7 +1294,7 @@ def _extract_http_status_code(exc: Exception) -> int | None:
         return int(exc.code)
     message = str(exc)
     lowered = message.lower()
-    for code in (403, 404, 422):
+    for code in (403, 404, 409, 422):
         if f"({code})" in message or f"http {code}" in lowered:
             return code
     return None
@@ -1229,6 +1314,7 @@ def plan_actions(
     allow_dependabot_rebase: bool = True,
     now: datetime | None = None,
     rebase_cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+    use_update_branch: bool = True,
 ) -> AuditActionPlan:
     """Compute idempotent label, comment, auto-merge, direct-merge, and Dependabot rebase mutations."""
     current_labels = set(pr.labels)
@@ -1245,6 +1331,10 @@ def plan_actions(
         if COMMENT_MARKER in c.body
         and is_allowed_bot_author(c.author_login, allowed_bot_logins=allowed_bot_logins)
     ]
+    dependabot_rebase_rejected = (
+        detect_dependabot_rebase_rejection(pr, allowed_bot_logins=allowed_bot_logins)
+        is not None
+    )
     needs_triage_comment = (
         decision.is_conflicting
         or decision.is_stale
@@ -1252,6 +1342,7 @@ def plan_actions(
         or decision.is_empty_diff
         or decision.has_blocking_review
         or decision.should_disable_auto_merge
+        or dependabot_rebase_rejected
     )
 
     comment_action = "none"
@@ -1260,7 +1351,9 @@ def plan_actions(
 
     if existing_bot_comments:
         target_comment = existing_bot_comments[-1]
-        rendered = render_triage_comment(decision, pr)
+        rendered = render_triage_comment(
+            decision, pr, allowed_bot_logins=allowed_bot_logins
+        )
         if _normalize_triage_comment_for_churn_check(
             target_comment.body
         ) != _normalize_triage_comment_for_churn_check(rendered):
@@ -1269,7 +1362,9 @@ def plan_actions(
             comment_body = rendered
     elif needs_triage_comment:
         comment_action = "create"
-        comment_body = render_triage_comment(decision, pr)
+        comment_body = render_triage_comment(
+            decision, pr, allowed_bot_logins=allowed_bot_logins
+        )
 
     request_dependabot_rebase = allow_dependabot_rebase and should_request_dependabot_rebase(
         pr,
@@ -1277,12 +1372,17 @@ def plan_actions(
         allowed_bot_logins=allowed_bot_logins,
         now=now,
         cooldown_hours=rebase_cooldown_hours,
+        use_update_branch=use_update_branch,
     )
-    dependabot_rebase_comment_body = (
-        render_dependabot_rebase_comment(pr.head_ref_oid)
-        if request_dependabot_rebase
-        else None
-    )
+    if request_dependabot_rebase and use_update_branch:
+        dependabot_rebase_method = "update-branch"
+        dependabot_rebase_comment_body = None
+    elif request_dependabot_rebase:
+        dependabot_rebase_method = "comment"
+        dependabot_rebase_comment_body = render_dependabot_rebase_comment(pr.head_ref_oid)
+    else:
+        dependabot_rebase_method = "none"
+        dependabot_rebase_comment_body = None
 
     return AuditActionPlan(
         labels_to_add=labels_to_add,
@@ -1302,6 +1402,7 @@ def plan_actions(
         ),
         request_dependabot_rebase=request_dependabot_rebase,
         dependabot_rebase_comment_body=dependabot_rebase_comment_body,
+        dependabot_rebase_method=dependabot_rebase_method,
     )
 
 
@@ -1631,6 +1732,13 @@ class GitHubClient:
             {"body": body},
         )
 
+    def update_branch(self, pr_number: int, expected_head_sha: str) -> None:
+        self._request_json(
+            "PUT",
+            f"{self.api_base}/repos/{self.repo}/pulls/{pr_number}/update-branch",
+            {"expected_head_sha": expected_head_sha},
+        )
+
     def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
         self.graphql(
             ENABLE_AUTO_MERGE_MUTATION,
@@ -1758,6 +1866,7 @@ def apply_actions(
     plan: AuditActionPlan,
     merge_method: str,
     dry_run: bool = False,
+    dependabot_rebase_client: Any | None = None,
 ) -> list[str]:
     """Execute (or log in dry-run mode) the planned idempotent actions for a PR."""
     executed: list[str] = []
@@ -1803,11 +1912,40 @@ def apply_actions(
         else:
             executed.append(f"{prefix}update triage comment #{plan.comment_id}")
 
-    if plan.request_dependabot_rebase and plan.dependabot_rebase_comment_body is not None:
+    if plan.request_dependabot_rebase and plan.dependabot_rebase_method == "update-branch":
         head_short = pr.head_ref_oid[:12]
         if not dry_run:
             try:
-                client.create_comment(pr.number, plan.dependabot_rebase_comment_body)
+                client.update_branch(pr.number, pr.head_ref_oid)
+            except (RuntimeError, urllib.error.HTTPError) as exc:
+                status_code = _extract_http_status_code(exc)
+                if status_code in (403, 409, 422):
+                    print(
+                        f"[audit_open_prs] warning: failed to update Dependabot branch "
+                        f"on PR #{pr.number} (HTTP {status_code}): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"warning: failed to update Dependabot branch (HTTP {status_code})"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(
+                    f"{prefix}update Dependabot branch via update-branch API (head={head_short})"
+                )
+        else:
+            executed.append(
+                f"{prefix}update Dependabot branch via update-branch API (head={head_short})"
+            )
+    elif plan.request_dependabot_rebase and plan.dependabot_rebase_comment_body is not None:
+        head_short = pr.head_ref_oid[:12]
+        rebase_client = (
+            dependabot_rebase_client if dependabot_rebase_client is not None else client
+        )
+        if not dry_run:
+            try:
+                rebase_client.create_comment(pr.number, plan.dependabot_rebase_comment_body)
             except (RuntimeError, urllib.error.HTTPError) as exc:
                 status_code = _extract_http_status_code(exc)
                 if status_code in (403, 422):
@@ -1903,6 +2041,7 @@ def audit_pull_requests(
     max_dependabot_rebases: int = DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN,
     dependabot_rebase_cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
     now: datetime | None = None,
+    dependabot_rebase_client: Any | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
     resolved_policy = sensitive_policy
@@ -1952,6 +2091,7 @@ def audit_pull_requests(
             sensitive_policy=resolved_policy,
             policy_error=policy_error,
         )
+        use_update_branch = dependabot_rebase_client is None
         plan = plan_actions(
             enriched,
             decision,
@@ -1962,6 +2102,7 @@ def audit_pull_requests(
             ),
             now=now,
             rebase_cooldown_hours=dependabot_rebase_cooldown_hours,
+            use_update_branch=use_update_branch,
         )
         error_message: str | None = None
         try:
@@ -1971,6 +2112,7 @@ def audit_pull_requests(
                 plan=plan,
                 merge_method=merge_method,
                 dry_run=dry_run,
+                dependabot_rebase_client=dependabot_rebase_client,
             )
         except Exception as exc:
             error_message = str(exc) or exc.__class__.__name__
@@ -1991,13 +2133,23 @@ def audit_pull_requests(
         )
         dependabot_rebase_failed = any(
             action.startswith("warning: failed to post Dependabot rebase comment")
+            or action.startswith("warning: failed to update Dependabot branch")
             for action in actions
+        )
+        rejected_rebase_sha = detect_dependabot_rebase_rejection(
+            enriched, allowed_bot_logins=allowed_bot_logins
         )
         dependabot_rebase_applied = (
             plan.request_dependabot_rebase
             and not dependabot_rebase_failed
             and error_message is None
         )
+        if rejected_rebase_sha is not None and not dependabot_rebase_applied:
+            actions.append(
+                f"warning: Dependabot rejected @dependabot rebase (head={rejected_rebase_sha[:12]}): "
+                f"{DEPENDABOT_REBASE_REJECTION_PHRASE}"
+            )
+            dependabot_rebase_applied = False
         if dependabot_rebase_applied:
             rebases_triggered += 1
         if direct_merge_skipped:
@@ -2209,6 +2361,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     required_checks, merge_method = load_ruleset_config(Path(args.ruleset))
     client = GitHubClient(repo=args.repo, token=token)
+    dependabot_rebase_token = (os.environ.get("DEPENDABOT_REBASE_TOKEN") or "").strip()
+    dependabot_rebase_client = (
+        GitHubClient(repo=args.repo, token=dependabot_rebase_token)
+        if dependabot_rebase_token
+        else None
+    )
     open_prs = client.fetch_open_pull_requests(
         base_branch=args.base_branch,
         pr_number=args.pr_number,
@@ -2226,6 +2384,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         allowed_bot_logins=allowed_bot_logins,
         max_dependabot_rebases=args.max_dependabot_rebases,
         dependabot_rebase_cooldown_hours=args.dependabot_rebase_cooldown_hours,
+        dependabot_rebase_client=dependabot_rebase_client,
     )
 
     if args.json:

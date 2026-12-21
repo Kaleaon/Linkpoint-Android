@@ -20,8 +20,8 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.clearGlesActiveProjectors
 import app.linkpoint.viewer.world.gles.collectActiveGlesProjectorTextures
-import app.linkpoint.viewer.world.gles.resolveGlesLightsAndProjectors
 import app.linkpoint.viewer.world.gles.resolveGlesProjectorBudget
+import app.linkpoint.viewer.world.gles.resolveGlesSpotProjectors
 import app.linkpoint.viewer.world.gles.scrubGlesActiveProjectorsOnTextureDestroy
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -173,8 +173,8 @@ class GlesLightingAndProjectorTest {
         )
 
         // ES 3.0 with full budget: selects up to 2 nearest resident projectors (10 and 20), queues pending texPending for prefetch,
-        // excludes active projectors from pointLights, and keeps pending (40), overflow (30), and plain point (50) in pointLights.
-        val es3Resolved = resolveGlesLightsAndProjectors(
+        // records active projector IDs so they are excluded from point lights, and leaves pending (40), overflow (30), and plain point (50) unexcluded.
+        val es3Resolved = resolveGlesSpotProjectors(
             entries = entries,
             eye = eye,
             effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
@@ -190,9 +190,10 @@ class GlesLightingAndProjectorTest {
         assertEquals(102, es3Resolved.projectors[1].textureGlId)
         assertFalse(es3Resolved.projectors[1].flipY)
         assertEquals(9f, es3Resolved.projectors[1].projector.projLod, 1e-5f)
+        assertEquals(setOf(10L, 20L), es3Resolved.activeLocalIds)
         assertEquals(listOf(texPending), es3Resolved.prefetchTextureIds)
-        // Non-resident (40), 3rd over-budget spotlight (30), and plain point light (50) remain as point lights without blanking.
-        assertEquals(3, es3Resolved.pointLights.size)
+        // Non-resident (40), 3rd over-budget spotlight (30), and plain point light (50) remain outside activeLocalIds without blanking.
+        assertEquals(3, entries.count { it.localId !in es3Resolved.activeLocalIds })
 
         // Verify uniform buffer packing for the 2 active projectors.
         val buffers = GlesProjectorUniformBuffers()
@@ -205,7 +206,7 @@ class GlesLightingAndProjectorTest {
 
         // Low local-light budget caps projectors to 1.
         assertEquals(1, resolveGlesProjectorBudget(effectsBudget(maxGlesLocalLights = 2), isEs3 = true))
-        val lowBudgetResolved = resolveGlesLightsAndProjectors(
+        val lowBudgetResolved = resolveGlesSpotProjectors(
             entries = entries,
             eye = eye,
             effectsBudget = effectsBudget(maxGlesLocalLights = 2, allowProjectorPrefetch = true),
@@ -214,13 +215,14 @@ class GlesLightingAndProjectorTest {
         )
         assertEquals(1, lowBudgetResolved.projectors.size)
         assertEquals(10L, lowBudgetResolved.projectors[0].projector.localId)
+        assertEquals(setOf(10L), lowBudgetResolved.activeLocalIds)
 
         // Disabled projector prefetch caps projectors to 0 and falls back to point lights.
         assertEquals(0, resolveGlesProjectorBudget(effectsBudget(allowProjectorPrefetch = false), isEs3 = true))
 
-        // ES 2.0 disables projectors cleanly and keeps all lights as point lights without blanking.
+        // ES 2.0 disables projectors cleanly and leaves all lights unexcluded for point-light fallback without blanking.
         assertEquals(0, resolveGlesProjectorBudget(effectsBudget(), isEs3 = false))
-        val es2Resolved = resolveGlesLightsAndProjectors(
+        val es2Resolved = resolveGlesSpotProjectors(
             entries = entries,
             eye = eye,
             effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
@@ -228,8 +230,8 @@ class GlesLightingAndProjectorTest {
             resolveTexture = { resident[it] },
         )
         assertTrue(es2Resolved.projectors.isEmpty())
+        assertTrue(es2Resolved.activeLocalIds.isEmpty())
         assertTrue(es2Resolved.prefetchTextureIds.isEmpty())
-        assertEquals(5, es2Resolved.pointLights.size)
     }
 
     private fun stubHttp(): Http = object : Http {
@@ -276,7 +278,7 @@ class GlesLightingAndProjectorTest {
             texShared to GlesProjectorTextureHandle(glId = 201, width = 64, flipY = true),
             texOther to GlesProjectorTextureHandle(glId = 202, width = 256, flipY = false),
         )
-        val resolved = resolveGlesLightsAndProjectors(
+        val resolved = resolveGlesSpotProjectors(
             entries = entries,
             eye = Vec3.ZERO,
             effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
@@ -346,7 +348,7 @@ class GlesLightingAndProjectorTest {
             tex1 to GlesProjectorTextureHandle(glId = 401, width = 256, flipY = true),
             tex2 to GlesProjectorTextureHandle(glId = 402, width = 512, flipY = false),
         )
-        val resolved = resolveGlesLightsAndProjectors(
+        val resolved = resolveGlesSpotProjectors(
             entries = entries,
             eye = Vec3.ZERO,
             effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
@@ -469,7 +471,7 @@ class GlesLightingAndProjectorTest {
             assertNotNull(cache.get(staleTexId, allowCompactRgb565 = false))
             assertEquals(32, cache.widthOfGlId(previewTex.glId))
 
-            val resolved = resolveGlesLightsAndProjectors(
+            val resolved = resolveGlesSpotProjectors(
                 entries = listOf(
                     lightEntry(
                         localId = 77L,

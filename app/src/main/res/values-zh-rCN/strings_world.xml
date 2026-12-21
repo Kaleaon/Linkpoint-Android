@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">编辑例程</string>
     <string name="automation_builder_new_title">新建例程</string>
     <string name="automation_builtin_routines_heading">内置例程</string>
+    <string name="automation_camera_preset_reset">重置</string>
     <string name="automation_cancel_button">取消</string>
     <string name="automation_cancel_edit_button">取消编辑</string>
     <string name="automation_cooldown_section_title">冷却时间</string>
@@ -762,9 +763,11 @@
     <string name="world_ao_yield_hud_title">让位于已穿戴的 HUD AO</string>
     <string name="world_area_search_action_beacon">信标</string>
     <string name="world_area_search_action_clear_beacon">清除信标</string>
+    <string name="world_area_search_action_derez">移除</string>
     <string name="world_area_search_action_deselect">取消选择</string>
     <string name="world_area_search_action_focus">聚焦</string>
     <string name="world_area_search_action_inspect">检查对象</string>
+    <string name="world_area_search_action_inspect_short">检查</string>
     <string name="world_area_search_action_more">更多操作</string>
     <string name="world_area_search_action_owner_profile">所有者资料</string>
     <string name="world_area_search_action_pay">支付 L$</string>
@@ -773,8 +776,12 @@
     <string name="world_area_search_action_stand">站起</string>
     <string name="world_area_search_action_teleport">传送</string>
     <string name="world_area_search_action_touch">触摸</string>
+    <string name="world_area_search_action_track">追踪</string>
     <string name="world_area_search_avatars">虚拟化身</string>
     <string name="world_area_search_back_to_nearby">返回附近</string>
+    <string name="world_area_search_badge_phantom">虚体</string>
+    <string name="world_area_search_badge_physical">物理</string>
+    <string name="world_area_search_badge_temp">临时</string>
     <string name="world_area_search_browse_nearby">浏览附近</string>
     <string name="world_area_search_build_studio_title">建造工作室</string>
     <string name="world_area_search_bulk_action_blacklist">加入黑名单</string>
@@ -827,19 +834,23 @@
     <string name="world_area_search_empty_offline">连接到区域以搜索附近的物体和居民。</string>
     <string name="world_area_search_empty_region">此区域尚未检测到物体或居民。</string>
     <string name="world_area_search_empty_selection">尚未选择对象。请从附近列表中选择对象，或检查最近的对象。</string>
+    <string name="world_area_search_filter_all">全部</string>
     <string name="world_area_search_filter_click_action_any">任意</string>
     <string name="world_area_search_filter_creator_placeholder">创建者名称或 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">包含描述文本…</string>
+    <string name="world_area_search_filter_display_header">显示与范围</string>
     <string name="world_area_search_filter_distance_header">距离 (米)</string>
     <string name="world_area_search_filter_exclude_header">排除</string>
     <string name="world_area_search_filter_group_placeholder">群组名称或 UUID…</string>
     <string name="world_area_search_filter_max_distance">最大 (米)</string>
     <string name="world_area_search_filter_min_distance">最小 (米)</string>
+    <string name="world_area_search_filter_mine">我的</string>
     <string name="world_area_search_filter_my_objects">我的物体</string>
     <string name="world_area_search_filter_object_flags_header">对象标志</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名称或 UUID…</string>
     <string name="world_area_search_filter_permissions_header">权限</string>
     <string name="world_area_search_filter_reset">重置筛选</string>
+    <string name="world_area_search_filter_temp">临时</string>
     <string name="world_area_search_filters_subtitle">按标志、点击操作、距离、元数据和出售筛选</string>
     <string name="world_area_search_filters_title">区域搜索筛选</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
@@ -849,6 +860,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">检查最近</string>
     <string name="world_area_search_inspector_subtitle_empty">从附近列表选择一个物体进行检查</string>
+    <string name="world_area_search_land_impact_short">负载 %1$d</string>
     <string name="world_area_search_lights">灯光</string>
     <string name="world_area_search_matches_in_region">区域内有 %1$d 个匹配项</string>
     <string name="world_area_search_matches_within">%2$d 米内有 %1$d 个匹配项</string>
@@ -856,6 +868,9 @@
     <string name="world_area_search_object_inspector_title">物体检查器</string>
     <string name="world_area_search_objects">物体</string>
     <string name="world_area_search_order_frozen">排序已锁定</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="other">%1$d 个图元</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 米</string>
     <string name="world_area_search_range_512m">512 米</string>
     <string name="world_area_search_range_region">全区域</string>
@@ -1781,6 +1796,7 @@
     <string name="world_gestures_deactivate_cd">停用 %1$s</string>
     <string name="world_gestures_disabled_banner">手势已静音。聊天触发器和播放已暂停，您已启用的手势仍会保留。</string>
     <string name="world_gestures_done_selecting">完成</string>
+    <string name="world_gestures_enable_action">启用手势</string>
     <string name="world_gestures_enabled_label">已启用手势</string>
     <string name="world_gestures_fallback_name">手势 %1$s</string>
     <string name="world_gestures_filter_active_only">仅已启用</string>
@@ -1893,6 +1909,26 @@
     <string name="world_hud_stats_particles">%1$d 粒子</string>
     <string name="world_hud_stats_shadows_suffix"> · 阴影</string>
     <string name="world_hud_toggle_cd">切换 %1$s 可见性</string>
+    <string name="world_inspector_action_derender">隐藏渲染</string>
+    <string name="world_inspector_action_reset_scripts">重置脚本</string>
+    <string name="world_inspector_card_geometry">变换与几何</string>
+    <string name="world_inspector_card_ownership">所有权与创建信息</string>
+    <string name="world_inspector_card_permissions">权限矩阵</string>
+    <string name="world_inspector_card_scripts">脚本引擎与运行状态</string>
+    <string name="world_inspector_perm_copy_short">复制</string>
+    <string name="world_inspector_perm_mod_short">修改</string>
+    <string name="world_inspector_perm_trans_short">转移</string>
+    <string name="world_inspector_prim_count_label">图元数</string>
+    <string name="world_inspector_script_count_label">脚本数</string>
+    <string name="world_inspector_script_status_label">脚本状态</string>
+    <string name="world_inspector_script_unscripted">无脚本</string>
+    <string name="world_inspector_server_weight_label">服务器权重</string>
+    <string name="world_inspector_status_derendered">已隐藏 %1$s</string>
+    <string name="world_inspector_status_no_scripts">对象中未找到脚本</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="other">已重置 %1$d 个脚本</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">对象 UUID</string>
     <string name="world_inventory_rez_in_world">世界的雷兹</string>
     <string name="world_inventory_rez_in_world_desc">将对象放置在您的外观前</string>
     <string name="world_joystick_mode_strafe">斯特拉夫语Name</string>
@@ -2123,14 +2159,17 @@
         <item quantity="other">%1$d 张照片</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
-    <string name="world_map_photo_memory_item_label">照片 %1$d</string>
+    <string name="world_map_photo_memory_item_label">照片 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">打开照片回忆</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s，%2$d 条照片回忆</item>
     </plurals>
     <string name="world_map_photo_memory_remove">从日志移除</string>
+    <string name="world_map_photo_memory_remove_confirm_body">要从旅行日志中移除此条目吗？设备相册中的原始照片不会被删除。</string>
+    <string name="world_map_photo_memory_remove_confirm_title">移除照片记忆？</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">传送</string>
+    <string name="world_map_photo_memory_teleport_rejected">目前无法启动前往此位置的传送。</string>
     <string name="world_map_photo_memory_title">照片回忆</string>
     <string name="world_map_places">地点</string>
     <string name="world_map_recenter_cd">地图居中</string>
@@ -2259,6 +2298,7 @@
     <string name="world_minimap_track">追踪</string>
     <string name="world_minimap_waypoint_label">小地图</string>
     <string name="world_minimap_world_map">世界地图</string>
+    <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
     <string name="world_nearby_resident">附近居民</string>
@@ -2674,6 +2714,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">隐私护盾开启期间已隐藏（保留已保存的偏好设置）</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">屏蔽所有发出的注视点数据包</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">不发送任何注视目标</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">广播中性的正前方镜头焦点</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">对他人隐藏注视点</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">排除你自己的镜头准星</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">隐藏自己的准星</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">在视口中投影附近化身的注视标记</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">显示注视准星</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">从附近化身绘制虚线视线</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">显示视线连接线</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">在准星下方显示居民名称</string>
+    <string name="world_quick_prefs_lookat_show_names_title">显示化身名称</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">最大化身复杂度</string>
     <string name="world_quick_prefs_panel_title">快捷偏好</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
@@ -2685,6 +2737,7 @@
     <string name="world_quick_prefs_property_lines">地块边界线</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_sky_lighting">天空与光照</string>
+    <string name="world_quick_prefs_sky_preset_custom">自定义</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">黄金时刻</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">午夜</string>
