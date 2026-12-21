@@ -984,6 +984,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ("tools/ci/benchmark_baseline.json", False, False),
             ("tools/ci/report_benchmarks.py", True, True),
             (".github/workflows/benchmark-baseline-refresh.yml", False, False),
+            (".github/workflows/macrobenchmark-baseline-refresh.yml", False, False),
+            (".github/workflows/baseline-profile-refresh.yml", False, False),
+            (".github/workflows/pss-soak-baseline-refresh.yml", False, False),
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])

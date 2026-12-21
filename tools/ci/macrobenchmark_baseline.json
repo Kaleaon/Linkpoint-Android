@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "environment": "pixel6Api34Atd-swiftshader_indirect",
-  "notes": "Emulator-calibrated relative regression gates for SwiftShader software rendering (5 iterations, tightened <100% median / <150% p95 hard thresholds, full 5-workload Filament/OpenGL ES parity). Refresh candidates via .github/workflows/benchmark-baseline-refresh.yml or .github/workflows/macrobenchmark-baseline-refresh.yml; reserve strict 16.6 ms absolute frame budgets for physical-device runs.",
+  "notes": "Emulator-calibrated relative regression gates for SwiftShader software rendering (5 iterations, tightened <100% median / <150% p95 hard thresholds, full 5-workload Filament/OpenGL ES parity). Refresh candidates via .github/workflows/macrobenchmark-baseline-refresh.yml; reserve strict 16.6 ms absolute frame budgets for physical-device runs.",
   "defaults": {
     "softThresholdPct": 35.0,
     "hardThresholdPct": 90.0,
