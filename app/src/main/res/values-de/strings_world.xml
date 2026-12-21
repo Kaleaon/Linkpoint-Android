@@ -3165,8 +3165,11 @@
     <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
     <string name="world_tools_world_map">Weltkarte</string>
+    <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>
+    <string name="world_touch_cockpit_exit_mouselook">Mouselook beenden</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Mouselook beenden und zur Verfolgerkamera zurückkehren</string>
     <string name="world_touch_cockpit_external_display_fallback">Externes Display</string>
     <string name="world_touch_cockpit_hud_free_badge">Projektion ohne HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD-Projektion aktiv</string>
@@ -3178,6 +3181,7 @@
     <string name="world_touch_cockpit_preset_front">Vorne</string>
     <string name="world_touch_cockpit_preset_overhead">Oben</string>
     <string name="world_touch_cockpit_preset_reset">Zurücksetzen</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Steuerung von Skript übernommen</string>
     <string name="world_touch_cockpit_show_hud">Externes HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Getragene Second-Life-HUDs auf dem externen Display anzeigen</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>

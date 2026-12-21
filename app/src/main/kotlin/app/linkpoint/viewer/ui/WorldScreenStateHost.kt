@@ -702,6 +702,7 @@ internal class WorldScreenState(
     var rlvaCanSitGround by mutableStateOf(true)
     var rlvaCanUnsit by mutableStateOf(true)
     var rlvaCanShowHud by mutableStateOf(true)
+    var rlvaMouselookForced by mutableStateOf(false)
     var rlvaVisionSphere by mutableStateOf(host.session.rlvaVisionSphere.value)
     var lovenseConfig by mutableStateOf(host.lovenseConfig.value)
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
@@ -1738,6 +1739,9 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val rlvaCanShowHud = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowHud()
     }
+    val rlvaMouselookForced = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && (host.session.rlva.maxCameraDistanceMeters()?.let { it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE } == true)
+    }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
@@ -1846,6 +1850,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaCanSitGround = rlvaCanSitGround
     this.rlvaCanUnsit = rlvaCanUnsit
     this.rlvaCanShowHud = rlvaCanShowHud
+    this.rlvaMouselookForced = rlvaMouselookForced
     this.rlvaVisionSphere = rlvaVisionSphere
     this.lovenseConfig = lovenseConfig
     this.lovenseStatus = lovenseStatus

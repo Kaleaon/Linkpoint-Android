@@ -3071,8 +3071,11 @@
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_world_map">ワールドマップ</string>
+    <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
     <string name="world_touch_cockpit_exit_cd">シアターモードを終了してこの画面に3Dワールドを戻す</string>
+    <string name="world_touch_cockpit_exit_mouselook">マウスルック終了</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">マウスルックを終了して三人称カメラに戻る</string>
     <string name="world_touch_cockpit_external_display_fallback">外部ディスプレイ</string>
     <string name="world_touch_cockpit_hud_free_badge">HUDなし投影</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD投影オン</string>
@@ -3084,6 +3087,7 @@
     <string name="world_touch_cockpit_preset_front">正面</string>
     <string name="world_touch_cockpit_preset_overhead">俯瞰</string>
     <string name="world_touch_cockpit_preset_reset">リセット</string>
+    <string name="world_touch_cockpit_release_keys_active_state">スクリプトが操作を取得中</string>
     <string name="world_touch_cockpit_show_hud">外部HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">装着中のSecond LifeのHUDを外部ディスプレイに表示</string>
     <string name="world_touch_cockpit_tab_chat">チャット</string>

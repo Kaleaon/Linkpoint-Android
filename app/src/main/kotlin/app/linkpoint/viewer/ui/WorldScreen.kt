@@ -4217,6 +4217,8 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     rlvaCanUnsit = rlvaCanUnsit,
                     scriptControls = scriptControls,
                     inputEnabled = !anyOverlayOpen,
+                    touchFirePressed = touchFirePressed,
+                    isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
                 ),
                 driveCallbacks = TouchCockpitDriveCallbacks(
                     onTouchJoystickStateChange = { touchJoystickState = it },
@@ -4283,6 +4285,24 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                                 hapticsEnabled,
                             )
                             host.setJoystickHorizontalMode(nextMode)
+                        }
+                    },
+                    onTouchFirePressedChange = { pressed ->
+                        if (pressed && !touchFirePressed) {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                        }
+                        touchFirePressed = pressed
+                    },
+                    onReleaseScriptControls = {
+                        if (host.session.state.value == ConnectionState.CONNECTED) {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            host.session.releaseScriptControls()
+                        }
+                    },
+                    onToggleMouselook = {
+                        if (!rlvaMouselookForced && !renderer.cameraRig.isMouselookForced()) {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
                         }
                     },
                 ),

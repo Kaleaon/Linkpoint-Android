@@ -3071,8 +3071,11 @@
     <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_tools_teleports">텔레포트</string>
     <string name="world_tools_world_map">월드맵</string>
+    <string name="world_touch_cockpit_disconnected_state">연결 끊김</string>
     <string name="world_touch_cockpit_exit">시어터 종료</string>
     <string name="world_touch_cockpit_exit_cd">시어터 모드를 종료하고 이 화면으로 3D 월드 복귀</string>
+    <string name="world_touch_cockpit_exit_mouselook">마우스룩 종료</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">마우스룩을 종료하고 3인칭 카메라로 돌아갑니다</string>
     <string name="world_touch_cockpit_external_display_fallback">외부 디스플레이</string>
     <string name="world_touch_cockpit_hud_free_badge">HUD 없는 투사</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD 투사 켜짐</string>
@@ -3084,6 +3087,7 @@
     <string name="world_touch_cockpit_preset_front">앞쪽</string>
     <string name="world_touch_cockpit_preset_overhead">위쪽</string>
     <string name="world_touch_cockpit_preset_reset">초기화</string>
+    <string name="world_touch_cockpit_release_keys_active_state">스크립트가 조작을 제어 중</string>
     <string name="world_touch_cockpit_show_hud">외부 HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">외부 디스플레이에 착용한 Second Life의 HUD 표시</string>
     <string name="world_touch_cockpit_tab_chat">채팅</string>

@@ -3353,8 +3353,11 @@
     <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_world_map">Карта мира</string>
+    <string name="world_touch_cockpit_disconnected_state">Отключено</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>
     <string name="world_touch_cockpit_exit_cd">Выйти из режима театра и вернуть 3D-мир на этот экран</string>
+    <string name="world_touch_cockpit_exit_mouselook">Выйти из обзора от 1-го лица</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Выйти из режима обзора от первого лица и вернуться к камере от третьего лица</string>
     <string name="world_touch_cockpit_external_display_fallback">Внешний экран</string>
     <string name="world_touch_cockpit_hud_free_badge">Проекция без HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Проекция HUD вкл.</string>
@@ -3366,6 +3369,7 @@
     <string name="world_touch_cockpit_preset_front">Спереди</string>
     <string name="world_touch_cockpit_preset_overhead">Сверху</string>
     <string name="world_touch_cockpit_preset_reset">Сброс</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Управление перехвачено скриптом</string>
     <string name="world_touch_cockpit_show_hud">Внешний HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Показывать надетые HUD-панели Second Life на внешнем экране</string>
     <string name="world_touch_cockpit_tab_chat">Чат</string>
