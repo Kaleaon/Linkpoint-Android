@@ -1,15 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.NetworkTelemetry
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -24,7 +31,6 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class DiagnosticsTelemetryUiTest {
 
     @get:Rule
@@ -204,5 +210,132 @@ class DiagnosticsTelemetryUiTest {
             listOf("age unknown", "5s ago", "2m ago", "2h ago", "2d ago"),
             results,
         )
+    }
+
+    @Test
+    fun kpiTilesRenderFifteenSegmentMetersSimFpsDenominatorAndTargetCaptions() {
+        val sample = SimTelemetry(
+            simFps = 44.5f,
+            timeDilation = 0.99f,
+            pingRttMs = 64L,
+            packetLossRatio = 0.005f,
+            updatedAtMs = 100_000L,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LiveSimulatorTelemetryPanel(
+                    simTelemetry = sample,
+                    circuitPingRttMs = null,
+                    circuitPacketLossRatio = null,
+                    regionName = "Sandbox",
+                    nowMs = 101_000L,
+                    onCopySnapshot = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("diagnostics_metric_fps_meter")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(44.5f, 0f..45f, 15))
+        val _ = composeRule.onNodeWithTag("diagnostics_metric_dilation_meter")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(0.99f, 0f..1f, 15))
+        val _ = composeRule.onNodeWithTag("diagnostics_metric_ping_meter")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(64f, 0f..500f, 15))
+        val _ = composeRule.onNodeWithTag("diagnostics_metric_loss_meter")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(0.5f, 0f..10f, 15))
+
+        val _ = composeRule.onNode(hasTestTag("diagnostics_metric_fps") and hasAnyChild(hasText("/ 45.0"))).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Target: 45.0 FPS").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Target: 1.00").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Target: ≤ 250 ms").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Target: ≤ 2.0%").assertIsDisplayed()
+    }
+
+    @Test
+    fun breakdownSectionRendersLivePhysicsAndNetworkMetricsAndStacksOnNarrowViewport() {
+        val sample = SimTelemetry(
+            simFps = 44.9f,
+            timeDilation = 1.0f,
+            physicsFps = 44.8f,
+            activeScripts = 312,
+            scriptsTimeMs = 7.4f,
+            frameTimeMs = 21.8f,
+            activeAgents = 14,
+            updatedAtMs = 100_000L,
+        )
+        val net = NetworkTelemetry(
+            udpInKbps = 184.6f,
+            udpOutKbps = 29.3f,
+            packetsSent = 120L,
+            packetsReceived = 540L,
+        )
+        val region = RegionInfo(
+            name = "Sandbox",
+            access = 13,
+            handle = 1099511628032000L,
+            productName = "Second Life Server",
+            hardMaxObjects = 20_000,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(360.dp)) {
+                    DiagnosticsTelemetryBreakdownSection(
+                        simTelemetry = sample,
+                        networkTelemetry = net,
+                        region = region,
+                        circuitRemote = "sim1042.agni.lindenlab.com:13001",
+                        nowMs = 101_000L,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_physics_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_network_panel").assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_physics_fps_row") and hasAnyChild(hasText("44.8"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_active_scripts_row") and hasAnyChild(hasText("312"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_script_frame_time_row") and hasAnyChild(hasText("7.4 ms"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_frame_time_row") and hasAnyChild(hasText("21.8 ms"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_active_agents_row") and hasAnyChild(hasText("14"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_prim_capacity_row") and hasAnyChild(hasText("— / 20,000"))).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_prim_capacity_meter").assertIsDisplayed()
+
+        val _ = composeRule.onNode(hasTestTag("diagnostics_sim_host_row") and hasAnyChild(hasText("sim1042.agni.lindenlab.com:13001"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_udp_inbound_row") and hasAnyChild(hasText("184.6 kbps"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_udp_outbound_row") and hasAnyChild(hasText("29.3 kbps"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_region_product_row") and hasAnyChild(hasText("Second Life Server"))).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h900dp")
+    fun breakdownSectionUsesTwoColumnsOnWideViewportAndDashFallbacksWhenOffline() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(720.dp)) {
+                    DiagnosticsTelemetryBreakdownSection(
+                        simTelemetry = SimTelemetry(),
+                        networkTelemetry = null,
+                        region = null,
+                        circuitRemote = null,
+                        nowMs = 100_000L,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_physics_fps_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_active_scripts_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_prim_capacity_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_sim_host_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_udp_inbound_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_udp_outbound_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_region_product_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
     }
 }

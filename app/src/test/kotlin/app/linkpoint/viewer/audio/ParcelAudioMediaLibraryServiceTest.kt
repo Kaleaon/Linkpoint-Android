@@ -27,7 +27,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 import java.io.File
 import java.lang.reflect.Proxy
@@ -35,7 +34,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ParcelAudioMediaLibraryServiceTest {
 
     private class FakeManagedSession(

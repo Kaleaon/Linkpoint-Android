@@ -46,6 +46,10 @@ class BackgroundFramePrepWorker(
         val fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
         val exemptLocalIds: Set<Long> = emptySet(),
         val meshDecodeVersion: Long = 0L,
+        val jellyDollStateVersion: Long = 0L,
+        val cullWorldAnimeshByScreenSize: Boolean = false,
+        val maxDrawnObjects: Int = 0,
+        val minWorldGeometryShare: Float = 0f,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -63,10 +67,18 @@ class BackgroundFramePrepWorker(
             fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
             exemptLocalIds: Set<Long> = emptySet(),
             meshDecodeVersion: Long = 0L,
+            jellyDollStateVersion: Long = 0L,
+            cullWorldAnimeshByScreenSize: Boolean = false,
+            maxDrawnObjects: Int = 0,
+            minWorldGeometryShare: Float = 0f,
         ): Boolean {
             if (this.sceneVersion != sceneVersion) return false
             if (this.blacklistVersion != blacklistVersion) return false
             if (this.meshDecodeVersion != meshDecodeVersion) return false
+            if (this.jellyDollStateVersion != jellyDollStateVersion) return false
+            if (this.cullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false
+            if (this.maxDrawnObjects != maxDrawnObjects) return false
+            if (!(abs(this.minWorldGeometryShare - minWorldGeometryShare) <= MIN_WORLD_GEOMETRY_SHARE_TOLERANCE)) return false
             if (this.drawDistanceMeters != drawDistanceMeters) return false
             if (this.isMouselook != isMouselook) return false
             if (this.filter != filter) return false
@@ -145,6 +157,10 @@ class BackgroundFramePrepWorker(
         priorVisibleLocalIds: Set<Long> = emptySet(),
         meshDecodeVersion: Long = 0L,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        jellyDollStateVersion: Long = 0L,
+        cullWorldAnimeshByScreenSize: Boolean = false,
+        maxDrawnObjects: Int = 0,
+        minWorldGeometryShare: Float = 0f,
     ) {
         if (closed || !busy.compareAndSet(false, true)) return
         val versionAtStart = scene.structuralVersion
@@ -178,6 +194,7 @@ class BackgroundFramePrepWorker(
                             exemptLocalIds = exemptCopy,
                             priorVisibleLocalIds = priorVisibleCopy,
                             isHeadRiggedMesh = isHeadRiggedMesh,
+                            cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
                         )
                     if (!closed) {
                         latest =
@@ -196,6 +213,10 @@ class BackgroundFramePrepWorker(
                                 fovYDegrees = fovYDegrees,
                                 exemptLocalIds = exemptCopy,
                                 meshDecodeVersion = meshDecodeVersion,
+                                jellyDollStateVersion = jellyDollStateVersion,
+                                cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+                                maxDrawnObjects = maxDrawnObjects,
+                                minWorldGeometryShare = minWorldGeometryShare,
                             )
                     }
                 } finally {
@@ -222,6 +243,10 @@ class BackgroundFramePrepWorker(
         fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
         exemptLocalIds: Set<Long> = emptySet(),
         meshDecodeVersion: Long = 0L,
+        jellyDollStateVersion: Long = 0L,
+        cullWorldAnimeshByScreenSize: Boolean = false,
+        maxDrawnObjects: Int = 0,
+        minWorldGeometryShare: Float = 0f,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -238,6 +263,10 @@ class BackgroundFramePrepWorker(
                 fovYDegrees = fovYDegrees,
                 exemptLocalIds = exemptLocalIds,
                 meshDecodeVersion = meshDecodeVersion,
+                jellyDollStateVersion = jellyDollStateVersion,
+                cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxDrawnObjects,
+                minWorldGeometryShare = minWorldGeometryShare,
             )
         ) {
             return null
@@ -413,6 +442,9 @@ class BackgroundFramePrepWorker(
 
         /** Maximum tolerated vertical FOV change (in degrees) before cache invalidation. */
         const val FOV_TOLERANCE_DEGREES: Float = 1.0f
+
+        /** Maximum tolerated drift in reserved world-geometry quota share before cache invalidation. */
+        const val MIN_WORLD_GEOMETRY_SHARE_TOLERANCE: Float = 1e-4f
 
         val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
 

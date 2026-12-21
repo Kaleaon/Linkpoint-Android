@@ -78,6 +78,26 @@ class AdaptiveFrameGovernor(
         },
         val drawnObjectsScale: Float = 1.0f,
         val avatarComplexityScale: Float = 1.0f,
+        val crowdCapScale: Float = when (tier) {
+            BudgetTier.FULL -> 1.0f
+            BudgetTier.BALANCED -> 0.75f
+            BudgetTier.CONSERVE -> 0.50f
+        },
+        val maxNonImpostorAvatarsCeiling: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS
+        },
+        val maxActiveWorldAnimeshCeiling: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH
+        },
+        val minWorldGeometryShareFloor: Float = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -262,6 +282,10 @@ class AdaptiveFrameGovernor(
             secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
             drawnObjectsScale = 1.0f,
             avatarComplexityScale = 1.0f,
+            crowdCapScale = 1.0f,
+            maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+            maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+            minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
         )
 
         BudgetTier.BALANCED -> {
@@ -302,6 +326,10 @@ class AdaptiveFrameGovernor(
                 secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
                 drawnObjectsScale = 0.75f,
                 avatarComplexityScale = 0.75f,
+                crowdCapScale = 0.75f,
+                maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+                maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+                minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
             )
         }
 
@@ -340,6 +368,10 @@ class AdaptiveFrameGovernor(
             secondaryMapMaxDimension = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
             drawnObjectsScale = 0.50f,
             avatarComplexityScale = 0.50f,
+            crowdCapScale = 0.50f,
+            maxNonImpostorAvatarsCeiling = RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+            maxActiveWorldAnimeshCeiling = RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            minWorldGeometryShareFloor = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
         )
     }
 

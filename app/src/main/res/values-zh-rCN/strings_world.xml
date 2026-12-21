@@ -1807,6 +1807,22 @@
     <string name="world_grief_guard_action_restore">恢复</string>
     <string name="world_grief_guard_action_turn_off">关闭</string>
     <string name="world_grief_guard_action_undo">撤销</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">%1$s 个附件</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s（%2$s 个附件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">%1$s 个粒子精灵</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">%1$s 个粒子精灵（占上限 %2$s%%）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">%1$s 次触发/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">本次会话暂无自动隔离的来源。</string>
     <string name="world_grief_guard_incidents_header">暂存事件 (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">已关闭粒子、静音3D音频并简化附近虚拟形象</string>
