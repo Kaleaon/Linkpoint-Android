@@ -23,11 +23,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -43,6 +45,20 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+
+private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
+
+/**
+ * Shows the decorative grooved Winamp titlebar only on wide, non-world viewports with sufficient
+ * vertical height (>= 480dp) where the bottom transport dock is absent.
+ */
+internal fun shouldShowWinampTitlebar(
+    isWide: Boolean,
+    windowHeightDp: Dp,
+    selectedDestination: NavDestination,
+): Boolean = isWide &&
+    windowHeightDp >= WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT &&
+    selectedDestination != NavDestination.WORLD
 
 /**
  * 13. Winamp Classic: brushed gunmetal 3D beveled chassis, miniature grooved titlebar,
@@ -64,6 +80,11 @@ internal fun WinampClassicShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val showTitlebar = shouldShowWinampTitlebar(
+        isWide = state.isWide,
+        windowHeightDp = rememberWindowHeightDp(),
+        selectedDestination = state.selectedDestination,
+    )
 
     Row(
         modifier = Modifier
@@ -91,6 +112,8 @@ internal fun WinampClassicShell(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = cs.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
                 NavDestination.ALL_ITEMS.forEach { dest ->
@@ -122,47 +145,55 @@ internal fun WinampClassicShell(
                     host = state.host,
                     modifier = Modifier
                         .background(cs.surfaceContainerHigh)
-                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                        .testTag("shell_winamp_top_bar"),
                 ) {
-                    // Miniature grooved Winamp titlebar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 22.dp)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        WinampGripLines(
-                            color = cs.primary.copy(alpha = 0.55f),
-                            modifier = Modifier.weight(1f).height(8.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                        )
-                        WinampGripLines(
-                            color = cs.primary.copy(alpha = 0.55f),
-                            modifier = Modifier.weight(1f).height(8.dp),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            listOf("-", "^", "x").forEach { glyph ->
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
-                                        .background(cs.surface)
-                                        .bevel3DFrame(sunken = false, doubleBevel = false)
-                                        .padding(horizontal = 2.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = glyph,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurface,
-                                    )
+                    if (showTitlebar) {
+                        // Miniature grooved Winamp titlebar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 22.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("shell_winamp_titlebar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            WinampGripLines(
+                                color = cs.primary.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f).height(8.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            WinampGripLines(
+                                color = cs.primary.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f).height(8.dp),
+                            )
+                            Row(
+                                modifier = Modifier.clearAndSetSemantics {},
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                listOf("-", "^", "x").forEach { glyph ->
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
+                                            .background(cs.surface)
+                                            .bevel3DFrame(sunken = false, doubleBevel = false)
+                                            .padding(horizontal = 2.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = glyph,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurface,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -187,10 +218,11 @@ internal fun WinampClassicShell(
                             )
                         },
                         modifier = Modifier
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("shell_winamp_led_strip")
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                             .background(cs.background)
                             .bevel3DFrame(sunken = true, doubleBevel = false)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp),
                     )
                 }
             },
@@ -208,7 +240,7 @@ internal fun WinampClassicShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = 2.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
@@ -235,7 +267,7 @@ private fun WinampGripLines(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.clearAndSetSemantics {}) {
         val y1 = size.height * 0.25f
         val y2 = size.height * 0.75f
         drawLine(color, Offset(0f, y1), Offset(size.width, y1), strokeWidth = 1.dp.toPx())
@@ -263,7 +295,7 @@ private fun WinampTransportTabButton(
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
-            .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 5.dp)
+            .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
@@ -271,11 +303,15 @@ private fun WinampTransportTabButton(
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 3.dp, top = 2.dp)
+                .padding(start = 3.dp, top = 1.dp)
                 .size(width = 7.dp, height = 3.dp)
-                .background(if (active) lp.ok else cs.outlineVariant.copy(alpha = 0.35f)),
+                .background(if (active) lp.ok else cs.outlineVariant.copy(alpha = 0.35f))
+                .testTag("winamp_tab_pip_${destination.testTagKey}"),
         )
         Column(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .testTag("winamp_tab_content_${destination.testTagKey}"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

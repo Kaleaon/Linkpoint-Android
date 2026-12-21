@@ -156,6 +156,13 @@ internal fun rememberWindowWidthDp(): Dp {
 }
 
 @Composable
+internal fun rememberWindowHeightDp(): Dp {
+    val density = LocalDensity.current
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    return with(density) { containerHeightPx.toDp() }
+}
+
+@Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
     val density = LocalDensity.current
     val largeTypeEnabled = LocalLargeTypeEnabled.current
