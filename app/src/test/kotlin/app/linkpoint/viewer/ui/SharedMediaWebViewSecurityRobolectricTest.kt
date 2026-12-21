@@ -18,7 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.net.UnknownHostException
 
@@ -28,7 +27,6 @@ import java.net.UnknownHostException
  * navigation scheme/IP blocking, and `shouldInterceptRequest` public-only DNS enforcement.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class SharedMediaWebViewSecurityRobolectricTest {
 
     private fun fakeRequest(url: String, isMainFrame: Boolean): WebResourceRequest = object : WebResourceRequest {
@@ -78,6 +76,27 @@ class SharedMediaWebViewSecurityRobolectricTest {
         assertEquals(WebSettings.MIXED_CONTENT_NEVER_ALLOW, webView.settings.mixedContentMode)
         assertFalse(webView.settings.allowFileAccess)
         assertFalse(webView.settings.allowContentAccess)
+    }
+
+    @Test
+    fun configureSharedMediaWebViewSetsBoundRendererPriorityWaivedWhenNotVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var recordedPriority: Int? = null
+        var recordedWaived: Boolean? = null
+        val webView = object : WebView(app) {
+            override fun setRendererPriorityPolicy(
+                rendererRequestedPriority: Int,
+                waivedWhenNotVisible: Boolean,
+            ) {
+                recordedPriority = rendererRequestedPriority
+                recordedWaived = waivedWhenNotVisible
+                super.setRendererPriorityPolicy(rendererRequestedPriority, waivedWhenNotVisible)
+            }
+        }
+        configureSharedMediaWebView(webView)
+
+        assertEquals(WebView.RENDERER_PRIORITY_BOUND, recordedPriority)
+        assertEquals(true, recordedWaived)
     }
 
     @Test

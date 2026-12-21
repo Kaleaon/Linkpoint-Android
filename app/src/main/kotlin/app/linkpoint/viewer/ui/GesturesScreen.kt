@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,6 +53,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -628,7 +628,6 @@ private fun GesturesSearchAndFilterBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ActiveGestureRow(
     gesture: ActiveGesture,
@@ -670,7 +669,9 @@ private fun ActiveGestureRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_active_row_${gesture.itemId}")
-            .combinedClickable(
+            .audioCombinedClickable(
+                sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else null,
+                longClickSound = UiInteractionSound.SELECTION_TICK,
                 onClick = { if (selectionMode) onToggleSelection() },
                 onLongClick = onLongPressSelect,
             ),
@@ -783,7 +784,6 @@ private fun ActiveGestureRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InventoryGestureRow(
     item: InventoryItem,
@@ -817,7 +817,9 @@ private fun InventoryGestureRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_inv_row_${item.id}")
-            .combinedClickable(
+            .audioCombinedClickable(
+                sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else null,
+                longClickSound = UiInteractionSound.SELECTION_TICK,
                 onClick = { if (selectionMode) onToggleSelection() },
                 onLongClick = onLongPressSelect,
             ),

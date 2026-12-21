@@ -152,11 +152,17 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           # versionCode must strictly increase so Android accepts each
           # published APK as an update over the last one. The run number
           # never repeats and never goes backwards; the +1000 offset keeps
           # CI codes above the local-build default of 1.
           CODE=$((1000 + RUN_NUMBER))
+          if [ "$CODE" -lt 1 ] || [ "$CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Phone versionCode (${CODE}) is out of Google Play range 1..${MAX_PLAY_VERSION_CODE}." >&2
+            exit 1
+          fi
           # Display version: n = run - 102, stamped 2.(n/1000).(n%1000)
           # (Joe, Dec 5 + Dec 19): run 103 stamps 2.0.1, n=999 stamps
           # 2.0.999, n=1000 rolls to 2.1.0, never 2.0.1000. Tags stay
@@ -284,14 +290,28 @@ jobs:
         id: apk
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          EXPECTED_VERSION_CODE: ${{ steps.version.outputs.code }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
+          RELEASE_SIGNING_CERT_SHA256: ${{ vars.RELEASE_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           NATIVE_SYMBOLS_ZIP="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
           NATIVE_SYMBOLS_DIR="app/build/intermediates/native_debug_metadata/release/extractReleaseNativeDebugMetadata/out"
 
           test -f "$APK_SRC"
+          AAPT2="${SDK_DIR}/build-tools/37.0.0/aapt2"
+          test -x "$AAPT2"
+          ACTUAL_VERSION_CODE="$("$AAPT2" dump badging "$APK_SRC" | sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" | head -n 1)"
+          if [ -z "$ACTUAL_VERSION_CODE" ] || [ "$ACTUAL_VERSION_CODE" -ne "$EXPECTED_VERSION_CODE" ]; then
+            echo "ERROR: Phone release APK versionCode mismatch: expected=${EXPECTED_VERSION_CODE}, actual=${ACTUAL_VERSION_CODE:-missing}." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_VERSION_CODE" -lt 1 ] || [ "$ACTUAL_VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Phone release APK versionCode (${ACTUAL_VERSION_CODE}) exceeds Google Play limit ${MAX_PLAY_VERSION_CODE}." >&2
+            exit 1
+          fi
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 29 --print-certs "$APK_SRC")"
@@ -302,6 +322,23 @@ jobs:
           fi
           if printf '%s\n' "$CERT_INFO" | grep -Fqi "bd1f908d53b8cd33bbc57cba968791a2dfe219cf8299cb17b4a530fece521487"; then
             echo "ERROR: Release APK is signed with the retired debug.keystore certificate." >&2
+            exit 1
+          fi
+          if [ -z "${RELEASE_SIGNING_CERT_SHA256:-}" ]; then
+            echo "ERROR: RELEASE_SIGNING_CERT_SHA256 environment variable is not configured." >&2
+            exit 1
+          fi
+          if ! [[ "$RELEASE_SIGNING_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: RELEASE_SIGNING_CERT_SHA256 must be a 64-character lowercase hex SHA-256 fingerprint (got '${RELEASE_SIGNING_CERT_SHA256}')." >&2
+            exit 1
+          fi
+          SIGNER_SHA256="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { gsub(/[[:space:]]/, "", $2); print tolower($2); exit }')"
+          if ! [[ "$SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Could not extract Signer #1 certificate SHA-256 digest from apksigner output." >&2
+            exit 1
+          fi
+          if [ "$SIGNER_SHA256" != "$RELEASE_SIGNING_CERT_SHA256" ]; then
+            echo "ERROR: Release APK signing certificate SHA-256 mismatch: expected ${RELEASE_SIGNING_CERT_SHA256}, got ${SIGNER_SHA256}." >&2
             exit 1
           fi
           ./tools/ci/verify_apk_native_alignment.py \
@@ -395,12 +432,27 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          CODE=$((1000 + RUN_NUMBER))
+          set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
+          PHONE_CODE=$((1000 + RUN_NUMBER))
+          # Offset Wear OS versionCode by +100_000_000 so phone and Wear OS APKs
+          # share applicationId = "app.linkpoint.viewer" (for Wearable Data Layer
+          # pairing) while carrying distinct, strictly increasing Play versionCodes.
+          WEAR_CODE=$((100000000 + 1000 + RUN_NUMBER))
+          if [ "$WEAR_CODE" -eq "$PHONE_CODE" ]; then
+            echo "ERROR: Wear OS versionCode (${WEAR_CODE}) must differ from phone versionCode (${PHONE_CODE})." >&2
+            exit 1
+          fi
+          if [ "$PHONE_CODE" -lt 1 ] || [ "$PHONE_CODE" -gt "$MAX_PLAY_VERSION_CODE" ] || [ "$WEAR_CODE" -lt 1 ] || [ "$WEAR_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: versionCode out of Google Play range 1..${MAX_PLAY_VERSION_CODE} (phone=${PHONE_CODE}, wear=${WEAR_CODE})." >&2
+            exit 1
+          fi
           N=$((RUN_NUMBER - 102))
           NAME="2.$((N / 1000)).$((N % 1000))"
-          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "phone_code=${PHONE_CODE}" >> "$GITHUB_OUTPUT"
+          echo "wear_code=${WEAR_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
-          echo "Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
+          echo "Publishing Linkpoint Wear OS ${NAME} (versionCode ${WEAR_CODE}, phone ${PHONE_CODE}) from ${COMMIT_SHA::7}"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -437,7 +489,7 @@ jobs:
 
       - name: Build Wear OS release APK
         env:
-          LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LINKPOINT_WEAR_VERSION_CODE: ${{ steps.version.outputs.wear_code }}
           LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
           RELEASE_KEYSTORE_PATH: ${{ steps.release-keystore.outputs.path }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -483,12 +535,31 @@ jobs:
         id: wear-apk
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          EXPECTED_WEAR_VERSION_CODE: ${{ steps.version.outputs.wear_code }}
+          PHONE_VERSION_CODE: ${{ steps.version.outputs.phone_code }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
+          RELEASE_SIGNING_CERT_SHA256: ${{ vars.RELEASE_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           APK_SRC="wear/build/outputs/apk/release/wear-release.apk"
 
           test -f "$APK_SRC"
+          AAPT2="${SDK_DIR}/build-tools/37.0.0/aapt2"
+          test -x "$AAPT2"
+          ACTUAL_WEAR_VERSION_CODE="$("$AAPT2" dump badging "$APK_SRC" | sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" | head -n 1)"
+          if [ -z "$ACTUAL_WEAR_VERSION_CODE" ] || [ "$ACTUAL_WEAR_VERSION_CODE" -ne "$EXPECTED_WEAR_VERSION_CODE" ]; then
+            echo "ERROR: Wear OS release APK versionCode mismatch: expected=${EXPECTED_WEAR_VERSION_CODE}, actual=${ACTUAL_WEAR_VERSION_CODE:-missing}." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_WEAR_VERSION_CODE" -eq "$PHONE_VERSION_CODE" ]; then
+            echo "ERROR: Wear OS release APK versionCode (${ACTUAL_WEAR_VERSION_CODE}) must differ from phone versionCode (${PHONE_VERSION_CODE})." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_WEAR_VERSION_CODE" -lt 1 ] || [ "$ACTUAL_WEAR_VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Wear OS release APK versionCode (${ACTUAL_WEAR_VERSION_CODE}) exceeds Google Play limit ${MAX_PLAY_VERSION_CODE}." >&2
+            exit 1
+          fi
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 30 --print-certs "$APK_SRC")"
@@ -501,6 +572,28 @@ jobs:
             echo "ERROR: Wear OS release APK is signed with the retired debug.keystore certificate." >&2
             exit 1
           fi
+          if [ -z "${RELEASE_SIGNING_CERT_SHA256:-}" ]; then
+            echo "ERROR: RELEASE_SIGNING_CERT_SHA256 environment variable is not configured." >&2
+            exit 1
+          fi
+          if ! [[ "$RELEASE_SIGNING_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: RELEASE_SIGNING_CERT_SHA256 must be a 64-character lowercase hex SHA-256 fingerprint (got '${RELEASE_SIGNING_CERT_SHA256}')." >&2
+            exit 1
+          fi
+          SIGNER_SHA256="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { gsub(/[[:space:]]/, "", $2); print tolower($2); exit }')"
+          if ! [[ "$SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Could not extract Signer #1 certificate SHA-256 digest from apksigner output." >&2
+            exit 1
+          fi
+          if [ "$SIGNER_SHA256" != "$RELEASE_SIGNING_CERT_SHA256" ]; then
+            echo "ERROR: Wear OS release APK signing certificate SHA-256 mismatch: expected ${RELEASE_SIGNING_CERT_SHA256}, got ${SIGNER_SHA256}." >&2
+            exit 1
+          fi
+          ./tools/ci/verify_apk_native_alignment.py \
+            --sdk-dir "$SDK_DIR" \
+            --allow-no-native-libs \
+            --max-apk-bytes 52428800 \
+            "$APK_SRC"
           mkdir -p dist
 
           WEAR_APK_FILENAME="Linkpoint-Wear-${VERSION_NAME}.apk"
@@ -554,9 +647,20 @@ jobs:
         id: metadata
         env:
           RUN_NUMBER: ${{ github.run_number }}
+          RELEASE_SIGNING_CERT_SHA256: ${{ vars.RELEASE_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           VERSION_CODE=$((1000 + RUN_NUMBER))
+          WEAR_VERSION_CODE=$((100000000 + 1000 + RUN_NUMBER))
+          if [ "$VERSION_CODE" -eq "$WEAR_VERSION_CODE" ]; then
+            echo "ERROR: Phone versionCode (${VERSION_CODE}) and Wear OS versionCode (${WEAR_VERSION_CODE}) must be distinct." >&2
+            exit 1
+          fi
+          if [ "$VERSION_CODE" -lt 1 ] || [ "$VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ] || [ "$WEAR_VERSION_CODE" -lt 1 ] || [ "$WEAR_VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Release versionCode out of Google Play range 1..${MAX_PLAY_VERSION_CODE} (phone=${VERSION_CODE}, wear=${WEAR_VERSION_CODE})." >&2
+            exit 1
+          fi
           N=$((RUN_NUMBER - 102))
           VERSION_NAME="2.$((N / 1000)).$((N % 1000))"
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
@@ -593,6 +697,56 @@ jobs:
           WEAR_APK_SHA256="$(cut -d' ' -f1 < "$WEAR_SHA256_FILENAME")"
           test -n "$WEAR_APK_SHA256"
 
+          if [ -z "${RELEASE_SIGNING_CERT_SHA256:-}" ]; then
+            echo "ERROR: RELEASE_SIGNING_CERT_SHA256 environment variable is not configured." >&2
+            exit 1
+          fi
+          if ! [[ "$RELEASE_SIGNING_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: RELEASE_SIGNING_CERT_SHA256 must be a 64-character lowercase hex SHA-256 fingerprint (got '${RELEASE_SIGNING_CERT_SHA256}')." >&2
+            exit 1
+          fi
+
+          APKSIGNER="${APKSIGNER_BIN:-}"
+          if [ -z "$APKSIGNER" ]; then
+            for sdk_root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+              if [ -n "$sdk_root" ] && [ -d "${sdk_root}/build-tools" ]; then
+                APKSIGNER="$(find "${sdk_root}/build-tools" -maxdepth 2 -type f -name apksigner -perm /111 2>/dev/null | sort -V | tail -n 1 || true)"
+                if [ -n "$APKSIGNER" ]; then
+                  break
+                fi
+              fi
+            done
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER="$(command -v apksigner 2>/dev/null || true)"
+          fi
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "ERROR: Unable to locate executable apksigner binary (checked APKSIGNER_BIN, ANDROID_HOME/build-tools/*/apksigner, ANDROID_SDK_ROOT/build-tools/*/apksigner, and PATH)." >&2
+            exit 1
+          fi
+
+          PHONE_CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK_FILENAME")"
+          WEAR_CERT_INFO="$("$APKSIGNER" verify --print-certs "$WEAR_APK_FILENAME")"
+          PHONE_CERT_SHA256="$(printf '%s\n' "$PHONE_CERT_INFO" | awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { gsub(/[[:space:]]/, "", $2); print tolower($2); exit }')"
+          WEAR_CERT_SHA256="$(printf '%s\n' "$WEAR_CERT_INFO" | awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { gsub(/[[:space:]]/, "", $2); print tolower($2); exit }')"
+          if ! [[ "$PHONE_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Could not extract Phone APK Signer #1 certificate SHA-256 digest from apksigner output." >&2
+            exit 1
+          fi
+          if ! [[ "$WEAR_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Could not extract Wear OS APK Signer #1 certificate SHA-256 digest from apksigner output." >&2
+            exit 1
+          fi
+          if [ "$PHONE_CERT_SHA256" != "$WEAR_CERT_SHA256" ]; then
+            echo "ERROR: Phone and Wear OS APK signing certificates do not match: phone=${PHONE_CERT_SHA256}, wear=${WEAR_CERT_SHA256}." >&2
+            exit 1
+          fi
+          if [ "$PHONE_CERT_SHA256" != "$RELEASE_SIGNING_CERT_SHA256" ]; then
+            echo "ERROR: Release APK signing certificate SHA-256 mismatch: expected ${RELEASE_SIGNING_CERT_SHA256}, got ${PHONE_CERT_SHA256}." >&2
+            exit 1
+          fi
+          echo "Verified Phone and Wear OS APK signing certificate parity (${PHONE_CERT_SHA256})."
+
           if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
             sha256sum -c "$NATIVE_SYMBOLS_SHA256_FILENAME"
             NATIVE_SYMBOLS_SHA256="$(cut -d' ' -f1 < "$NATIVE_SYMBOLS_SHA256_FILENAME")"
@@ -601,6 +755,7 @@ jobs:
 
           {
             echo "version_code=${VERSION_CODE}"
+            echo "wear_version_code=${WEAR_VERSION_CODE}"
             echo "version_name=${VERSION_NAME}"
             echo "apk_filename=${APK_FILENAME}"
             echo "sha256_filename=${SHA256_FILENAME}"
@@ -655,17 +810,29 @@ jobs:
           done
 
           RELEASE_STATE="missing"
-          VIEW_ERR_FILE="$(mktemp)"
-          trap 'rm -f "$VIEW_ERR_FILE"' EXIT
+          RELEASES_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100")"
+          RELEASE_JSON="$(printf '%s' "$RELEASES_JSON" | jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first // empty')"
 
-          if VIEW_JSON=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2>"$VIEW_ERR_FILE"); then
-            IS_DRAFT="$(printf '%s' "$VIEW_JSON" | jq -r '.isDraft')"
+          if [ -n "$RELEASE_JSON" ]; then
+            IS_DRAFT="$(printf '%s' "$RELEASE_JSON" | jq -r '.draft')"
             ALL_ASSETS_MATCH="true"
             for f in "${EXPECTED_FILES[@]}"; do
               LOCAL_SIZE="$(stat -c '%s' "release-assets/${f}")"
-              REMOTE_SIZE="$(printf '%s' "$VIEW_JSON" | jq -r --arg name "$f" '[.assets[]? | select(.name == $name) | .size] | first // -1')"
+              LOCAL_SHA256="$(sha256sum "release-assets/${f}" | awk '{print tolower($1)}')"
+              EXPECTED_DIGEST="sha256:${LOCAL_SHA256}"
+              ASSET_JSON="$(printf '%s' "$RELEASE_JSON" | jq -c --arg name "$f" '[.assets[]? | select(.name == $name)] | first // empty')"
+              if [ -z "$ASSET_JSON" ]; then
+                echo "Release ${TAG} missing remote asset ${f}."
+                ALL_ASSETS_MATCH="false"
+                continue
+              fi
+              REMOTE_SIZE="$(printf '%s' "$ASSET_JSON" | jq -r '.size // -1')"
+              REMOTE_DIGEST="$(printf '%s' "$ASSET_JSON" | jq -r '.digest // ""')"
               if [ "$LOCAL_SIZE" -le 0 ] || [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
                 echo "Release ${TAG} asset mismatch for ${f}: local=${LOCAL_SIZE} bytes, remote=${REMOTE_SIZE} bytes."
+                ALL_ASSETS_MATCH="false"
+              elif [ -n "$REMOTE_DIGEST" ] && [ "${REMOTE_DIGEST,,}" != "$EXPECTED_DIGEST" ]; then
+                echo "Release ${TAG} asset digest mismatch for ${f}: local=${EXPECTED_DIGEST}, remote=${REMOTE_DIGEST}."
                 ALL_ASSETS_MATCH="false"
               fi
             done
@@ -683,17 +850,10 @@ jobs:
               RELEASE_STATE="partial_published"
               echo "Release ${TAG} is published but missing or mismatched expected assets; repairing uploads."
             fi
-          else
-            VIEW_ERR="$(cat "$VIEW_ERR_FILE")"
-            VIEW_ERR_LOWER="${VIEW_ERR,,}"
-            if [[ "$VIEW_ERR_LOWER" != *"not found"* && "$VIEW_ERR_LOWER" != *"404"* && "$VIEW_ERR_LOWER" != *"no release"* ]]; then
-              echo "Unexpected error querying release ${TAG}: ${VIEW_ERR}" >&2
-              exit 1
-            fi
           fi
 
           LATEST_TAG="$(
-            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | \
+            printf '%s' "$RELEASES_JSON" | \
               jq -r --arg current_tag "$TAG" \
                 '[.[][] | select(.draft == false and .tag_name != $current_tag and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
           )"
@@ -726,6 +886,7 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          WEAR_VERSION_CODE: ${{ steps.metadata.outputs.wear_version_code }}
           APK_FILENAME: ${{ steps.metadata.outputs.apk_filename }}
           SHA256_FILENAME: ${{ steps.metadata.outputs.sha256_filename }}
           APK_SHA256: ${{ steps.metadata.outputs.apk_sha256 }}
@@ -747,7 +908,7 @@ jobs:
               echo "**Instrumentation override:** this manual Publish ran and reported the instrumentation tests, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation gate."
             fi
             echo ""
-            echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device (for Wear OS watches, sideload \`${WEAR_APK_FILENAME}\` with \`adb install -r ${WEAR_APK_FILENAME}\`). Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
+            echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device (for Wear OS watches, sideload \`${WEAR_APK_FILENAME}\` with \`adb install -r ${WEAR_APK_FILENAME}\`). Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}; Wear OS versionCode ${WEAR_VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
             echo ""
             echo "**APK SHA-256:** \`${APK_SHA256}\`"
             echo "**Wear OS APK SHA-256:** \`${WEAR_APK_SHA256}\` (\`${WEAR_APK_FILENAME}\`)"
@@ -856,7 +1017,7 @@ jobs:
             exit 1
           fi
 
-          # Phase 2: Upload all expected assets with bounded retries and verify remote sizes.
+          # Phase 2: Upload all expected assets with bounded retries and verify remote sizes and SHA-256 digests.
           MAX_UPLOAD_ATTEMPTS=3
           UPLOAD_RETRY_BASE_SECONDS="${UPLOAD_RETRY_BASE_SECONDS:-5}"
           UPLOAD_OK="false"
@@ -877,16 +1038,39 @@ jobs:
             exit 1
           fi
 
-          REMOTE_ASSETS_JSON="$(gh release view "$RELEASE_TAG" --json assets)"
+          REMOTE_RELEASE_JSON="$(
+            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | \
+              jq -c --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | first // empty'
+          )"
+          if [ -z "$REMOTE_RELEASE_JSON" ]; then
+            echo "ERROR: Could not locate release ${RELEASE_TAG} via GitHub Releases REST API after upload." >&2
+            exit 1
+          fi
           for asset_path in "${ASSETS[@]}"; do
             asset_name="$(basename "$asset_path")"
             local_size="$(stat -c '%s' "$asset_path")"
-            remote_size="$(printf '%s' "$REMOTE_ASSETS_JSON" | jq -r --arg name "$asset_name" '[.assets[]? | select(.name == $name) | .size] | first // -1')"
+            local_sha256="$(sha256sum "$asset_path" | awk '{print tolower($1)}')"
+            expected_digest="sha256:${local_sha256}"
+            asset_json="$(printf '%s' "$REMOTE_RELEASE_JSON" | jq -c --arg name "$asset_name" '[.assets[]? | select(.name == $name)] | first // empty')"
+            if [ -z "$asset_json" ]; then
+              echo "ERROR: Remote asset verification failed for ${asset_name}: asset missing from release ${RELEASE_TAG}." >&2
+              exit 1
+            fi
+            remote_size="$(printf '%s' "$asset_json" | jq -r '.size // -1')"
+            remote_digest="$(printf '%s' "$asset_json" | jq -r '.digest // ""')"
             if [ "$local_size" -le 0 ] || [ "$remote_size" != "$local_size" ]; then
               echo "ERROR: Remote asset verification failed for ${asset_name}: local=${local_size} bytes, remote=${remote_size} bytes." >&2
               exit 1
             fi
-            echo "Verified remote asset ${asset_name} (${remote_size} bytes)."
+            if [ -n "$remote_digest" ]; then
+              if [ "${remote_digest,,}" != "$expected_digest" ]; then
+                echo "ERROR: Remote asset digest verification failed for ${asset_name}: local=${expected_digest}, remote=${remote_digest}." >&2
+                exit 1
+              fi
+              echo "Verified remote asset ${asset_name} (${remote_size} bytes, ${remote_digest})."
+            else
+              echo "Verified remote asset ${asset_name} (${remote_size} bytes; remote digest unavailable, fell back to byte size)."
+            fi
           done
 
           # Phase 3: Promote the draft release (or update --latest when repairing a partial release).

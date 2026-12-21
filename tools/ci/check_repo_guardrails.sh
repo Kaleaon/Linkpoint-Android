@@ -527,6 +527,7 @@ fi
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
@@ -1779,16 +1780,18 @@ required_verification_tasks = %w[
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
-  :app:lintRelease
-  :app:assembleDebugAndroidTest
-  :wear:testDebugUnitTest
+  resolveVerificationDependencies
+  :app:verifyDesignTokensParity
+  :app:checkDebugAarMetadata
+  :app:checkReleaseAarMetadata
+  :app:compileDebugUnitTestKotlin
+  :app:compileDebugAndroidTestKotlin
+  :app:compileReleaseKotlin
   :wear:checkDebugAarMetadata
   :wear:checkReleaseAarMetadata
-  :wear:lintDebug
-  :wear:lintRelease
-  :wear:assembleDebug
-  :wear:assembleRelease
-  :macrobenchmark:assembleBenchmark
+  :wear:compileDebugUnitTestKotlin
+  :wear:compileReleaseKotlin
+  :macrobenchmark:compileBenchmarkKotlin
 ]
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
@@ -2243,6 +2246,9 @@ else
         errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): gradle/actions/setup-gradle must set cache-read-only: true (got #{cache_ro.inspect})"
       end
     end
+    if uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")
+      errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): must not write GitHub Actions caches via #{uses} (use actions/cache/restore only)"
+    end
     has_upload = true if uses.start_with?("actions/upload-artifact@")
 
     step_refs_token = [step["run"], step["if"], with_cfg.values, step["env"].is_a?(Hash) ? step["env"].values : []]
@@ -2265,6 +2271,12 @@ else
   end
   unless has_upload
     errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/upload-artifact step"
+  end
+
+  write_cmds.each do |cmd|
+    unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
+      errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-configuration-cache"
+    end
   end
 
   required_verification_tasks.each do |task|

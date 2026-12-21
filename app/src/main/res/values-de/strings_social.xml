@@ -315,6 +315,7 @@
         <item quantity="other">%1$d Unterhaltungen</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Skriptmenü wartet auf Antwort</string>
+    <string name="notif_direct_reply_blocked_text">Antwort nicht gesendet — durch Privacy Shield oder RLVa blockiert.</string>
     <string name="notif_direct_reply_disconnected_action">Erneut verbinden</string>
     <string name="notif_direct_reply_disconnected_text">Antwortet nicht gesendet — getrennt; Tippen Sie auf Wiederverbindung.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -661,6 +662,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Set teleportieren</string>
     <string name="social_contact_sets_title">Kontakt-Sets</string>
+    <string name="social_contacts_delete_cd">Kontakt %1$s löschen</string>
     <string name="social_contacts_empty_hint">Speichere Freunde aus dem Tab Personen, um sie hier zu behalten.</string>
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>
