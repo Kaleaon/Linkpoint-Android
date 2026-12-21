@@ -27,12 +27,25 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -369,5 +383,212 @@ class RecentPeopleScreenRobolectricTest {
             tags.addAll(collectTestTags(child))
         }
         return tags
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+@LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+class RecentPeopleLifecycleRobolectricTest {
+
+    private val kiraId = UUID.fromString("00000000-0000-0000-0000-000000000101")
+    private val daxId = UUID.fromString("00000000-0000-0000-0000-000000000102")
+    private val soraId = UUID.fromString("00000000-0000-0000-0000-000000000103")
+
+    @Test
+    fun logoutClearsInMemoryRecentPeopleWithoutErasingPersistedStorage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val agniScope = host.activeAccountKey()
+        val persisted = listOf(
+            RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 10_000L),
+        )
+        host.prefs.saveRecentPeople(agniScope, persisted)
+        host.reloadRecentPeople()
+        assertEquals(listOf(kiraId), host.session.recentPeople.value.map { it.id })
+
+        host.logout()
+
+        assertTrue(
+            "logout() must clear in-memory session.recentPeople via clearAccountScopedState()",
+            host.session.recentPeople.value.isEmpty(),
+        )
+        assertEquals(
+            "logout() must preserve persisted recent_people_v1_ storage on disk",
+            listOf(kiraId),
+            host.prefs.loadRecentPeople(agniScope).map { it.id },
+        )
+    }
+
+    @Test
+    fun switchingGridAndEnteringOfflineWorldClearRecentPeopleWithoutCrossGridLeak() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val osgridScope = host.prefs.canonicalAccountScope(Grid.OSGRID.key, "Alice Resident")
+
+        host.prefs.saveRecentPeople(
+            agniScope,
+            listOf(RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 10_000L)),
+        )
+        host.prefs.saveRecentPeople(
+            osgridScope,
+            listOf(RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, 20_000L)),
+        )
+        host.reloadRecentPeople()
+        assertEquals(listOf(kiraId), host.session.recentPeople.value.map { it.id })
+
+        // Switching to OSgrid clears Agni residents from memory and does not overwrite OSgrid storage
+        host.selectActiveGrid(Grid.OSGRID.key)
+        awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.OSGRID))
+
+        assertTrue(host.session.recentPeople.value.isEmpty())
+        assertEquals(listOf(kiraId), host.prefs.loadRecentPeople(agniScope).map { it.id })
+        assertEquals(listOf(daxId), host.prefs.loadRecentPeople(osgridScope).map { it.id })
+
+        // Entering an offline LINKPOINT_WORLD clears prior-grid residents without erasing stored history
+        host.session.hydrateRecentPeople(
+            listOf(RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 30_000L)),
+        )
+        assertEquals(listOf(kiraId), host.session.recentPeople.value.map { it.id })
+
+        val offlineWorld = Grid.MY_WORLD
+        host.enterWorld(offlineWorld, "Explorer")
+        awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(offlineWorld))
+
+        assertTrue(
+            "enterWorld() must clear prior-grid residents from session.recentPeople",
+            host.session.recentPeople.value.isEmpty(),
+        )
+        assertEquals(listOf(kiraId), host.prefs.loadRecentPeople(agniScope).map { it.id })
+        assertEquals(listOf(daxId), host.prefs.loadRecentPeople(osgridScope).map { it.id })
+        host.leaveWorld()
+    }
+
+    @Test
+    fun activeGridAndAllGridCacheClearsEmptyRecentPeopleMemoryAndStorage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        host.selectActiveGrid(Grid.AGNI.key)
+        awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val osgridScope = host.prefs.canonicalAccountScope(Grid.OSGRID.key, "Alice Resident")
+        host.prefs.saveRecentPeople(
+            agniScope,
+            listOf(RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 10_000L)),
+        )
+        host.prefs.saveRecentPeople(
+            osgridScope,
+            listOf(RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, 20_000L)),
+        )
+        host.reloadRecentPeople()
+        assertEquals(listOf(kiraId), host.session.recentPeople.value.map { it.id })
+
+        // Clear active grid (Agni) cache only
+        host.clearAllCaches()
+        awaitCacheOperationNotRunning(host)
+
+        assertTrue(host.session.recentPeople.value.isEmpty())
+        assertTrue(host.prefs.loadRecentPeople(agniScope).isEmpty())
+        assertEquals(
+            "Clearing active grid cache must not touch another grid's persisted recentPeople",
+            listOf(daxId),
+            host.prefs.loadRecentPeople(osgridScope).map { it.id },
+        )
+
+        // Clear ALL grid caches
+        host.session.hydrateRecentPeople(
+            listOf(RecentPerson(soraId, "Sora Lin", RecentInteractionSource.NEARBY, 30_000L)),
+        )
+        host.clearAllGridCaches()
+        awaitCacheOperationNotRunning(host)
+
+        assertTrue(host.session.recentPeople.value.isEmpty())
+        assertTrue(host.prefs.loadRecentPeople(osgridScope).isEmpty())
+    }
+
+    @Test
+    fun removeSavedAccountClearsActiveRecentPeopleMemoryAndStorage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val profile = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident")
+        val _ = host.prefs.upsertSavedAccount(profile)
+        val agniScope = host.activeAccountKey()
+
+        host.prefs.saveRecentPeople(
+            agniScope,
+            listOf(RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 10_000L)),
+        )
+        host.reloadRecentPeople()
+        assertEquals(listOf(kiraId), host.session.recentPeople.value.map { it.id })
+
+        host.removeSavedAccount(profile)
+
+        assertTrue(host.session.recentPeople.value.isEmpty())
+        assertTrue(host.prefs.loadRecentPeople(agniScope).isEmpty())
+    }
+
+    @Test
+    fun disconnectedAndUnboundEmissionsDoNotPersistAcrossGrids() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val osgridScope = host.prefs.canonicalAccountScope(Grid.OSGRID.key, "Alice Resident")
+        host.prefs.clearRecentPeople(agniScope)
+        host.prefs.clearRecentPeople(osgridScope)
+
+        // Unbind and switch to OSgrid while disconnected
+        host.logout()
+        host.selectActiveGrid(Grid.OSGRID.key)
+        awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.OSGRID))
+
+        // While disconnected/unbound, recentPeople emissions must NOT write into OSgrid's recent_people_v1_ key
+        assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)
+        host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 40_000L),
+            ),
+        )
+        assertTrue(
+            "Disconnected/unbound emissions must not persist to OSgrid storage",
+            host.prefs.loadRecentPeople(osgridScope).isEmpty(),
+        )
+    }
+
+    private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
+        val done = CompletableDeferred<Unit>()
+        val _ = CoroutineScope(Dispatchers.IO).launch {
+            host.awaitGridCacheIdle()
+            done.complete(Unit)
+        }
+        runBlocking { withTimeout(10_000L) { done.await() } }
+    }
+
+    private fun awaitActiveGridCacheKey(host: ViewerHost, expectedScope: String) {
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.activeGridCacheKey.first { it == expectedScope }
+            }
+        }
+        awaitGridCacheIdleBlocking(host)
+    }
+
+    private fun awaitCacheOperationNotRunning(host: ViewerHost) {
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+        }
     }
 }

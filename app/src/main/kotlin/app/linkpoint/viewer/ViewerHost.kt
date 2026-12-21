@@ -2264,6 +2264,7 @@ class ViewerHost(
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
+    private var recentPeopleBoundAccountScope: String? = null
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
     private var batchTeleportJob: Job? = null
@@ -6825,6 +6826,12 @@ class ViewerHost(
         outfitTagsByFolder.value = emptyMap()
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
+        synchronized(recentPeoplePersistenceLock) {
+            recentPeopleBoundAccountScope = null
+            lastPersistedRecentAccountScope = null
+            lastPersistedRecentPeople = null
+        }
+        session.clearRecentPeople()
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
@@ -7159,6 +7166,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
+                clearInMemoryRecentPeopleForPurgedStorage()
                 val _ = appSearchIndexManager.clearGrid(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
                 lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
@@ -7192,6 +7200,7 @@ class ViewerHost(
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
+                        clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
                         recentTeleportLocations.value = emptyList()
@@ -12931,6 +12940,7 @@ class ViewerHost(
     private fun hydrateRecentPeopleForAccount(accountScope: String) {
         val loaded = prefs.loadRecentPeople(accountScope)
         synchronized(recentPeoplePersistenceLock) {
+            recentPeopleBoundAccountScope = accountScope
             lastPersistedRecentAccountScope = accountScope
             lastPersistedRecentPeople = loaded
         }
@@ -12941,8 +12951,13 @@ class ViewerHost(
         accountScope: String,
         entries: List<app.linkpoint.core.RecentPerson>,
     ) {
+        if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) {
+            return
+        }
         val shouldPersist = synchronized(recentPeoplePersistenceLock) {
-            if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
+            if (recentPeopleBoundAccountScope != accountScope) {
+                false
+            } else if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
                 false
             } else {
                 lastPersistedRecentAccountScope = accountScope
@@ -12955,12 +12970,31 @@ class ViewerHost(
         }
     }
 
+    private fun clearInMemoryRecentPeopleForPurgedStorage() {
+        synchronized(recentPeoplePersistenceLock) {
+            val boundScope = recentPeopleBoundAccountScope
+            if (boundScope != null) {
+                lastPersistedRecentAccountScope = boundScope
+                lastPersistedRecentPeople = emptyList()
+            } else {
+                lastPersistedRecentAccountScope = null
+                lastPersistedRecentPeople = null
+            }
+        }
+        session.clearRecentPeople()
+    }
+
     /** Clears all recently encountered residents from both session state and per-account storage. */
     fun clearRecentPeople() {
         val accountScope = activeAccountKey()
         synchronized(recentPeoplePersistenceLock) {
-            lastPersistedRecentAccountScope = accountScope
-            lastPersistedRecentPeople = emptyList()
+            if (recentPeopleBoundAccountScope == accountScope) {
+                lastPersistedRecentAccountScope = accountScope
+                lastPersistedRecentPeople = emptyList()
+            } else {
+                lastPersistedRecentAccountScope = null
+                lastPersistedRecentPeople = null
+            }
         }
         session.clearRecentPeople()
         prefs.clearRecentPeople(accountScope)
@@ -13890,6 +13924,7 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
+        prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
@@ -13900,6 +13935,7 @@ class ViewerHost(
             clearConnectedOutboxUiState()
             contactSetState.value = ContactSetState.EMPTY
             avatarMarkColors.value = emptyMap()
+            clearInMemoryRecentPeopleForPurgedStorage()
             aoProfile.value = AoProfile()
             synchronized(aoLock) {
                 aoController.reset()
