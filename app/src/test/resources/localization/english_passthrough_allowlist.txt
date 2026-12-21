@@ -1141,6 +1141,7 @@ string:world_world_performance_vram_mb_sync_csm_ibl
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint
+string:settings_graphics_xr_runtime_android_xr
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 [values-ja]
@@ -1148,6 +1149,7 @@ string:world_world_performance_pacing_percentiles_jank
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im
 string:social_recent_source_im
 string:world_chat_channel_label
@@ -1156,12 +1158,15 @@ string:world_chat_channel_label
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im
 string:social_recent_source_im
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 [values-zh-rCN]
 
+string:settings_graphics_xr_runtime_android_xr
 string:world_world_performance_memory_gpu_pss
 [values-ar]
+string:settings_graphics_xr_runtime_android_xr
 string:world_world_performance_memory_gpu_pss
