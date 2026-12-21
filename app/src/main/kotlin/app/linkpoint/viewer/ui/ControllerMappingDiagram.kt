@@ -172,13 +172,14 @@ internal object ControllerMappingAccessibility {
     fun hotspotContentDescription(
         spec: GamepadButtonSpec,
         boundAction: WorldAction?,
+        localizedFullName: String = spec.fullName,
     ): String {
         val shortAction = ControllerMappingLabels.shortActionLabel(boundAction)
         val visibleLabel = "${spec.shortGlyph} $shortAction"
         val fullAction = boundAction?.label
         val details = buildList {
-            if (!spec.fullName.equals(spec.shortGlyph, ignoreCase = true)) {
-                add(spec.fullName)
+            if (!localizedFullName.equals(spec.shortGlyph, ignoreCase = true)) {
+                add(localizedFullName)
             }
             if (fullAction != null && !fullAction.equals(shortAction, ignoreCase = true)) {
                 add(fullAction)
@@ -203,11 +204,12 @@ internal object ControllerMappingAccessibility {
     fun pickerChipContentDescription(
         spec: GamepadButtonSpec,
         owner: WorldAction?,
+        localizedFullName: String = spec.fullName,
     ): String {
-        val prefix = if (spec.fullName.equals(spec.shortGlyph, ignoreCase = true)) {
+        val prefix = if (localizedFullName.equals(spec.shortGlyph, ignoreCase = true)) {
             spec.shortGlyph
         } else {
-            "${spec.shortGlyph}, ${spec.fullName}"
+            "${spec.shortGlyph}, $localizedFullName"
         }
         return if (owner != null) {
             "$prefix (currently ${owner.label})"
@@ -672,10 +674,15 @@ private fun ShoulderButtonHotspot(
                 onClick()
             }
             .let { mod ->
-                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                val localizedFullName = stringResource(spec.fullNameRes)
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
                 mod.clearAndSetSemantics {
                     role = Role.Button
-                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
+                        spec,
+                        boundAction,
+                        localizedFullName,
+                    )
                     stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
                         pressed = pressed,
                         selected = selected,
@@ -931,10 +938,15 @@ private fun PadNodeButton(
                 onClick()
             }
             .let { mod ->
-                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                val localizedFullName = stringResource(spec.fullNameRes)
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
                 mod.clearAndSetSemantics {
                     role = Role.Button
-                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
+                        spec,
+                        boundAction,
+                        localizedFullName,
+                    )
                     stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
                         pressed = pressed,
                         selected = selected,
@@ -1085,10 +1097,10 @@ fun AssignGamepadButtonDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.settings_controller_mapping_dia_bind, buttonSpec.fullName),
+        title = stringResource(R.string.settings_controller_mapping_dia_bind, stringResource(buttonSpec.fullNameRes)),
         subtitle = stringResource(
             R.string.settings_controller_mapping_dia_sl_default_current,
-            buttonSpec.secondLifeHint,
+            stringResource(buttonSpec.secondLifeHintRes),
             currentAction?.let { stringResource(it.labelRes) }
                 ?: stringResource(R.string.settings_controller_mapping_unbound),
         ),
@@ -1256,6 +1268,7 @@ fun VisualGamepadButtonPickerGrid(
                 for (code in rowCodes) {
                     val spec = GamepadButtonCatalog.byKeyCode(code) ?: continue
                     val owner = config.actionForGamepadButton(code)
+                    val localizedFullName = stringResource(spec.fullNameRes)
                     val isCurrent = currentCode == code
                     val isPressed = code in pressedButtons
                     ThemedHudChip(
@@ -1275,7 +1288,11 @@ fun VisualGamepadButtonPickerGrid(
                             .defaultMinSize(minHeight = 48.dp)
                             .onFocusChanged { onButtonFocusChanged?.invoke(code, it.isFocused) }
                             .semantics {
-                                contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)
+                                contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(
+                                    spec,
+                                    owner,
+                                    localizedFullName,
+                                )
                             }
                             .testTag("visual_pick_pad_$code"),
                     )
