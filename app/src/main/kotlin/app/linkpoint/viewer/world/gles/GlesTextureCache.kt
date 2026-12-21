@@ -298,6 +298,7 @@ internal class GlesTextureCache(
     private val uploadWithColorSpaceOverride: ((UUID, TextureData, TextureColorSpace, Boolean) -> GlesTexture)? = null,
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
+    private val allowGpuMipmapGeneration: Boolean = true,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -846,7 +847,7 @@ internal class GlesTextureCache(
         val uploadH = clamped.height
         val base = clamped.rgba
         val pot = isPowerOfTwo(uploadW) && isPowerOfTwo(uploadH)
-        val canMipmap = (isEs3 || pot) && uploadW > 1 && uploadH > 1
+        val canMipmap = allowGpuMipmapGeneration && (isEs3 || pot) && uploadW > 1 && uploadH > 1
         val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
         val useRgb565 = shouldUseCompactRgb565(d, allowCompactRgb565) && base.size == uploadW * uploadH * 4
         val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !useRgb565
