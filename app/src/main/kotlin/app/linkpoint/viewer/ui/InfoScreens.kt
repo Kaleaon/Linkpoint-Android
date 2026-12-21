@@ -4701,7 +4701,7 @@ internal fun FolderRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
             isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
@@ -4856,7 +4856,7 @@ internal fun ItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                            containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
                             borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
@@ -4879,7 +4879,7 @@ internal fun ItemRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
             isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
@@ -6053,7 +6053,7 @@ private fun InventoryActionSheetWornBadge(layerLabel: String) {
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = LocalLinkpointLook.current.badgeShape,
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
         modifier = Modifier
             .padding(top = 6.dp)
@@ -6603,7 +6603,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isAttachedItem) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -6848,7 +6848,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isActiveGesture) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
