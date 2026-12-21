@@ -16,6 +16,15 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.ExtendedMeshFlags
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.PARAMS_LIGHT
+import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
+import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
+import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
+import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.renderMaterialPayload
 import app.linkpoint.core.terrain.BitWriter
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
@@ -50,6 +59,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -324,20 +334,59 @@ class LocalGridServer(
     fun importOar(input: InputStream): OarImportResult {
         val result = LocalGridOarCodec.importOar(input)
         if (result.prims.isNotEmpty()) {
-            val newColliders = result.prims.map {
-                LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
-            }
-            sceneObjects.clear()
-            sceneObjects.addAll(result.prims)
-            sceneColliders = newColliders
-            val peers = peerByAgent.values.toList()
-            for (peer in peers) {
-                for (prim in result.prims) {
-                    send(peer, primitiveUpdate(prim))
-                }
-            }
+            replaceSceneObjects(result.prims)
         }
         return result
+    }
+
+    /** Exports the local region's current scene prims into a versioned `.pfs` ZIP package. */
+    fun exportPfs(
+        output: OutputStream,
+        projectName: String = REGION_NAME,
+        pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
+        assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+    ): PfsExportResult = PrimforgeProjectCodec.write(
+        project = PrimforgeProject(
+            manifest = PfsManifest(projectName = projectName),
+            regionName = REGION_NAME,
+            prims = sceneObjects.toList(),
+            pbrMaterials = pbrMaterials,
+            assets = assets,
+        ),
+        output = output,
+    )
+
+    /** Imports scene prims from a versioned `.pfs` ZIP package and broadcasts them to connected peers. */
+    fun importPfs(
+        input: InputStream,
+        limits: PfsReadLimits = PfsReadLimits(),
+        migrations: List<PfsSchemaMigration> = PrimforgeProjectCodec.DEFAULT_MIGRATIONS,
+    ): PfsImportResult {
+        val result = PrimforgeProjectCodec.read(
+            input = input,
+            limits = limits,
+            migrations = migrations,
+        )
+        if (result.project.prims.isNotEmpty()) {
+            replaceSceneObjects(result.project.prims)
+        }
+        return result
+    }
+
+    /** Replaces the local region's scene prims and broadcasts updated `ObjectUpdate` packets to peers. */
+    fun replaceSceneObjects(prims: List<LocalScenePrim>) {
+        val newColliders = prims.map {
+            LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
+        }
+        sceneObjects.clear()
+        sceneObjects.addAll(prims)
+        sceneColliders = newColliders
+        val peers = peerByAgent.values.toList()
+        for (peer in peers) {
+            for (prim in prims) {
+                send(peer, primitiveUpdate(prim))
+            }
+        }
     }
 
     private fun loadAccounts() {
@@ -1515,22 +1564,7 @@ class LocalGridServer(
         }
     }
 
-    private fun primitiveUpdate(obj: LocalScenePrim): Outgoing {
-        val q = intArrayOf(0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-        val body = WireWriter().u64(0).u16(0).u8(1)
-            .u32(obj.localId).u8(0).uuid(UUID(0x1234, obj.localId)).u32(0).u8(9).u8(0).u8(0)
-            .vec3(obj.sx, obj.sy, obj.sz)
-            .bin1(WireWriter().vec3(obj.x, obj.y, obj.z).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).toByteArray())
-            .u32(0).u32(0).u8(16).u8(1).u16(q[0]).u16(q[1])
-            .u8(q[2]).u8(q[3])
-        for (i in 4..12) body.u8(q[i])
-        body.u16(q[13]).u16(q[14]).u16(q[15])
-        body.bin2(ByteArray(0)).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
-            .str1("").bytes(ByteArray(4)).str1("").bin1(ByteArray(0)).bin1(byteArrayOf(0))
-            .uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0)
-            .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
-        return Outgoing(Msg.ObjectUpdate, body.toByteArray(), false)
-    }
+    internal fun primitiveUpdate(obj: LocalScenePrim): Outgoing = encodePrimitiveUpdate(obj)
 
     private fun avatarUpdate(peer: Peer, state: LocalSimPhysics.AvatarPhysicsState): Outgoing {
         val qz = sin(Messages.wrapAngle(state.yaw) / 2f)
@@ -2161,5 +2195,109 @@ class LocalGridServer(
             z = SPAWN_Z,
             supportHeight = TERRAIN_HEIGHT,
         )
+
+        private const val CUT_STEP = 0.00002f
+
+        internal fun encodePrimitiveUpdate(obj: LocalScenePrim): Outgoing {
+            val p = obj.params
+            val rot = obj.rotation.toPackedXyz()
+            val pathBegin = (p.pathBegin / CUT_STEP).roundToInt().coerceIn(0, 50_000)
+            val pathEnd = (50_000 - (p.pathEnd / CUT_STEP).roundToInt()).coerceIn(0, 50_000)
+            val pathScaleX = (200 - (p.pathScaleX * 100f).roundToInt()).coerceIn(0, 255)
+            val pathScaleY = (200 - (p.pathScaleY * 100f).roundToInt()).coerceIn(0, 255)
+            fun s8(v: Float): Int = (v * 100f).roundToInt().coerceIn(-128, 127) and 0xFF
+            val revolutions = ((p.revolutions - 1f) / 0.015f).roundToInt().coerceIn(0, 255)
+            val profileBegin = (p.profileBegin / CUT_STEP).roundToInt().coerceIn(0, 50_000)
+            val profileEnd = (50_000 - (p.profileEnd / CUT_STEP).roundToInt()).coerceIn(0, 50_000)
+            val profileHollow = (p.profileHollow / CUT_STEP).roundToInt().coerceIn(0, 50_000)
+
+            val motion = WireWriter()
+                .vec3(obj.x, obj.y, obj.z)
+                .vec3(0f, 0f, 0f)
+                .vec3(0f, 0f, 0f)
+                .vec3(rot.x, rot.y, rot.z)
+                .vec3(0f, 0f, 0f)
+                .toByteArray()
+
+            val teBytes = obj.textures?.serialize() ?: ByteArray(0)
+            val taBytes = obj.textureAnim?.let(::encodeTextureAnim) ?: ByteArray(0)
+            val extraBytes = encodeExtraParams(obj)
+            val textRgba = byteArrayOf(
+                ((obj.textColor ushr 16) and 0xFF).toByte(),
+                ((obj.textColor ushr 8) and 0xFF).toByte(),
+                (obj.textColor and 0xFF).toByte(),
+                ((obj.textColor ushr 24) and 0xFF).toByte(),
+            )
+
+            val body = WireWriter().u64(0).u16(0).u8(1)
+                .u32(obj.localId).u8(0).uuid(obj.fullId).u32(0)
+                .u8(obj.pcode and 0xFF).u8(0).u8(obj.clickAction and 0xFF)
+                .vec3(obj.sx, obj.sy, obj.sz)
+                .bin1(motion)
+                .u32(obj.parentId).u32(obj.updateFlags)
+                .u8(p.pathCurve and 0xFF).u8(p.profileCurve and 0xFF)
+                .u16(pathBegin).u16(pathEnd)
+                .u8(pathScaleX).u8(pathScaleY)
+                .u8(s8(p.shearX)).u8(s8(p.shearY))
+                .u8(s8(p.twist)).u8(s8(p.twistBegin))
+                .u8(s8(p.radiusOffset))
+                .u8(s8(p.taperX)).u8(s8(p.taperY))
+                .u8(revolutions).u8(s8(p.skew))
+                .u16(profileBegin).u16(profileEnd).u16(profileHollow)
+                .bin2(teBytes)
+                .bin1(taBytes)
+                .bin2(ByteArray(0)).bin2(ByteArray(0))
+                .str1(obj.text.orEmpty()).bytes(textRgba).str1("")
+                .bin1(ByteArray(0))
+                .bin1(extraBytes)
+                .uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0)
+                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            return Outgoing(Msg.ObjectUpdate, body.toByteArray(), false)
+        }
+
+        private fun encodeTextureAnim(anim: TextureAnimParams): ByteArray = WireWriter()
+            .u8(anim.mode and 0xFF)
+            .u8(if (anim.face == TextureAnimParams.ALL_SIDES) 0xFF else anim.face and 0xFF)
+            .u8(anim.sizeX and 0xFF)
+            .u8(anim.sizeY and 0xFF)
+            .f32(anim.start)
+            .f32(anim.length)
+            .f32(anim.rate)
+            .toByteArray()
+
+        private fun encodeExtraParams(obj: LocalScenePrim): ByteArray {
+            val blocks = ArrayList<Pair<Int, ByteArray>>()
+            obj.flexible?.let { blocks += FlexibleParams.EXTRA_PARAM_FLEXIBLE to it.encode() }
+            obj.light?.let { blocks += PARAMS_LIGHT to it.encode() }
+            obj.lightImage?.let { blocks += PARAMS_LIGHT_IMAGE to it.encode() }
+            obj.sculpt?.let { sculpt ->
+                val payload = WireWriter().uuid(sculpt.assetId).u8(sculpt.type and 0xFF).toByteArray()
+                blocks += 0x30 to payload
+            }
+            if (obj.isAnimesh) {
+                blocks += ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH to
+                    WireWriter().u32(ExtendedMeshFlags.FLAG_ANIMESH).toByteArray()
+            }
+            if (obj.materialIds.isNotEmpty() && obj.materialIds.size <= 255) {
+                blocks += PARAMS_RENDER_MATERIAL to renderMaterialPayload(obj.materialIds)
+            }
+            obj.reflectionProbe?.let { blocks += PARAMS_REFLECTION_PROBE to it.encode() }
+            if (blocks.isEmpty()) return byteArrayOf(0)
+
+            val fitting = ArrayList<Pair<Int, ByteArray>>(blocks.size)
+            var byteBudget = 1 // leading u8 count
+            for (block in blocks) {
+                val needed = 2 + 4 + block.second.size
+                if (byteBudget + needed <= 255) {
+                    fitting += block
+                    byteBudget += needed
+                }
+            }
+            val writer = WireWriter().u8(fitting.size)
+            for ((type, payload) in fitting) {
+                writer.u16(type).u32(payload.size.toLong()).bytes(payload)
+            }
+            return writer.toByteArray()
+        }
     }
 }
