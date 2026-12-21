@@ -408,6 +408,7 @@ string:world_phototools_dof_mode_auto
 string:world_phototools_saturation_label
 string:world_places_tab_destinations
 string:world_quick_prefs_joystick_horizontal_section
+string:world_quick_prefs_sky_preset_portrait
 string:world_sound_explorer_category_avatar
 string:world_sound_explorer_filter_avatars
 string:world_sound_media_kind_audio
@@ -464,6 +465,8 @@ string:enum_wearable_type_tattoo
 string:frame_rate_cap_auto
 string:group_member_status_unknown
 string:inventory_properties_sale_original
+string:inventory_share_friend_status_offline
+string:inventory_share_friend_status_online
 string:login_disconnect_chat_tab_im
 string:media_action_pause
 string:more_outfits_short
@@ -546,6 +549,7 @@ string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
 string:world_poser_publish_hand_pose_peace
 string:world_quick_prefs_joystick_horizontal_section
+string:world_quick_prefs_sky_preset_region
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
 string:world_tools_poser
@@ -578,6 +582,8 @@ string:enum_thumbstick_placement_auto_hide_short_label
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown
+string:inventory_share_friend_status_offline
+string:inventory_share_friend_status_online
 string:login_disconnect_chat_tab_im
 string:notecard_asset_type_script
 string:offline_grid_password
@@ -668,6 +674,7 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
+string:world_chat_channel_label
 [values-ko]
 
 string:diagnostics_sim_fps_label

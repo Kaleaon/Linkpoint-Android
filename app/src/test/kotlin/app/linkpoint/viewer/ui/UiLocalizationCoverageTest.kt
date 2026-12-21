@@ -660,6 +660,7 @@ class UiLocalizationCoverageTest {
                 inStr -> {
                     when {
                         src[i] == '\\' -> i += 2
+
                         src[i] == '"' -> {
                             inStr = false
                             i++

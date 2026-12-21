@@ -75,9 +75,9 @@ import java.util.UUID
 fun WorldGesturesSheet(
     host: ViewerHost,
     onOpenManager: () -> Unit,
+    modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -143,6 +143,7 @@ fun WorldGesturesSheet(
 internal fun WorldGesturesSheetContent(
     activeGestures: List<ActiveGesture>,
     inventoryGestures: List<InventoryItem>,
+    modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
     actionError: String? = null,
     onDismissActionError: () -> Unit = {},
@@ -153,7 +154,6 @@ internal fun WorldGesturesSheetContent(
     onOpenManager: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val activeIds = remember(activeGestures) { activeGestures.map { it.itemId }.toSet() }
 
