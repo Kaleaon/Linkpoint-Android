@@ -336,11 +336,14 @@ class EventQueue(
                         continue
                     }
 
-                    !r.ok -> throw HttpStatusException(
-                        r.status,
-                        "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
-                            sanitizedErrorBodySuffix(r.body),
-                    )
+                    !r.ok -> {
+                        onPollElapsed(elapsedMs, r.status)
+                        throw HttpStatusException(
+                            r.status,
+                            "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
+                                sanitizedErrorBodySuffix(r.body),
+                        )
+                    }
                 }
                 recordPollElapsed(elapsedMs)
                 onPollElapsed(elapsedMs, r.status)

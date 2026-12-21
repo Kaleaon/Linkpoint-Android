@@ -222,17 +222,29 @@ class GlobAndClassificationTest(unittest.TestCase):
         self.assertTrue(allowlist_result["automerge_eligible"])
 
     def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
-        tracked_output = subprocess.check_output(
-            ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+        tracked_raw = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
             cwd=REPO_ROOT,
             text=True,
         )
-        gradle_scripts = [line.strip() for line in tracked_output.splitlines() if line.strip()]
-        self.assertIn("gradle/signing.gradle.kts", gradle_scripts)
+        tracked_gradle_scripts = sorted(
+            {
+                sp.normalize_repo_path(entry)
+                for entry in tracked_raw.split("\0")
+                if entry.strip()
+                and sp.normalize_repo_path(entry).endswith((".gradle", ".gradle.kts"))
+            }
+        )
+        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
 
         policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
-        for path in gradle_scripts:
+        security_patterns = policy["security"]
+        for path in tracked_gradle_scripts:
             with self.subTest(gradle_script=path):
+                self.assertTrue(
+                    any(sp.path_matches_pattern(path, pattern) for pattern in security_patterns),
+                    f"Expected tracked Gradle script {path!r} to match categories.security.paths",
+                )
                 result = sp.classify_sensitive_paths([path], policy=policy)
                 self.assertTrue(result["sensitive"])
                 self.assertEqual(result["sensitive_categories"], ["security"])

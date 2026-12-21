@@ -18,6 +18,8 @@ import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * Shared Filament GPU GGX cubemap roughness prefilter pass backed by `materials/probe_ggx_prefilter.mat`.
@@ -56,10 +58,12 @@ internal class CubemapGgxPrefilterPass(
         var activeLevel: Int = -1,
         var activeLevelTargets: Array<RenderTarget?>? = null,
         var renderSubmitted: Boolean = false,
+        var finished: Boolean = false,
     )
 
     private var resources: PrefilterResources? = null
     private var initFailed: Boolean = false
+    private val activeSessions: MutableSet<PrefilterSession> = Collections.newSetFromMap(IdentityHashMap())
 
     /** True when the prefilter material is loaded and fullscreen-pass initialization has not failed. */
     val isAvailable: Boolean
@@ -341,7 +345,7 @@ internal class CubemapGgxPrefilterPass(
                 materialInstance = mi,
                 size = size,
                 levels = levels,
-            )
+            ).also { activeSessions.add(it) }
         } catch (_: Exception) {
             engine.destroyMaterialInstance(mi)
             destroyTextureImmediately(destCubemap)
@@ -396,6 +400,7 @@ internal class CubemapGgxPrefilterPass(
         session: PrefilterSession,
         level: Int,
     ): Boolean {
+        if (session.finished) return false
         val res = resources ?: return false
         val rm = engine.renderableManager
         val renderableInstance = rm.getInstance(res.quadEntity)
@@ -430,8 +435,29 @@ internal class CubemapGgxPrefilterPass(
 
     /** Destroy the session's [MaterialInstance] and any remaining per-level [RenderTarget]s. */
     fun finishSession(session: PrefilterSession) {
+        if (session.finished) return
+        session.finished = true
+        activeSessions.remove(session)
         destroySessionLevelTargets(session)
-        engine.destroyMaterialInstance(session.materialInstance)
+        if (safeMaterialNativeObject(session.materialInstance) != 0L) {
+            engine.destroyMaterialInstance(session.materialInstance)
+        }
+    }
+
+    /**
+     * Finish any active [PrefilterSession]s and destroy [PrefilterResources] (including `quadEntity`
+     * which holds `probe_ggx_prefilter.defaultInstance`) so [Materials] can safely unload
+     * `probe_ggx_prefilter` on a runtime tier downgrade. Resources are lazily recreated on the next
+     * prefilter pass after a tier upgrade reattaches the material.
+     */
+    fun releaseResources() {
+        if (activeSessions.isNotEmpty()) {
+            val snapshot = ArrayList(activeSessions)
+            for (session in snapshot) {
+                finishSession(session)
+            }
+        }
+        destroy()
     }
 
     /** Destroy the shared fullscreen-triangle resources. Call on the Filament render thread during teardown. */

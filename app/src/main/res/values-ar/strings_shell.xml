@@ -1529,6 +1529,8 @@
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
+    <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
+    <string name="shell_side_pane_show">إظهار اللوحة الجانبية</string>
     <string name="shell_skin_switch_metro_off">إيقاف</string>
     <string name="shell_skin_switch_metro_on">تشغيل</string>
     <string name="shell_skin_switch_off">إيقاف</string>

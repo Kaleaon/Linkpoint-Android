@@ -826,6 +826,7 @@
     <string name="social_people_detail_section_moderation">관리</string>
     <string name="social_people_detail_section_social">소셜</string>
     <string name="social_people_detail_section_utilities">도구</string>
+    <string name="social_people_follow">팔로우</string>
     <string name="social_people_friends_list_empty">그리드에서 친구 목록을 보내지 않았습니다.</string>
     <string name="social_people_friends_offline_empty">오프라인 친구가 없습니다.</string>
     <string name="social_people_friends_online_empty">현재 온라인인 친구가 없습니다.</string>
@@ -877,6 +878,7 @@
     <string name="social_people_save_contact">자주 묻는 질문</string>
     <string name="social_people_saved_contact">팟캐스트</string>
     <string name="social_people_see_online">사이트 맵</string>
+    <string name="social_people_status_unknown">상태 알 수 없음</string>
     <string name="social_people_stop">중지</string>
     <string name="social_people_tap_radar_teleport">레이더 탭: 텔레포트</string>
     <string name="social_people_tap_radar_walk_to">레이더 탭: 걸어가기</string>
@@ -955,6 +957,7 @@
     <string name="social_profile_card_groups">그룹</string>
     <string name="social_profile_card_rezzed">가입일</string>
     <string name="social_profile_card_second_life">세컨드 라이프</string>
+    <string name="social_profile_classified_ad_default_title">분류 광고</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 자동 갱신"</string>
     <string name="social_profile_classified_details">분류 광고 세부 정보</string>
     <string name="social_profile_classified_err_invalid_fee">L$ 0 이상의 정수 등록 수수료를 입력하세요.</string>
@@ -1090,6 +1093,7 @@
     <string name="social_profile_request_tp_failed">텔레포트 요청을 보낼 수 없습니다.</string>
     <string name="social_profile_request_tp_sent">%1$s님에게 텔레포트를 요청했습니다.</string>
     <string name="social_profile_resident_profile">주거 단면도</string>
+    <string name="social_profile_resident_uuid_clip_label">주민 UUID</string>
     <string name="social_profile_save_pick">추천 장소 저장</string>
     <string name="social_profile_share_profile">프로필 공유</string>
     <string name="social_profile_status_blocked_resident">%1$s을(를) 차단했습니다.</string>
@@ -1227,6 +1231,7 @@
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
+    <string name="social_script_caution_announcement">%2$s(소유자 %3$s)에서: %1$s. %4$s</string>
     <string name="social_script_caution_debit_body">출금 권한을 허용하면 이 스크립트가 다시 묻지 않고 계정에서 L$를 직접 출금할 수 있습니다. 완전히 신뢰하는 소유자의 오브젝트만 허용하세요.</string>
     <string name="social_script_caution_debit_title">스크립트가 L$를 출금하도록 허용할까요?</string>
     <string name="social_script_caution_elevated_body">이 스크립트가 상승된 권한(%1$s)을 요청하고 있습니다. 오브젝트와 소유자를 신뢰하는 경우에만 허용하세요.</string>

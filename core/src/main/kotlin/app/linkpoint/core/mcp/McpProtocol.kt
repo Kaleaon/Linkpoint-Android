@@ -41,6 +41,10 @@ enum class McpPermissionProfile(val label: String, val description: String) {
         label = "Full App & Test Mode",
         description = "Allows MCP to drive UI navigation, graphics/settings, avatar controls, and full in-app test suites; world-building still asks.",
     ),
+    FULL_CONTROL(
+        label = "Full Control",
+        description = "Every MCP tool is allowed without per-action confirmation, including world-building, while you keep this profile selected. Bearer-token authentication, the Emergency Kill Switch, and the audit trail still apply, and Full Control ends on any manual permission change, profile change, or session reset.",
+    ),
 }
 
 /** Risk category grouping MCP tools in the Agent Control Center and approval prompts. */
@@ -115,7 +119,7 @@ interface McpSessionBridge {
 object McpCatalog {
     const val PROTOCOL_VERSION = "2025-03-26"
     const val SERVER_NAME = "linkpoint-android"
-    const val SERVER_VERSION = "1.1.0"
+    const val SERVER_VERSION = "1.2.0"
 
     val TOOLS: List<McpToolDefinition> = listOf(
         // ---- Read-Only Inspection (Default: ALLOW) ----
@@ -201,6 +205,34 @@ object McpCatalog {
             defaultPermission = McpToolPermission.ALLOW,
             inputSchema = emptyObjectSchema(),
         ),
+        McpToolDefinition(
+            name = "get_ui_tree",
+            title = "UI Accessibility & Semantics Tree",
+            description = "Read the accessibility/semantics tree of the current app UI with node bounds, text, and clickable state, plus clipping, overlap, and touch-target diagnostics. Password text is masked.",
+            category = McpToolCategory.READ_ONLY,
+            defaultPermission = McpToolPermission.ALLOW,
+            inputSchema = objectSchema(
+                "maxNodes" to prop("integer"),
+                "maxDepth" to prop("integer"),
+                "includeDiagnostics" to prop("boolean"),
+            ),
+        ),
+        McpToolDefinition(
+            name = "get_mcp_status",
+            title = "MCP Server & Policy Status",
+            description = "Read MCP server status: transport scope, active permission profile and Full Control state, per-tool permissions, Kill Switch state, and pending approvals.",
+            category = McpToolCategory.READ_ONLY,
+            defaultPermission = McpToolPermission.ALLOW,
+            inputSchema = emptyObjectSchema(),
+        ),
+        McpToolDefinition(
+            name = "get_social_summary",
+            title = "Social Summary",
+            description = "Read a summary of friends, groups, and recent social activity (presence, unread counts, and pending offers) without message bodies.",
+            category = McpToolCategory.READ_ONLY,
+            defaultPermission = McpToolPermission.ALLOW,
+            inputSchema = emptyObjectSchema(),
+        ),
 
         // ---- App Control & Lifecycle (Default: ASK) ----
         McpToolDefinition(
@@ -256,6 +288,30 @@ object McpCatalog {
             ),
         ),
 
+        McpToolDefinition(
+            name = "ui_interact",
+            title = "Interact With App UI",
+            description = "Drive the app UI directly: action is one of tap, long_press, swipe, scroll, text, back, wait_for, or focus. Target an element by testTag, text, or contentDescription, or by x/y coordinates (x2/y2 for swipe/scroll end points); value carries text input, direction the scroll/swipe direction, and timeoutMs bounds wait_for. Set captureAfter and/or treeAfter to return a capture_ui screenshot and/or get_ui_tree snapshot after the action.",
+            category = McpToolCategory.APP_CONTROL,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "action" to prop("string"),
+                "text" to prop("string"),
+                "contentDescription" to prop("string"),
+                "testTag" to prop("string"),
+                "x" to prop("number"),
+                "y" to prop("number"),
+                "x2" to prop("number"),
+                "y2" to prop("number"),
+                "value" to prop("string"),
+                "direction" to prop("string"),
+                "timeoutMs" to prop("integer"),
+                "captureAfter" to prop("boolean"),
+                "treeAfter" to prop("boolean"),
+                required = listOf("action"),
+            ),
+        ),
+
         // ---- App Testing & QA (Default: ALLOW for inspection/assertions, ASK for active suite runs) ----
         McpToolDefinition(
             name = "capture_viewport_and_scene",
@@ -295,6 +351,44 @@ object McpCatalog {
                 "expectedRenderBackend" to prop("string"),
                 "requireZeroShaderErrors" to prop("boolean"),
                 "requireNoActiveRecoveryError" to prop("boolean"),
+                "expectedUiText" to prop("string"),
+                "expectedUiTestTag" to prop("string"),
+            ),
+        ),
+
+        McpToolDefinition(
+            name = "capture_ui",
+            title = "Capture Full App UI Screenshot",
+            description = "Capture a screenshot of the full app UI, including Compose buttons, sheets, and overlays (not just the 3D viewport). Sensitive fields are masked; redactSensitive and redactChat additionally mask sensitive content and chat, and maxWidthPx caps the returned image width.",
+            category = McpToolCategory.TESTING,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "redactSensitive" to prop("boolean"),
+                "redactChat" to prop("boolean"),
+                "maxWidthPx" to prop("integer"),
+            ),
+        ),
+        McpToolDefinition(
+            name = "get_diagnostics_bundle",
+            title = "Diagnostics Bundle",
+            description = "Collect a single diagnostics bundle (app state, shader health, breadcrumbs, and render stats), optionally including a UI capture (includeUiCapture), viewport capture (includeViewport), and UI tree (includeTree).",
+            category = McpToolCategory.TESTING,
+            defaultPermission = McpToolPermission.ALLOW,
+            inputSchema = objectSchema(
+                "includeUiCapture" to prop("boolean"),
+                "includeViewport" to prop("boolean"),
+                "includeTree" to prop("boolean"),
+            ),
+        ),
+        McpToolDefinition(
+            name = "trigger_bug_report",
+            title = "Trigger Bug Report",
+            description = "File a bug report through the in-app bug-report pipeline with the given title and detail, attaching current diagnostics.",
+            category = McpToolCategory.TESTING,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "title" to prop("string"),
+                "detail" to prop("string"),
             ),
         ),
 
@@ -452,6 +546,18 @@ object McpCatalog {
             ),
         ),
 
+        McpToolDefinition(
+            name = "voice_media_control",
+            title = "Voice & Media Control",
+            description = "Control voice: action is one of toggle_mute, toggle_speaker, toggle_master_mute, hang_up, ptt_on, ptt_off (aliases voice_mute, voice_unmute, voice_leave). Parcel/object media playback is not exposed (needs object/face targeting).",
+            category = McpToolCategory.SOCIAL,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "action" to prop("string"),
+                required = listOf("action"),
+            ),
+        ),
+
         // ---- Weather & Photography (Default: ASK) ----
         McpToolDefinition(
             name = "set_weather",
@@ -491,11 +597,11 @@ object McpCatalog {
             ),
         ),
 
-        // ---- World Building (Default: OFF, Non-overridable confirmation floor) ----
+        // ---- World Building (Default: OFF, confirmation floor; auto-allowed only under Full Control) ----
         McpToolDefinition(
             name = "rez_prim",
             title = "Rez Basic Prim",
-            description = "Rez a box, sphere, cylinder, prism, or torus 2m in front of the avatar. Always requires explicit confirmation.",
+            description = "Rez a box, sphere, cylinder, prism, or torus 2m in front of the avatar. Always requires explicit confirmation unless the user has selected the Full Control profile.",
             category = McpToolCategory.WORLD_BUILD,
             defaultPermission = McpToolPermission.OFF,
             requireConfirmationFloor = true,
@@ -507,7 +613,7 @@ object McpCatalog {
         McpToolDefinition(
             name = "rename_object",
             title = "Rename Scene Object",
-            description = "Rename an owned in-world object by localId. Always requires explicit confirmation.",
+            description = "Rename an owned in-world object by localId. Always requires explicit confirmation unless the user has selected the Full Control profile.",
             category = McpToolCategory.WORLD_BUILD,
             defaultPermission = McpToolPermission.OFF,
             requireConfirmationFloor = true,
@@ -516,6 +622,28 @@ object McpCatalog {
                 "name" to prop("string"),
                 "description" to prop("string"),
                 required = listOf("localId", "name"),
+            ),
+        ),
+        McpToolDefinition(
+            name = "edit_object",
+            title = "Edit Scene Object Transform",
+            description = "Edit an owned in-world object by localId: action is one of transform (aliases move, rotate, scale, set_transform), delete, take, or return. Transform applies position (x, y, z), packed quaternion rotation (rotationX, rotationY, rotationZ), and scale (scaleX, scaleY, scaleZ); omitted fields keep current values. Always requires explicit confirmation unless the user has selected the Full Control profile.",
+            category = McpToolCategory.WORLD_BUILD,
+            defaultPermission = McpToolPermission.OFF,
+            requireConfirmationFloor = true,
+            inputSchema = objectSchema(
+                "action" to prop("string"),
+                "localId" to prop("integer"),
+                "x" to prop("number"),
+                "y" to prop("number"),
+                "z" to prop("number"),
+                "rotationX" to prop("number"),
+                "rotationY" to prop("number"),
+                "rotationZ" to prop("number"),
+                "scaleX" to prop("number"),
+                "scaleY" to prop("number"),
+                "scaleZ" to prop("number"),
+                required = listOf("action", "localId"),
             ),
         ),
     )
@@ -532,6 +660,8 @@ object McpCatalog {
         McpResourceDefinition("linkpoint://weather/current", "Weather & Cinematic Studio", "Active precipitation preset, look filter, backdrop, DoF, and poser state."),
         McpResourceDefinition("linkpoint://app/state", "Full App & Navigation State", "Active UI screen/tab/tool, render backend, accounts, and MCP access configuration."),
         McpResourceDefinition("linkpoint://app/diagnostics", "Diagnostics & Shader Status", "Shader compiler status, breadcrumbs, error recovery logs, bug reports, and cache quotas."),
+        McpResourceDefinition("linkpoint://app/ui-tree", "UI Accessibility Tree", "Live UI hierarchy with bounds, clickable flags, and clipping/overlap/touch-target diagnostics; password text masked."),
+        McpResourceDefinition("linkpoint://app/mcp-status", "MCP Status & Policy", "MCP access scope, relay state, per-tool permissions, Full Control and kill-switch state."),
         McpResourceDefinition("linkpoint://app/render-stats", "Live Render Stats", "Live FPS, frame time, drawn/culled counts, avatars, attachments, GPU skinning, and VRAM."),
     )
 
@@ -554,7 +684,7 @@ object McpCatalog {
         McpPromptDefinition(
             name = "run_full_app_qa",
             description = "Drive the full Linkpoint app end-to-end and run automated health, navigation, shader, and render tests.",
-            templateText = "Read linkpoint://app/state, linkpoint://app/diagnostics, and linkpoint://app/render-stats. Run run_app_test_suite with suite='all', navigate across tabs via navigate_app, capture_viewport_and_scene on WORLD, and report any shader errors, mesh anomalies, or failing assertions.",
+            templateText = "Read linkpoint://app/state, linkpoint://app/diagnostics, and linkpoint://app/render-stats. Run run_app_test_suite with suite='all', navigate across tabs via navigate_app, and walk the UI end-to-end with ui_interact: on each screen call get_ui_tree to inspect the semantics tree and its clipping/overlap/touch-target diagnostics, capture_ui to screenshot the full app UI (buttons, sheets, and overlays, not just the viewport), and capture_viewport_and_scene on WORLD. Report any shader errors, mesh anomalies, UI defects, or failing assertions.",
         ),
     )
 

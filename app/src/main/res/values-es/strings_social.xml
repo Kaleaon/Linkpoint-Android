@@ -912,6 +912,7 @@
     <string name="social_people_detail_section_moderation">Moderación</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilidades</string>
+    <string name="social_people_follow">Seguir</string>
     <string name="social_people_friends_list_empty">La red no envió ninguna lista de amigos.</string>
     <string name="social_people_friends_offline_empty">No hay amigos desconectados.</string>
     <string name="social_people_friends_online_empty">No hay amigos en línea en este momento.</string>
@@ -967,6 +968,7 @@
     <string name="social_people_save_contact">Guardar contacto</string>
     <string name="social_people_saved_contact">Guardado</string>
     <string name="social_people_see_online">Ver en línea</string>
+    <string name="social_people_status_unknown">Estado desconocido</string>
     <string name="social_people_stop">Para.</string>
     <string name="social_people_tap_radar_teleport">Tocar radar: Teletransportar</string>
     <string name="social_people_tap_radar_walk_to">Tocar radar: Caminar hacia</string>
@@ -1045,6 +1047,7 @@
     <string name="social_profile_card_groups">Grupos</string>
     <string name="social_profile_card_rezzed">Creado</string>
     <string name="social_profile_card_second_life">2.ª vida</string>
+    <string name="social_profile_classified_ad_default_title">Anuncio clasificado</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renovación automática"</string>
     <string name="social_profile_classified_details">Detalles del clasificado</string>
     <string name="social_profile_classified_err_invalid_fee">Introduce una tarifa de anuncio entera de L$ 0 o más.</string>
@@ -1184,6 +1187,7 @@
     <string name="social_profile_request_tp_failed">No se pudo enviar la solicitud de teletransporte.</string>
     <string name="social_profile_request_tp_sent">Solicitud de teletransporte enviada a %1$s.</string>
     <string name="social_profile_resident_profile">Perfil de residentes</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID de residente</string>
     <string name="social_profile_save_pick">Guardar destacado</string>
     <string name="social_profile_share_profile">Compartir perfil</string>
     <string name="social_profile_status_blocked_resident">%1$s bloqueado.</string>
@@ -1333,6 +1337,7 @@
     <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objeto</string>
     <string name="social_rlva_restriction_active_subtitle">Restricción RLVa activa</string>
+    <string name="social_script_caution_announcement">%1$s de %2$s, propietario %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Conceder Débito permite que este script retire L$ directamente de tu cuenta sin volver a preguntar. Permite solo objetos de propietarios de tu total confianza.</string>
     <string name="social_script_caution_debit_title">¿Permitir que el script tome tus L$?</string>
     <string name="social_script_caution_elevated_body">Este script solicita permisos elevados (%1$s). Permítelo solo si confías en este objeto y su propietario.</string>

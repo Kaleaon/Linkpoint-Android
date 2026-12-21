@@ -296,6 +296,26 @@ class ProtectedPathExclusionTest(unittest.TestCase):
         self.assertGreater(world_and_cpp_count, 0)
         self.assertGreater(gradle_script_count, 0)
 
+    def test_all_tracked_gradle_scripts_are_protected_from_automerge(self) -> None:
+        tracked_raw = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        tracked_gradle_scripts = sorted(
+            {
+                entry.strip()
+                for entry in tracked_raw.split("\0")
+                if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
+            }
+        )
+        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+
+        policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
+        for rel_path in tracked_gradle_scripts:
+            with self.subTest(gradle_script=rel_path):
+                self.assertTrue(audit.is_protected_path(rel_path, policy=policy))
+
 
 class ClassificationTest(unittest.TestCase):
     def test_clean_pr_is_queue_eligible_even_when_behind_main_without_conflicts(self) -> None:

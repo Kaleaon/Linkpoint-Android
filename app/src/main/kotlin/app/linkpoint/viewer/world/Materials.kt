@@ -1098,6 +1098,16 @@ internal fun safeMaterialNativeObject(mi: MaterialInstance?): Long {
     }
 }
 
+/** Return the native Filament pointer for [material], or `0L` if null or already destroyed. */
+internal fun safeMaterialObjectNativeHandle(material: Material?): Long {
+    if (material == null) return 0L
+    return try {
+        material.nativeObject
+    } catch (_: IllegalStateException) {
+        0L
+    }
+}
+
 /** Return the native Filament pointer for [texture], or `0L` if null or already destroyed. */
 internal fun safeTextureNativeObject(texture: Texture?): Long {
     if (texture == null) return 0L
@@ -1153,6 +1163,52 @@ internal object MaterialRetirementLogic {
                     // keep retired and retry on a later pass.
                 }
                 // Still bound to at least one live renderable primitive: keep retired until detached.
+            }
+        }
+        return reclaimed
+    }
+
+    /**
+     * Destroy every retired [M] whose native handle is non-zero, whose `defaultInstance` handle is
+     * absent from [activeNativeObjects], and which is referenced by zero live or retired [MI]
+     * instances.
+     */
+    fun <M, MI> reclaimUnusedMaterials(
+        retiredMaterials: MutableCollection<M>,
+        activeNativeObjects: Set<Long>,
+        liveAndRetiredInstances: Iterable<MI>,
+        materialNativeObjectOf: (M) -> Long,
+        defaultInstanceNativeObjectOf: (M) -> Long,
+        instanceNativeObjectOf: (MI) -> Long,
+        materialOfInstance: (MI) -> M?,
+        onRemoveRetired: (M) -> Unit = {},
+        onDestroy: (M) -> Boolean,
+    ): Int {
+        if (retiredMaterials.isEmpty()) return 0
+        val referencedMaterials: MutableSet<M> = Collections.newSetFromMap(IdentityHashMap())
+        for (mi in liveAndRetiredInstances) {
+            if (instanceNativeObjectOf(mi) == 0L) continue
+            materialOfInstance(mi)?.let { referencedMaterials.add(it) }
+        }
+        var reclaimed = 0
+        val it = retiredMaterials.iterator()
+        while (it.hasNext()) {
+            val mat = it.next()
+            val handle = materialNativeObjectOf(mat)
+            if (handle == 0L) {
+                it.remove()
+                onRemoveRetired(mat)
+                continue
+            }
+            if (mat in referencedMaterials) continue
+            val defaultInstanceHandle = defaultInstanceNativeObjectOf(mat)
+            if (defaultInstanceHandle != 0L && defaultInstanceHandle in activeNativeObjects) {
+                continue
+            }
+            if (onDestroy(mat)) {
+                it.remove()
+                onRemoveRetired(mat)
+                reclaimed++
             }
         }
         return reclaimed
@@ -1343,6 +1399,7 @@ internal object TextureBindingIndexLogic {
  */
 internal class MaterialVariantWarmupCoordinator {
     private data class PendingEntry(
+        val name: String,
         val runnable: Runnable,
         val cancelAction: (Runnable) -> Unit,
     )
@@ -1386,7 +1443,7 @@ internal class MaterialVariantWarmupCoordinator {
             val completed = completedCounter.incrementAndGet()
             onCompleted?.invoke(completed, scheduledCounter.get())
         }
-        val entry = PendingEntry(callback, cancelAction)
+        val entry = PendingEntry(name, callback, cancelAction)
         entryRef[0] = entry
         synchronized(lock) {
             if (cancelled.get()) return false
@@ -1404,6 +1461,34 @@ internal class MaterialVariantWarmupCoordinator {
             onError?.invoke(name, e)
             false
         }
+    }
+
+    /**
+     * Cancel pending warmup callbacks matching [names] without permanently disabling future
+     * warmups on this coordinator (used when unloading disabled materials on tier downgrade).
+     */
+    fun cancelMaterials(names: Set<String>): Int {
+        if (names.isEmpty()) return 0
+        val matched = synchronized(lock) {
+            if (pendingEntries.isEmpty()) {
+                emptyList()
+            } else {
+                val removed = ArrayList<PendingEntry>()
+                val it = pendingEntries.iterator()
+                while (it.hasNext()) {
+                    val entry = it.next()
+                    if (entry.name in names) {
+                        removed.add(entry)
+                        it.remove()
+                    }
+                }
+                removed
+            }
+        }
+        for (entry in matched) {
+            entry.cancelAction(entry.runnable)
+        }
+        return matched.size
     }
 
     /**
@@ -1721,6 +1806,7 @@ class Materials(
      */
     fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean {
         if (destroyed) return false
+        if (!RenderTierPolicy.forTier(activeDeviceTier).isMaterialEnabled(name)) return false
         val alreadyLoaded = when (name) {
             "beacon" -> beacon != null
             RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky != null
@@ -2054,9 +2140,12 @@ class Materials(
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
     private val localBoxProbeState = LocalBoxProbeBindingState<Texture>()
     private val localBoxProbeCapsCache = IdentityHashMap<Material, LocalBoxProbeBindingLogic.BoxProbeParamCaps>()
-    private val mirrorInstances = HashMap<Long, MaterialInstance>()
+    private val mirrorInstances = BoundedMaterialCache<Long, MaterialInstance>(cacheCaps.maxMirror) { mirrorLocalId, mi ->
+        retireMirrorInstance(mirrorLocalId, mi)
+    }
     private val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
     private val mirrorBindingState = PlanarMirrorBindingState<Texture>()
+    private val retiredMaterials: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -2076,6 +2165,9 @@ class Materials(
 
     /** Count of retired MaterialInstances waiting for safe reclamation. */
     val retiredInstanceCount: Int get() = retiredInstances.size
+
+    /** Count of retired Filament Material shaders waiting for zero-reference reclamation. */
+    val retiredMaterialCount: Int get() = retiredMaterials.size
 
     private fun trackTextureBinding(
         texture: Texture?,
@@ -2146,14 +2238,17 @@ class Materials(
     }
 
     /**
-     * Updates the active [DeviceTier] and resizes all four Filament [MaterialInstance] caches
-     * to match [RenderTierPolicy.forTier]. Unchanged tiers are no-ops.
+     * Updates the active [DeviceTier], resizes all five Filament [MaterialInstance] caches
+     * to match [RenderTierPolicy.forTier], retires shared-cache instances backed by disabled
+     * materials, cancels pending warmups for disabled materials, and enqueues disabled optional
+     * [Material] handles for safe deferred destruction. Unchanged tiers are no-ops.
      *
      * Must be invoked on the Filament render thread.
      */
     fun updateDeviceTier(tier: DeviceTier) {
         if (destroyed || tier == activeDeviceTier) return
         activeDeviceTier = tier
+        val policy = RenderTierPolicy.forTier(tier)
         val nextCaps = cacheCapsFor(tier)
         cacheCaps = nextCaps
         resizeCaches(
@@ -2161,7 +2256,59 @@ class Materials(
             maxLit = nextCaps.maxLit,
             maxLitMasked = nextCaps.maxLitMasked,
             maxLitBlend = nextCaps.maxLitBlend,
+            maxMirror = nextCaps.maxMirror,
         )
+        if (!policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)) {
+            val _ = instances.evictWhere { it.twoPassBlend }
+        }
+        val disabledNames = TIER_DISABLEABLE_MATERIAL_NAMES.filterNot(policy::isMaterialEnabled).toSet()
+        if (disabledNames.isNotEmpty()) {
+            val _ = warmupCoordinator.cancelMaterials(disabledNames)
+            retireDisabledOptionalMaterials(disabledNames)
+        }
+    }
+
+    private fun retireDisabledOptionalMaterials(disabledNames: Set<String>) {
+        if (RenderTierPolicy.MATERIAL_AURORA_SKY in disabledNames) {
+            auroraSky?.let { retiredMaterials.add(it) }
+            auroraSky = null
+        }
+        if (RenderTierPolicy.MATERIAL_GOD_RAYS in disabledNames) {
+            godRays?.let { retiredMaterials.add(it) }
+            godRays = null
+        }
+        if (RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in disabledNames) {
+            probeGgxPrefilter?.let { retiredMaterials.add(it) }
+            probeGgxPrefilter = null
+        }
+        if (RenderTierPolicy.MATERIAL_PRIM_MIRROR in disabledNames) {
+            primMirror?.let { retiredMaterials.add(it) }
+            primMirror = null
+        }
+        if (RenderTierPolicy.MATERIAL_WATER_LIT in disabledNames) {
+            waterLit?.let { retiredMaterials.add(it) }
+            waterLit = null
+        }
+        if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
+            primBlend2Pass?.let { retiredMaterials.add(it) }
+            primBlend2Pass = null
+        }
+        if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
+            primLitBlend?.let { retiredMaterials.add(it) }
+            primLitBlend = null
+        }
+        if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
+            primLitBlend2Pass?.let { retiredMaterials.add(it) }
+            primLitBlend2Pass = null
+        }
+    }
+
+    private fun retireMirrorInstance(mirrorLocalId: Long, mi: MaterialInstance) {
+        if (safeMaterialNativeObject(mi) != 0L) {
+            applyMirrorToInstance(mi, null, null, mirrorBindingState.currentStrength)
+        }
+        retiredInstances.add(mi)
+        mirrorBindingState.onMirrorRetired(mirrorLocalId)
     }
 
     /**
@@ -2172,16 +2319,12 @@ class Materials(
      */
     fun retireMirror(mirrorLocalId: Long): Boolean {
         val removed = mirrorInstances.remove(mirrorLocalId) ?: return false
-        if (safeMaterialNativeObject(removed) != 0L) {
-            applyMirrorToInstance(removed, null, null, mirrorBindingState.currentStrength)
-        }
-        retiredInstances.add(removed)
-        mirrorBindingState.onMirrorRetired(mirrorLocalId)
+        retireMirrorInstance(mirrorLocalId, removed)
         return true
     }
 
     /**
-     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.MemoryBudgetProfile]
+     * Resize all five Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.MemoryBudgetProfile]
      * and retire excess oldest instances for safe reclamation by [reclaimUnusedRetired].
      *
      * Must be invoked on the Filament render thread.
@@ -2191,6 +2334,7 @@ class Materials(
         maxLit: Int,
         maxLitMasked: Int,
         maxLitBlend: Int,
+        maxMirror: Int = cacheCapsFor(activeDeviceTier).maxMirror,
     ) {
         val clamped = clampCacheCaps(
             deviceTier = activeDeviceTier,
@@ -2198,11 +2342,14 @@ class Materials(
             maxLit = maxLit,
             maxLitMasked = maxLitMasked,
             maxLitBlend = maxLitBlend,
+            maxMirror = maxMirror,
         )
+        cacheCaps = clamped
         instances.resize(clamped.maxUnlit)
         litInstances.resize(clamped.maxLit)
         litMaskedInstances.resize(clamped.maxLitMasked)
         litBlendInstances.resize(clamped.maxLitBlend)
+        mirrorInstances.resize(clamped.maxMirror)
     }
 
     /**
@@ -2217,11 +2364,13 @@ class Materials(
             litInstances.evictAll()
             litMaskedInstances.evictAll()
             litBlendInstances.evictAll()
+            mirrorInstances.evictAll()
         } else {
             instances.evictOldestTo(instances.maxEntries / 2)
             litInstances.evictOldestTo(litInstances.maxEntries / 2)
             litMaskedInstances.evictOldestTo(litMaskedInstances.maxEntries / 2)
             litBlendInstances.evictOldestTo(litBlendInstances.maxEntries / 2)
+            mirrorInstances.evictOldestTo(mirrorInstances.maxEntries / 2)
         }
     }
 
@@ -2230,52 +2379,120 @@ class Materials(
      * renderable primitive in [activeNativeObjects] (matched by Filament native pointer `Long`,
      * because `RenderableManager.getMaterialInstanceAt` returns fresh Java wrapper objects),
      * preventing native heap growth across long sessions with texture eviction or preview-mip
-     * promotion.
+     * promotion. Also destroys any retired [Material] shaders once zero live or retired
+     * [MaterialInstance]s (and no active `defaultInstance` bindings) reference them.
      */
     fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int {
-        if (retiredInstances.isEmpty()) return 0
-        val removedInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
-        val reclaimed = MaterialRetirementLogic.reclaimUnused(
-            retired = retiredInstances,
-            activeNativeObjects = activeNativeObjects,
-            nativeObjectOf = ::safeMaterialNativeObject,
-            onRemoveRetired = { mi ->
-                retiredLitInstances.remove(mi)
-                retiredLitMaskedInstances.remove(mi)
-                retiredLitBlendInstances.remove(mi)
-                retiredUnlitInstances.remove(mi)
-                retiredUnlitBlendInstances.remove(mi)
-                removedInstances.add(mi)
-            },
-            onDestroy = { mi ->
-                // Issue #71: destroyMaterialInstance throws IllegalArgumentException
-                // when the instance is still bound to a renderable the active-set
-                // scan did not enumerate. Never let that kill the frame — keep the
-                // instance retired and retry once it detaches.
-                try {
-                    if (safeMaterialNativeObject(mi) != 0L) {
-                        engine.destroyMaterialInstance(mi)
+        if (retiredInstances.isEmpty() && retiredMaterials.isEmpty()) return 0
+        var reclaimed = 0
+        if (retiredInstances.isNotEmpty()) {
+            val removedInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+            reclaimed += MaterialRetirementLogic.reclaimUnused(
+                retired = retiredInstances,
+                activeNativeObjects = activeNativeObjects,
+                nativeObjectOf = ::safeMaterialNativeObject,
+                onRemoveRetired = { mi ->
+                    retiredLitInstances.remove(mi)
+                    retiredLitMaskedInstances.remove(mi)
+                    retiredLitBlendInstances.remove(mi)
+                    retiredUnlitInstances.remove(mi)
+                    retiredUnlitBlendInstances.remove(mi)
+                    removedInstances.add(mi)
+                },
+                onDestroy = { mi ->
+                    // Issue #71: destroyMaterialInstance throws IllegalArgumentException
+                    // when the instance is still bound to a renderable the active-set
+                    // scan did not enumerate. Never let that kill the frame — keep the
+                    // instance retired and retry once it detaches.
+                    try {
+                        if (safeMaterialNativeObject(mi) != 0L) {
+                            engine.destroyMaterialInstance(mi)
+                        }
+                        true
+                    } catch (e: IllegalArgumentException) {
+                        if (!loggedRetiredDestroyRefusal) {
+                            loggedRetiredDestroyRefusal = true
+                            android.util.Log.w(
+                                "LinkpointMaterials",
+                                "Retired MaterialInstance still in use; keeping it retired for a later pass",
+                                e,
+                            )
+                        }
+                        false
                     }
-                    true
-                } catch (e: IllegalArgumentException) {
-                    if (!loggedRetiredDestroyRefusal) {
-                        loggedRetiredDestroyRefusal = true
+                },
+            )
+            TextureBindingIndexLogic.removeInstances(
+                textureBindings = textureBindings,
+                instanceTextures = instanceTextures,
+                removedInstances = removedInstances,
+                instanceOf = { it.instance },
+            )
+        }
+        if (retiredMaterials.isNotEmpty()) {
+            val allKnownInstances = ArrayList<MaterialInstance>(
+                instances.size +
+                    litInstances.size +
+                    litMaskedInstances.size +
+                    litBlendInstances.size +
+                    mirrorInstances.size +
+                    retiredInstances.size,
+            )
+            allKnownInstances.addAll(instances.values)
+            allKnownInstances.addAll(litInstances.values)
+            allKnownInstances.addAll(litMaskedInstances.values)
+            allKnownInstances.addAll(litBlendInstances.values)
+            allKnownInstances.addAll(mirrorInstances.values)
+            allKnownInstances.addAll(retiredInstances)
+            val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
+                retiredMaterials = retiredMaterials,
+                activeNativeObjects = activeNativeObjects,
+                liveAndRetiredInstances = allKnownInstances,
+                materialNativeObjectOf = ::safeMaterialObjectNativeHandle,
+                defaultInstanceNativeObjectOf = { mat ->
+                    try {
+                        safeMaterialNativeObject(mat.defaultInstance)
+                    } catch (_: IllegalStateException) {
+                        0L
+                    }
+                },
+                instanceNativeObjectOf = ::safeMaterialNativeObject,
+                materialOfInstance = { mi ->
+                    try {
+                        mi.material
+                    } catch (_: IllegalStateException) {
+                        null
+                    }
+                },
+                onRemoveRetired = { mat ->
+                    mirrorParamCapsCache.remove(mat)
+                    shadowParamCapsCache.remove(mat)
+                    localBoxProbeCapsCache.remove(mat)
+                },
+                onDestroy = { mat ->
+                    try {
+                        if (safeMaterialObjectNativeHandle(mat) != 0L) {
+                            engine.destroyMaterial(mat)
+                        }
+                        true
+                    } catch (e: IllegalArgumentException) {
                         android.util.Log.w(
                             "LinkpointMaterials",
-                            "Retired MaterialInstance still in use; keeping it retired for a later pass",
+                            "Retired Material still has live references; keeping it retired for a later pass",
                             e,
                         )
+                        false
+                    } catch (e: IllegalStateException) {
+                        android.util.Log.w(
+                            "LinkpointMaterials",
+                            "Retired Material unavailable during deferred destroy; keeping it retired for a later pass",
+                            e,
+                        )
+                        false
                     }
-                    false
-                }
-            },
-        )
-        TextureBindingIndexLogic.removeInstances(
-            textureBindings = textureBindings,
-            instanceTextures = instanceTextures,
-            removedInstances = removedInstances,
-            instanceOf = { it.instance },
-        )
+                },
+            )
+        }
         return reclaimed
     }
 
@@ -3432,7 +3649,10 @@ class Materials(
         app: FaceAppearance,
         mirrorLocalId: Long,
     ): MaterialInstance {
-        val mat = primMirror ?: return faceLit(app, null)
+        val mat = primMirror
+        if (!shouldUsePlanarMirror(activeDeviceTier, mat != null) || mat == null) {
+            return faceLit(app, null)
+        }
         val mi = mirrorInstances.getOrPut(mirrorLocalId) {
             mat.createInstance().also { created ->
                 if (mat.hasParameter("uRoughness")) created.setParameter("uRoughness", 0.05f)
@@ -3480,7 +3700,7 @@ class Materials(
         val effectiveTexture = mirrorBindingState.currentTexture
         val effectiveMatrix = if (mirrorBindingState.hasCurrentMatrix) mirrorBindingState.currentMatrix else null
         val safeStrength = mirrorBindingState.currentStrength
-        for ((localId, mi) in mirrorInstances) {
+        for ((localId, mi) in mirrorInstances.entries) {
             if (safeMaterialNativeObject(mi) != 0L) {
                 if (effectiveActiveId != null && localId == effectiveActiveId) {
                     applyMirrorToInstance(mi, effectiveTexture, effectiveMatrix, safeStrength)
@@ -3649,6 +3869,7 @@ class Materials(
         allInstances.addAll(litInstances.values)
         allInstances.addAll(litMaskedInstances.values)
         allInstances.addAll(litBlendInstances.values)
+        allInstances.addAll(mirrorInstances.values)
         allInstances.addAll(retiredInstances)
         for (mi in allInstances) {
             if (safeMaterialNativeObject(mi) != 0L) {
@@ -3659,35 +3880,38 @@ class Materials(
         litInstances.clear()
         litMaskedInstances.clear()
         litBlendInstances.clear()
+        mirrorInstances.clear()
         retiredInstances.clear()
         retiredLitInstances.clear()
         retiredLitMaskedInstances.clear()
         retiredLitBlendInstances.clear()
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
-        for (mi in mirrorInstances.values) {
-            if (safeMaterialNativeObject(mi) != 0L) {
-                engine.destroyMaterialInstance(mi)
-            }
-        }
-        mirrorInstances.clear()
         mirrorParamCapsCache.clear()
         mirrorBindingState.clear()
         silhouetteParamCapsCache.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
-        primBlend2Pass?.let { engine.destroyMaterial(it) }
-        primLitBlend?.let { engine.destroyMaterial(it) }
-        primLitBlend2Pass?.let { engine.destroyMaterial(it) }
-        beacon?.let { engine.destroyMaterial(it) }
-        auroraSky?.let { engine.destroyMaterial(it) }
-        godRays?.let { engine.destroyMaterial(it) }
-        weatherPrecip?.let { engine.destroyMaterial(it) }
-        primMirror?.let { engine.destroyMaterial(it) }
-        waterLit?.let { engine.destroyMaterial(it) }
-        probeGgxPrefilter?.let { engine.destroyMaterial(it) }
-        avatarSilhouette?.let { engine.destroyMaterial(it) }
+        val optionalAndRetired: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
+        primBlend2Pass?.let { optionalAndRetired.add(it) }
+        primLitBlend?.let { optionalAndRetired.add(it) }
+        primLitBlend2Pass?.let { optionalAndRetired.add(it) }
+        beacon?.let { optionalAndRetired.add(it) }
+        auroraSky?.let { optionalAndRetired.add(it) }
+        godRays?.let { optionalAndRetired.add(it) }
+        weatherPrecip?.let { optionalAndRetired.add(it) }
+        primMirror?.let { optionalAndRetired.add(it) }
+        waterLit?.let { optionalAndRetired.add(it) }
+        probeGgxPrefilter?.let { optionalAndRetired.add(it) }
+        avatarSilhouette?.let { optionalAndRetired.add(it) }
+        optionalAndRetired.addAll(retiredMaterials)
+        for (mat in optionalAndRetired) {
+            if (safeMaterialObjectNativeHandle(mat) != 0L) {
+                engine.destroyMaterial(mat)
+            }
+        }
+        retiredMaterials.clear()
         primBlend2Pass = null
         primLitBlend = null
         primLitBlend2Pass = null
@@ -3806,17 +4030,41 @@ class Materials(
                 (name != RenderTierPolicy.MATERIAL_WATER_LIT || hasWaterLit)
         }
 
+        /** The eight optional/tier-gated shaders that are disabled on [DeviceTier.CONSTRAINED] and unloaded on downgrade. */
+        val TIER_DISABLEABLE_MATERIAL_NAMES: List<String> = listOf(
+            RenderTierPolicy.MATERIAL_AURORA_SKY,
+            RenderTierPolicy.MATERIAL_GOD_RAYS,
+            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_WATER_LIT,
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        )
+
+        /** Returns whether planar mirror routing (`prim_mirror`) is permitted on [deviceTier] with [hasPrimMirror]. */
+        fun shouldUsePlanarMirror(deviceTier: DeviceTier, hasPrimMirror: Boolean): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors && hasPrimMirror
+
+        /** Returns `"prim_mirror"` when planar mirror routing is active, or `"prim_lit"` fallback when disabled/unavailable. */
+        fun resolveMirrorShaderPath(deviceTier: DeviceTier, hasPrimMirror: Boolean): String = if (shouldUsePlanarMirror(deviceTier, hasPrimMirror)) {
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR
+        } else {
+            "prim_lit"
+        }
+
         const val DEFAULT_MAX_UNLIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES
         const val DEFAULT_MAX_LIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES
         const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_MASKED_INSTANCES
         const val DEFAULT_MAX_LIT_BLEND_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES
+        const val DEFAULT_MAX_MIRROR_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_MIRROR_INSTANCES
 
-        /** Per-tier ceilings for the four [BoundedMaterialCache] maps owned by [Materials]. */
+        /** Per-tier ceilings for the [BoundedMaterialCache] maps owned by [Materials]. */
         data class MaterialCacheCaps(
             val maxUnlit: Int,
             val maxLit: Int,
             val maxLitMasked: Int,
             val maxLitBlend: Int,
+            val maxMirror: Int = DEFAULT_MAX_MIRROR_INSTANCES,
         ) {
             val total: Int get() = maxUnlit + maxLit + maxLitMasked + maxLitBlend
         }
@@ -3828,6 +4076,7 @@ class Materials(
                 maxLit = policy.maxLitMaterialInstances,
                 maxLitMasked = policy.maxLitMaskedMaterialInstances,
                 maxLitBlend = policy.maxLitBlendMaterialInstances,
+                maxMirror = policy.maxMirrorMaterialInstances,
             )
         }
 
@@ -3837,6 +4086,7 @@ class Materials(
             maxLit: Int,
             maxLitMasked: Int,
             maxLitBlend: Int,
+            maxMirror: Int = cacheCapsFor(deviceTier).maxMirror,
         ): MaterialCacheCaps {
             val tierCaps = cacheCapsFor(deviceTier)
             return MaterialCacheCaps(
@@ -3844,6 +4094,7 @@ class Materials(
                 maxLit = minOf(maxLit, tierCaps.maxLit),
                 maxLitMasked = minOf(maxLitMasked, tierCaps.maxLitMasked),
                 maxLitBlend = minOf(maxLitBlend, tierCaps.maxLitBlend),
+                maxMirror = minOf(maxMirror, tierCaps.maxMirror),
             )
         }
 

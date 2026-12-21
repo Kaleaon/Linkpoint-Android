@@ -104,7 +104,7 @@ class ConferenceUiTest {
         assertFalse(chatScreen.contains("\"conference\" ->"))
 
         // Messages tab wires conference invitations, active threads, roster sheet, and leave action.
-        assertTrue(chatScreen.contains("host.conferenceTarget.collectAsState()"))
+        assertTrue(chatScreen.contains("host.conferenceTarget.collectAsStateWithLifecycle()"))
         assertTrue(chatScreen.contains("ConferenceInvitationBanner("))
         assertTrue(chatScreen.contains("ConferenceConversationView("))
         assertTrue(chatScreen.contains("host.session.acceptConferenceInvitation("))
@@ -142,7 +142,7 @@ class ConferenceUiTest {
         assertTrue(notifCenter.contains("NotificationOfferSubtype.CONFERENCE_INVITATION"))
         assertTrue(bgNotif.contains("NotificationDestination.CONFERENCE_CHAT"))
         assertTrue(bgNotif.contains("observeConferenceChat()"))
-        assertTrue(root.contains("host.conferenceTarget.collectAsState()"))
+        assertTrue(root.contains("host.conferenceTarget.collectAsStateWithLifecycle()"))
         assertTrue(root.contains("chatUnread.messagesTotal"))
     }
 }

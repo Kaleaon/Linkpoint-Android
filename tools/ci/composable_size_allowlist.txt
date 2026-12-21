@@ -23,9 +23,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt:LindenPaymentM
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt:LslScriptEditorDialogContent 1190
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt:McpControlCenterScreen 1020
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt:AssetUploadScreen 1306
-app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt:MoreScreen 691
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt:NotificationCard 680
-app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt:ObjectBuySheet 641
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:AppearanceEditorTab 1329
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:OutfitsAndWornTab 1075
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSelectorSection 784
