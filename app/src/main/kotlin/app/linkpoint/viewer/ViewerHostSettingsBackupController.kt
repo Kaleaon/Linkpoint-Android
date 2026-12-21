@@ -104,6 +104,10 @@ internal class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.showChatBubbles.value = prefs.showChatBubbles
+        host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
+        host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
+        host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode
@@ -418,14 +422,14 @@ internal class ViewerHostSettingsBackupController(
                             host.notificationToneUris.update { it + (channel to cleanNext) }
                         }
                     }
-                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-                    host.notificationChannelRevisions.update { it + (channel to nextRevision) }
                     host.backgroundNotifications.rotateChannelTone(
                         channel = channel,
                         previousRevision = previousRevision,
                         newRevision = nextRevision,
                         toneUri = cleanNext,
                     )
+                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                    host.notificationChannelRevisions.update { it + (channel to nextRevision) }
                 }
             }
         }
@@ -472,14 +476,14 @@ internal class ViewerHostSettingsBackupController(
                         host.incomingVoiceCallRingtoneUri.value = cleanNext
                     }
                 }
-                prefs.incomingVoiceCallChannelRevision = nextRevision
-                host.incomingVoiceCallChannelRevision.value = nextRevision
                 val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateIncomingCallChannel(
                     context = host.app,
                     previousRevision = previousRevision,
                     newRevision = nextRevision,
                     toneUri = cleanNext,
                 )
+                prefs.incomingVoiceCallChannelRevision = nextRevision
+                host.incomingVoiceCallChannelRevision.value = nextRevision
             }
         }
 
@@ -525,14 +529,14 @@ internal class ViewerHostSettingsBackupController(
                         host.missedVoiceCallToneUri.value = cleanNext
                     }
                 }
-                prefs.missedVoiceCallChannelRevision = nextRevision
-                host.missedVoiceCallChannelRevision.value = nextRevision
                 val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateMissedCallChannel(
                     context = host.app,
                     previousRevision = previousRevision,
                     newRevision = nextRevision,
                     toneUri = cleanNext,
                 )
+                prefs.missedVoiceCallChannelRevision = nextRevision
+                host.missedVoiceCallChannelRevision.value = nextRevision
             }
         }
 
@@ -578,14 +582,14 @@ internal class ViewerHostSettingsBackupController(
                         host.appUpdatesToneUri.value = cleanNext
                     }
                 }
-                prefs.appUpdatesChannelRevision = nextRevision
-                host.appUpdatesChannelRevision.value = nextRevision
                 val _ = app.linkpoint.viewer.update.UpdateNotifications.rotateChannel(
                     context = host.app,
                     previousRevision = previousRevision,
                     newRevision = nextRevision,
                     toneUri = cleanNext,
                 )
+                prefs.appUpdatesChannelRevision = nextRevision
+                host.appUpdatesChannelRevision.value = nextRevision
             }
         }
     }
