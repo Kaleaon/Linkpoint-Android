@@ -1336,7 +1336,7 @@
     <string name="settings_mcp_control_center_status_failed">Failed: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Running · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Running · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Starting MCP server...</string>
+    <string name="settings_mcp_control_center_status_starting">Starting MCP server…</string>
     <string name="settings_mcp_control_center_status_stopped">Stopped · Toggle on to control &amp; test Linkpoint via MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Switch quickly between locked-down read-only governance and unattended Full App Control &amp; E2E Testing (World Building always stays Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Certificate SHA-256 Fingerprint (Client Pinning)</string>
@@ -1344,11 +1344,11 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS Relay URL updated</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action Request</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Extended timer for %1$s. %2$d seconds remaining.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">%1$d seconds remaining to approve or deny %2$s.</string>
+    <string name="settings_mcp_hud_announce_approval_extended" tools:ignore="PluralsCandidate">Extended timer for %1$s. %2$d seconds remaining.</string>
+    <string name="settings_mcp_hud_announce_approval_request" tools:ignore="PluralsCandidate">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
+    <string name="settings_mcp_hud_announce_expiry_warning" tools:ignore="PluralsCandidate">%1$d seconds remaining to approve or deny %2$s.</string>
     <string name="settings_mcp_hud_announce_kill_switch">MCP emergency kill switch engaged. All agent actions halted.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d pending MCP approvals.</string>
+    <string name="settings_mcp_hud_announce_pending_many" tools:ignore="PluralsCandidate">%1$d pending MCP approvals.</string>
     <string name="settings_mcp_hud_announce_pending_none">No pending MCP approvals.</string>
     <string name="settings_mcp_hud_announce_pending_one">1 pending MCP approval.</string>
     <string name="settings_mcp_hud_approve">Approve</string>

@@ -939,7 +939,6 @@
     <string name="social_inventory_complete_failed">Не удалось завершить: %1$s</string>
     <string name="social_inventory_notecard_load_failed">Не удалось загрузить заметку.</string>
     <string name="social_inventory_notecard_no_asset_id">У этой встроенной заметки нет читаемого ID ресурса.</string>
-    <string name="social_inventory_save_outfit_failed">Не удалось сохранить образ.</string>
     <string name="social_inventory_save_outfit_not_connected">Нет подключения к Second Life. Сначала подключитесь, чтобы сохранить образ.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Образ «%1$s» сохранён (%2$d объект)</item>

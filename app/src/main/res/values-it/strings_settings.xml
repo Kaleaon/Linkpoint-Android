@@ -226,6 +226,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Tempo scaduto</string>
     <string name="enum_mcp_permission_profile_full_app_test">Modalità app completa e test</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Consente a MCP di gestire navigazione UI, grafica/impostazioni, controlli avatar e suite di test complete; la costruzione chiede ancora conferma.</string>
+    <string name="enum_mcp_permission_profile_full_control">Controllo completo</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Tutti gli strumenti MCP consentiti, inclusi costruzione nel mondo e acquisizione/interazione completa dell\'interfaccia. Autenticazione con token, interruttore di emergenza e audit restano attivi; termina a ogni modifica manuale di permesso, profilo o sessione.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Guidato (Chiedi)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Sola lettura e diagnostica consentite; tutti gli strumenti di modifica e navigazione richiedono conferma al tocco.</string>
     <string name="enum_mcp_permission_profile_safe_default">Predefinito sicuro</string>
@@ -1363,7 +1365,7 @@
     <string name="settings_mcp_control_center_status_failed">Non riuscito: %1$s</string>
     <string name="settings_mcp_control_center_status_running">In esecuzione · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">In esecuzione · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Avvio del server MCP...</string>
+    <string name="settings_mcp_control_center_status_starting">Avvio del server MCP…</string>
     <string name="settings_mcp_control_center_status_stopped">Arrestato · Attiva per controllare e testare Linkpoint tramite MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Passa rapidamente dal controllo in sola lettura al controllo completo non presidiato e test E2E (la costruzione nel mondo richiede sempre conferma).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">Impronta SHA-256 certificato TLS (Pinning client)</string>

@@ -407,8 +407,12 @@ class WorldToolHostSplitTest {
         }
 
         assertTrue(
-            "WorldScreen must continue propagating anyOverlayOpen to host.worldInput.overlayOpen",
-            worldSrc.contains("host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false"),
+            "WorldScreen must continue propagating anyOverlayOpen (via " +
+                "worldInputOverlaySuppressed, which also covers theater cockpit) " +
+                "to host.worldInput.overlayOpen",
+            worldSrc.contains(
+                "host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false",
+            ) && worldSrc.contains("anyOverlayOpen = anyOverlayOpen,"),
         )
     }
 

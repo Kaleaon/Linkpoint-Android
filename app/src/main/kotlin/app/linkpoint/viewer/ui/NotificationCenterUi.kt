@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -169,7 +170,7 @@ fun NotificationBellButton(
         else -> unreadCount.toString()
     }
     val notificationsLabel = stringResource(R.string.shell_notification_center_notifications)
-    val unreadLabel = stringResource(R.string.shell_notification_bell_unread_cd, unreadCount)
+    val unreadLabel = pluralStringResource(R.plurals.shell_badge_unread_cd, unreadCount, unreadCount)
     val securityWarningLabel = stringResource(R.string.shell_notification_bell_security_warning_cd)
     val doNotDisturbLabel = stringResource(R.string.shell_notification_bell_do_not_disturb_cd)
     val accessibilityDesc = buildString {
