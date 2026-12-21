@@ -947,10 +947,10 @@ internal fun ServerFeeQuoteTray(
     val needsBalanceForPaidQuote = quote != null && quote.uploadPrice > 0 && balanceLinden == null
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("server_fee_quote_tray"),
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
@@ -958,7 +958,6 @@ internal fun ServerFeeQuoteTray(
             quote != null -> lp.ok.copy(alpha = 0.55f)
             else -> cs.outlineVariant
         },
-        tonalElevation = 4.dp,
     ) {
         Column(
             modifier = Modifier

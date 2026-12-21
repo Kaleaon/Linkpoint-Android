@@ -12,7 +12,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease -x lintVitalRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 210 MiB (`220,200,960` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
 5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
-Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` + `cmake/3.22.1` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + accepted `licenses` (and `ndk/28.2.13676358` + `cmake/3.22.1` when `include-ndk` is `'true'`) in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (keys `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3` and `android-sdk-linux-37.0-37.0.0-v3`), copying cached licenses and symlinking packages into `$ANDROID_HOME` so warm cache hits skip both `sdkmanager --licenses` and package downloads. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` (local pre-commit and pre-push guardrails) are executable. You can also run it manually:
 
@@ -174,7 +174,10 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      `$RUNNER_TEMP` (shredded immediately after the build).
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 29 --print-certs` (rejecting
-     `CN=Android Debug` and the retired `debug.keystore` certificate),
+     `CN=Android Debug` and the retired `debug.keystore` certificate, and
+     pinning `Signer #1 certificate SHA-256 digest` against the
+     repository Actions variable
+     `vars.RELEASE_SIGNING_CERT_SHA256`),
      verifies native ABI parity, 16 KB alignment, and the 210 MiB
      (`220,200,960` bytes) unminified universal ARM (`arm64-v8a`,
      `armeabi-v7a`) release APK size ceiling via
@@ -192,22 +195,30 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`), sets up JDK 21 and Android SDK 37 via `./.github/actions/setup-android-sdk` (skipping Filament `matc`), and decodes the ephemeral release keystore into `$RUNNER_TEMP` (shredded in an `if: always()` step).
    - Stamps the Wear OS release manifest lazily via `LINKPOINT_VERSION_CODE` and `LINKPOINT_VERSION_NAME` in `wear/build.gradle.kts` (`SingleArtifact.MERGED_MANIFEST`) while keeping `applicationId = "app.linkpoint.viewer"`, `isMinifyEnabled = false`, and `isShrinkResources = false`.
    - Runs `:wear:checkReleaseAarMetadata`, `:wear:lintRelease`, and `:wear:assembleRelease` with `-PrequireReleaseSigning=true` and `--dependency-verification=strict`.
-   - Verifies the signed Wear OS APK with `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate), packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
-5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
-   - Runs inside the `production-release` GitHub Environment (enforcing the `main`-only deployment branch policy and recording deployments for release publication) in an isolated workspace **without** checking out repository code
+   - Verifies the signed Wear OS APK with `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate, and pinning `Signer #1 certificate SHA-256 digest` against `vars.RELEASE_SIGNING_CERT_SHA256`), enforces pure-JVM packaging (no accidental `lib/<abi>/*.so` libraries), `zipalign -c -P 16 4`, and a 50 MiB (`52,428,800` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py --allow-no-native-libs --max-apk-bytes 52428800`, packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
+5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, no `environment:`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+   - Intentionally runs **outside** the `production-release` GitHub Environment and consumes zero `secrets.*` values, so `github-actions[bot]` (`GITHUB_TOKEN`) can create, upload, and promote GitHub Releases without environment-scoped HTTP 403 errors while still remaining gated on `verify`, `build`, `build-wear`, and `refs/heads/main` in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads both `release-apk-<run number>` and `release-wear-apk-<run number>`
-     into `release-assets/` and re-verifies `sha256sum -c` for the phone APK,
-     Wear OS companion APK, and optional native symbol archive (when present)
-     before checking remote release state, so `release-guard` knows every
-     expected asset filename and local byte size.
-   - Inspects any existing `v2.0.0.<run number>` release via
-     `gh release view --json isDraft,assets` and computes monotonic `is_latest`
-     across published (`draft == false`) releases:
+     into `release-assets/`, re-verifies `sha256sum -c` for the phone APK,
+     Wear OS companion APK, and optional native symbol archive (when present),
+     and independently verifies Phone and Wear OS signing certificate parity
+     with `apksigner verify --print-certs` (failing if their `Signer #1`
+     SHA-256 fingerprints differ or do not match
+     `vars.RELEASE_SIGNING_CERT_SHA256`) before checking remote release state,
+     so `release-guard` knows every expected asset filename, byte size, and
+     SHA-256 digest.
+   - Inspects any existing `v2.0.0.<run number>` release via the paginated
+     GitHub Releases REST API
+     (`gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100"`)
+     and computes monotonic `is_latest` across published (`draft == false`)
+     releases:
      - Skips publishing cleanly (exit 0) **only** when the release is already
-       published (`isDraft == false`) and every expected asset exists remotely
-       with a matching non-zero byte size.
-     - Resumes publishing when the release is still a draft (`isDraft == true`,
+       published (`draft == false`) and every expected asset exists remotely
+       with a matching non-zero byte size and matching `sha256:` `.digest`
+       (falling back to byte-size comparison only when remote `.digest` is
+       `null` or empty).
+     - Resumes publishing when the release is still a draft (`draft == true`,
        `release_state=draft`) or repairs missing/mismatched assets on a
        partially uploaded published release (`release_state=partial_published`).
    - Generates SLSA build provenance attestations for the phone APK, Wear OS
@@ -223,8 +234,12 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
         first), followed by the Wear OS companion APK, optional native symbol
         archive (when present), and all `.sha256` files via
         `gh release upload --clobber` inside a bounded 3-attempt retry loop
-        with backoff, then queries `gh release view --json assets` to verify
-        every expected filename is present with a matching byte size.
+        with backoff, then queries the paginated GitHub Releases REST API
+        (`gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100"`)
+        to verify every expected filename is present with a matching non-zero
+        byte size and matching `sha256:` `.digest` (falling back to byte size
+        only when remote `.digest` is `null` or empty, and failing if `.digest`
+        is present and differs).
      3. Promotes the draft to published only after asset verification passes
         via `gh release edit --draft=false --latest=<is_latest>` (or updates
         `--latest` when repairing a `partial_published` release). Auto-generated
@@ -308,9 +323,11 @@ is only emitted when unstripped native libraries are part of the build.)*
 
 Published releases are signed exclusively with a private release keystore held
 in the `production-release` GitHub Environment secrets — no `.keystore` or
-`.jks` file is committed to the repository. Both `jobs.build` and `jobs.release`
-in `.github/workflows/publish.yml` target `environment: production-release`
-(enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
+`.jks` file is committed to the repository. Both secret-bearing build jobs
+(`jobs.build` and `jobs.build-wear`) in `.github/workflows/publish.yml` target
+`environment: production-release`, whereas the secret-free `jobs.release` job
+intentionally stays outside `production-release` with no `secrets.*` references
+(both enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
 `production-release` GitHub Environment with a `main`-only custom deployment
 branch policy (synced by `tools/ci/apply_main_ruleset.sh` /
 `.github/workflows/ruleset-sync.yml` and monitored automatically by
@@ -323,6 +340,12 @@ environment secrets for `.github/workflows/publish.yml`:
 - `RELEASE_STORE_PASSWORD`: Keystore password.
 - `RELEASE_KEY_ALIAS`: Signing key alias.
 - `RELEASE_KEY_PASSWORD`: Signing key password.
+
+And configure the following repository Actions variable (**Settings → Secrets and variables → Actions → Variables**) so both the `production-release` build jobs (`build` and `build-wear`) and the decoupled `release` job can read it:
+
+- `RELEASE_SIGNING_CERT_SHA256`: 64-character lowercase hex SHA-256 fingerprint
+  of the production release signing certificate (verified against
+  `apksigner verify --print-certs` in `build`, `build-wear`, and `release`).
 
 In `app/build.gradle.kts`, `signingConfigs.release` is created only when
 `RELEASE_KEYSTORE_PATH`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and
@@ -379,7 +402,7 @@ PRs on `dependabot/gradle/*`, maintainers can run
 `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
 otherwise refresh `gradle/verification-metadata.xml` and
 `gradle/verification-keyring.keys` locally with
-`./gradlew :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :macrobenchmark:assembleBenchmark :wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:checkReleaseAarMetadata :wear:lintDebug :wear:lintRelease :wear:assembleDebug :wear:assembleRelease :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,
+`./gradlew :core:compileTestKotlin :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:compileTestKotlin resolveVerificationDependencies :app:verifyDesignTokensParity :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:compileReleaseKotlin :wear:checkDebugAarMetadata :wear:checkReleaseAarMetadata :wear:compileDebugUnitTestKotlin :wear:compileReleaseKotlin :macrobenchmark:compileBenchmarkKotlin --write-verification-metadata pgp,sha256 --export-keys --no-configuration-cache`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with
 `--dependency-verification=strict`), or Maven Central rate-limiting on a cold

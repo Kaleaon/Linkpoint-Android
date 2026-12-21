@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.scene.RenderTierPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -463,6 +465,99 @@ class ReflectionsManagerAsyncTest {
             assertNull(manager.reflections)
             assertFalse(manager.installed)
             assertFalse("External executor must not be shut down by ReflectionsManager", executor.isShutdown)
+        } finally {
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `trimMemory and updateDeviceTier cancel pending prefilters, clear queued results, release scratch, and cap CONSTRAINED builds to 32px`() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pool = NativeBufferPool(
+                minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
+                maxRetainedSlabBytes = ReflectionsManager.DEFAULT_MAX_RETAINED_SLAB_BYTES,
+                maxTotalRetainedBytes = 512L * 1024L,
+            )
+            var abortCalls = 0
+            val manager = ReflectionsManager(
+                initialSkybox = null,
+                stagingPool = pool,
+                workerExecutor = executor,
+                allowGpuPrefilter = false,
+                initialCubemapSize = RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize,
+                onAbortPendingPrefilter = { abortCalls++ },
+            )
+            val sample1 = RegionEnvironment.FALLBACK.sample(3600.0)
+            val sample2 = RegionEnvironment.FALLBACK.sample(7200.0)
+            val ambient = floatArrayOf(0.4f, 0.4f, 0.4f)
+
+            // 1. Run a 64x64 CPU build so both pendingResult and Scratch(64) are populated.
+            assertEquals(64, manager.activeCubemapSize)
+            assertTrue(manager.cubemapScheduler.request(1001L, sample1, ambient, level0Only = false))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            assertTrue("Queued pendingResult must be present before trim", manager.hasPendingResult)
+            assertTrue("Worker scratch must be retained after build", manager.hasRetainedScratch)
+            assertEquals(64, manager.cubemapScheduler.retainedScratchSize)
+            assertEquals(false, manager.cubemapScheduler.retainedScratchLevel0Only)
+
+            // 2. Normal trimMemory aborts pending prefilter, clears queued result, returns slabs, and releases scratch.
+            manager.trimMemory(engine = null, aggressive = false)
+            assertEquals(1, abortCalls)
+            assertFalse("trimMemory must clear queued pendingResult", manager.hasPendingResult)
+            assertFalse("trimMemory must release worker scratch", manager.hasRetainedScratch)
+            assertNull(manager.cubemapScheduler.takeReady())
+            assertEquals("Queued 7-level slabs must return to stagingPool on non-aggressive trim", 7, pool.pooledCount)
+
+            // 3. Aggressive trimMemory also clears stagingPool retained slabs.
+            assertTrue(manager.cubemapScheduler.request(1002L, sample2, ambient, level0Only = false))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            assertTrue(manager.hasPendingResult)
+            assertTrue(manager.hasRetainedScratch)
+            manager.trimMemory(engine = null, aggressive = true)
+            assertEquals(2, abortCalls)
+            assertFalse(manager.hasPendingResult)
+            assertFalse(manager.hasRetainedScratch)
+            assertEquals("Aggressive trimMemory must clear stagingPool", 0, pool.pooledCount)
+
+            // 4. Downgrading to CONSTRAINED aborts prefilters, clears pending results/scratch, and caps CPU rebuilds to 32x32 (6 mips).
+            assertTrue(manager.cubemapScheduler.request(1003L, sample1, ambient, level0Only = false))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            assertTrue(manager.hasPendingResult)
+            assertTrue(manager.hasRetainedScratch)
+
+            manager.updateDeviceTier(engine = null, tier = DeviceTier.CONSTRAINED)
+            assertEquals(3, abortCalls)
+            assertFalse(manager.hasPendingResult)
+            assertFalse(manager.hasRetainedScratch)
+            assertEquals(32, manager.activeCubemapSize)
+
+            assertTrue(manager.cubemapScheduler.request(1004L, sample2, ambient, level0Only = false))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val constrainedReady = manager.cubemapScheduler.takeReady()
+            assertNotNull(constrainedReady)
+            assertEquals(32, constrainedReady!!.size)
+            assertEquals(6, constrainedReady.levels)
+            assertEquals(6, constrainedReady.levelBuffers.size)
+            assertEquals(32, manager.cubemapScheduler.retainedScratchSize)
+            assertEquals(false, manager.cubemapScheduler.retainedScratchLevel0Only)
+            constrainedReady.releaseBuffers(pool)
+
+            // 5. Upgrading back to STANDARD releases 32x32 scratch, restores 64x64 size, and allocates level0Only scratch for GPU path.
+            manager.updateDeviceTier(engine = null, tier = DeviceTier.STANDARD)
+            assertEquals(4, abortCalls)
+            assertFalse("Tier upgrade must release prior 32x32 scratch", manager.hasRetainedScratch)
+            assertEquals(64, manager.activeCubemapSize)
+
+            assertTrue(manager.cubemapScheduler.request(1005L, sample1, ambient, level0Only = true))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val standardLevel0Ready = manager.cubemapScheduler.takeReady(allowLevel0Only = true)
+            assertNotNull(standardLevel0Ready)
+            assertEquals(64, standardLevel0Ready!!.size)
+            assertEquals(1, standardLevel0Ready.levels)
+            assertEquals(64, manager.cubemapScheduler.retainedScratchSize)
+            assertEquals(true, manager.cubemapScheduler.retainedScratchLevel0Only)
+            standardLevel0Ready.releaseBuffers(pool)
         } finally {
             val _ = executor.shutdownNow()
         }

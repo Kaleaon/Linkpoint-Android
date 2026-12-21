@@ -382,7 +382,7 @@ class SoundProtocolTest {
         fun http() = FakeHttp { url, _ ->
             when {
                 url.endsWith("/seed") -> {
-                    HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                    HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                 }
 
                 url.endsWith("/eq") -> {
@@ -425,7 +425,7 @@ class SoundProtocolTest {
             val sc = scope()
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, "http://caps.test/seed"))
+            s.connect(login(sim, "https://caps.test/seed"))
             val tex = UUID.randomUUID()
             caps.queue.enqueue(
                 parcelEvent(
@@ -462,7 +462,7 @@ class SoundProtocolTest {
             val sc = scope()
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, "http://caps.test/seed"))
+            s.connect(login(sim, "https://caps.test/seed"))
             caps.queue.enqueue(parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID(0, 0))))
             val _ = s.parcel.awaitStateValue(timeoutMs = 5_000) { it }
             assertNull(s.parcelMedia.value)
@@ -477,7 +477,7 @@ class SoundProtocolTest {
             val sc = scope()
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, "http://caps.test/seed"))
+            s.connect(login(sim, "https://caps.test/seed"))
             caps.queue.enqueue(
                 parcelEvent(
                     mapOf("MediaURL" to "http://example.test/s.mp3", "MediaID" to UUID(0, 0)),
@@ -525,7 +525,7 @@ class SoundProtocolTest {
             val sc = scope()
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, "http://caps.test/seed"))
+            s.connect(login(sim, "https://caps.test/seed"))
             caps.queue.enqueue(parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID.randomUUID())))
             assertNotNull(s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it })
             s.logout()
@@ -659,14 +659,14 @@ class SoundProtocolTest {
                 val queues = ScriptedEventQueues()
                 val http =
                     FakeHttp { url, _ ->
-                        val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+                        val sim = url.removePrefix("https://caps.test/").substringBefore('/')
                         when {
                             url.endsWith("/seed") -> {
                                 HttpResponse(
                                     200,
                                     Llsd
                                         .toXml(
-                                            mapOf("EventQueueGet" to "http://caps.test/$sim/eq"),
+                                            mapOf("EventQueueGet" to "https://caps.test/$sim/eq"),
                                         ).toByteArray(),
                                 )
                             }
@@ -682,7 +682,7 @@ class SoundProtocolTest {
                     }
                 val sc = scope()
                 val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(west, "http://caps.test/west/seed"))
+                s.connect(login(west, "https://caps.test/west/seed"))
                 queues.queue("west").enqueue(
                     parcelEvent(mapOf("MediaURL" to "http://example.test/west.mp4", "MediaID" to UUID.randomUUID())),
                 )
@@ -700,7 +700,7 @@ class SoundProtocolTest {
                                         mapOf(
                                             "SimIP" to byteArrayOf(127, 0, 0, 1),
                                             "SimPort" to east.socket.localPort,
-                                            "SeedCapability" to "http://caps.test/east/seed",
+                                            "SeedCapability" to "https://caps.test/east/seed",
                                         ),
                                     ),
                             ),

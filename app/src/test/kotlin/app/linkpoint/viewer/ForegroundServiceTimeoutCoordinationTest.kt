@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -18,7 +19,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 /**
  * Behavioral unit and Robolectric host lifecycle tests for Android 15+ foreground service
@@ -29,18 +29,19 @@ import org.robolectric.annotation.Config
  * - Foreground return clears timeout guards and restarts [ViewerService] when a session is active.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ForegroundServiceTimeoutCoordinationTest {
 
     @Before
     fun setUp() {
         ViewerService.isRunning = false
+        ViewerService.clearStopPending()
         ViewerService.activeInstance = null
     }
 
     @After
     fun tearDown() {
         ViewerService.isRunning = false
+        ViewerService.clearStopPending()
         ViewerService.activeInstance = null
     }
 
@@ -237,5 +238,93 @@ class ForegroundServiceTimeoutCoordinationTest {
             host.clearForegroundServiceTimeoutState()
             shadowOf(app.mainLooper).idle()
         }
+    }
+
+    @Test
+    fun rapidStopViewerServiceFollowedByForegroundLoginBeforeOnDestroyCallsStartForegroundService() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val shadowApp = shadowOf(app)
+        var activityStarted = false
+        try {
+            host.onActivityStarted()
+            activityStarted = true
+            shadowOf(app.mainLooper).idle()
+            while (shadowApp.nextStartedService != null) {
+                // drain
+            }
+
+            // Simulate ViewerService still marked running while stopService() is queued asynchronously.
+            ViewerService.isRunning = true
+            host.cancelLogin()
+            shadowOf(app.mainLooper).idle()
+
+            assertTrue("stopViewerService must mark ViewerService.stopPending before onDestroy runs", ViewerService.stopPending)
+            assertTrue("Precondition: onDestroy has not run yet so isRunning is still true", ViewerService.isRunning)
+
+            // Rapid foreground login before onDestroy() must call startForegroundService instead of updateNotification().
+            host.login(
+                grid = Grid.LOCAL,
+                name = "Test Resident",
+                password = "",
+                remember = false,
+                start = "last",
+                mfaToken = "",
+                tosAccepted = true,
+            )
+            shadowOf(app.mainLooper).idle()
+
+            val startedServices = buildList {
+                while (true) {
+                    val next = shadowApp.nextStartedService ?: break
+                    add(next)
+                }
+            }
+            val viewerServiceIntent = startedServices.firstOrNull {
+                it.component?.className == ViewerService::class.java.name
+            }
+            assertNotNull(
+                "Rapid foreground login while stopPending=true must start ViewerService instead of taking updateNotification path",
+                viewerServiceIntent,
+            )
+            assertTrue(
+                "Restarted ViewerService intent must carry EXTRA_FOREGROUND_ELIGIBLE = true",
+                viewerServiceIntent!!.getBooleanExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, false),
+            )
+        } finally {
+            host.cancelLogin()
+            if (activityStarted) {
+                host.onActivityStopped()
+            }
+            shadowOf(app.mainLooper).idle()
+        }
+    }
+
+    @Test
+    fun backgroundSyncWhileStopPendingStillBlocksStartForegroundService() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val shadowApp = shadowOf(app)
+        while (shadowApp.nextStartedService != null) {
+            // drain
+        }
+
+        assertFalse("Host starts backgrounded before any Activity starts", host.appInForeground.value)
+        ViewerService.isRunning = true
+        host.cancelLogin()
+        shadowOf(app.mainLooper).idle()
+        assertTrue(ViewerService.stopPending)
+
+        host.syncForegroundService(
+            statusOverride = "Reconnecting…",
+            foregroundEligible = false,
+            autoReconnectActive = true,
+        )
+        shadowOf(app.mainLooper).idle()
+
+        assertNull(
+            "Background sync while stopPending=true must not call startForegroundService",
+            shadowApp.nextStartedService,
+        )
     }
 }

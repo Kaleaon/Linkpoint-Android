@@ -5136,7 +5136,6 @@ private fun Composer(
         shape = RectangleShape,
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
-        tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("chat_composer_bar"),

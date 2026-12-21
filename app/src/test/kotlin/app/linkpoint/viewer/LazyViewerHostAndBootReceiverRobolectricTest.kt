@@ -77,7 +77,7 @@ class LazyTrackingLinkpointApp : LinkpointApp() {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = LazyTrackingLinkpointApp::class)
+@Config(application = LazyTrackingLinkpointApp::class)
 class LazyViewerHostAndBootReceiverRobolectricTest {
 
     private lateinit var app: LazyTrackingLinkpointApp

@@ -14,14 +14,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class LocalTextureRegistryTest {
 
@@ -484,8 +493,20 @@ class LocalTextureRegistryTest {
         }
     }
 
+    private suspend fun awaitLocalPeek(
+        fetcher: TextureFetcher,
+        id: UUID,
+        usage: TextureUsage = TextureUsage.SRGB_COLOR,
+    ): TextureData = withTimeout(5_000L) {
+        while (true) {
+            fetcher.peek(id, usage)?.let { return@withTimeout it }
+            delay(5L)
+        }
+        error("Unreachable")
+    }
+
     @Test
-    fun `TextureFetcher peek caps local textures to maxDimension and applies block compression when enabled`() {
+    fun `TextureFetcher prepares capped compressed local textures asynchronously and retains them across release`() = runBlocking {
         val registry = LocalTextureRegistry()
         val (localEntry, _) = registry.register(
             displayName = "HiRes Brick",
@@ -494,13 +515,17 @@ class LocalTextureRegistryTest {
             rgbaBottomUp = solidRgba(512, 512),
             hasAlpha = false,
         )
+        val httpCalls = AtomicInteger(0)
         val http = object : Http {
             override suspend fun get(
                 url: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                error("Should never fetch local texture over HTTP")
+            }
 
             override suspend fun post(
                 url: String,
@@ -509,15 +534,25 @@ class LocalTextureRegistryTest {
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                error("Should never POST local texture over HTTP")
+            }
         }
-        var compressCalls = 0
-        var lastCompressedWidth = 0
+        val compressCalls = AtomicInteger(0)
+        val lastCompressedWidth = AtomicInteger(0)
+        val compressThread = AtomicReference<Thread?>(null)
+        val releaseCompressorGate = CountDownLatch(1)
+        val compressorEntered = CountDownLatch(1)
         val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
-            compressCalls += 1
-            lastCompressedWidth = width
+            val _ = compressCalls.incrementAndGet()
+            lastCompressedWidth.set(width)
+            compressThread.set(Thread.currentThread())
+            compressorEntered.countDown()
+            val _ = releaseCompressorGate.await(5, TimeUnit.SECONDS)
             listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
         }
+        val callerThread = Thread.currentThread()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val fetcher = TextureFetcher(
@@ -532,19 +567,226 @@ class LocalTextureRegistryTest {
                 blockCompressor = fakeCompressor,
                 localTextureResolver = registry::resolveTextureData,
             )
-            val resolved = fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR)
-            assertNotNull(resolved)
-            assertEquals(256, resolved!!.width)
+            // peek must never run compression synchronously and returns null until requestForDistance finishes.
+            assertNull(fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR))
+            assertEquals(0, compressCalls.get())
+
+            // Concurrent requestForDistance calls deduplicate into a single background job.
+            assertTrue(fetcher.requestForDistance(localEntry.id, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
+            assertTrue(compressorEntered.await(5, TimeUnit.SECONDS))
+            assertTrue(fetcher.requestForDistance(localEntry.id, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
+            assertNull(fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR))
+
+            releaseCompressorGate.countDown()
+            val resolved = awaitLocalPeek(fetcher, localEntry.id, TextureUsage.SRGB_COLOR)
+            assertEquals(256, resolved.width)
             assertEquals(256, resolved.height)
             assertEquals(TexturePixelFormat.ETC2_RGB8, resolved.pixelFormat)
             assertTrue(resolved.isTopDown)
-            assertEquals(256, lastCompressedWidth)
-            assertEquals(1, compressCalls)
+            assertEquals(256, lastCompressedWidth.get())
+            assertEquals(1, compressCalls.get())
+            assertNotEquals("Compression must run on Dispatchers.Default, not caller thread", callerThread, compressThread.get())
+            assertEquals(0, httpCalls.get())
 
             // Repeated peek hits prepared cache without re-compressing.
             val resolvedAgain = fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR)
-            assertEquals(resolved, resolvedAgain)
-            assertEquals(1, compressCalls)
+            assertSame(resolved, resolvedAgain)
+            assertEquals(1, compressCalls.get())
+
+            // Calling release after GPU upload retains the prepared local entry for fast re-upload.
+            fetcher.release(localEntry.id, TextureUsage.SRGB_COLOR)
+            val afterRelease = fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR)
+            assertSame(resolved, afterRelease)
+            assertEquals(1, compressCalls.get())
+        } finally {
+            releaseCompressorGate.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `TextureFetcher invalidates prepared local entries on trim, compression change, cap change, source swap, and eviction`() = runBlocking {
+        val localId = LocalTextureRegistry().register(
+            displayName = "Live Reload",
+            width = 128,
+            height = 128,
+            rgbaBottomUp = solidRgba(128, 128),
+            hasAlpha = false,
+        ).first.id
+        fun makeRaw(dim: Int, fill: Int): TextureData = TextureData(
+            width = dim,
+            height = dim,
+            hasAlpha = false,
+            levels = TextureOps.mipChain(solidRgba(dim, dim, r = fill), dim, dim),
+            isFullyTransparent = false,
+            isPreviewMip = false,
+            targetMaxDimension = dim,
+            pixelFormat = TexturePixelFormat.RGBA8,
+            usage = TextureUsage.SRGB_COLOR,
+            isTopDown = false,
+        )
+        val activeSource = AtomicReference<TextureData?>(makeRaw(256, 100))
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                error("Should never fetch local texture over HTTP")
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                error("Should never POST local texture over HTTP")
+            }
+        }
+        val compressCalls = AtomicInteger(0)
+        val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
+            val _ = compressCalls.incrementAndGet()
+            listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
+        }
+        val etc2Profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+            alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+        )
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/gettexture" },
+                maxDimension = 256,
+                initialCompressionProfile = etc2Profile,
+                blockCompressor = fakeCompressor,
+                localTextureResolver = { id -> if (id == localId) activeSource.get() else null },
+            )
+            assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
+            val first = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            assertEquals(TexturePixelFormat.ETC2_RGB8, first.pixelFormat)
+            assertEquals(1, compressCalls.get())
+
+            // trimMemory clears prepared entry.
+            fetcher.trimMemory()
+            assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
+            val _ = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            assertEquals(2, compressCalls.get())
+
+            // configureCompression clears prepared entry.
+            fetcher.configureCompression(astcProfile, fakeCompressor)
+            assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 256, usage = TextureUsage.SRGB_COLOR))
+            val astcPrepared = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            assertEquals(TexturePixelFormat.ASTC_4X4, astcPrepared.pixelFormat)
+            assertEquals(3, compressCalls.get())
+
+            // updateMaxDimension (reconcileCachesForCapChange) clears prepared entry.
+            fetcher.updateMaxDimension(128)
+            assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 128, usage = TextureUsage.SRGB_COLOR))
+            val cappedPrepared = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            assertEquals(128, cappedPrepared.width)
+            assertEquals(4, compressCalls.get())
+
+            // Source TextureData replacement invalidates stale entry on peek and re-prepares on request.
+            activeSource.set(makeRaw(256, 220))
+            assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.requestForDistance(localId, targetMaxDimension = 128, usage = TextureUsage.SRGB_COLOR))
+            val reloaded = awaitLocalPeek(fetcher, localId, TextureUsage.SRGB_COLOR)
+            assertEquals(128, reloaded.width)
+            assertEquals(5, compressCalls.get())
+
+            // Explicit removal clears prepared entry and returns false with zero HTTP calls.
+            activeSource.set(null)
+            assertNull(fetcher.peek(localId, TextureUsage.SRGB_COLOR))
+            assertFalse(fetcher.requestForDistance(localId, targetMaxDimension = 128, usage = TextureUsage.SRGB_COLOR))
+            assertEquals(0, httpCalls.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `TextureFetcher enforces tier-aligned bounded LRU limits on retained local prepared cache`() = runBlocking {
+        val registry = LocalTextureRegistry()
+        val entries = (0 until 3).map { idx ->
+            registry.register(
+                displayName = "Tex $idx",
+                width = 64,
+                height = 64,
+                rgbaBottomUp = solidRgba(64, 64, r = 40 + idx * 40),
+                hasAlpha = false,
+            ).first
+        }
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = error("No HTTP expected")
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = error("No HTTP expected")
+        }
+        val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
+            listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val constrainedFetcher = TextureFetcher.forMemoryTier(
+                tier = TextureMemoryTier.CONSTRAINED,
+                http = http,
+                scope = scope,
+                capability = { null },
+                localTextureResolver = registry::resolveTextureData,
+            )
+            assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_ENTRIES, constrainedFetcher.maxLocalPreparedEntries)
+            assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES, constrainedFetcher.maxLocalPreparedBytes)
+
+            val boundedFetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { null },
+                maxDimension = 64,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+                    alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+                ),
+                blockCompressor = fakeCompressor,
+                localTextureResolver = registry::resolveTextureData,
+                maxLocalPreparedEntries = 2,
+                maxLocalPreparedBytes = 4096L,
+            )
+            for (entry in entries) {
+                assertTrue(boundedFetcher.requestForDistance(entry.id, targetMaxDimension = 64, usage = TextureUsage.SRGB_COLOR))
+                val _ = awaitLocalPeek(boundedFetcher, entry.id, TextureUsage.SRGB_COLOR)
+            }
+            assertEquals(2, boundedFetcher.localPreparedEntryCount)
+            assertTrue(boundedFetcher.localPreparedCacheBytes <= 4096L)
+            assertNull("Oldest prepared local entry should be evicted by LRU entry cap", boundedFetcher.peek(entries[0].id, TextureUsage.SRGB_COLOR))
+            assertNotNull(boundedFetcher.peek(entries[1].id, TextureUsage.SRGB_COLOR))
+            assertNotNull(boundedFetcher.peek(entries[2].id, TextureUsage.SRGB_COLOR))
         } finally {
             scope.cancel()
         }

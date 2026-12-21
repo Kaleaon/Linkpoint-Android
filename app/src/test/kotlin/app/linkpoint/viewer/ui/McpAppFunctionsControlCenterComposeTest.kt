@@ -7,7 +7,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
+import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -19,10 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class McpAppFunctionsControlCenterComposeTest {
 
     @get:Rule
@@ -81,5 +83,55 @@ class McpAppFunctionsControlCenterComposeTest {
         composeRule.waitForIdle()
         assertTrue(host.appFunctionsSyncState.value.enabledFunctionCount > 0)
         composeRule.onNodeWithTag("mcp_app_functions_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun approvalOverlayCardIgnoresSyntheticApproveClicksAndAcceptsHumanTaps() {
+        val now = System.currentTimeMillis()
+        val pending = McpPendingApproval(
+            id = "req-1",
+            clientName = "TestAgent",
+            toolName = "teleport_to_location",
+            toolTitle = "Teleport to Location",
+            category = McpToolCategory.NAVIGATION,
+            argumentsSummary = "Sandbox (128, 128, 25)",
+            createdAtMs = now,
+            expiresAtMs = now,
+            canApproveForSession = true,
+        )
+        val decisions = mutableListOf<Pair<String, McpApprovalChoice>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                McpApprovalOverlayCard(
+                    pending = pending,
+                    queueCount = 1,
+                    onDecision = { id, choice -> decisions += id to choice },
+                    onKillSwitch = {},
+                )
+            }
+        }
+
+        // Synthetic input dispatch must not trigger Approve Once or Approve for Session.
+        McpUiAutomation.withSyntheticInputDispatch {
+            val _ = composeRule.onNodeWithTag("mcp_approve_once_button").performClick()
+            val _ = composeRule.onNodeWithTag("mcp_approve_session_button").performClick()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Synthetic clicks on approval buttons must be ignored", decisions.isEmpty())
+
+        // Human taps resolve approvals normally.
+        val _ = composeRule.onNodeWithTag("mcp_approve_once_button").performClick()
+        val _ = composeRule.onNodeWithTag("mcp_approve_session_button").performClick()
+        val _ = composeRule.onNodeWithTag("mcp_deny_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                "req-1" to McpApprovalChoice.APPROVE_ONCE,
+                "req-1" to McpApprovalChoice.APPROVE_FOR_SESSION,
+                "req-1" to McpApprovalChoice.DENY,
+            ),
+            decisions,
+        )
     }
 }

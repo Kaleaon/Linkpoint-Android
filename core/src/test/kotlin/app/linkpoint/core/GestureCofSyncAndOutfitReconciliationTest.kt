@@ -84,7 +84,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
         circuitCode = 142,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Gesture",
         lastName = "Tester",
         regionX = 256000,
@@ -144,18 +144,18 @@ class GestureCofSyncAndOutfitReconciliationTest {
             val bodyStr = body?.toString(Charsets.UTF_8)
             calls += RecordedCall(method, url, bodyStr)
             return when {
-                method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                            "UpdateAvatarAppearance" to "http://sim.test/bake",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "UpdateAvatarAppearance" to "https://sim.test/bake",
                         ),
                     ).toByteArray(),
                 )
 
-                method == "POST" && url == "http://sim.test/fetch" -> {
+                method == "POST" && url == "https://sim.test/fetch" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                     val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
                         (entry as? Map<*, *>)?.get("folder_id") as? UUID
@@ -184,8 +184,8 @@ class GestureCofSyncAndOutfitReconciliationTest {
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
                 }
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
-                    val parentFolderId = url.substringAfter("http://sim.test/ais/category/").substringBefore('?')
+                method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                    val parentFolderId = url.substringAfter("https://sim.test/ais/category/").substringBefore('?')
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                     val categories = (req?.get("categories") as? List<*>).orEmpty()
                     val links = (req?.get("links") as? List<*>).orEmpty()
@@ -233,8 +233,8 @@ class GestureCofSyncAndOutfitReconciliationTest {
                     )
                 }
 
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
-                    val deletedId = url.substringAfter("http://sim.test/ais/item/").substringBefore('?')
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val deletedId = url.substringAfter("https://sim.test/ais/item/").substringBefore('?')
                     deletedItemIdsOut += deletedId
                     HttpResponse(
                         200,
@@ -242,7 +242,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
                     )
                 }
 
-                method == "POST" && url == "http://sim.test/bake" -> HttpResponse(
+                method == "POST" && url == "https://sim.test/bake" -> HttpResponse(
                     200,
                     Llsd.toXml(mapOf("success" to true, "cof_version" to 3)).toByteArray(),
                 )
@@ -366,7 +366,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
                 delay(150L)
                 assertTrue(
                     "Activating a gesture must not trigger SSA bake",
-                    calls.none { it.url == "http://sim.test/bake" },
+                    calls.none { it.url == "https://sim.test/bake" },
                 )
                 assertTrue(
                     "Activating a gesture must not send AgentSetAppearance",
@@ -505,7 +505,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
                 delay(150L)
                 assertTrue(
                     "Deactivating gestures must not trigger SSA bake",
-                    calls.none { it.url == "http://sim.test/bake" },
+                    calls.none { it.url == "https://sim.test/bake" },
                 )
                 assertTrue(
                     "Deactivating gestures must not send AgentSetAppearance",

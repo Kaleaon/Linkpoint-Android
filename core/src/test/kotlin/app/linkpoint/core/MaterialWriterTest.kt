@@ -363,7 +363,7 @@ class MaterialWriterTest {
     @Test fun commitFacesMaterialEditBatchesValidFacesInSingleHttpPost() = runBlocking {
         val sim = FakeSim()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val modifyCapUrl = "http://sim.test/cap/modify-material-params"
+        val modifyCapUrl = "https://sim.test/cap/modify-material-params"
         var modifyReply = successReply()
         val modifyPosts = ArrayList<ByteArray>()
         val http = object : Http {
@@ -377,7 +377,7 @@ class MaterialWriterTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(mapOf("ModifyMaterialParams" to modifyCapUrl)).toByteArray(),
                 )
@@ -403,7 +403,7 @@ class MaterialWriterTest {
                 circuitCode = 42,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "Test",
                 lastName = "Builder",
                 regionX = 256000,

@@ -96,10 +96,10 @@ class ScriptTargetAndSluaProtocolTest {
         val taskId = UUID.fromString("77777777-aaaa-4bbb-8ccc-777777777777")
         val itemId = UUID.fromString("88888888-aaaa-4bbb-8ccc-888888888888")
         val newAssetId = UUID.fromString("99999999-aaaa-4bbb-8ccc-999999999999")
-        val updateTaskCap = "http://fake.local/cap/update-script-task"
-        val updateAgentCap = "http://fake.local/cap/update-script-agent"
-        val simFeaturesCap = "http://fake.local/cap/sim-features"
-        val uploaderUrl = "http://fake.local/upload/script"
+        val updateTaskCap = "https://fake.local/cap/update-script-task"
+        val updateAgentCap = "https://fake.local/cap/update-script-agent"
+        val simFeaturesCap = "https://fake.local/cap/sim-features"
+        val uploaderUrl = "https://fake.local/upload/script"
 
         val recordedTaskTargets = mutableListOf<String>()
         val recordedAgentTargets = mutableListOf<String>()

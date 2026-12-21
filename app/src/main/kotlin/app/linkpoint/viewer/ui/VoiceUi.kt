@@ -2748,7 +2748,6 @@ internal fun VoiceLiveCaptionOverlayContent(
         containerColor = cs.surfaceContainerHigh.copy(alpha = 0.92f),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.primary.copy(alpha = 0.45f),
-        shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
             .offset { IntOffset(0, dragOffsetY.roundToInt()) }

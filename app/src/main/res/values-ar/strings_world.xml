@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">فترة تهدئة مخصصة (%1$d–%2$d ثانية)</string>
     <string name="automation_custom_debounce_label">تأخير مخصص (%1$d–%2$d ثانية)</string>
     <string name="automation_custom_range_error">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</string>
+    <string name="automation_custom_routine_default_name">روتين مخصص</string>
     <string name="automation_custom_routines_heading">الروتين المخصص</string>
     <string name="automation_custom_seconds_chip">مخصص: %1$d ث</string>
     <string name="automation_debounce_section_title">التأخير قبل التشغيل</string>
@@ -404,6 +405,19 @@
     <string name="planet_viewport_content_description_named">منفذ عرض الكوكب ثلاثي الأبعاد: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">الرسالة مخفية أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_chat_sender">دردشة خاصة</string>
+    <string name="quick_routine_status_blocked_tool">محظور: لا يمكن للروتينات السريعة تنفيذ أداة بناء العالم أو الأداة المقيدة \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="zero">اكتمل %1$s (%2$d خطوة)</item>
+        <item quantity="one">اكتمل %1$s (%2$d خطوة)</item>
+        <item quantity="two">اكتمل %1$s (%2$d خطوتان)</item>
+        <item quantity="few">اكتمل %1$s (%2$d خطوات)</item>
+        <item quantity="many">اكتمل %1$s (%2$d خطوة)</item>
+        <item quantity="other">اكتمل %1$s (%2$d خطوة)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">توقف بسبب مفتاح الإيقاف الطارئ</string>
+    <string name="quick_routine_status_stopped_by_user">أوقفه المستخدم</string>
+    <string name="quick_routine_trigger_source_nfc">وسم NFC</string>
+    <string name="quick_routine_trigger_source_uri">رابط URI</string>
     <string name="quick_routines_cancelled_banner">تم إيقاف %1$s (%2$s)</string>
     <string name="quick_routines_dismiss_button">إغلاق</string>
     <string name="quick_routines_failed_banner">فشل %1$s في الخطوة %2$d (%3$s): %4$s</string>
@@ -1764,6 +1778,14 @@
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
     <string name="world_chat_channel_label">القناة %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">القسمة على صفر</string>
+    <string name="world_chat_error_calc_expected_number">كان من المتوقع رقم</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">التعبير متداخل بعمق شديد</string>
+    <string name="world_chat_error_calc_invalid_number">رقم غير صالح</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">قوس الإغلاق مفقود</string>
+    <string name="world_chat_error_calc_result_not_finite">النتيجة ليست منتهية</string>
+    <string name="world_chat_error_calc_unexpected_character">حرف غير متوقع \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">نهاية غير متوقعة للتعبير</string>
     <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
     <string name="world_chat_error_invalid_expression">تعبير غير صالح: %1$s</string>
@@ -2113,6 +2135,47 @@
     <string name="world_grief_guard_action_restore">استعادة</string>
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="zero">%1$s مرفق</item>
+        <item quantity="one">مرفق واحد (%1$s)</item>
+        <item quantity="two">مرفقان (%1$s)</item>
+        <item quantity="few">%1$s مرفقات</item>
+        <item quantity="many">%1$s مرفقًا</item>
+        <item quantity="other">%1$s مرفق</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="zero">ARC %1$s (%2$s مرفق)</item>
+        <item quantity="one">ARC %1$s (مرفق واحد: %2$s)</item>
+        <item quantity="two">ARC %1$s (مرفقان: %2$s)</item>
+        <item quantity="few">ARC %1$s (%2$s مرفقات)</item>
+        <item quantity="many">ARC %1$s (%2$s مرفقًا)</item>
+        <item quantity="other">ARC %1$s (%2$s مرفق)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="zero">%1$s جسيم</item>
+        <item quantity="one">جسيم واحد (%1$s)</item>
+        <item quantity="two">جسيمان (%1$s)</item>
+        <item quantity="few">%1$s جسيمات</item>
+        <item quantity="many">%1$s جسيمًا</item>
+        <item quantity="other">%1$s جسيم</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="zero">%1$s جسيم (%2$s%% من الميزانية)</item>
+        <item quantity="one">جسيم واحد (%1$s، %2$s%% من الميزانية)</item>
+        <item quantity="two">جسيمان (%1$s، %2$s%% من الميزانية)</item>
+        <item quantity="few">%1$s جسيمات (%2$s%% من الميزانية)</item>
+        <item quantity="many">%1$s جسيمًا (%2$s%% من الميزانية)</item>
+        <item quantity="other">%1$s جسيم (%2$s%% من الميزانية)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="zero">%1$s تشغيل/%2$s</item>
+        <item quantity="one">تشغيل واحد (%1$s)/%2$s</item>
+        <item quantity="two">تشغيلان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s تشغيلات/%2$s</item>
+        <item quantity="many">%1$s تشغيلًا/%2$s</item>
+        <item quantity="other">%1$s تشغيل/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
     <string name="world_grief_guard_incidents_header">الحوادث المسجلة (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">تم إيقاف الجسيمات وكتم الصوت ثلاثي الأبعاد وتقييد الصور الرمزية القريبة</string>
@@ -2688,15 +2751,18 @@
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
     <string name="world_perf_overlay_asset_cache">الذاكرة: RAM %1$s · قرص %2$s · فقد %3$s · خطأ %4$s (%5$s نشط)</string>
     <string name="world_perf_overlay_asset_decode">فك التشفير: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
     <string name="world_perf_overlay_asset_streamer">البث: %1$s صف · %2$s نشط · %3$s GPU (%4$sMB) · %5$s فشل</string>
     <string name="world_perf_overlay_hide_cd">إخفاء طبقة مراقب الأداء</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (متوسط %3$s، أقصى %4$s)</string>
     <string name="world_perf_overlay_network_sim">المحاكي: %1$s FPS · TD %2$s · فيزياء %3$s · عم:%4$s نص:%5$s</string>
+    <string name="world_perf_overlay_network_sim_times">الأزمنة: إطار %1$s · شبكة %2$s · فيزياء %3$s · نص %4$s · عميل %5$s · صورة %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · فقد %3$s · إ:%4$s ف:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">مسار الأصول</string>
     <string name="world_perf_overlay_section_collapsed">مطوي</string>
     <string name="world_perf_overlay_section_expanded">موسّع</string>
     <string name="world_perf_overlay_section_network_sim">الشبكة والمحاكي</string>
+    <string name="world_perf_overlay_thermal">الحرارة: %1$s · %2$s (هامش %3$s) · وضع %4$s · حمل GPU %5$s</string>
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">الغلاف الجوي والشفق القطبي</string>
     <string name="world_phototools_aurora_dynamic_weather">الطقس الديناميكي للشفق</string>
@@ -3059,6 +3125,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
     <string name="world_quick_prefs_sky_preset_portrait">بورتريه</string>
     <string name="world_quick_prefs_sky_preset_region">المنطقة</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">شروق الشمس</string>
     <string name="world_quick_prefs_sky_preset_sunset">غروب الشمس</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>

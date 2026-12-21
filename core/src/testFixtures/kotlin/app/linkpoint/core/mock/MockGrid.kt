@@ -86,6 +86,7 @@ class MockGrid(
     val inventoryFetchBatchRequests = java.util.concurrent.CopyOnWriteArrayList<List<UUID>>()
     val extraSkeletonFolders = java.util.concurrent.CopyOnWriteArrayList<MockInventoryFolderSpec>()
     val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
+    val extraWearableAssets = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
 
     @Volatile var failInventoryFetch: Boolean = false
 
@@ -517,6 +518,8 @@ class MockGrid(
             val soundId = query.substringAfter("sound_id=", "").substringBefore('&')
             val notecardId = query.substringAfter("notecard_id=", "").substringBefore('&')
             val materialId = query.substringAfter("material_id=", "").substringBefore('&')
+            val bodypartId = query.substringAfter("bodypart_id=", "").substringBefore('&')
+            val clothingId = query.substringAfter("clothing_id=", "").substringBefore('&')
             if (soundId.isNotEmpty()) soundRequests += soundId
             if (materialId.isNotEmpty()) materialRequests += materialId
             val materialBytes =
@@ -525,7 +528,14 @@ class MockGrid(
                 } else {
                     null
                 }
+            val wearableBytes = when {
+                bodypartId.isNotEmpty() -> runCatching { UUID.fromString(bodypartId) }.getOrNull()?.let { extraWearableAssets[it] }
+                clothingId.isNotEmpty() -> runCatching { UUID.fromString(clothingId) }.getOrNull()?.let { extraWearableAssets[it] }
+                else -> null
+            }
             when {
+                wearableBytes != null -> reply(ex, 200, "application/octet-stream", wearableBytes)
+
                 soundId == SOUND_TONE.toString() -> reply(ex, 200, "application/ogg", resource("tone.ogg"))
 
                 notecardId == UUID(200, 3).toString() -> {
@@ -1168,6 +1178,22 @@ class MockGrid(
                         repeat(5) { w.u32(0x7FFFFFFFL) }
                         w.s32(10).u8(0).s32(0).u32(0).uuid(ownerId).str1(name).str1(desc)
                         send(Msg.ObjectPropertiesFamily, w.toByteArray())
+                    }
+
+                    Msg.TransferRequest -> {
+                        val r = WireReader(p.body)
+                        val transferId = r.uuid()
+                        send(
+                            Msg.TransferInfo,
+                            WireWriter()
+                                .uuid(transferId)
+                                .s32(2)
+                                .s32(0)
+                                .s32(Messages.TRANSFER_STATUS_UNKNOWN_SOURCE)
+                                .s32(0)
+                                .bin2(ByteArray(0))
+                                .toByteArray(),
+                        )
                     }
 
                     Msg.MoneyTransferRequest -> {

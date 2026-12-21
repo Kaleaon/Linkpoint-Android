@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
+    <string name="camera_permission_recovery_live_face_title">الوصول إلى الكاميرا لتحريك الوجه المباشر</string>
+    <string name="camera_permission_recovery_passthrough_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من استخدام تمرير الكاميرا في أدوات التصوير.</string>
+    <string name="camera_permission_recovery_passthrough_title">الوصول إلى الكاميرا لتمرير الكاميرا</string>
     <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
     <string name="camera_permission_recovery_pose_title">الوصول إلى الكاميرا لالتقاط الوضعيات</string>
     <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
@@ -371,6 +375,7 @@
         <item quantity="other">%1$d محادثة</item>
     </plurals>
     <string name="notif_dialog_message_fallback">قائمة برنامج نصي بانتظار الرد</string>
+    <string name="notif_direct_reply_blocked_text">لم يُرسَل الرد — محظور بواسطة درع الخصوصية أو RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">إعادة الاتصال</string>
     <string name="notif_direct_reply_disconnected_text">الرد لم يُرسَل - مُنقطع -</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -793,6 +798,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">نقل فوري للمجموعة</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
+    <string name="social_contacts_delete_cd">حذف جهة الاتصال %1$s</string>
     <string name="social_contacts_empty_hint">احفظ الأصدقاء من تبويب الأشخاص للاحتفاظ بهم هنا.</string>
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>
