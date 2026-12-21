@@ -625,6 +625,8 @@
         <item quantity="other">%1$s · %2$s usados de %3$s (%4$s em %5$d grades)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Armazenamento, caches (até 100 GB) e credenciais</string>
+    <string name="settings_cache_switch_root_target_external">armazenamento externo privado do app</string>
+    <string name="settings_cache_switch_root_target_internal">cache interno do app</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Ativo</string>

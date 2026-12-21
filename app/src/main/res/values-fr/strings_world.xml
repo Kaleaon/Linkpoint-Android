@@ -769,6 +769,7 @@
     <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflit HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pause en vue subjective</string>
+    <string name="world_ao_subtitle_no_override">Actif · %1$s (aucun remplacement assigné)</string>
     <string name="world_ao_subtitle_off">Arrêt · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">En pause sur un meuble</string>
     <string name="world_ao_subtitle_yielded">Cédé à %1$s</string>
