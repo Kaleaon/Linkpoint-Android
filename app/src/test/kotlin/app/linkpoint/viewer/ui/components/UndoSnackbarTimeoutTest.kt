@@ -220,6 +220,56 @@ class UndoSnackbarTimeoutTest {
         assertFalse(defaultJob.await())
     }
 
+@Test
+    fun showUndoSnackbarDefaultsToHostRegisteredLocalizedLabel() = runBlocking {
+        val hostState = SnackbarHostState()
+        UndoSnackbarLabelRegistry.register(hostState, "Deshacer")
+        try {
+            val job =
+                async {
+                    showUndoSnackbar(
+                        hostState = hostState,
+                        message = "Contacto eliminado",
+                    ) {}
+                }
+            var current = hostState.currentSnackbarData
+            var attempts = 0
+            while (current == null && attempts < 50) {
+                delay(10L)
+                current = hostState.currentSnackbarData
+                attempts++
+            }
+            assertNotNull(current)
+            assertEquals("Deshacer", current!!.visuals.actionLabel)
+            current.dismiss()
+            assertFalse(job.await())
+
+            // An explicit label still wins over the host-registered one.
+            val explicitJob =
+                async {
+                    showUndoSnackbar(
+                        hostState = hostState,
+                        message = "Contacto eliminado",
+                        undoLabel = "Revertir",
+                    ) {}
+                }
+            current = hostState.currentSnackbarData
+            attempts = 0
+            while (current == null && attempts < 50) {
+                delay(10L)
+                current = hostState.currentSnackbarData
+                attempts++
+            }
+            assertNotNull(current)
+            assertEquals("Revertir", current!!.visuals.actionLabel)
+            current.dismiss()
+            assertFalse(explicitJob.await())
+        } finally {
+            UndoSnackbarLabelRegistry.unregister(hostState, "Deshacer")
+        }
+        assertEquals(null, UndoSnackbarLabelRegistry.resolve(hostState))
+    }
+
     @Test
     fun showUndoSnackbarUsesRegistryResolverForSharedCallSites() = runBlocking {
         val hostState = SnackbarHostState()
