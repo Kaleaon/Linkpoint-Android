@@ -625,6 +625,8 @@ class TextureFetcher(
     private val localTextureResolver: ((UUID) -> TextureData?)? = null,
     maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
     maxRequestedTargets: Int = DEFAULT_MAX_REQUESTED_TARGETS,
+    maxLocalPreparedEntries: Int = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
+    maxLocalPreparedBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val capLock = Any()
 
@@ -645,6 +647,18 @@ class TextureFetcher(
 
     /** Active decoded preview-mip RAM cache budget in bytes. */
     val maxMipCacheBytes: Long get() = _maxMipCacheBytes
+
+    @Volatile
+    private var _maxLocalPreparedEntries: Int = maxLocalPreparedEntries.coerceAtLeast(1)
+
+    /** Active entry-count ceiling for prepared local textures retained across GPU release. */
+    val maxLocalPreparedEntries: Int get() = _maxLocalPreparedEntries
+
+    @Volatile
+    private var _maxLocalPreparedBytes: Long = maxLocalPreparedBytes.coerceAtLeast(1L)
+
+    /** Active JVM heap byte ceiling for prepared local textures retained across GPU release. */
+    val maxLocalPreparedBytes: Long get() = _maxLocalPreparedBytes
 
     @Volatile
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
@@ -764,6 +778,11 @@ class TextureFetcher(
         preloadHttpGate.updateLimit(tier.maxPreloadConcurrent)
         worldDecodeGate.updateLimit(tier.maxConcurrent)
         avatarDecodeGate.updateLimit(tier.maxAvatarConcurrent)
+        synchronized(localPreparedLock) {
+            _maxLocalPreparedEntries = tier.maxLocalPreparedEntries.coerceAtLeast(1)
+            _maxLocalPreparedBytes = tier.maxLocalPreparedBytes.coerceAtLeast(1L)
+            evictLocalPreparedToLimitsLocked(protectedKey = null)
+        }
         reconcileCachesForCapChange(oldCap, newCap)
     }
 
@@ -844,7 +863,7 @@ class TextureFetcher(
 
     private fun reconcileCachesForCapChange(oldCap: Int, newCap: Int) {
         if (newCap == oldCap) return
-        localPreparedCache.clear()
+        evictAllLocalPrepared()
         if (newCap < oldCap) {
             for ((key, deferred) in ArrayList(fullCache.entries)) {
                 val data = deferred.completedValueOrNull() ?: continue
@@ -897,7 +916,7 @@ class TextureFetcher(
     ) {
         compressionProfile = profile
         activeBlockCompressor = compressor
-        localPreparedCache.clear()
+        evictAllLocalPrepared()
         val effectiveProfile = if (compressor != null) profile else TextureCompressionProfile.UNCOMPRESSED
         for ((key, deferred) in ArrayList(fullCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
@@ -953,7 +972,11 @@ class TextureFetcher(
     private val mipCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
     private val fullFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
     private val mipFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
-    private val localPreparedCache = ConcurrentHashMap<UsageCacheKey, CachedLocalTexture>()
+    private val localPreparedLock = Any()
+    private val localPreparedCache = LinkedHashMap<UsageCacheKey, CachedLocalTexture>(16, 0.75f, true)
+    private var localPreparedBytes: Long = 0L
+    private val localPreparedEpoch = AtomicLong(0L)
+    private val localPrepInFlight = ConcurrentHashMap<UsageCacheKey, InFlightLocalPrep>()
     private val requestedTargetsCeiling: Int = maxRequestedTargets.coerceAtLeast(1)
     private val requestedTargetsLock = Any()
     private val requestedTargets = object : LinkedHashMap<UsageCacheKey, Int>(64, 0.75f, true) {
@@ -965,6 +988,9 @@ class TextureFetcher(
     internal val fullFailureEntryCount: Int get() = fullFailures.size
     internal val mipFailureEntryCount: Int get() = mipFailures.size
     internal val requestedTargetsEntryCount: Int get() = synchronized(requestedTargetsLock) { requestedTargets.size }
+    internal val localPreparedEntryCount: Int get() = synchronized(localPreparedLock) { localPreparedCache.size }
+    internal val localPreparedCacheBytes: Long get() = synchronized(localPreparedLock) { localPreparedBytes }
+    internal val localPrepInFlightCount: Int get() = localPrepInFlight.size
 
     private fun getRequestedTarget(key: UsageCacheKey): Int? = synchronized(requestedTargetsLock) {
         requestedTargets[key]
@@ -1013,7 +1039,97 @@ class TextureFetcher(
         val maxDimension: Int,
         val profile: TextureCompressionProfile,
         val data: TextureData,
+        val byteSize: Long,
     )
+
+    private class InFlightLocalPrep(
+        val source: TextureData,
+        val maxDimension: Int,
+        val profile: TextureCompressionProfile,
+        val job: Deferred<Result<TextureData>>,
+    )
+
+    private fun getLocalPrepared(key: UsageCacheKey): CachedLocalTexture? = synchronized(localPreparedLock) {
+        localPreparedCache[key]
+    }
+
+    private fun putLocalPrepared(
+        key: UsageCacheKey,
+        entry: CachedLocalTexture,
+        reqGen: Long,
+        reqEpoch: Long,
+    ) {
+        synchronized(localPreparedLock) {
+            if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) return
+            localPreparedCache.remove(key)?.let { old ->
+                localPreparedBytes = (localPreparedBytes - old.byteSize).coerceAtLeast(0L)
+            }
+            localPreparedCache[key] = entry
+            localPreparedBytes += entry.byteSize
+            evictLocalPreparedToLimitsLocked(protectedKey = key)
+        }
+    }
+
+    private fun removeLocalPrepared(key: UsageCacheKey) {
+        synchronized(localPreparedLock) {
+            localPreparedCache.remove(key)?.let { old ->
+                localPreparedBytes = (localPreparedBytes - old.byteSize).coerceAtLeast(0L)
+            }
+        }
+    }
+
+    private fun cancelInFlightLocalPrep(key: UsageCacheKey) {
+        localPrepInFlight.remove(key)?.let { inFlight ->
+            if (!inFlight.job.isCompleted) {
+                inFlight.job.cancel()
+            }
+        }
+    }
+
+    private fun evictLocalPreparedToLimitsLocked(protectedKey: UsageCacheKey?) {
+        val maxEntries = _maxLocalPreparedEntries.coerceAtLeast(1)
+        val maxBytes = _maxLocalPreparedBytes.coerceAtLeast(1L)
+        val it = localPreparedCache.entries.iterator()
+        while (it.hasNext() && (localPreparedCache.size > maxEntries || localPreparedBytes > maxBytes)) {
+            val oldest = it.next()
+            if (oldest.key == protectedKey) continue
+            localPreparedBytes = (localPreparedBytes - oldest.value.byteSize).coerceAtLeast(0L)
+            it.remove()
+        }
+    }
+
+    /**
+     * Evict prepared local texture entries (and cancel any in-flight preparation jobs) for [id].
+     * Called on explicit local texture removal or format incompatibility, never on normal post-upload
+     * [release].
+     */
+    fun evictLocalPrepared(id: UUID, usage: TextureUsage? = null) {
+        val usages = if (usage != null) listOf(usage) else TextureUsage.entries
+        for (u in usages) {
+            val key = UsageCacheKey(id, u)
+            removeLocalPrepared(key)
+            cancelInFlightLocalPrep(key)
+        }
+    }
+
+    /**
+     * Evict all prepared local texture entries and cancel all in-flight local preparation jobs.
+     * Called on session reset, explicit local texture clear, memory trim, or compression/cap changes.
+     */
+    fun evictAllLocalPrepared() {
+        val _ = localPreparedEpoch.incrementAndGet()
+        synchronized(localPreparedLock) {
+            localPreparedCache.clear()
+            localPreparedBytes = 0L
+        }
+        val snapshot = ArrayList(localPrepInFlight.entries)
+        localPrepInFlight.clear()
+        for ((_, inFlight) in snapshot) {
+            if (!inFlight.job.isCompleted) {
+                inFlight.job.cancel()
+            }
+        }
+    }
     private val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
     private val generation = AtomicLong(0L)
 
@@ -1053,7 +1169,7 @@ class TextureFetcher(
     fun peek(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             if (usage.isLuminanceBump) return null
-            return resolveLocalTexture(id, usage)
+            return peekLocalTexture(id, usage)
         }
         val key = UsageCacheKey(id, usage)
         val value = fullCache[key]?.completedValueOrNull() ?: return null
@@ -1062,11 +1178,12 @@ class TextureFetcher(
         return value
     }
 
-    private fun resolveLocalTexture(id: UUID, usage: TextureUsage): TextureData? {
+    private fun peekLocalTexture(id: UUID, usage: TextureUsage): TextureData? {
         val key = UsageCacheKey(id, usage)
         val raw = localTextureResolver?.invoke(id)
         if (raw == null) {
-            val _ = localPreparedCache.remove(key)
+            removeLocalPrepared(key)
+            cancelInFlightLocalPrep(key)
             return null
         }
         val safeMax = maxDimension.coerceAtLeast(1)
@@ -1079,10 +1196,11 @@ class TextureFetcher(
             expectedFormat.isCompressed &&
             raw.pixelFormat != expectedFormat
         if (!needsDownsample && !needsCompression) {
-            val _ = localPreparedCache.remove(key)
+            removeLocalPrepared(key)
+            cancelInFlightLocalPrep(key)
             return raw
         }
-        val cached = localPreparedCache[key]
+        val cached = getLocalPrepared(key)
         if (cached != null &&
             cached.source === raw &&
             cached.maxDimension == safeMax &&
@@ -1090,23 +1208,10 @@ class TextureFetcher(
         ) {
             return cached.data
         }
-        val capped = if (needsDownsample) {
-            downsampleLocalTexture(raw, safeMax, usage)
-        } else {
-            raw
+        if (cached != null) {
+            removeLocalPrepared(key)
         }
-        val prepared = if (needsCompression) {
-            compressLocalTexture(capped, expectedFormat, usage, checkNotNull(compressor))
-        } else {
-            capped
-        }
-        localPreparedCache[key] = CachedLocalTexture(
-            source = raw,
-            maxDimension = safeMax,
-            profile = effectiveProfile,
-            data = prepared,
-        )
-        return prepared
+        return null
     }
 
     private fun downsampleLocalTexture(
@@ -1256,7 +1361,6 @@ class TextureFetcher(
         val usages = if (usage != null) listOf(usage) else TextureUsage.entries
         for (u in usages) {
             val key = UsageCacheKey(id, u)
-            val _ = localPreparedCache.remove(key)
             val d = fullCache[key]
             if (d == null) {
                 removeRequestedTarget(key)
@@ -1313,11 +1417,11 @@ class TextureFetcher(
         }
         pruneRequestedTargets { key, _ -> fullCache[key]?.let { !it.isCompleted } != true }
         synchronized(rawMemLock) { rawMemLru.clear() }
-        localPreparedCache.clear()
+        evictAllLocalPrepared()
     }
 
     /** Number of full-resolution texture jobs currently in flight. */
-    val pending: Int get() = fullCache.values.count { !it.isCompleted }
+    val pending: Int get() = fullCache.values.count { !it.isCompleted } + localPrepInFlight.values.count { !it.job.isCompleted }
 
     /** Number of predictive low-res mipmap preload jobs currently in flight. */
     val preloadPending: Int get() = mipCache.values.count { !it.isCompleted }
@@ -1355,7 +1459,7 @@ class TextureFetcher(
         if (AvatarTextureSlots.isBomSentinel(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             if (usage.isLuminanceBump) return false
-            return localTextureResolver?.invoke(id) != null
+            return requestLocalTexturePreparation(id, highPriority = highPriority, usage = usage)
         }
         return requestForDistanceDeferred(
             id = id,
@@ -1363,6 +1467,148 @@ class TextureFetcher(
             highPriority = highPriority,
             usage = usage,
         ) != null
+    }
+
+    private fun requestLocalTexturePreparation(
+        id: UUID,
+        highPriority: Boolean,
+        usage: TextureUsage,
+    ): Boolean {
+        val key = UsageCacheKey(id, usage)
+        val raw = localTextureResolver?.invoke(id)
+        if (raw == null) {
+            removeLocalPrepared(key)
+            cancelInFlightLocalPrep(key)
+            return false
+        }
+        val safeMax = maxDimension.coerceAtLeast(1)
+        val compressor = activeBlockCompressor
+        val effectiveProfile = if (compressor != null) compressionProfile else TextureCompressionProfile.UNCOMPRESSED
+        val expectedFormat = expectedPixelFormatFor(raw.hasAlpha, usage, effectiveProfile)
+        val needsDownsample = maxOf(raw.width, raw.height) > safeMax
+        val needsCompression = effectiveProfile.isEnabled &&
+            compressor != null &&
+            expectedFormat.isCompressed &&
+            raw.pixelFormat != expectedFormat
+        if (!needsDownsample && !needsCompression) {
+            removeLocalPrepared(key)
+            cancelInFlightLocalPrep(key)
+            return true
+        }
+        val cached = getLocalPrepared(key)
+        if (cached != null) {
+            if (cached.source === raw &&
+                cached.maxDimension == safeMax &&
+                cached.profile == effectiveProfile
+            ) {
+                return true
+            }
+            removeLocalPrepared(key)
+        }
+        val existing = localPrepInFlight[key]
+        if (existing != null &&
+            !existing.job.isCompleted &&
+            !existing.job.isCancelled &&
+            existing.source === raw &&
+            existing.maxDimension == safeMax &&
+            existing.profile == effectiveProfile
+        ) {
+            val _ = existing.job.start()
+            return true
+        }
+        val reqGen = generation.get()
+        val reqEpoch = localPreparedEpoch.get()
+        val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
+        lateinit var inFlight: InFlightLocalPrep
+        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            runCatching {
+                if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                    throw CancellationException("TextureFetcher local preparation invalidated")
+                }
+                decodeGate.withPermit {
+                    if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                        throw CancellationException("TextureFetcher local preparation invalidated")
+                    }
+                    if (localTextureResolver.invoke(id) !== raw) {
+                        throw CancellationException("Local texture source changed or removed")
+                    }
+                    val capped = if (needsDownsample) {
+                        downsampleLocalTexture(raw, safeMax, usage)
+                    } else {
+                        raw
+                    }
+                    val prepared = if (needsCompression) {
+                        compressLocalTexture(capped, expectedFormat, usage, checkNotNull(compressor))
+                    } else {
+                        capped
+                    }
+                    if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                        throw CancellationException("TextureFetcher local preparation invalidated")
+                    }
+                    val currentMax = maxDimension.coerceAtLeast(1)
+                    val currentCompressor = activeBlockCompressor
+                    val currentProfile = if (currentCompressor != null) compressionProfile else TextureCompressionProfile.UNCOMPRESSED
+                    if (localPrepInFlight[key] === inFlight &&
+                        localTextureResolver.invoke(id) === raw &&
+                        currentMax == safeMax &&
+                        currentProfile == effectiveProfile
+                    ) {
+                        val byteSize = prepared.levels.sumOf { it.size.toLong() }.coerceAtLeast(1L)
+                        putLocalPrepared(
+                            key = key,
+                            entry = CachedLocalTexture(
+                                source = raw,
+                                maxDimension = safeMax,
+                                profile = effectiveProfile,
+                                data = prepared,
+                                byteSize = byteSize,
+                            ),
+                            reqGen = reqGen,
+                            reqEpoch = reqEpoch,
+                        )
+                    }
+                    prepared
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+            }
+        }
+        inFlight = InFlightLocalPrep(
+            source = raw,
+            maxDimension = safeMax,
+            profile = effectiveProfile,
+            job = job,
+        )
+        if (existing != null) {
+            val replaced = localPrepInFlight.replace(key, existing, inFlight)
+            if (!replaced) {
+                val prior = localPrepInFlight.putIfAbsent(key, inFlight)
+                if (prior != null) {
+                    job.cancel()
+                    val _ = prior.job.start()
+                    return true
+                }
+            } else if (!existing.job.isCompleted) {
+                existing.job.cancel()
+            }
+        } else {
+            val prior = localPrepInFlight.putIfAbsent(key, inFlight)
+            if (prior != null) {
+                job.cancel()
+                val _ = prior.job.start()
+                return true
+            }
+        }
+        if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+            val _ = localPrepInFlight.remove(key, inFlight)
+            job.cancel()
+            return false
+        }
+        val _ = job.invokeOnCompletion {
+            val _ = localPrepInFlight.remove(key, inFlight)
+        }
+        val _ = job.start()
+        return true
     }
 
     private fun requestForDistanceDeferred(
@@ -1653,6 +1899,9 @@ class TextureFetcher(
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let {
             val _ = textureCacheHits.incrementAndGet()
             return it
+        }
+        if (LocalTextureRegistry.isLocalTextureId(id)) {
+            return localTextureResolver?.invoke(id)
         }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
@@ -2009,6 +2258,7 @@ class TextureFetcher(
             clearRequestedTargets()
         }
         synchronized(rawMemLock) { rawMemLru.clear() }
+        evictAllLocalPrepared()
         val fullSnapshot = ArrayList(fullCache.values)
         val mipSnapshot = ArrayList(mipCache.values)
         val rawSnapshot = ArrayList(inFlightRaw.values)
@@ -2581,6 +2831,8 @@ class TextureFetcher(
             maxSourcePixels = tier.maxSourcePixels,
             tierMaxDimension = tier.maxAllowedDimension,
             localTextureResolver = localTextureResolver,
+            maxLocalPreparedEntries = tier.maxLocalPreparedEntries,
+            maxLocalPreparedBytes = tier.maxLocalPreparedBytes,
         )
     }
 }
@@ -2709,7 +2961,7 @@ object J2kHeader {
     }
 
     /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
-    internal fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
+    fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
         val (w, h) = size(b) ?: return 0
         val target = max(1, maxDimension)
         var d = 0

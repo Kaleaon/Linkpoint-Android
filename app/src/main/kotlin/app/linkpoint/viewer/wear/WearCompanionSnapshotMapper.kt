@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.wear
 
+import android.content.Context
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ChatEntry
@@ -13,6 +14,7 @@ import app.linkpoint.core.wear.WearQuickRoutineItem
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import java.util.UUID
 
 /**
@@ -93,6 +95,7 @@ internal object WearCompanionSnapshotMapper {
         connectionState: ConnectionState,
         routines: List<QuickRoutine>,
         status: QuickRoutineStatus,
+        context: Context? = null,
     ): WearRoutinesSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearRoutinesSnapshot.EMPTY
@@ -100,12 +103,21 @@ internal object WearCompanionSnapshotMapper {
         val items = routines.map { routine ->
             WearQuickRoutineItem(
                 id = routine.id,
-                name = routine.name,
-                summary = routine.summary,
+                name = if (context != null) LocalizedQuickRoutines.localizedName(context, routine) else routine.name,
+                summary = if (context != null) LocalizedQuickRoutines.localizedSummary(context, routine) else routine.summary,
                 iconKey = routine.icon.name,
                 stepCount = routine.steps.size,
                 isBuiltIn = routine.isBuiltIn,
             )
+        }
+        fun resolveActiveRoutineName(routineId: String, fallbackName: String): String {
+            if (context == null) return fallbackName
+            val matched = routines.firstOrNull { it.id == routineId }
+            return if (matched != null) {
+                LocalizedQuickRoutines.localizedName(context, matched)
+            } else {
+                LocalizedQuickRoutines.localizedName(context, routineId, fallbackName)
+            }
         }
         return when (status) {
             QuickRoutineStatus.Idle -> WearRoutinesSnapshot(
@@ -114,49 +126,92 @@ internal object WearCompanionSnapshotMapper {
                 runState = WearRoutineRunState.IDLE,
             ).normalized()
 
-            is QuickRoutineStatus.Running -> WearRoutinesSnapshot(
-                connected = true,
-                routines = items,
-                runState = WearRoutineRunState.RUNNING,
-                activeRoutineId = status.routineId,
-                activeRoutineName = status.routineName,
-                stepIndex = status.stepIndex + 1,
-                totalSteps = status.totalSteps,
-                statusMessage = status.stepLabel,
-            ).normalized()
+            is QuickRoutineStatus.Running -> {
+                val activeRoutineName = resolveActiveRoutineName(status.routineId, status.routineName)
+                val localizedStepLabel = if (context != null) {
+                    val matched = routines.firstOrNull { it.id == status.routineId }
+                    val stepRes = LocalizedQuickRoutines.builtInStepLabelResOrNull(status.stepToolName, status.stepLabel)
+                        ?: if (matched?.isBuiltIn == true && status.stepLabel.isBlank()) {
+                            LocalizedQuickRoutines.stepLabelResOrNull(status.routineId, status.stepIndex - 1)
+                        } else {
+                            null
+                        }
+                    if (stepRes != null) context.getString(stepRes) else status.stepLabel
+                } else {
+                    status.stepLabel
+                }
+                WearRoutinesSnapshot(
+                    connected = true,
+                    routines = items,
+                    runState = WearRoutineRunState.RUNNING,
+                    activeRoutineId = status.routineId,
+                    activeRoutineName = activeRoutineName,
+                    stepIndex = status.stepIndex + 1,
+                    totalSteps = status.totalSteps,
+                    statusMessage = localizedStepLabel,
+                ).normalized()
+            }
 
-            is QuickRoutineStatus.Completed -> WearRoutinesSnapshot(
-                connected = true,
-                routines = items,
-                runState = WearRoutineRunState.COMPLETED,
-                activeRoutineId = status.routineId,
-                activeRoutineName = status.routineName,
-                stepIndex = status.stepsExecuted,
-                totalSteps = status.stepsExecuted,
-                statusMessage = status.summary,
-            ).normalized()
+            is QuickRoutineStatus.Completed -> {
+                val activeRoutineName = resolveActiveRoutineName(status.routineId, status.routineName)
+                val statusMessage = if (context != null) {
+                    LocalizedQuickRoutines.localizedCompletedSummary(
+                        context = context,
+                        status = status,
+                        localizedRoutineName = activeRoutineName,
+                    )
+                } else {
+                    status.summary
+                }
+                WearRoutinesSnapshot(
+                    connected = true,
+                    routines = items,
+                    runState = WearRoutineRunState.COMPLETED,
+                    activeRoutineId = status.routineId,
+                    activeRoutineName = activeRoutineName,
+                    stepIndex = status.stepsExecuted,
+                    totalSteps = status.stepsExecuted,
+                    statusMessage = statusMessage,
+                ).normalized()
+            }
 
-            is QuickRoutineStatus.Cancelled -> WearRoutinesSnapshot(
-                connected = true,
-                routines = items,
-                runState = WearRoutineRunState.CANCELLED,
-                activeRoutineId = status.routineId,
-                activeRoutineName = status.routineName,
-                stepIndex = status.completedSteps,
-                totalSteps = status.totalSteps,
-                statusMessage = status.reason,
-            ).normalized()
+            is QuickRoutineStatus.Cancelled -> {
+                val activeRoutineName = resolveActiveRoutineName(status.routineId, status.routineName)
+                val statusMessage = if (context != null) {
+                    LocalizedQuickRoutines.localizedCancelledReason(context, status.reason)
+                } else {
+                    status.reason
+                }
+                WearRoutinesSnapshot(
+                    connected = true,
+                    routines = items,
+                    runState = WearRoutineRunState.CANCELLED,
+                    activeRoutineId = status.routineId,
+                    activeRoutineName = activeRoutineName,
+                    stepIndex = status.completedSteps,
+                    totalSteps = status.totalSteps,
+                    statusMessage = statusMessage,
+                ).normalized()
+            }
 
-            is QuickRoutineStatus.Failed -> WearRoutinesSnapshot(
-                connected = true,
-                routines = items,
-                runState = WearRoutineRunState.FAILED,
-                activeRoutineId = status.routineId,
-                activeRoutineName = status.routineName,
-                stepIndex = status.failedStepIndex + 1,
-                totalSteps = status.totalSteps,
-                statusMessage = status.errorMessage,
-            ).normalized()
+            is QuickRoutineStatus.Failed -> {
+                val activeRoutineName = resolveActiveRoutineName(status.routineId, status.routineName)
+                val statusMessage = if (context != null) {
+                    LocalizedQuickRoutines.localizedFailedErrorMessage(context, status)
+                } else {
+                    status.errorMessage
+                }
+                WearRoutinesSnapshot(
+                    connected = true,
+                    routines = items,
+                    runState = WearRoutineRunState.FAILED,
+                    activeRoutineId = status.routineId,
+                    activeRoutineName = activeRoutineName,
+                    stepIndex = status.failedStepIndex + 1,
+                    totalSteps = status.totalSteps,
+                    statusMessage = statusMessage,
+                ).normalized()
+            }
         }
     }
 }

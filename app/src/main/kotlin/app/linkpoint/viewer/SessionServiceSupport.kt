@@ -480,9 +480,11 @@ internal const val DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS = 15_000L
 /**
  * Coordinates Doze-exit / maintenance-window recovery:
  * 1. Immediately wakes any stalled [app.linkpoint.core.net.AutoReconnectController] backoff delay.
- * 2. When a session is `CONNECTED` or `RECONNECTING`, evicts idle HTTP connections, runs a
- *    coalesced circuit liveness probe, and—when online—triggers voice handover and parcel audio
- *    reconnect under a bounded [PowerAndWifiLockManager.withWakeLock] timeout.
+ * 2. When a session is `CONNECTED` or `RECONNECTING` and online, evicts idle HTTP connections,
+ *    runs a coalesced circuit liveness probe, and triggers voice handover and parcel audio
+ *    reconnect under a bounded [PowerAndWifiLockManager.withWakeLock] timeout. When offline,
+ *    skips wake-lock acquisition and probing so [app.linkpoint.viewer.net.NetworkHandoverCoordinator]
+ *    can recover the circuit once connectivity validates.
  */
 internal class DozeExitRecoveryCoordinator(
     private val scope: CoroutineScope,
@@ -504,6 +506,7 @@ internal class DozeExitRecoveryCoordinator(
         onDozeExitBreadcrumb(state)
         wakeAutoReconnect()
         if (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) return
+        if (!isOnlineProvider()) return
         synchronized(probeLock) {
             if (activeProbeJob?.isActive == true) return
             activeProbeJob = scope.launch {
