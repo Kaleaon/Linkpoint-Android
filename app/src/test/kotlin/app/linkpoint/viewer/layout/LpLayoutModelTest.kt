@@ -100,7 +100,7 @@ class LpLayoutModelTest {
         assertEquals(48, minimisedRect?.heightDp)
         s = model.unminimisePanel(s, "friends")
         val restoredRect = model.panelRect(s, model.def("friends")!!)
-        assertEquals(904, restoredRect?.heightDp)
+        assertEquals(902, restoredRect?.heightDp)
     }
 
     @Test

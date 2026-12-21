@@ -1042,7 +1042,7 @@ private fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = maxWidth >= 680.dp
+                    val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
                     val shellHeight = maxHeight
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
