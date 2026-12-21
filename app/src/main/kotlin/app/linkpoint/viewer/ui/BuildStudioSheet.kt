@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -30,9 +33,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
@@ -77,6 +82,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1045,6 +1051,7 @@ fun BuildStudioSheet(
     onToggleCollapsedOverride: (() -> Unit)? = null,
     externalBatchPositionHistory: BuildBatchPositionHistory? = null,
     externalTransformSyncRevision: Int = 0,
+    onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1957,6 +1964,10 @@ fun BuildStudioSheet(
                         },
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
+                        colorSampler = rememberBuildStudioColorSamplerState(
+                            onCaptureViewportBitmap = onCaptureViewportBitmap,
+                            onStatus = { msg, isError -> setStatus(msg, isError) },
+                        ),
                     )
                 }
 
@@ -1993,6 +2004,10 @@ fun BuildStudioSheet(
                                     afterTransform = { it.copy(features = afterFeatures) },
                                 )
                             },
+                            colorSampler = rememberBuildStudioColorSamplerState(
+                                onCaptureViewportBitmap = onCaptureViewportBitmap,
+                                onStatus = { msg, isError -> setStatus(msg, isError) },
+                            ),
                         )
                     }
                 }
@@ -5438,6 +5453,7 @@ private fun BuildStudioTextureTab(
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
+    colorSampler: BuildStudioColorSamplerState? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -5763,9 +5779,57 @@ private fun BuildStudioTextureTab(
                 modifier = Modifier.testTag("build_legacy_rotation"),
             )
             ShapeSlider(stringResource(R.string.world_build_studio_glow), glow, 0f..1f) { glow = it }
-            ShapeSlider(stringResource(R.string.world_build_studio_red), tintR, 0f..1f) { tintR = it }
-            ShapeSlider(stringResource(R.string.world_build_studio_green), tintG, 0f..1f) { tintG = it }
-            ShapeSlider(stringResource(R.string.world_build_studio_blue), tintB, 0f..1f) { tintB = it }
+            PbrColorCard(
+                title = stringResource(R.string.world_build_studio_legacy_tint_color),
+                r = tintR,
+                g = tintG,
+                b = tintB,
+                enabled = true,
+                onRChange = { tintR = it },
+                onGChange = { tintG = it },
+                onBChange = { tintB = it },
+                onCommit = {},
+                testTagPrefix = "build_legacy_tint_color",
+                colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
+                colorSampler = colorSampler,
+                onApplySampledColor = { rgb ->
+                    tintR = rgb[0]
+                    tintG = rgb[1]
+                    tintB = rgb[2]
+                    val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+                    val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
+                    val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
+                    if (isConnected && parsedTex != null && parsedRepU != null && parsedRepV != null) {
+                        val updatedTe = buildUpdatedLegacyTextureEntry(
+                            te = te,
+                            faceIdx = faceIdx,
+                            curFace = curFace,
+                            textureId = parsedTex,
+                            color = floatArrayOf(rgb[0], rgb[1], rgb[2], alpha),
+                            repeatU = parsedRepU,
+                            repeatV = parsedRepV,
+                            glow = glow,
+                            offsetU = offU,
+                            offsetV = offV,
+                            rotationDeg = rotationDeg,
+                            fullbright = fullbright,
+                            bumpiness = bumpiness,
+                            shininess = shininess,
+                            texGen = texGen,
+                        )
+                        applyLegacyTextureEntryUpdate(
+                            session = session,
+                            localId = liveObject.localId,
+                            updatedTe = updatedTe,
+                            extendedFields = extendedFields,
+                            disconnectedMsg = disconnectedMsg,
+                            updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
+                            onRecordTextureEdit = onRecordTextureEdit,
+                            onStatus = onStatus,
+                        )
+                    }
+                },
+            )
             ShapeSlider(stringResource(R.string.world_build_studio_opacity), alpha, 0f..1f) { alpha = it }
             FlagToggle(stringResource(R.string.world_build_studio_fullbright), fullbright) { fullbright = it }
             ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
@@ -5878,6 +5942,7 @@ private fun BuildStudioTextureTab(
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                colorSampler = colorSampler,
             )
         }
 
@@ -6329,6 +6394,7 @@ private fun BuildStudioPbrSection(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
+    colorSampler: BuildStudioColorSamplerState? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -6873,32 +6939,27 @@ private fun BuildStudioPbrSection(
         modifier = Modifier.testTag("build_pbr_transparency"),
     )
 
-    // Base Color Card
-    PbrColorCard(
-        title = stringResource(R.string.world_build_studio_pbr_base_color),
-        r = baseR,
-        g = baseG,
-        b = baseB,
-        enabled = controlsEnabled,
-        onRChange = { baseR = it },
-        onGChange = { baseG = it },
-        onBChange = { baseB = it },
-        onCommit = { commitPbrEdit(MaterialEdit.BaseColor(floatArrayOf(baseR, baseG, baseB))) },
-        testTagPrefix = "build_pbr_base_color",
-    )
-
-    // Emissive Color Card
-    PbrColorCard(
-        title = stringResource(R.string.world_build_studio_pbr_emissive_color),
-        r = emissiveR,
-        g = emissiveG,
-        b = emissiveB,
-        enabled = controlsEnabled,
-        onRChange = { emissiveR = it },
-        onGChange = { emissiveG = it },
-        onBChange = { emissiveB = it },
-        onCommit = { commitPbrEdit(MaterialEdit.EmissiveColor(floatArrayOf(emissiveR, emissiveG, emissiveB))) },
-        testTagPrefix = "build_pbr_emissive_color",
+    BuildStudioPbrColorCards(
+        baseR = baseR,
+        baseG = baseG,
+        baseB = baseB,
+        emissiveR = emissiveR,
+        emissiveG = emissiveG,
+        emissiveB = emissiveB,
+        controlsEnabled = controlsEnabled,
+        colorSampler = colorSampler,
+        onBaseChange = { r, g, b ->
+            baseR = r
+            baseG = g
+            baseB = b
+        },
+        onEmissiveChange = { r, g, b ->
+            emissiveR = r
+            emissiveG = g
+            emissiveB = b
+        },
+        onCommitBase = { rgb -> commitPbrEdit(MaterialEdit.BaseColor(rgb)) },
+        onCommitEmissive = { rgb -> commitPbrEdit(MaterialEdit.EmissiveColor(rgb)) },
     )
 
     // Alpha & Rendering
@@ -7058,6 +7119,59 @@ private fun BuildStudioPbrSection(
 }
 
 @Composable
+private fun BuildStudioPbrColorCards(
+    baseR: Float,
+    baseG: Float,
+    baseB: Float,
+    emissiveR: Float,
+    emissiveG: Float,
+    emissiveB: Float,
+    controlsEnabled: Boolean,
+    colorSampler: BuildStudioColorSamplerState?,
+    onBaseChange: (Float, Float, Float) -> Unit,
+    onEmissiveChange: (Float, Float, Float) -> Unit,
+    onCommitBase: (FloatArray) -> Unit,
+    onCommitEmissive: (FloatArray) -> Unit,
+) {
+    PbrColorCard(
+        title = stringResource(R.string.world_build_studio_pbr_base_color),
+        r = baseR,
+        g = baseG,
+        b = baseB,
+        enabled = controlsEnabled,
+        onRChange = { onBaseChange(it, baseG, baseB) },
+        onGChange = { onBaseChange(baseR, it, baseB) },
+        onBChange = { onBaseChange(baseR, baseG, it) },
+        onCommit = { onCommitBase(floatArrayOf(baseR, baseG, baseB)) },
+        testTagPrefix = "build_pbr_base_color",
+        colorTarget = ColorSamplingTarget.LINEAR_PBR,
+        colorSampler = colorSampler,
+        onApplySampledColor = { rgb ->
+            onBaseChange(rgb[0], rgb[1], rgb[2])
+            onCommitBase(rgb)
+        },
+    )
+    PbrColorCard(
+        title = stringResource(R.string.world_build_studio_pbr_emissive_color),
+        r = emissiveR,
+        g = emissiveG,
+        b = emissiveB,
+        enabled = controlsEnabled,
+        onRChange = { onEmissiveChange(it, emissiveG, emissiveB) },
+        onGChange = { onEmissiveChange(emissiveR, it, emissiveB) },
+        onBChange = { onEmissiveChange(emissiveR, emissiveG, it) },
+        onCommit = { onCommitEmissive(floatArrayOf(emissiveR, emissiveG, emissiveB)) },
+        testTagPrefix = "build_pbr_emissive_color",
+        colorTarget = ColorSamplingTarget.LINEAR_PBR,
+        colorSampler = colorSampler,
+        onApplySampledColor = { rgb ->
+            onEmissiveChange(rgb[0], rgb[1], rgb[2])
+            onCommitEmissive(rgb)
+        },
+    )
+}
+
+@Composable
 internal fun PbrColorCard(
     title: String,
     r: Float,
@@ -7069,9 +7183,26 @@ internal fun PbrColorCard(
     onBChange: (Float) -> Unit,
     onCommit: () -> Unit,
     testTagPrefix: String,
+    colorTarget: ColorSamplingTarget = ColorSamplingTarget.DISPLAY_SRGB,
+    colorSampler: BuildStudioColorSamplerState? = null,
+    onApplySampledColor: ((FloatArray) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val swatchColor = Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
+
+    fun applySampledSrgb(srgb: SampledSrgbColor) {
+        val converted = BuildStudioColorSamplerLogic.convertForTarget(srgb, colorTarget)
+        if (onApplySampledColor != null) {
+            onApplySampledColor(converted)
+        } else {
+            onRChange(converted[0])
+            onGChange(converted[1])
+            onBChange(converted[2])
+            onCommit()
+        }
+    }
+
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
@@ -7080,8 +7211,8 @@ internal fun PbrColorCard(
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
@@ -7095,7 +7226,7 @@ internal fun PbrColorCard(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     val swatchShape = MaterialTheme.shapes.extraSmall
                     Box(
@@ -7117,6 +7248,15 @@ internal fun PbrColorCard(
                         color = cs.onSurfaceVariant,
                     )
                 }
+            }
+            if (colorSampler != null) {
+                PbrColorEyedropperActionRow(
+                    enabled = enabled,
+                    colorTarget = colorTarget,
+                    colorSampler = colorSampler,
+                    testTagPrefix = testTagPrefix,
+                    onApplySrgb = ::applySampledSrgb,
+                )
             }
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_build_studio_pbr_red),
@@ -7148,6 +7288,113 @@ internal fun PbrColorCard(
                 onValueChangeFinished = onCommit,
                 modifier = Modifier.testTag("${testTagPrefix}_b"),
             )
+        }
+    }
+}
+
+@Composable
+private fun PbrColorEyedropperActionRow(
+    enabled: Boolean,
+    colorTarget: ColorSamplingTarget,
+    colorSampler: BuildStudioColorSamplerState,
+    testTagPrefix: String,
+    onApplySrgb: (SampledSrgbColor) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val viewportDesc = stringResource(R.string.world_build_studio_viewport_eyedropper_cd)
+    val cameraDesc = stringResource(R.string.world_build_studio_camera_eyedropper_cd)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_eyedropper_controls"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                enabled = enabled,
+                onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = viewportDesc }
+                    .testTag("${testTagPrefix}_viewport_eyedropper"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Colorize,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.world_build_studio_viewport_eyedropper_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                enabled = enabled,
+                onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = cameraDesc }
+                    .testTag("${testTagPrefix}_camera_eyedropper"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CameraAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.world_build_studio_camera_eyedropper_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (colorSampler.recentSwatches.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("${testTagPrefix}_recent_swatches"),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                colorSampler.recentSwatches.forEachIndexed { index, swatch ->
+                    val swatchDesc = stringResource(
+                        R.string.world_build_studio_eyedropper_swatch_cd,
+                        swatch.toHexString(),
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .audioClickable(enabled = enabled, role = Role.Button) {
+                                onApplySrgb(swatch)
+                            }
+                            .semantics { contentDescription = swatchDesc }
+                            .testTag("${testTagPrefix}_recent_swatch_$index"),
+                    ) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
+                            shape = LocalLinkpointLook.current.badgeShape,
+                            borderColor = cs.outline,
+                            modifier = Modifier.size(30.dp),
+                        ) {}
+                    }
+                }
+            }
         }
     }
 }

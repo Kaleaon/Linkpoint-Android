@@ -242,6 +242,7 @@ internal fun BuildStudioFeaturesTab(
     onStatus: (String, Boolean) -> Unit,
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit = { _, _ -> },
     assetDisplayNames: Map<UUID, String> = emptyMap(),
+    colorSampler: BuildStudioColorSamplerState? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -602,6 +603,14 @@ internal fun BuildStudioFeaturesTab(
                         onBChange = { lightB = it },
                         onCommit = { commitLight(true) },
                         testTagPrefix = "features_light_color",
+                        colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
+                        colorSampler = colorSampler,
+                        onApplySampledColor = { rgb ->
+                            lightR = rgb[0]
+                            lightG = rgb[1]
+                            lightB = rgb[2]
+                            commitLight(true)
+                        },
                     )
                     ThemedLabeledSlider(
                         label = stringResource(R.string.world_build_studio_features_light_intensity),

@@ -1,0 +1,647 @@
+package app.linkpoint.viewer.ui
+
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import android.util.Size as AndroidSize
+
+internal interface CameraColorSessionHandle {
+    val hasTorch: Boolean
+    fun setTorchEnabled(enabled: Boolean)
+}
+
+internal typealias CameraColorSessionBinder = (
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    analysisExecutor: ExecutorService,
+    dialogDisposed: AtomicBoolean,
+    isFrozen: AtomicBoolean,
+    onSample: (CameraColorFrameSample) -> Unit,
+    onBound: (CameraColorSessionHandle) -> Unit,
+    onError: (Throwable) -> Unit,
+) -> () -> Unit
+
+private fun buildColorAnalysisResolutionSelector(): ResolutionSelector = ResolutionSelector.Builder()
+    .setResolutionStrategy(
+        ResolutionStrategy(
+            AndroidSize(320, 240),
+            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+        ),
+    )
+    .build()
+
+private fun defaultCameraColorSessionBinder(
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    analysisExecutor: ExecutorService,
+    dialogDisposed: AtomicBoolean,
+    isFrozen: AtomicBoolean,
+    onSample: (CameraColorFrameSample) -> Unit,
+    onBound: (CameraColorSessionHandle) -> Unit,
+    onError: (Throwable) -> Unit,
+): () -> Unit {
+    val ctx = previewView.context
+    val mainExecutor = ctx.mainExecutor
+    var effectDisposed = false
+    var resolvedProvider: ProcessCameraProvider? = null
+    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+    providerFuture.addListener(
+        {
+            runCatching {
+                val provider = providerFuture.get()
+                if (effectDisposed || dialogDisposed.get()) {
+                    provider.unbindAll()
+                    return@runCatching
+                }
+                resolvedProvider = provider
+                val preview = Preview.Builder().build().apply {
+                    surfaceProvider = previewView.surfaceProvider
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setResolutionSelector(buildColorAnalysisResolutionSelector())
+                    .build()
+                analysis.setAnalyzer(analysisExecutor) { image ->
+                    try {
+                        if (effectDisposed || dialogDisposed.get() || isFrozen.get()) {
+                            return@setAnalyzer
+                        }
+                        val sample = BuildStudioColorSamplerLogic.analyzeImageProxy(image)
+                            ?: return@setAnalyzer
+                        mainExecutor.execute {
+                            if (!effectDisposed && !dialogDisposed.get() && !isFrozen.get()) {
+                                onSample(sample)
+                            }
+                        }
+                    } finally {
+                        image.close()
+                    }
+                }
+                provider.unbindAll()
+                val preferred = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                val fallback = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                }
+                val selector = when {
+                    provider.hasCamera(preferred) -> preferred
+                    provider.hasCamera(fallback) -> fallback
+                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
+                }
+                val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                val hasFlash = camera.cameraInfo.hasFlashUnit() && selector == CameraSelector.DEFAULT_BACK_CAMERA
+                onBound(
+                    object : CameraColorSessionHandle {
+                        override val hasTorch: Boolean = hasFlash
+                        override fun setTorchEnabled(enabled: Boolean) {
+                            if (hasFlash && !effectDisposed && !dialogDisposed.get()) {
+                                val _ = runCatching { camera.cameraControl.enableTorch(enabled) }
+                            }
+                        }
+                    },
+                )
+            }.onFailure { err ->
+                if (!effectDisposed && !dialogDisposed.get()) {
+                    onError(err)
+                }
+            }
+        },
+        mainExecutor,
+    )
+    return {
+        effectDisposed = true
+        val _ = runCatching { resolvedProvider?.unbindAll() }
+    }
+}
+
+/**
+ * Live CameraX color eyedropper dialog using `Preview` + `ImageAnalysis` (`STRATEGY_KEEP_ONLY_LATEST`).
+ *
+ * Averages the center reticle off the main thread, supports freezing a frame to extract up to 5
+ * dominant palette swatches, toggling front/rear camera and torch, and degrades gracefully when
+ * camera permission is denied or camera hardware is unavailable.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CameraColorEyedropperDialog(
+    hasCameraHardware: Boolean,
+    cameraPermissionGranted: Boolean,
+    cameraPermissionDenied: Boolean,
+    onRequestCameraPermission: () -> Unit,
+    onColorSelected: (SampledSrgbColor) -> Unit,
+    onDismiss: () -> Unit,
+    onFallbackToViewport: (() -> Unit)? = null,
+    cameraSessionBinder: CameraColorSessionBinder? = null,
+) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val dialogDisposed = remember { AtomicBoolean(false) }
+    val isFrozenFlag = remember { AtomicBoolean(false) }
+
+    var useFrontCamera by remember { mutableStateOf(false) }
+    var torchEnabled by remember { mutableStateOf(false) }
+    var isFrozen by remember { mutableStateOf(false) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var sessionHandle by remember { mutableStateOf<CameraColorSessionHandle?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var liveSample by remember { mutableStateOf<CameraColorFrameSample?>(null) }
+    var dominantPalette by remember { mutableStateOf<List<SampledSrgbColor>>(emptyList()) }
+
+    val activeColor = liveSample?.centerColor ?: SampledSrgbColor.WHITE
+    val canRunCamera = hasCameraHardware && cameraPermissionGranted
+
+    DisposableEffect(Unit) {
+        onDispose {
+            dialogDisposed.set(true)
+            sessionHandle?.setTorchEnabled(false)
+            analysisExecutor.shutdown()
+        }
+    }
+
+    DisposableEffect(canRunCamera, previewView, lifecycleOwner, useFrontCamera, cameraSessionBinder) {
+        val activePreview = previewView
+        if (!canRunCamera || activePreview == null) {
+            sessionHandle = null
+            onDispose {}
+        } else {
+            val binder = cameraSessionBinder ?: ::defaultCameraColorSessionBinder
+            val unbind = binder(
+                activePreview,
+                lifecycleOwner,
+                useFrontCamera,
+                analysisExecutor,
+                dialogDisposed,
+                isFrozenFlag,
+                { sample -> liveSample = sample },
+                { handle ->
+                    sessionHandle = handle
+                    cameraError = null
+                    if (torchEnabled && handle.hasTorch && !useFrontCamera) {
+                        handle.setTorchEnabled(true)
+                    } else if (!handle.hasTorch || useFrontCamera) {
+                        torchEnabled = false
+                    }
+                },
+                { err ->
+                    sessionHandle = null
+                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                },
+            )
+            onDispose {
+                sessionHandle?.setTorchEnabled(false)
+                sessionHandle = null
+                unbind()
+            }
+        }
+    }
+
+    fun toggleFreeze() {
+        val nextFrozen = !isFrozen
+        isFrozen = nextFrozen
+        isFrozenFlag.set(nextFrozen)
+        if (nextFrozen) {
+            val grid = liveSample?.gridArgbSamples
+            if (grid != null && grid.isNotEmpty()) {
+                val mainExecutor = ctx.mainExecutor
+                if (!analysisExecutor.isShutdown) {
+                    analysisExecutor.execute {
+                        val extracted = BuildStudioColorSamplerLogic.extractDominantPalette(
+                            argbSamples = grid,
+                            maxSwatches = BuildStudioColorSamplerLogic.MAX_DOMINANT_PALETTE_SWATCHES,
+                        )
+                        mainExecutor.execute {
+                            if (!dialogDisposed.get() && isFrozenFlag.get()) {
+                                dominantPalette = extracted
+                            }
+                        }
+                    }
+                } else {
+                    dominantPalette = BuildStudioColorSamplerLogic.extractDominantPalette(
+                        argbSamples = grid,
+                        maxSwatches = BuildStudioColorSamplerLogic.MAX_DOMINANT_PALETTE_SWATCHES,
+                    )
+                }
+            } else {
+                dominantPalette = listOf(activeColor)
+            }
+        } else {
+            dominantPalette = emptyList()
+        }
+    }
+
+    val hexLabel = activeColor.toHexString()
+    val rgbLabel = stringResource(
+        R.string.world_build_studio_rgb_channels,
+        activeColor.red8,
+        activeColor.green8,
+        activeColor.blue8,
+    )
+
+    ThemedDialog(
+        title = stringResource(R.string.world_build_studio_camera_eyedropper_title),
+        onDismissRequest = onDismiss,
+        maxWidth = 520.dp,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("camera_eyedropper_cancel_btn"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_close))
+            }
+        },
+        confirmButton = if (canRunCamera && cameraError == null) {
+            {
+                ThemedButton(
+                    onClick = { onColorSelected(activeColor) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("camera_eyedropper_apply_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("camera_color_eyedropper_dialog"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            if (!hasCameraHardware || !cameraPermissionGranted || cameraError != null) {
+                CameraEyedropperFallbackContent(
+                    hasCameraHardware = hasCameraHardware,
+                    cameraPermissionGranted = cameraPermissionGranted,
+                    cameraPermissionDenied = cameraPermissionDenied,
+                    cameraError = cameraError,
+                    onRequestCameraPermission = onRequestCameraPermission,
+                    onFallbackToViewport = onFallbackToViewport,
+                )
+            } else {
+                // Live CameraX viewfinder with center reticle and live averaged swatch ring
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.scrim,
+                    shape = MaterialTheme.shapes.medium,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(4f / 3f)
+                        .testTag("camera_eyedropper_viewfinder"),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AndroidView(
+                            factory = { viewCtx ->
+                                PreviewView(viewCtx).apply {
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    previewView = this
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val ringRadius = 26.dp.toPx()
+                            drawCircle(
+                                color = Color.Black.copy(alpha = 0.6f),
+                                radius = ringRadius + 4.dp.toPx(),
+                                center = center,
+                                style = Stroke(width = 3.dp.toPx()),
+                            )
+                            drawCircle(
+                                color = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
+                                radius = ringRadius,
+                                center = center,
+                                style = Stroke(width = 6.dp.toPx()),
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 3.dp.toPx(),
+                                center = center,
+                            )
+                        }
+                    }
+                }
+
+                // Live hex/RGB readout bar
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("camera_eyedropper_readout"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.cardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
+                            shape = LocalLinkpointLook.current.badgeShape,
+                            borderColor = cs.outline,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("camera_eyedropper_live_swatch"),
+                        ) {}
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = hexLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                                modifier = Modifier.testTag("camera_eyedropper_hex_readout"),
+                            )
+                            Text(
+                                text = rgbLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("camera_eyedropper_rgb_readout"),
+                            )
+                        }
+                    }
+                }
+
+                // Controls: Lock/Freeze, Switch Camera, Torch
+                ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                    ThemedButton(
+                        onClick = { toggleFreeze() },
+                        variant = if (isFrozen) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { selected = isFrozen }
+                            .testTag("camera_eyedropper_freeze_btn"),
+                    ) {
+                        Icon(
+                            imageVector = if (isFrozen) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (isFrozen) {
+                                    R.string.world_build_studio_camera_eyedropper_unfreeze
+                                } else {
+                                    R.string.world_build_studio_camera_eyedropper_freeze
+                                },
+                            ),
+                        )
+                    }
+                    ThemedButton(
+                        onClick = {
+                            if (!useFrontCamera && torchEnabled) {
+                                torchEnabled = false
+                                sessionHandle?.setTorchEnabled(false)
+                            }
+                            useFrontCamera = !useFrontCamera
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_switch_camera"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Cameraswitch,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_build_studio_camera_eyedropper_switch_camera))
+                    }
+                    if (sessionHandle?.hasTorch == true && !useFrontCamera) {
+                        ThemedButton(
+                            onClick = {
+                                val nextTorch = !torchEnabled
+                                torchEnabled = nextTorch
+                                sessionHandle?.setTorchEnabled(nextTorch)
+                            },
+                            variant = if (torchEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { selected = torchEnabled }
+                                .testTag("camera_eyedropper_torch_btn"),
+                        ) {
+                            Icon(
+                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.world_build_studio_camera_eyedropper_torch))
+                        }
+                    }
+                }
+
+                // Extracted dominant palette chips when frame is frozen
+                if (isFrozen && dominantPalette.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("camera_eyedropper_palette_section"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_build_studio_camera_eyedropper_palette_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            dominantPalette.forEachIndexed { index, swatch ->
+                                val swatchDesc = stringResource(
+                                    R.string.world_build_studio_eyedropper_swatch_cd,
+                                    swatch.toHexString(),
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .audioClickable(role = Role.Button) {
+                                            onColorSelected(swatch)
+                                        }
+                                        .semantics { contentDescription = swatchDesc }
+                                        .testTag("camera_eyedropper_palette_chip_$index"),
+                                ) {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
+                                        shape = LocalLinkpointLook.current.badgeShape,
+                                        borderColor = cs.outline,
+                                        modifier = Modifier.size(36.dp),
+                                    ) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraEyedropperFallbackContent(
+    hasCameraHardware: Boolean,
+    cameraPermissionGranted: Boolean,
+    cameraPermissionDenied: Boolean,
+    cameraError: String?,
+    onRequestCameraPermission: () -> Unit,
+    onFallbackToViewport: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val fallbackMessage = when {
+        !hasCameraHardware -> stringResource(R.string.world_build_studio_camera_eyedropper_no_hardware)
+        cameraError != null -> cameraError
+        cameraPermissionDenied -> stringResource(R.string.world_build_studio_camera_eyedropper_permission_denied)
+        else -> stringResource(R.string.world_build_studio_camera_eyedropper_permission_required)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
+        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("camera_eyedropper_fallback_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = fallbackMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("camera_eyedropper_fallback_message"),
+            )
+            ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                if (hasCameraHardware && !cameraPermissionGranted && cameraError == null) {
+                    ThemedButton(
+                        onClick = onRequestCameraPermission,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_grant_permission_btn"),
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_camera_eyedropper_grant_permission))
+                    }
+                }
+                if (onFallbackToViewport != null) {
+                    ThemedButton(
+                        onClick = onFallbackToViewport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_fallback_viewport_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Colorize,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
+                    }
+                }
+            }
+        }
+    }
+}

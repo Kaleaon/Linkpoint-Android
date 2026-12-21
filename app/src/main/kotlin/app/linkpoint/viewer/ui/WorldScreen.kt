@@ -6481,6 +6481,9 @@ private fun WorldScreenState.WorldDockedToolContent(
                                     embeddedInSheet = true,
                                     collapsedOverride = dockedPeekCollapsed,
                                     onToggleCollapsedOverride = ::toggleDockedPeek,
+                                    onCaptureViewportBitmap = {
+                                        surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
