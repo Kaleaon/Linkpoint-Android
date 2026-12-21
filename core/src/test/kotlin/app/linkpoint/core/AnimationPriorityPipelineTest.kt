@@ -661,10 +661,23 @@ class AnimationPriorityPipelineTest {
             assertEquals("$label: hasTracks", legacyPlayer.hasTracks(), flatPlayer.hasTracks())
             assertEquals("$label: trackIds", legacyPlayer.trackIds(), flatPlayer.trackIds())
 
-            val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, nowSec)
+            AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, nowSec)
+            val procedural = HashMap<String, Quat>(AvatarRig.JOINTS.size).apply {
+                for (i in AvatarRig.JOINTS.indices) {
+                    val i4 = i * 4
+                    put(
+                        AvatarRig.JOINTS[i].name,
+                        Quat(
+                            workspace.localRot[i4],
+                            workspace.localRot[i4 + 1],
+                            workspace.localRot[i4 + 2],
+                            workspace.localRot[i4 + 3],
+                        ),
+                    )
+                }
+            }
             val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
 
-            AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, nowSec)
             val applied = flatPlayer.evaluateInto(nowSec, workspace, resolve)
 
             assertEquals("$label: hasActiveKeyframeTracks", blended.hasActiveKeyframeTracks, applied)
