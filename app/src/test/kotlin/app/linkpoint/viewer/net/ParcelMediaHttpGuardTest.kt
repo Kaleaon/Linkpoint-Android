@@ -24,9 +24,20 @@ class ParcelMediaHttpGuardTest {
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://peace.str3am.com:8000/stream"))
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://93.184.216.34:8000/stream"))
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("https://streams.example.org/live"))
-        // Cleartext to Linden Lab grid hosts stays denied; HTTPS grid is fine.
-        assertTrue(!ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://login.agni.lindenlab.com/stream"))
-        assertTrue(!ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://secondlife.com/stream"))
+        // Cleartext to known HTTPS-only grid and GitHub domains stays denied; HTTPS is fine.
+        for (httpsOnlyUrl in listOf(
+            "http://login.agni.lindenlab.com/stream",
+            "http://secondlife.com/stream",
+            "http://assets.secondlife.io/stream",
+            "http://status.secondlifegrid.net/stream",
+            "http://login.osgrid.org/stream",
+            "http://login.kitely.com/stream",
+            "http://github.com/stream",
+            "http://api.github.com/stream",
+            "http://raw.githubusercontent.com/stream",
+        )) {
+            assertTrue("Expected cleartext block for $httpsOnlyUrl", !ParcelMediaHttpGuard.isAllowedParcelMediaUrl(httpsOnlyUrl))
+        }
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("https://viewer-splash.secondlife.com/x"))
         // Non-public targets stay denied on either scheme.
         assertTrue(!ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://127.0.0.1:8000/stream"))

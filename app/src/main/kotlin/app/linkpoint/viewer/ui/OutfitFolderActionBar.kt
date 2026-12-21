@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -31,9 +30,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 
 internal enum class OutfitFolderActionBarLayout {
@@ -188,7 +189,7 @@ internal fun OutfitFolderActionBar(
                             modifier = Modifier.testTag(removeTestTag),
                         )
                         if (extraOverflowActions.isNotEmpty()) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                             extraOverflowActions.forEach { action ->
                                 ThemedDropdownMenuItem(
                                     text = { Text(action.label) },

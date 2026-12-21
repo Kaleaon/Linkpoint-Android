@@ -894,13 +894,31 @@ object LoginClient {
         return URI(uri.scheme, null, uri.host, uri.port, infoPath, null, null).toASCIIString()
     }
 
-    /** Validate an optional HTTP(S) URL, rejecting non-HTTP(S) schemes, userInfo, or blank hosts. */
+    /**
+     * Validate an optional HTTP(S) URL, rejecting non-HTTP(S) schemes, userInfo, or blank hosts.
+     * Automatically upgrades cleartext `http://` URLs targeting trusted Linden Lab hosts
+     * (`secondlife.com` and `lindenlab.com`) to `https://`.
+     */
     fun sanitizeOptionalHttpUrl(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
         val scheme = uri.scheme?.lowercase() ?: return ""
         if ((scheme != "http" && scheme != "https") || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
+        if (scheme == "http" && EndpointPolicy.isTrustedGridHost(uri.host)) {
+            val schemeSep = trimmed.indexOf("://")
+            if (schemeSep < 0) return ""
+            val afterScheme = trimmed.substring(schemeSep + 3)
+            val upgradedAfterScheme = if (uri.port == 80) {
+                val boundary = afterScheme.indexOfAny(charArrayOf('/', '?', '#'))
+                val authority = if (boundary >= 0) afterScheme.substring(0, boundary) else afterScheme
+                val rest = if (boundary >= 0) afterScheme.substring(boundary) else ""
+                if (authority.endsWith(":80")) authority.dropLast(3) + rest else afterScheme
+            } else {
+                afterScheme
+            }
+            return "https://$upgradedAfterScheme"
+        }
         return trimmed
     }
 

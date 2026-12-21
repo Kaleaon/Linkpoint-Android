@@ -589,6 +589,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "needs.preflight.outputs.benchmarks == 'true'",
         )
 
+        bench_steps = benchmarks_job["steps"]
+        run_bench_steps = [s for s in bench_steps if isinstance(s, dict) and s.get("id") == "run-benchmarks"]
+        self.assertEqual(len(run_bench_steps), 1)
+        run_bench_cmd = str(run_bench_steps[0].get("run") or "")
+        for expected_flag in (
+            ":core:benchmarkTest",
+            ":app:benchmarkTest",
+            "--continue",
+            "--dependency-verification=strict",
+            "--max-workers=1",
+            "--build-cache",
+            "--no-daemon",
+            "--stacktrace",
+        ):
+            self.assertIn(expected_flag, run_bench_cmd)
+
         verify_gate_steps = self._jobs["verify-gate"]["steps"]
         gate_envs = [
             step.get("env", {})
@@ -818,6 +834,47 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--results-dir app/build/outputs/managed_device_android_test_additional_output",
             str(steps[verify_idx].get("run") or ""),
         )
+
+    def test_preflight_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
+        steps = self._jobs["preflight"]["steps"]
+        guardrail_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("name") == "Verify repository guardrails"
+        ]
+        self.assertEqual(len(guardrail_steps), 1)
+        env = guardrail_steps[0].get("env", {})
+        self.assertEqual(env.get("PR_BASE_SHA"), "${{ github.event.pull_request.base.sha }}")
+        self.assertEqual(
+            env.get("MERGE_GROUP_BASE_SHA"),
+            "${{ github.event.merge_group.base_sha }}",
+        )
+
+    def test_macrobenchmark_baseline_refresh_workflow_is_read_only_and_strict(self) -> None:
+        wf_path = REPO_ROOT / ".github" / "workflows" / "macrobenchmark-baseline-refresh.yml"
+        self.assertTrue(wf_path.is_file(), f"Missing {wf_path}")
+        raw = wf_path.read_text(encoding="utf-8")
+        self.assertIn("permissions:\n  contents: read", raw)
+        self.assertIn("schedule:", raw)
+        self.assertIn("workflow_dispatch:", raw)
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", raw)
+        self.assertIn("linkpoint.benchmark.suiteTier=full", raw)
+        self.assertIn("--dependency-verification=strict", raw)
+        self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", raw)
+        self.assertIn("--validate-baseline build/reports/macrobenchmark_baseline_candidate.json", raw)
+        self.assertIn("macrobenchmark-baseline-candidate-${{ github.run_attempt }}", raw)
+
+    def test_baseline_profile_refresh_workflow_is_read_only_and_targets_generator(self) -> None:
+        wf_path = REPO_ROOT / ".github" / "workflows" / "baseline-profile-refresh.yml"
+        self.assertTrue(wf_path.is_file(), f"Missing {wf_path}")
+        raw = wf_path.read_text(encoding="utf-8")
+        self.assertIn("permissions:\n  contents: read", raw)
+        self.assertIn("schedule:", raw)
+        self.assertIn("workflow_dispatch:", raw)
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", raw)
+        self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", raw)
+        self.assertIn("--dependency-verification=strict", raw)
+        self.assertIn("baseline-profile-candidate-${{ github.run_attempt }}", raw)
 
 
 if __name__ == "__main__":
