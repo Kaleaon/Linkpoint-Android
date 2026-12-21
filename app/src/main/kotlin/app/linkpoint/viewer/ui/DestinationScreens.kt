@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -904,13 +906,15 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            // Equal-weight single rows (not a wrapping flow row): at compact
-            // widths the three actions and five window chips each wrapped to
-            // a second 48.dp row, growing the hero by ~108.dp and pushing
-            // the Insights toggle below the fold on a 360x600 viewport.
+            // Horizontally scrollable single rows (not a wrapping flow row): at
+            // compact widths wrapping the three actions and five window chips
+            // grows the hero by ~108.dp and pushes the Insights toggle below
+            // the fold on a 360x600 viewport, while equal-weight rows truncate
+            // labels across densities and wide locales.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .testTag("transactions_primary_actions"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -919,7 +923,6 @@ private fun TransactionsHeroCard(
                     onClick = onSendLinden,
                     contentPadding = compactButtonPadding,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_send_linden_button"),
                 ) {
@@ -932,6 +935,7 @@ private fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.transactions_send_linden),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -939,7 +943,6 @@ private fun TransactionsHeroCard(
                     onClick = onBuyLinden,
                     contentPadding = compactButtonPadding,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_buy_linden_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -953,6 +956,7 @@ private fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.transactions_buy_linden),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -962,7 +966,6 @@ private fun TransactionsHeroCard(
                     contentPadding = compactButtonPadding,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_export_csv_button"),
                 ) {
@@ -975,6 +978,7 @@ private fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.transactions_export_csv),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -983,6 +987,7 @@ private fun TransactionsHeroCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .testTag("transactions_time_window_chips"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1002,11 +1007,11 @@ private fun TransactionsHeroCard(
                             Text(
                                 text = stringResource(labelRes),
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("transactions_window_$tagSuffix"),
                     )

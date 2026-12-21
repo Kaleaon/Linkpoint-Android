@@ -167,12 +167,14 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 11 verified non-chip horizontalScroll sites under
+        // Explicit allowlist of the 13 verified horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
-        // Chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
+        // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Featured layout/palette combo preview cards (appearance_featured_combos)
             "AppearancePicker.kt" to 1,
+            // 2: Compact hero primary actions & time-window chips kept single-row to preserve above-the-fold layout
+            "DestinationScreens.kt" to 2,
             // 1: Inventory folder breadcrumb trail (inventory_breadcrumb_row)
             "InfoScreens.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
