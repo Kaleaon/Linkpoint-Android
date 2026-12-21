@@ -995,6 +995,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
+    <string name="settings_graphics_power_battery_percent">バッテリー %1$d%%</string>
+    <string name="settings_graphics_power_charging">充電中</string>
+    <string name="settings_graphics_power_hz_display">%1$d Hz ディスプレイ</string>
+    <string name="settings_graphics_power_os_saver">OS省電力</string>
+    <string name="settings_graphics_power_thermal_limit">熱制限</string>
     <string name="settings_graphics_predictive_preload">予測テクスチャ事前読み込み</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · プレビューミップ%1$d件先読み、%2$d件高解像度化"</item>

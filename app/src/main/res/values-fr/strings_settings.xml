@@ -1043,6 +1043,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Économie d’énergie active — les réglages de rayons solaires, d’aurore et de bloom sont en pause jusqu’à sa désactivation.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Palier d’appareil limité actif — les réglages de rayons solaires, d’aurore et de bloom sont désactivés pour préserver la fluidité.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Palier d’appareil limité actif — TAA, 4x MSAA, SSAO et SSR sont désactivés ; Aucun et FXAA restent disponibles avec Filament.</string>
+    <string name="settings_graphics_power_battery_percent">Batterie à %1$d%%</string>
+    <string name="settings_graphics_power_charging">En charge</string>
+    <string name="settings_graphics_power_hz_display">Écran %1$d Hz</string>
+    <string name="settings_graphics_power_os_saver">Économie d’énergie du système</string>
+    <string name="settings_graphics_power_thermal_limit">Limite thermique</string>
     <string name="settings_graphics_predictive_preload">Préchargement prédictif des textures</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip d\'aperçu préchargé, %2$d améliorés"</item>

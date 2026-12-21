@@ -500,12 +500,23 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
             }
+            val hzDisplayLabel = stringResource(
+                R.string.settings_graphics_power_hz_display,
+                displayTelemetry.refreshRateHz.roundToInt(),
+            )
+            val chargingLabel = stringResource(R.string.settings_graphics_power_charging)
+            val batteryPercentLabel = stringResource(
+                R.string.settings_graphics_power_battery_percent,
+                displayTelemetry.powerState.batteryPercent,
+            )
+            val osPowerSaverLabel = stringResource(R.string.settings_graphics_power_os_saver)
+            val thermalLimitLabel = stringResource(R.string.settings_graphics_power_thermal_limit)
             val powerLabel = buildString {
-                append("${displayTelemetry.refreshRateHz.roundToInt()} Hz display")
+                append(hzDisplayLabel)
                 append(" · ")
-                append(if (displayTelemetry.powerState.isCharging) "Charging" else "${displayTelemetry.powerState.batteryPercent}% battery")
-                if (displayTelemetry.powerState.osPowerSaveMode) append(" · OS Power Saver")
-                if (displayTelemetry.powerState.thermalThrottling) append(" · Thermal limit")
+                append(if (displayTelemetry.powerState.isCharging) chargingLabel else batteryPercentLabel)
+                if (displayTelemetry.powerState.osPowerSaveMode) append(" · ").append(osPowerSaverLabel)
+                if (displayTelemetry.powerState.thermalThrottling) append(" · ").append(thermalLimitLabel)
             }
             val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
                 AndroidGameMode.STANDARD -> R.string.settings_graphics_game_mode_standard

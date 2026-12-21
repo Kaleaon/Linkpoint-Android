@@ -995,6 +995,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
+    <string name="settings_graphics_power_battery_percent">배터리 %1$d%%</string>
+    <string name="settings_graphics_power_charging">충전 중</string>
+    <string name="settings_graphics_power_hz_display">%1$d Hz 디스플레이</string>
+    <string name="settings_graphics_power_os_saver">OS 절전 모드</string>
+    <string name="settings_graphics_power_thermal_limit">발열 제한</string>
     <string name="settings_graphics_predictive_preload">예측 텍스처 사전 로드</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</item>

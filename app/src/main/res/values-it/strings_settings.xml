@@ -1043,6 +1043,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Risparmio energetico attivo — i controlli di raggi solari, aurora e bloom sono in pausa fino alla disattivazione.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Livello dispositivo limitato attivo — i controlli di raggi solari, aurora e bloom sono disattivati per proteggere il framerate.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Livello dispositivo limitato attivo — TAA, 4x MSAA, SSAO e SSR sono disattivati; Nessuno e FXAA restano disponibili su Filament.</string>
+    <string name="settings_graphics_power_battery_percent">Batteria al %1$d%%</string>
+    <string name="settings_graphics_power_charging">In carica</string>
+    <string name="settings_graphics_power_hz_display">Display a %1$d Hz</string>
+    <string name="settings_graphics_power_os_saver">Risparmio energetico di sistema</string>
+    <string name="settings_graphics_power_thermal_limit">Limite termico</string>
     <string name="settings_graphics_predictive_preload">Precaricamento predittivo delle texture</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip di anteprima precaricato, %2$d aggiornati"</item>

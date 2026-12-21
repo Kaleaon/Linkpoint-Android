@@ -1115,6 +1115,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم أشعة الشمس وشفق السماء والتوهج مؤقتاً حتى إيقاف موفر البطارية.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
+    <string name="settings_graphics_power_battery_percent">البطارية %1$d%%</string>
+    <string name="settings_graphics_power_charging">جارٍ الشحن</string>
+    <string name="settings_graphics_power_hz_display">شاشة %1$d هرتز</string>
+    <string name="settings_graphics_power_os_saver">موفّر طاقة النظام</string>
+    <string name="settings_graphics_power_thermal_limit">حدّ الحرارة</string>
     <string name="settings_graphics_predictive_preload">التحميل المسبق التنبؤي للقوام</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
