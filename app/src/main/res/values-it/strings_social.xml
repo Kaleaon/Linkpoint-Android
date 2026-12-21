@@ -1027,6 +1027,7 @@
     <string name="social_people_see_online">Vedi stato online</string>
     <string name="social_people_status_unknown">Stato sconosciuto</string>
     <string name="social_people_stop">Ferma</string>
+    <string name="social_people_stopped_following">Hai smesso di seguire</string>
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>
     <string name="social_people_this_resident_fallback">questo residente</string>

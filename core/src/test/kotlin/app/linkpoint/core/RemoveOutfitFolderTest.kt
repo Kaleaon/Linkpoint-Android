@@ -75,7 +75,7 @@ class RemoveOutfitFolderTest {
         circuitCode = 101,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Test",
         lastName = "Resident",
         regionX = 256000,
@@ -133,17 +133,17 @@ class RemoveOutfitFolderTest {
             val bodyStr = body?.toString(Charsets.UTF_8)
             calls += RecordedCall(method, url, bodyStr)
             return when {
-                method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
                         ),
                     ).toByteArray(),
                 )
 
-                method == "POST" && url == "http://sim.test/fetch" -> {
+                method == "POST" && url == "https://sim.test/fetch" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                     val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
                         (entry as? Map<*, *>)?.get("folder_id") as? UUID

@@ -321,4 +321,135 @@ class TextureAnimParamsTest {
             assertTrue(out.rotation.isFinite())
         }
     }
+
+    @Test
+    fun nonLoopingNegativeRateMapsFromEndOfSpanAndFrameRange() {
+        // Sprite-sheet 4x2, 4 frames (0..3), non-looping negative rate = -1f -> plays 3, 2, 1, 0 and clamps at 0.
+        val spriteNeg = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON,
+            face = 0,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0f,
+            length = 4f,
+            rate = -1f,
+        )
+        val expectedFrames = listOf(0.0f to 3, 0.5f to 3, 1.0f to 2, 1.5f to 2, 2.5f to 1, 3.0f to 0, 10.0f to 0)
+        for ((t, expectedIdx) in expectedFrames) {
+            val out = spriteNeg.applyTo(base, 0, timeSeconds = t)
+            val (expU, expV) = expectedCellOffset(expectedIdx % 4, expectedIdx / 4, cols = 4, rows = 2)
+            assertEquals("sprite neg rate offsetU at t=$t", expU, out.offsetU, 1e-5f)
+            assertEquals("sprite neg rate offsetV at t=$t", expV, out.offsetV, 1e-5f)
+        }
+
+        // REVERSE + negative rate cancels out to play forward 0, 1, 2, 3.
+        val spriteRevNeg = spriteNeg.copy(mode = TextureAnimParams.ANIM_ON or TextureAnimParams.REVERSE)
+        for ((t, expectedIdx) in listOf(0.0f to 0, 1.2f to 1, 2.2f to 2, 5.0f to 3)) {
+            val out = spriteRevNeg.applyTo(base, 0, timeSeconds = t)
+            val (expU, expV) = expectedCellOffset(expectedIdx % 4, expectedIdx / 4, cols = 4, rows = 2)
+            assertEquals("sprite rev+neg offsetU at t=$t", expU, out.offsetU, 1e-5f)
+            assertEquals("sprite rev+neg offsetV at t=$t", expV, out.offsetV, 1e-5f)
+        }
+
+        // Non-looping negative rate in SMOOTH slide (1x1): starts at span (2f) and decreases to 0f.
+        val smoothNeg = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.SMOOTH,
+            face = 0,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0.25f,
+            length = 2f,
+            rate = -1f,
+        )
+        assertEquals(base.offsetU + 0.25f + 2.0f, smoothNeg.applyTo(base, 0, timeSeconds = 0f).offsetU, 1e-5f)
+        assertEquals(base.offsetU + 0.25f + 1.5f, smoothNeg.applyTo(base, 0, timeSeconds = 0.5f).offsetU, 1e-5f)
+        assertEquals(base.offsetU + 0.25f + 0.0f, smoothNeg.applyTo(base, 0, timeSeconds = 5f).offsetU, 1e-5f)
+
+        // Non-looping negative rate in ROTATE and SCALE.
+        val rotateNeg = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.SMOOTH or TextureAnimParams.ROTATE,
+            face = 0,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0.3f,
+            length = 2f,
+            rate = -1f,
+        )
+        assertEquals(base.rotation + 0.3f + 2.0f, rotateNeg.applyTo(base, 0, timeSeconds = 0f).rotation, 1e-5f)
+        assertEquals(base.rotation + 0.3f + 0.75f, rotateNeg.applyTo(base, 0, timeSeconds = 1.25f).rotation, 1e-5f)
+        assertEquals(base.rotation + 0.3f + 0.0f, rotateNeg.applyTo(base, 0, timeSeconds = 5f).rotation, 1e-5f)
+
+        val scaleNeg = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.SMOOTH or TextureAnimParams.SCALE,
+            face = 0,
+            sizeX = 1,
+            sizeY = 1,
+            start = 1f,
+            length = 3f,
+            rate = -1f,
+        )
+        assertEquals(base.repeatU * 4.0f, scaleNeg.applyTo(base, 0, timeSeconds = 0f).repeatU, 1e-5f)
+        assertEquals(base.repeatU * 2.5f, scaleNeg.applyTo(base, 0, timeSeconds = 1.5f).repeatU, 1e-5f)
+        assertEquals(base.repeatU * 1.0f, scaleNeg.applyTo(base, 0, timeSeconds = 5f).repeatU, 1e-5f)
+    }
+
+    @Test
+    fun smoothModeScalesRepeatAndWrapsAcrossRowsForMultiCellGridsAndTreatsNonPositiveSizesAsOne() {
+        // 4x2 smooth grid: repeatU scaled by 1/4, repeatV scaled by 1/2, wraps across rows.
+        val smoothGrid = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = 0,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0f,
+            length = 0f, // falls back to 4 * 2 = 8 cells
+            rate = 1f,
+        )
+        // t=1.5 -> row=0, colPos=1.5
+        val row0 = smoothGrid.applyTo(base, 0, timeSeconds = 1.5f)
+        assertEquals(base.repeatU * 0.25f, row0.repeatU, 1e-5f)
+        assertEquals(base.repeatV * 0.5f, row0.repeatV, 1e-5f)
+        assertEquals(base.offsetU + ((1.5f + 0.5f) * 0.25f - 0.5f), row0.offsetU, 1e-5f)
+        assertEquals(base.offsetV + (0.5f - (0 + 0.5f) * 0.5f), row0.offsetV, 1e-5f)
+
+        // t=5.25 -> row=1, colPos=1.25
+        val row1 = smoothGrid.applyTo(base, 0, timeSeconds = 5.25f)
+        assertEquals(base.repeatU * 0.25f, row1.repeatU, 1e-5f)
+        assertEquals(base.repeatV * 0.5f, row1.repeatV, 1e-5f)
+        assertEquals(base.offsetU + ((1.25f + 0.5f) * 0.25f - 0.5f), row1.offsetU, 1e-5f)
+        assertEquals(base.offsetV + (0.5f - (1 + 0.5f) * 0.5f), row1.offsetV, 1e-5f)
+
+        // t=8.5 wraps back to row=0, colPos=0.5 in LOOP mode.
+        val wrapped = smoothGrid.applyTo(base, 0, timeSeconds = 8.5f)
+        assertEquals(base.offsetU + ((0.5f + 0.5f) * 0.25f - 0.5f), wrapped.offsetU, 1e-5f)
+        assertEquals(base.offsetV + (0.5f - (0 + 0.5f) * 0.5f), wrapped.offsetV, 1e-5f)
+
+        // sizeX <= 0 and sizeY <= 0 are treated as 1 (falls back to 1x1 smooth slide without scaling repeat).
+        val nonPositiveSizes = smoothGrid.copy(sizeX = 0, sizeY = -3, length = 1f)
+        val out1x1 = nonPositiveSizes.applyTo(base, 0, timeSeconds = 0.25f)
+        assertEquals(base.repeatU, out1x1.repeatU, 1e-5f)
+        assertEquals(base.repeatV, out1x1.repeatV, 1e-5f)
+        assertEquals(base.offsetU + 0.25f, out1x1.offsetU, 1e-5f)
+        assertEquals(base.offsetV, out1x1.offsetV, 1e-5f)
+
+        // sizeX <= 0 with sizeY = 2 treats cols = 1, rows = 2.
+        val verticalStrip = smoothGrid.copy(sizeX = 0, sizeY = 2, length = 2f)
+        val row1Vert = verticalStrip.applyTo(base, 0, timeSeconds = 1.25f)
+        assertEquals(base.repeatU, row1Vert.repeatU, 1e-5f)
+        assertEquals(base.repeatV * 0.5f, row1Vert.repeatV, 1e-5f)
+        assertEquals(base.offsetU + ((0.25f + 0.5f) * 1f - 0.5f), row1Vert.offsetU, 1e-5f)
+        assertEquals(base.offsetV + (0.5f - (1 + 0.5f) * 0.5f), row1Vert.offsetV, 1e-5f)
+    }
+
+    @Test
+    fun elapsedSecondsSinceComputesPerObjectElapsedAndClampsNegativeToZero() {
+        val start = 50_000_000_000L
+        assertEquals(0f, TextureAnimParams.elapsedSecondsSince(start, start), 1e-6f)
+        assertEquals(1.5f, TextureAnimParams.elapsedSecondsSince(start, start + 1_500_000_000L), 1e-6f)
+        assertEquals(0f, TextureAnimParams.elapsedSecondsSince(start, start - 500_000_000L), 1e-6f)
+        // Unset timestamps fall back to fallbackElapsedSeconds clamped >= 0f.
+        assertEquals(3.25f, TextureAnimParams.elapsedSecondsSince(0L, start, fallbackElapsedSeconds = 3.25f), 1e-6f)
+        assertEquals(2.5f, TextureAnimParams.elapsedSecondsSince(start, 0L, fallbackElapsedSeconds = 2.5f), 1e-6f)
+        assertEquals(0f, TextureAnimParams.elapsedSecondsSince(0L, 0L, fallbackElapsedSeconds = -4f), 1e-6f)
+    }
 }

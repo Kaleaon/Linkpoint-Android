@@ -647,6 +647,7 @@ class AutoBugReporter(
         details: String = "",
         userNotes: String = "",
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotJpegBytes: ByteArray? = null,
@@ -677,6 +678,7 @@ class AutoBugReporter(
                 threadName = Thread.currentThread().name,
                 userNotes = userNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotFileName = storedSnapName,
@@ -947,6 +949,7 @@ class AutoBugReporter(
         summary: String,
         cleanNotes: String,
         sceneReportMarkdown: String,
+        sceneReportJson: String,
         sceneObjectCount: Int,
         sceneDrawnCount: Int,
         snapshotJpegBytes: ByteArray?,
@@ -963,6 +966,7 @@ class AutoBugReporter(
             message = message,
             userNotes = cleanNotes,
             sceneReportMarkdown = sceneReportMarkdown,
+            sceneReportJson = sceneReportJson,
             sceneObjectCount = sceneObjectCount,
             sceneDrawnCount = sceneDrawnCount,
             snapshotJpegBytes = snapshotJpegBytes,
@@ -979,6 +983,7 @@ class AutoBugReporter(
             threadName = Thread.currentThread().name,
             userNotes = cleanNotes,
             sceneReportMarkdown = sceneReportMarkdown,
+            sceneReportJson = sceneReportJson,
             sceneObjectCount = sceneObjectCount,
             sceneDrawnCount = sceneDrawnCount,
             snapshotWidthPx = snapshotWidthPx,
@@ -998,6 +1003,7 @@ class AutoBugReporter(
         notes: String,
         maxEncodedUrlLength: Int = GitHubBugReportBuilder.DEFAULT_MAX_ENCODED_URL_LENGTH,
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotJpegBytes: ByteArray? = null,
@@ -1012,6 +1018,7 @@ class AutoBugReporter(
                 summary = summary,
                 cleanNotes = cleanNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotJpegBytes = snapshotJpegBytes,
@@ -1742,8 +1749,24 @@ class AutoBugReporter(
                 if (snapRes is BugReportSaveResult.Saved) {
                     finalResult =
                         BugReportSaveResult.Saved(
-                            fileName = result.fileName,
-                            locationLabel = "${result.locationLabel} + ${snapRes.fileName}",
+                            fileName = finalResult.fileName,
+                            locationLabel = "${finalResult.locationLabel} + ${snapRes.fileName}",
+                        )
+                }
+            }
+            if (clean.sceneReportJson.isNotBlank()) {
+                val jsonFileName = BugReportExporter.buildReportFileName(clean, extension = "json")
+                val jsonRes = exportBinary(
+                    ctx,
+                    jsonFileName,
+                    clean.sceneReportJson.toByteArray(Charsets.UTF_8),
+                    "application/json",
+                )
+                if (jsonRes is BugReportSaveResult.Saved) {
+                    finalResult =
+                        BugReportSaveResult.Saved(
+                            fileName = finalResult.fileName,
+                            locationLabel = "${finalResult.locationLabel} + ${jsonRes.fileName}",
                         )
                 }
             }
@@ -1958,6 +1981,7 @@ class AutoBugReporter(
         summary: String,
         notes: String,
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotJpegBytes: ByteArray? = null,
@@ -1972,6 +1996,7 @@ class AutoBugReporter(
                 summary = summary,
                 cleanNotes = cleanNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotJpegBytes = snapshotJpegBytes,
@@ -2072,6 +2097,16 @@ class AutoBugReporter(
             } else {
                 null
             }
+        val sceneJsonUri: Uri? =
+            if (clean.sceneReportJson.isNotBlank()) {
+                val jsonFile = File(dir, "linkpoint-bug-${clean.fingerprint}-scene.json")
+                runCatching {
+                    jsonFile.writeText(clean.sceneReportJson)
+                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", jsonFile)
+                }.getOrNull()
+            } else {
+                null
+            }
 
         val activity = ctx.findActivity()
         val launchCtx = activity ?: ctx
@@ -2083,6 +2118,7 @@ class AutoBugReporter(
                 mdUri = mdUri,
                 snapUri = snapUri,
                 addNewTaskFlag = activity == null,
+                sceneJsonUri = sceneJsonUri,
             )
         val _ =
             runCatching {
@@ -2330,6 +2366,7 @@ class AutoBugReporter(
         userNotes: String = "",
         timestampMs: Long = System.currentTimeMillis(),
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotFileName: String? = null,
@@ -2413,6 +2450,7 @@ class AutoBugReporter(
                 status = BugReportStatus.PENDING,
                 reviewed = severity == BugReportSeverity.USER_FEEDBACK,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotFileName = snapshotFileName,
@@ -2476,6 +2514,7 @@ class AutoBugReporter(
                             uploadRejectedAppVersion = null,
                             reviewed = if (isCrashSeverity(incoming.severity)) false else prev.reviewed,
                             sceneReportMarkdown = incoming.sceneReportMarkdown.ifBlank { prev.sceneReportMarkdown },
+                            sceneReportJson = incoming.sceneReportJson.ifBlank { prev.sceneReportJson },
                             sceneObjectCount =
                             if (incoming.sceneReportMarkdown.isNotBlank()) {
                                 incoming.sceneObjectCount
@@ -3306,13 +3345,28 @@ class AutoBugReporter(
             mdUri: Uri,
             snapUri: Uri?,
             addNewTaskFlag: Boolean,
+            sceneJsonUri: Uri? = null,
         ): Intent {
+            val extraAttachments = ArrayList<Pair<Uri, String>>(2)
+            if (snapUri != null) {
+                extraAttachments.add(snapUri to "image/jpeg")
+            }
+            if (sceneJsonUri != null) {
+                extraAttachments.add(sceneJsonUri to "application/json")
+            }
             val intent =
-                if (snapUri != null) {
-                    val uris = arrayListOf(mdUri, snapUri)
+                if (extraAttachments.isNotEmpty()) {
+                    val uris = ArrayList<Uri>(1 + extraAttachments.size).apply {
+                        add(mdUri)
+                        extraAttachments.forEach { add(it.first) }
+                    }
+                    val mimeTypes = ArrayList<String>(1 + extraAttachments.size).apply {
+                        add("text/markdown")
+                        extraAttachments.forEach { add(it.second) }
+                    }.toTypedArray()
                     Intent(Intent.ACTION_SEND_MULTIPLE)
                         .setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/markdown", "image/jpeg"))
+                        .putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
                         .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
                         .putExtra(Intent.EXTRA_TEXT, markdownPreview)
                         .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
@@ -3320,7 +3374,7 @@ class AutoBugReporter(
                         .apply {
                             clipData =
                                 ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
-                                    addItem(ClipData.Item(snapUri))
+                                    extraAttachments.forEach { addItem(ClipData.Item(it.first)) }
                                 }
                         }
                 } else {

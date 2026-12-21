@@ -1247,11 +1247,15 @@ object LookResolver {
         val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-        val cardElevation = when (look.card) {
-            CardStyle.FROSTED -> 6.dp
-            CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
-            CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
-            else -> 0.dp
+        val cardElevation = if (shadowPolicy == ShadowPolicy.NONE) {
+            0.dp
+        } else {
+            when (look.card) {
+                CardStyle.FROSTED -> 6.dp
+                CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+                CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
+                else -> 0.dp
+            }
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
 

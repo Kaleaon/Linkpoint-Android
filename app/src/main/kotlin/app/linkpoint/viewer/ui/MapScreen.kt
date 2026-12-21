@@ -1742,15 +1742,14 @@ private fun WorldMapCanvasPanel(
 
             // 2.5. Floating Top-Left Grid Coordinate HUD + Refresh & Jump-to-Grid
             ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .testTag("map_grid_hud"),
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
                 borderColor = cs.outlineVariant,
-                tonalElevation = 2.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1816,14 +1815,13 @@ private fun WorldMapCanvasPanel(
 
             // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
             ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
                 borderColor = cs.outlineVariant,
-                tonalElevation = 4.dp,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ThemedIconButton(

@@ -337,7 +337,7 @@ class PersistentConnectionTest {
         val ackHistory = CopyOnWriteArrayList<Int>()
         val queue = EventQueue(
             http = http,
-            url = "http://caps.test/eq",
+            url = "https://caps.test/eq",
             isOnline = online,
             maxTransientFailures = 4,
             baseBackoffMs = 5L,
@@ -388,7 +388,7 @@ class PersistentConnectionTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -421,7 +421,7 @@ class PersistentConnectionTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ = eqSignal.awaitValue(what = "second EQ poll") { eqCalls.get().takeIf { it >= 2 } }
 
                 // Handover rebind should cancel the hung poll #2 and immediately start poll #3 with ack=77.

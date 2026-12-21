@@ -1405,6 +1405,44 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
+    fun capabilityAssetCacheRecordsHttpFetchLatencyAndEmitsDecodeTraceSection() = runBlocking {
+        val id = UUID.randomUUID()
+        val traceSections = CopyOnWriteArrayList<String>()
+        val prevBegin = app.linkpoint.core.diagnostics.DiagnosticsTrace.beginSection
+        val prevEnd = app.linkpoint.core.diagnostics.DiagnosticsTrace.endSection
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            app.linkpoint.core.diagnostics.DiagnosticsTrace.beginSection = { name -> traceSections += "begin:$name" }
+            app.linkpoint.core.diagnostics.DiagnosticsTrace.endSection = { traceSections += "end" }
+
+            val http = RecordingHttp { HttpResponse(200, "mesh-payload".toByteArray(Charsets.UTF_8)) }
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            assertEquals("mesh-payload", withTimeout(5_000) { cache.request(id)!!.await().getOrThrow() })
+
+            val snap = cache.telemetrySnapshot()
+            assertEquals(1L, snap.httpFetchCount)
+            assertTrue("httpFetchAvgMs must be non-negative", snap.httpFetchAvgMs >= 0f)
+            assertTrue("httpFetchMaxMs must be >= httpFetchLastMs", snap.httpFetchMaxMs >= snap.httpFetchLastMs)
+            assertEquals(1L, snap.decodeCount)
+            assertTrue(
+                "Expected decode trace section for Mesh, got $traceSections",
+                traceSections.contains("begin:Linkpoint.AssetDecode.Mesh") && traceSections.contains("end"),
+            )
+        } finally {
+            app.linkpoint.core.diagnostics.DiagnosticsTrace.beginSection = prevBegin
+            app.linkpoint.core.diagnostics.DiagnosticsTrace.endSection = prevEnd
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun transientFailuresSuppressDuringCooldownAndRecoverWithBoundedExponentialBackoff() = runBlocking {
         val nowMs = AtomicLong(1_000_000L)
         val attempts = AtomicInteger(0)

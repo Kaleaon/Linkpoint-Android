@@ -90,7 +90,36 @@ data class TextureAnimParams(
         }
 
         // Slide / sprite-sheet frame animation.
+        val cols = sizeX.coerceAtLeast(1)
+        val rows = sizeY.coerceAtLeast(1)
         if (isSmooth) {
+            if (cols > 1 || rows > 1) {
+                val totalCells = cols * rows
+                val totalCellsF = totalCells.toFloat()
+                val span = if (effectiveLength > 0f) effectiveLength else totalCellsF
+                val phase = wrapPhase(rawPhase, span)
+                val directed = if (isReverse) span - phase else phase
+                val rawPos = safeStart + directed
+                val pos = if (rawPos.isFinite()) rawPos else 0f
+                val wrappedPos = if (!isLoop && pos >= totalCellsF) {
+                    totalCellsF
+                } else {
+                    ((pos % totalCellsF) + totalCellsF) % totalCellsF
+                }
+                val row = if (wrappedPos >= totalCellsF) {
+                    rows - 1
+                } else {
+                    floor(wrappedPos / cols).toInt().coerceIn(0, rows - 1)
+                }
+                val colPos = wrappedPos - row * cols
+                val cellU = 1f / cols
+                val cellV = 1f / rows
+                out[UV_REPEAT_U] = baseRepeatU * cellU
+                out[UV_REPEAT_V] = baseRepeatV * cellV
+                out[UV_OFFSET_U] = baseOffsetU + ((colPos + 0.5f) * cellU - 0.5f)
+                out[UV_OFFSET_V] = baseOffsetV + (0.5f - (row + 0.5f) * cellV)
+                return
+            }
             val span = if (effectiveLength > 0f) effectiveLength else 1f
             val phase = wrapPhase(rawPhase, span)
             val directed = if (isReverse) span - phase else phase
@@ -99,8 +128,6 @@ data class TextureAnimParams(
             return
         }
 
-        val cols = sizeX.coerceAtLeast(1)
-        val rows = sizeY.coerceAtLeast(1)
         val totalCells = cols * rows
         val frameCount = (if (effectiveLength > 0f) floor(effectiveLength).toInt() else totalCells).coerceAtLeast(1)
         val frame = wrapFrameIndex(rawPhase, frameCount)
@@ -149,7 +176,9 @@ data class TextureAnimParams(
 
     private fun wrapPhase(raw: Float, span: Float): Float {
         if (!raw.isFinite() || !span.isFinite() || span <= 1e-5f) return 0f
-        if (!isLoop) return raw.coerceIn(0f, span)
+        if (!isLoop) {
+            return if (rate < 0f) (span + raw).coerceIn(0f, span) else raw.coerceIn(0f, span)
+        }
         return if (isPingPong) {
             val two = span * 2f
             if (!two.isFinite()) return raw.coerceIn(0f, span)
@@ -162,10 +191,13 @@ data class TextureAnimParams(
 
     private fun wrapFrameIndex(raw: Float, frameCount: Int): Int {
         if (frameCount <= 1 || !raw.isFinite()) return 0
+        val last = (frameCount - 1).toLong()
+        if (!isLoop) {
+            val step = if (rate < 0f) last - floor(-raw).toLong() else floor(raw).toLong()
+            return step.coerceIn(0L, last).toInt()
+        }
         val step = floor(raw).toLong()
-        if (!isLoop) return step.coerceIn(0L, (frameCount - 1).toLong()).toInt()
         return if (isPingPong) {
-            val last = (frameCount - 1).toLong()
             val period = last * 2L
             val m = ((step % period) + period) % period
             (if (m <= last) m else period - m).toInt()
@@ -191,6 +223,23 @@ data class TextureAnimParams(
         const val UV_OFFSET_V = 3
         const val UV_ROTATION = 4
         const val UV_SCRATCH_SIZE = 5
+
+        /**
+         * Returns the elapsed animation time in seconds since [startNanos] at [nowNanos],
+         * clamped to `>= 0f`. When either timestamp is `0L`, falls back to [fallbackElapsedSeconds]
+         * clamped to `>= 0f`.
+         */
+        fun elapsedSecondsSince(
+            startNanos: Long,
+            nowNanos: Long,
+            fallbackElapsedSeconds: Float = 0f,
+        ): Float {
+            if (startNanos != 0L && nowNanos != 0L) {
+                val deltaNanos = nowNanos - startNanos
+                return if (deltaNanos <= 0L) 0f else (deltaNanos * 1e-9).toFloat()
+            }
+            return if (fallbackElapsedSeconds.isFinite() && fallbackElapsedSeconds > 0f) fallbackElapsedSeconds else 0f
+        }
 
         fun parse(bytes: ByteArray): TextureAnimParams? {
             if (bytes.size < 16) return null

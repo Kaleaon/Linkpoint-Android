@@ -190,8 +190,8 @@ class ConferenceSessionTest {
                 200,
                 Llsd.toXml(
                     mapOf(
-                        "EventQueueGet" to "http://caps.test/eq",
-                        "ChatSessionRequest" to "http://caps.test/chat-session",
+                        "EventQueueGet" to "https://caps.test/eq",
+                        "ChatSessionRequest" to "https://caps.test/chat-session",
                     ),
                 ).toByteArray(),
             )
@@ -319,7 +319,7 @@ class ConferenceSessionTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = createTestViewerSession(http, scope)
             try {
-                session.connect(login(sim, seedCap = "http://caps.test/seed"))
+                session.connect(login(sim, seedCap = "https://caps.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
 
                 val confId = UUID.fromString("cccccccc-0000-4000-8000-000000000010")

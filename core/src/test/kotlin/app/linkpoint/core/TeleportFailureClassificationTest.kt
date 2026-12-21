@@ -140,7 +140,7 @@ class TeleportFailureClassificationTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/neverdol/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/neverdol/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> eqHang.await()
@@ -155,7 +155,7 @@ class TeleportFailureClassificationTest {
             )
             val notices = session.notices.recordIn(sc)
             try {
-                session.connect(login(sim, "http://caps.test/neverdol/seed"))
+                session.connect(login(sim, "https://caps.test/neverdol/seed"))
                 val _ = session.region.awaitStateValue(what = "Neverdol region") { it?.takeIf { r -> r.name == "Neverdol" } }
 
                 val landmarkAssetId = UUID.randomUUID()
@@ -228,7 +228,7 @@ class TeleportFailureClassificationTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/neverdol/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/neverdol/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> eqEvents.pollResponse()
@@ -243,7 +243,7 @@ class TeleportFailureClassificationTest {
             )
             val notices = session.notices.recordIn(sc)
             try {
-                session.connect(login(sim, "http://caps.test/neverdol/seed"))
+                session.connect(login(sim, "https://caps.test/neverdol/seed"))
                 val _ = session.region.awaitStateValue(what = "Neverdol region") { it?.takeIf { r -> r.name == "Neverdol" } }
                 val _ = session.capabilities.awaitStateValue(what = "EventQueueGet") { it["EventQueueGet"] }
 
@@ -302,14 +302,14 @@ class TeleportFailureClassificationTest {
                     when {
                         url.endsWith("/neverdol/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/neverdol/eq")).toByteArray(),
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/neverdol/eq")).toByteArray(),
                         )
 
                         url.endsWith("/neverdol/eq") -> neverdolEq.pollResponse()
 
                         url.endsWith("/kenophobe/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/kenophobe/eq")).toByteArray(),
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/kenophobe/eq")).toByteArray(),
                         )
 
                         url.endsWith("/kenophobe/eq") -> kenophobeEqHang.await()
@@ -324,7 +324,7 @@ class TeleportFailureClassificationTest {
                 )
                 val notices = session.notices.recordIn(sc)
                 try {
-                    session.connect(login(neverdol, "http://caps.test/neverdol/seed"))
+                    session.connect(login(neverdol, "https://caps.test/neverdol/seed"))
                     val _ = session.region.awaitStateValue(what = "Neverdol region") { it?.takeIf { r -> r.name == "Neverdol" } }
                     val _ = session.capabilities.awaitStateValue(what = "Neverdol EventQueueGet") { it["EventQueueGet"] }
 
@@ -341,7 +341,7 @@ class TeleportFailureClassificationTest {
                                     mapOf(
                                         "SimIP" to byteArrayOf(127, 0, 0, 1),
                                         "SimPort" to kenophobe.socket.localPort,
-                                        "SeedCapability" to "http://caps.test/kenophobe/seed",
+                                        "SeedCapability" to "https://caps.test/kenophobe/seed",
                                         "CircuitCode" to 12345,
                                     ),
                                 ),
@@ -473,7 +473,7 @@ class TeleportFailureClassificationTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/blossom/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/blossom/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> eqHang.await()
@@ -488,7 +488,7 @@ class TeleportFailureClassificationTest {
             )
             val notices = session.notices.recordIn(sc)
             try {
-                session.connect(login(sim, "http://caps.test/seed"))
+                session.connect(login(sim, "https://caps.test/seed"))
                 val _ = session.region.awaitStateValue(what = "Blossom Bay region") { it?.takeIf { r -> r.name == "Blossom Bay" } }
 
                 val landmarkId = UUID.randomUUID()

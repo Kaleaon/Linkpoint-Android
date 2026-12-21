@@ -67,7 +67,7 @@ class PersistedAppearanceParamsIsolationTest {
         circuitCode = 6161,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Legacy",
         lastName = "Tester",
         regionX = 256000,
@@ -351,17 +351,17 @@ class PersistedAppearanceParamsIsolationTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                            "ViewerAsset" to "http://sim.test/asset",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "ViewerAsset" to "https://sim.test/asset",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> HttpResponse(
+                "https://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -563,7 +563,7 @@ class PersistedAppearanceParamsIsolationTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -669,17 +669,17 @@ class PersistedAppearanceParamsIsolationTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                            "ViewerAsset" to "http://sim.test/asset",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "ViewerAsset" to "https://sim.test/asset",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> HttpResponse(
+                "https://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(

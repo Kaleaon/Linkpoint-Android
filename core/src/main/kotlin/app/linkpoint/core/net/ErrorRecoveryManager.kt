@@ -89,7 +89,10 @@ class ErrorRecoveryManager(
         private fun normalizeKey(key: String): String = key.lowercase().filterNot { it == '_' || it == '-' || it == '.' }
 
         fun isNonRetryable(throwable: Throwable): Boolean = generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
-            cause is PermanentFailureException || (cause is HttpStatusException && cause.isPermanentClientError)
+            cause is PermanentFailureException ||
+                cause is EndpointBlockedException ||
+                cause is IllegalArgumentException ||
+                (cause is HttpStatusException && cause.isPermanentClientError)
         }
 
         fun sanitizeMap(data: Map<String, Any?>?): Map<String, String> {

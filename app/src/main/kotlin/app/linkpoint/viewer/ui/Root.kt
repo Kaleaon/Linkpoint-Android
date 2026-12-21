@@ -970,9 +970,11 @@ private fun Main(
                         },
                     )
                     if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
+                        val autoPilotStoppedMessage =
+                            stringResource(R.string.world_chat_status_autopilot_stopped)
                         AutoPilotFloatingChip(
                             autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
+                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }
@@ -1575,7 +1577,6 @@ private fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             useDefaultBorder = false,
-            tonalElevation = 4.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1599,7 +1600,6 @@ private fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             useDefaultBorder = false,
-            tonalElevation = 6.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

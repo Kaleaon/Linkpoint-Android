@@ -123,7 +123,7 @@ class WearingLinkResolutionSessionTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Test",
         lastName = "Resident",
         regionX = 256000,
@@ -202,9 +202,9 @@ class WearingLinkResolutionSessionTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
+            "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
 
-            "http://sim.test/inv" -> {
+            "https://sim.test/inv" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                 val responses = requestedFolders.map { fid ->
@@ -221,7 +221,7 @@ class WearingLinkResolutionSessionTest {
                 HttpResponse(200, Llsd.toXml(mapOf("folders" to responses)).toByteArray())
             }
 
-            "http://sim.test/fetch_items" -> {
+            "https://sim.test/fetch_items" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val reqIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                 onFetchItems(reqIds)
@@ -242,8 +242,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -322,8 +322,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -393,7 +393,7 @@ class WearingLinkResolutionSessionTest {
         val linkId = UUID.fromString("30000000-0000-4000-8000-000000000813")
 
         val http = buildHttp(
-            caps = mapOf("FetchInventoryDescendents2" to "http://sim.test/inv"),
+            caps = mapOf("FetchInventoryDescendents2" to "https://sim.test/inv"),
             folderItems = mapOf(
                 outfitFolderId to listOf(
                     llsdItem(
@@ -444,8 +444,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -586,8 +586,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -657,8 +657,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -723,8 +723,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -786,8 +786,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(

@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -793,13 +794,13 @@ fun AutoPilotStatusBanner(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        useDefaultBorder = false,
+        shape = RectangleShape,
         modifier = modifier
             .fillMaxWidth()
             .testTag("autopilot_status_banner"),
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
-        tonalElevation = 2.dp,
+        useDefaultBorder = false,
     ) {
         Row(
             modifier = Modifier
@@ -912,9 +913,11 @@ fun PeopleHubScreen(host: ViewerHost) {
             .testTag("people_hub_screen"),
     ) {
         if (selectedTab != PeopleHubTab.NEARBY) {
+            val autoPilotStoppedMessage =
+                stringResource(R.string.world_chat_status_autopilot_stopped)
             AutoPilotStatusBanner(
                 autoPilot = autoPilot,
-                onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+                onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
             )
         }
         ThemedSegmentedSubViewBar(
@@ -3767,9 +3770,11 @@ private fun RadarNearbyFilterHeader(
                 testTag = "people_radar_reconnecting_banner",
             )
         }
+        val autoPilotStoppedMessage =
+            stringResource(R.string.world_chat_status_autopilot_stopped)
         AutoPilotStatusBanner(
             autoPilot = autoPilot,
-            onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+            onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
         )
 
         val inChatCount = if (isObjectMode) {
@@ -5065,6 +5070,8 @@ private fun RadarAvatarCard(
                                 } else {
                                     stringResource(R.string.social_people_follow)
                                 }
+                            val stoppedFollowingMessage =
+                                stringResource(R.string.social_people_stopped_following)
                             ThemedHudChip(
                                 label = followLabel,
                                 icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,
@@ -5078,7 +5085,7 @@ private fun RadarAvatarCard(
                                 ),
                                 onClick = {
                                     if (isFollowingThis) {
-                                        host.session.stopAutoPilot("Stopped following")
+                                        host.session.stopAutoPilot(stoppedFollowingMessage)
                                     } else {
                                         val _ = runConnectedSessionAction(host.session) {
                                             host.session.startFollowAvatar(a.id, a.name)

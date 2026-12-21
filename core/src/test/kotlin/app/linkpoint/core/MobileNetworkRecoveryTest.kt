@@ -244,7 +244,7 @@ class MobileNetworkRecoveryTest {
         val queue =
             EventQueue(
                 http = http,
-                url = "http://caps.test/eq",
+                url = "https://caps.test/eq",
                 isOnline = online,
                 maxTransientFailures = 15,
                 baseBackoffMs = 5L,
@@ -286,7 +286,7 @@ class MobileNetworkRecoveryTest {
         val queue =
             EventQueue(
                 http = http,
-                url = "http://caps.test/eq",
+                url = "https://caps.test/eq",
                 maxTransientFailures = 15,
                 baseBackoffMs = 1L,
             )
@@ -313,7 +313,7 @@ class MobileNetworkRecoveryTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-        val queue = EventQueue(http = http, url = "http://caps.test/eq", baseBackoffMs = 1L)
+        val queue = EventQueue(http = http, url = "https://caps.test/eq", baseBackoffMs = 1L)
         val sc = scope()
         try {
             val exit =
@@ -350,7 +350,7 @@ class MobileNetworkRecoveryTest {
                             val n = seedFetches.incrementAndGet()
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq/$n")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq/$n")).toByteArray(),
                             )
                         }
 
@@ -401,7 +401,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ = withTimeout(8_000) { delivered.await() }
                 assertTrue("Expected seed capability to be refreshed after 404", seedFetches.get() >= 2)
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -724,7 +724,7 @@ class MobileNetworkRecoveryTest {
                             if (seedFetches.incrementAndGet() == 1) {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             } else {
                                 // Second Life Agni: single-use seed returns HTTP 404 on any second POST.
@@ -753,7 +753,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
                 assertEquals(1, seedFetches.get())
 
@@ -790,14 +790,14 @@ class MobileNetworkRecoveryTest {
                                 Llsd
                                     .toXml(
                                         mapOf(
-                                            "EventQueueGet" to "http://caps.test/eq",
-                                            "ExtEnvironment" to "http://caps.test/env",
+                                            "EventQueueGet" to "https://caps.test/eq",
+                                            "ExtEnvironment" to "https://caps.test/env",
                                         ),
                                     ).toByteArray(),
                             )
                         }
 
-                        url.startsWith("http://caps.test/env") -> {
+                        url.startsWith("https://caps.test/env") -> {
                             envFetches.incrementAndGet()
                             HttpResponse(404, ByteArray(0))
                         }
@@ -822,7 +822,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ =
                     recovery.telemetryLogs.awaitStateValue(timeoutMs = 8_000) {
                         it.firstOrNull { entry -> entry.code == "ENV_FETCH_GONE" }
@@ -854,7 +854,7 @@ class MobileNetworkRecoveryTest {
                             if (seedFetches.incrementAndGet() == 1) {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             } else {
                                 HttpResponse(404, ByteArray(0))
@@ -883,7 +883,7 @@ class MobileNetworkRecoveryTest {
                 )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val disconnected =
                     notices.awaitStateValue(timeoutMs = 5_000) {
                         it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
@@ -919,7 +919,7 @@ class MobileNetworkRecoveryTest {
                         if (seedFetches.incrementAndGet() == 1) {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         } else {
                             HttpResponse(404, ByteArray(0))
@@ -960,7 +960,7 @@ class MobileNetworkRecoveryTest {
             )
         val notices = s.notices.recordIn(sc)
         try {
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
             sim.close()
 
@@ -997,7 +997,7 @@ class MobileNetworkRecoveryTest {
                         if (seedFetches.incrementAndGet() == 1) {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         } else {
                             HttpResponse(404, ByteArray(0))
@@ -1026,7 +1026,7 @@ class MobileNetworkRecoveryTest {
             )
         val notices = s.notices.recordIn(sc)
         try {
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
             sim.close()
 
@@ -1234,7 +1234,7 @@ class MobileNetworkRecoveryTest {
                             } else {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             }
                         }
@@ -1261,7 +1261,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 withTimeout(3_000) { firstSeedStarted.await() }
                 assertTrue("Initial capabilities must still be empty while seed fetch hangs", s.capabilities.value.isEmpty())
 
@@ -1295,7 +1295,7 @@ class MobileNetworkRecoveryTest {
                             url.endsWith("/origin/seed") -> {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/origin/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/origin/eq")).toByteArray(),
                                 )
                             }
 
@@ -1353,7 +1353,7 @@ class MobileNetworkRecoveryTest {
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     )
                 try {
-                    s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/origin/seed"))
+                    s.connect(login(origin.socket.localPort, origin.agent, "https://caps.test/origin/seed"))
                     withTimeout(8_000) { crossingDelivered.await() }
 
                     // Cancel capsJob immediately as the CrossedRegion event is processed.

@@ -152,6 +152,20 @@ internal fun WorldPerformanceMonitorOverlay(
     val eqLatencyText = stats.eventQueueLatencyMs?.let { "${it}ms" } ?: "—"
     val j2kDecodeText = stats.j2kMeanDecodeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val cacheHitText = stats.textureCacheHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
+    val budgetTierText = thermalGovernor?.budgetTier ?: stats.budgetTier ?: "—"
+    val thermalPressureText = thermalGovernor?.thermalPressure ?: stats.thermalPressure ?: "—"
+    val thermalHeadroomText = thermalGovernor?.let { gov ->
+        gov.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let {
+            "${gov.thermalHeadroomTier} ${LocaleFormatters.formatDecimal(it, decimals = 2)}"
+        } ?: gov.thermalHeadroomTier
+    } ?: stats.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }
+        ?.let { hr ->
+            val formatted = LocaleFormatters.formatDecimal(hr, decimals = 2)
+            stats.thermalHeadroomTier?.let { tier -> "$tier $formatted" } ?: formatted
+        }
+        ?: stats.thermalHeadroomTier
+        ?: "—"
+    val gameModeText = thermalGovernor?.androidGameMode ?: stats.androidGameMode ?: "—"
     val syncLabel = when {
         stats.batterySaverActive -> "Eco ${stats.maxRenderScalePercent}%"
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
@@ -284,29 +298,16 @@ internal fun WorldPerformanceMonitorOverlay(
             )
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
-            val thermalTierText = thermalGovernor?.budgetTier ?: "—"
-            val thermalEmaText = thermalGovernor?.let { LocaleFormatters.formatMilliseconds(it.emaFrameTimeMs) } ?: "—"
-            val thermalTargetText = thermalGovernor?.let { LocaleFormatters.formatMilliseconds(it.targetFrameTimeMs) } ?: "—"
-            val thermalPressureText = thermalGovernor?.thermalPressure ?: "—"
-            val thermalHeadroomText = thermalGovernor?.let { gov ->
-                gov.thermalHeadroom?.let {
-                    "${gov.thermalHeadroomTier} ${LocaleFormatters.formatDecimal(it, decimals = 2)}"
-                } ?: gov.thermalHeadroomTier
-            } ?: "—"
-            val thermalBatText = thermalGovernor?.let { if (it.effectiveBatterySaver) onLabel else offLabel } ?: "—"
-            val thermalGameModeText = thermalGovernor?.androidGameMode ?: "—"
-            val thermalGpuOverloadText = thermalGovernor?.let { if (it.gpuOverloaded) onLabel else offLabel } ?: "—"
+            val gpuOverloadText = (thermalGovernor?.gpuOverloaded ?: stats.gpuOverloaded)
+                ?.let { if (it) onLabel else offLabel } ?: "—"
             Text(
                 text = stringResource(
                     R.string.world_perf_overlay_thermal,
-                    thermalTierText,
-                    thermalEmaText,
-                    thermalTargetText,
+                    budgetTierText,
                     thermalPressureText,
                     thermalHeadroomText,
-                    thermalBatText,
-                    thermalGameModeText,
-                    thermalGpuOverloadText,
+                    gameModeText,
+                    gpuOverloadText,
                 ),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
@@ -456,6 +457,9 @@ private fun PerfOverlayAssetSection(
     } else {
         "—"
     }
+    val texHttpText = formatHttpFetchSummary(assetTelemetry?.textures)
+    val meshHttpText = formatHttpFetchSummary(assetTelemetry?.meshes)
+    val matHttpText = formatHttpFetchSummary(assetTelemetry?.materials)
     val hasCacheStats = assetTelemetry != null && assetTelemetry.hasAnyActivity
     val ramHitText = assetTelemetry?.ramHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val diskHitText = assetTelemetry?.diskHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
@@ -493,6 +497,17 @@ private fun PerfOverlayAssetSection(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_evictions_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_asset_http,
+                texHttpText,
+                meshHttpText,
+                matHttpText,
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_asset_http_row"),
         )
         Text(
             text = stringResource(
@@ -594,7 +609,7 @@ private fun PerfOverlayNetworkSection(
     } else {
         "—"
     }
-    val simPhysMsText = if (hasSim) {
+    val simPhysicsMsText = if (hasSim) {
         simTelemetry.physicsTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     } else {
         "—"
@@ -671,7 +686,7 @@ private fun PerfOverlayNetworkSection(
                 R.string.world_perf_overlay_network_sim_times,
                 simFrameMsText,
                 simNetMsText,
-                simPhysMsText,
+                simPhysicsMsText,
                 simScriptsMsText,
                 simAgentMsText,
                 simImageMsText,
@@ -686,4 +701,9 @@ private fun PerfOverlayNetworkSection(
 private fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {
     if (fetcher == null || fetcher.decodeCount <= 0L) return "—"
     return LocaleFormatters.formatMilliseconds(fetcher.decodeAvgMs)
+}
+
+private fun formatHttpFetchSummary(fetcher: AssetFetcherTelemetry?): String {
+    if (fetcher == null || fetcher.httpFetchCount <= 0L) return "—"
+    return LocaleFormatters.formatMilliseconds(fetcher.httpFetchAvgMs)
 }

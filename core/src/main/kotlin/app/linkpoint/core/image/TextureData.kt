@@ -2,6 +2,7 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
@@ -1498,26 +1499,26 @@ class TextureFetcher(
                                 discard > fullDiscard
                             }
                             val decodeStartNs = System.nanoTime()
-                            val img = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.TextureDecode") {
-                                J2kDecoder.decode(
+                            DiagnosticsTrace.section("Linkpoint.TextureDecode") {
+                                val img = J2kDecoder.decode(
                                     bytesToDecode,
                                     discardLevels = discard,
                                     maxSourcePixels = maxSourcePixels,
                                 )
-                            }
-                            if (isPartialTarget && diskCache == null) {
-                                retainedForMemPromotion = bytesToDecode
-                            }
-                            buildTextureData(
-                                img = img,
-                                isPreviewMip = isPartialTarget,
-                                targetMaxDimension = effectiveTarget,
-                                profile = profile,
-                                compressor = compressor,
-                                usage = usage,
-                                existingCompressed = existingCompleted,
-                                isSuperseded = { (getRequestedTarget(usageKey) ?: 0) > clampedTarget },
-                            ).also {
+                                if (isPartialTarget && diskCache == null) {
+                                    retainedForMemPromotion = bytesToDecode
+                                }
+                                buildTextureData(
+                                    img = img,
+                                    isPreviewMip = isPartialTarget,
+                                    targetMaxDimension = effectiveTarget,
+                                    profile = profile,
+                                    compressor = compressor,
+                                    usage = usage,
+                                    existingCompressed = existingCompleted,
+                                    isSuperseded = { (getRequestedTarget(usageKey) ?: 0) > clampedTarget },
+                                )
+                            }.also {
                                 telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                             }
                         }
@@ -1677,20 +1678,20 @@ class TextureFetcher(
                         withContext(Dispatchers.Default) {
                             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                             val decodeStartNs = System.nanoTime()
-                            val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
-                            val img = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.TextureDecode") {
-                                J2kDecoder.decode(
+                            DiagnosticsTrace.section("Linkpoint.TextureDecode") {
+                                val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
+                                val img = J2kDecoder.decode(
                                     bytesToDecode,
                                     discardLevels = discard,
                                     maxSourcePixels = maxSourcePixels,
                                 )
-                            }
-                            TextureOps.fromImage(
-                                img = img,
-                                isPreviewMip = false,
-                                generateCpuMipChain = false,
-                                targetMaxDimension = activeMax,
-                            ).also {
+                                TextureOps.fromImage(
+                                    img = img,
+                                    isPreviewMip = false,
+                                    generateCpuMipChain = false,
+                                    targetMaxDimension = activeMax,
+                                )
+                            }.also {
                                 telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                             }
                         }
@@ -1893,25 +1894,25 @@ class TextureFetcher(
                                 mipDiscard > fullDiscard
                             }
                             val decodeStartNs = System.nanoTime()
-                            val img = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.TextureDecode") {
-                                J2kDecoder.decode(
+                            DiagnosticsTrace.section("Linkpoint.TextureDecode") {
+                                val img = J2kDecoder.decode(
                                     bytesToDecode,
                                     discardLevels = mipDiscard,
                                     maxSourcePixels = maxSourcePixels,
                                 )
-                            }
-                            if (isPreview && diskCache == null) {
-                                retainedForMemPromotion = bytesToDecode
-                            }
-                            buildTextureData(
-                                img = img,
-                                isPreviewMip = isPreview,
-                                targetMaxDimension = effectiveTarget,
-                                profile = profile,
-                                compressor = compressor,
-                                usage = usage,
-                                isSuperseded = { fullCache.containsKey(usageKey) },
-                            ).also {
+                                if (isPreview && diskCache == null) {
+                                    retainedForMemPromotion = bytesToDecode
+                                }
+                                buildTextureData(
+                                    img = img,
+                                    isPreviewMip = isPreview,
+                                    targetMaxDimension = effectiveTarget,
+                                    profile = profile,
+                                    compressor = compressor,
+                                    usage = usage,
+                                    isSuperseded = { fullCache.containsKey(usageKey) },
+                                )
+                            }.also {
                                 telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                             }
                         }
@@ -2379,8 +2380,16 @@ class TextureFetcher(
                         preloadHttpGate.withPermit {
                             httpGate.withPermit {
                                 telemetry.beginHttpRequest()
+                                val httpStartNs = System.nanoTime()
                                 try {
-                                    http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
+                                    http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes).also {
+                                        telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                                    throw e
                                 } finally {
                                     telemetry.endHttpRequest()
                                 }
@@ -2389,8 +2398,16 @@ class TextureFetcher(
                     } else {
                         httpGate.withPermit {
                             telemetry.beginHttpRequest()
+                            val httpStartNs = System.nanoTime()
                             try {
-                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
+                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes).also {
+                                    telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                                throw e
                             } finally {
                                 telemetry.endHttpRequest()
                             }

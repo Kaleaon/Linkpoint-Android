@@ -11,6 +11,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.CoreTrace
+import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.diagnostics.TraceBridge
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -109,6 +110,8 @@ open class LinkpointApp : Application() {
             override fun beginSection(label: String) = Trace.beginSection(label)
             override fun endSection() = Trace.endSection()
         }
+        DiagnosticsTrace.beginSection = { label -> Trace.beginSection(label) }
+        DiagnosticsTrace.endSection = { Trace.endSection() }
         val hardwareProfile = probeDeviceHardwareProfile()
         val resolvedTier = classifyDeviceTier(hardwareProfile)
         val tierDefaults = DeviceTierDefaults.forTier(resolvedTier)

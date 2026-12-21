@@ -407,10 +407,204 @@ def validate_report_payload(
     return summary, errors
 
 
+def _is_non_negative_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _is_nullable_non_negative_int(value: Any) -> bool:
+    return value is None or _is_non_negative_int(value)
+
+
+def _is_non_negative_finite_number(value: Any) -> bool:
+    return _is_finite_number(value) and float(value) >= 0.0
+
+
+def _is_nullable_non_negative_finite_number(value: Any) -> bool:
+    return value is None or _is_non_negative_finite_number(value)
+
+
+def validate_frame_telemetry_block(block: Any, context: str) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(block, dict):
+        return [f"{context}: missing or non-object 'frameTelemetry' block"]
+
+    for int_field in ("fps", "targetFps", "jankFrames", "sampleCount"):
+        if int_field not in block or not _is_non_negative_int(block.get(int_field)):
+            errors.append(f"{context}: invalid or missing integer '{int_field}' {block.get(int_field)!r}")
+
+    for float_field in ("meanFrameMs", "cpuFrameMs", "gpuFrameMs", "jankPercent", "uiToSwapMs"):
+        if float_field not in block or not _is_non_negative_finite_number(block.get(float_field)):
+            errors.append(f"{context}: invalid or missing number '{float_field}' {block.get(float_field)!r}")
+
+    if not isinstance(block.get("source"), str) or not block["source"].strip():
+        errors.append(f"{context}: invalid or missing 'source' {block.get('source')!r}")
+
+    percentiles = block.get("percentiles")
+    if not isinstance(percentiles, dict):
+        errors.append(f"{context}: missing or non-object 'percentiles'")
+    else:
+        for key in ("p50Ms", "p95Ms", "p99Ms"):
+            if key not in percentiles or not _is_non_negative_finite_number(percentiles.get(key)):
+                errors.append(f"{context}.percentiles: invalid or missing '{key}' {percentiles.get(key)!r}")
+
+    phases = block.get("phases")
+    if not isinstance(phases, dict):
+        errors.append(f"{context}: missing or non-object 'phases'")
+    else:
+        for key in ("syncMs", "avatarSkinMs", "uiMs", "swapMs"):
+            if key not in phases or not _is_non_negative_finite_number(phases.get(key)):
+                errors.append(f"{context}.phases: invalid or missing '{key}' {phases.get(key)!r}")
+
+    draw_load = block.get("drawLoad")
+    if not isinstance(draw_load, dict):
+        errors.append(f"{context}: missing or non-object 'drawLoad'")
+    else:
+        for key in ("drawCalls", "triangleCount"):
+            if key not in draw_load or not _is_non_negative_int(draw_load.get(key)):
+                errors.append(f"{context}.drawLoad: invalid or missing '{key}' {draw_load.get(key)!r}")
+        if "kTris" not in draw_load or not _is_non_negative_finite_number(draw_load.get("kTris")):
+            errors.append(f"{context}.drawLoad: invalid or missing 'kTris' {draw_load.get('kTris')!r}")
+
+    memory = block.get("memory")
+    if not isinstance(memory, dict):
+        errors.append(f"{context}: missing or non-object 'memory'")
+    else:
+        for key in ("textureMb", "geometryMb", "shadowBufferMb", "trackedGpuMb"):
+            if key not in memory or not _is_non_negative_int(memory.get(key)):
+                errors.append(f"{context}.memory: invalid or missing '{key}' {memory.get(key)!r}")
+        for key in ("nativePssMb", "graphicsPssMb", "totalPssMb"):
+            if key not in memory or not _is_nullable_non_negative_int(memory.get(key)):
+                errors.append(f"{context}.memory: invalid or missing '{key}' {memory.get(key)!r}")
+
+    gpu = block.get("gpu")
+    if not isinstance(gpu, dict):
+        errors.append(f"{context}: missing or non-object 'gpu'")
+    else:
+        for key in ("meanMs", "p50Ms", "p95Ms"):
+            if key not in gpu or not _is_nullable_non_negative_finite_number(gpu.get(key)):
+                errors.append(f"{context}.gpu: invalid or missing '{key}' {gpu.get(key)!r}")
+        if "sampleCount" not in gpu or not _is_non_negative_int(gpu.get("sampleCount")):
+            errors.append(f"{context}.gpu: invalid or missing 'sampleCount' {gpu.get('sampleCount')!r}")
+        if "source" not in gpu or (gpu.get("source") is not None and not isinstance(gpu.get("source"), str)):
+            errors.append(f"{context}.gpu: invalid or missing 'source' {gpu.get('source')!r}")
+
+    return errors
+
+
+def _validate_asset_fetcher_block(block: Any, context: str) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(block, dict):
+        return [f"{context}: missing or non-object asset fetcher block"]
+
+    for int_field in ("ramHits", "diskHits", "misses", "httpErrors", "activeHttpRequests", "pending", "decodeCount", "httpFetchCount"):
+        if int_field not in block or not _is_non_negative_int(block.get(int_field)):
+            errors.append(f"{context}: invalid or missing integer '{int_field}' {block.get(int_field)!r}")
+
+    for float_field in ("decodeAvgMs", "decodeMaxMs", "decodeLastMs", "httpFetchAvgMs", "httpFetchMaxMs", "httpFetchLastMs"):
+        if float_field not in block or not _is_non_negative_finite_number(block.get(float_field)):
+            errors.append(f"{context}: invalid or missing number '{float_field}' {block.get(float_field)!r}")
+
+    for rate_field in ("ramHitRate", "diskHitRate"):
+        if rate_field not in block or not _is_nullable_non_negative_finite_number(block.get(rate_field)):
+            errors.append(f"{context}: invalid or missing rate '{rate_field}' {block.get(rate_field)!r}")
+
+    return errors
+
+
+def validate_asset_telemetry_block(block: Any, context: str) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(block, dict):
+        return [f"{context}: missing or non-object 'assetTelemetry' block"]
+
+    for channel in ("textures", "meshes", "materials"):
+        errors.extend(_validate_asset_fetcher_block(block.get(channel), f"{context}.{channel}"))
+
+    if "texturePreloadPending" not in block or not _is_non_negative_int(block.get("texturePreloadPending")):
+        errors.append(f"{context}: invalid or missing 'texturePreloadPending' {block.get('texturePreloadPending')!r}")
+
+    for rate_field in ("ramHitRate", "diskHitRate", "overallCacheHitRate"):
+        if rate_field not in block or not _is_nullable_non_negative_finite_number(block.get(rate_field)):
+            errors.append(f"{context}: invalid or missing rate '{rate_field}' {block.get(rate_field)!r}")
+
+    return errors
+
+
+def validate_network_telemetry_block(block: Any, context: str) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(block, dict):
+        return [f"{context}: missing or non-object 'networkTelemetry' block"]
+
+    for float_field in ("udpInKbps", "udpOutKbps", "packetLossRatio", "windowPacketLossRatio", "windowSeconds"):
+        if float_field not in block or not _is_non_negative_finite_number(block.get(float_field)):
+            errors.append(f"{context}: invalid or missing number '{float_field}' {block.get(float_field)!r}")
+
+    for int_field in ("bytesIn", "bytesOut", "packetsSent", "packetsReceived", "packetsResent", "packetsLost", "eventQueuePollCount"):
+        if int_field not in block or not _is_non_negative_int(block.get(int_field)):
+            errors.append(f"{context}: invalid or missing integer '{int_field}' {block.get(int_field)!r}")
+
+    for nullable_int in ("pingRttMs", "eventQueueLastPollMs", "eventQueueMaxPollMs"):
+        if nullable_int not in block or not _is_nullable_non_negative_int(block.get(nullable_int)):
+            errors.append(f"{context}: invalid or missing '{nullable_int}' {block.get(nullable_int)!r}")
+
+    if "eventQueueAvgPollMs" not in block or not _is_nullable_non_negative_finite_number(block.get("eventQueueAvgPollMs")):
+        errors.append(f"{context}: invalid or missing 'eventQueueAvgPollMs' {block.get('eventQueueAvgPollMs')!r}")
+
+    return errors
+
+
+def validate_sim_telemetry_block(block: Any, context: str) -> list[str]:
+    if block is None:
+        return []
+    errors: list[str] = []
+    if not isinstance(block, dict):
+        return [f"{context}: non-object 'simTelemetry' block"]
+
+    for nullable_float in (
+        "simFps",
+        "timeDilation",
+        "physicsFps",
+        "frameTimeMs",
+        "netTimeMs",
+        "physicsTimeMs",
+        "scriptsTimeMs",
+        "agentTimeMs",
+        "imageTimeMs",
+    ):
+        if nullable_float not in block or not _is_nullable_non_negative_finite_number(block.get(nullable_float)):
+            errors.append(f"{context}: invalid or missing '{nullable_float}' {block.get(nullable_float)!r}")
+
+    if "packetLossRatio" not in block or not _is_non_negative_finite_number(block.get("packetLossRatio")):
+        errors.append(f"{context}: invalid or missing 'packetLossRatio' {block.get('packetLossRatio')!r}")
+
+    for nullable_int in ("pingRttMs", "activeAgents", "activeScripts"):
+        if nullable_int not in block or not _is_nullable_non_negative_int(block.get(nullable_int)):
+            errors.append(f"{context}: invalid or missing '{nullable_int}' {block.get(nullable_int)!r}")
+
+    if "updatedAtMs" not in block or not _is_non_negative_int(block.get("updatedAtMs")):
+        errors.append(f"{context}: invalid or missing 'updatedAtMs' {block.get('updatedAtMs')!r}")
+
+    return errors
+
+
 def validate_diagnostics_snapshot(payload: Any, path: str) -> list[str]:
     if not isinstance(payload, dict):
         return [f"{path}: SceneDiagnostics JSON root must be an object"]
-    return validate_thermal_governor_block(payload.get("thermalGovernor"), f"{path}.thermalGovernor")
+
+    errors: list[str] = []
+    if payload.get("schemaVersion") != 1:
+        errors.append(f"{path}: unsupported SceneDiagnostics schemaVersion {payload.get('schemaVersion')!r}")
+
+    errors.extend(validate_frame_telemetry_block(payload.get("frameTelemetry"), f"{path}.frameTelemetry"))
+    errors.extend(validate_asset_telemetry_block(payload.get("assetTelemetry"), f"{path}.assetTelemetry"))
+    errors.extend(validate_network_telemetry_block(payload.get("networkTelemetry"), f"{path}.networkTelemetry"))
+
+    if "simTelemetry" not in payload:
+        errors.append(f"{path}: missing required 'simTelemetry' key")
+    else:
+        errors.extend(validate_sim_telemetry_block(payload.get("simTelemetry"), f"{path}.simTelemetry"))
+
+    errors.extend(validate_thermal_governor_block(payload.get("thermalGovernor"), f"{path}.thermalGovernor"))
+    return errors
 
 
 def compute_regression_pct(actual: float, baseline: float) -> float:

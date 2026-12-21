@@ -1228,6 +1228,53 @@ class GlesHudPassTest {
     }
 
     @Test
+    fun hudPlannerAndRefreshUsePerObjectTextureAnimStartNanosWhenNowNanosProvided() {
+        val texId = UUID.randomUUID()
+        val baseApp = faceApp(texId)
+        val oneShot = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON,
+            face = 0,
+            sizeX = 4,
+            sizeY = 2,
+            start = 0f,
+            length = 4f,
+            rate = 1f,
+        )
+        val startNanos = 300_000_000_000L
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "oneshot-hud",
+                    appearance = baseApp,
+                    faceIndex = 0,
+                    textureAnim = oneShot,
+                    textureAnimStartNanos = startNanos,
+                ),
+            ),
+            whiteTextureId = 1,
+            resolveTexture = { GlesTexture(glId = 55, hasAlpha = false, width = 64, height = 64) },
+            elapsedSeconds = 300f,
+            nowNanos = startNanos + 500_000_000L,
+        )
+        val cmd = plan.opaque.single()
+        val expectedFrame0 = oneShot.applyTo(baseApp, 0, 0.5f)
+        assertEquals(expectedFrame0.offsetU, cmd.offsetU, 1e-5f)
+        assertEquals(expectedFrame0.offsetV, cmd.offsetV, 1e-5f)
+
+        GlesHudDrawPlanner.refreshAnimatedUvs(
+            plan = plan,
+            elapsedSeconds = 302f,
+            nowNanos = startNanos + 2_250_000_000L,
+        )
+        val expectedFrame2 = oneShot.applyTo(baseApp, 0, 2.25f)
+        assertEquals(expectedFrame2.offsetU, cmd.offsetU, 1e-5f)
+        assertEquals(expectedFrame2.offsetV, cmd.offsetV, 1e-5f)
+    }
+
+    @Test
     fun primitiveBlendedComparatorOrdersByOrderIndexThenViewZ() {
         val alphaTex = UUID.randomUUID()
         val plan = GlesHudDrawPlanner.plan(
