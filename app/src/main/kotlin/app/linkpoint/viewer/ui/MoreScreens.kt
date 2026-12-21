@@ -511,13 +511,6 @@ fun MoreScreen(
         host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
     }
     val s = screen
-    var collapsedSectionNames by rememberSaveable(
-        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-    ) {
-        mutableStateOf(
-            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-        )
-    }
     val navigateBack: () -> Unit = {
         val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)

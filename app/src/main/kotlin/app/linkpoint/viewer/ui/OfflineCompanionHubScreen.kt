@@ -92,6 +92,7 @@ import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1256,13 +1257,21 @@ private fun OfflineOutfitsTab(
     }
 
     val allOutfits = outfits.orEmpty()
+    var selectedTag by remember(account.canonicalScope) { mutableStateOf<OutfitTag?>(null) }
+    val availableTags = remember(allOutfits) {
+        collectDistinctOutfitTags(allOutfits.map { it.tags })
+    }
+    val effectiveSelectedTag = remember(selectedTag, availableTags) {
+        selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
+    }
     val pinnedCount = remember(allOutfits) { allOutfits.count { it.isPinned } }
-    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle) {
+    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag) {
         OfflineCompanionHubLogic.filterOutfits(
             entries = allOutfits,
             query = searchQuery,
             pinnedOnly = pinnedOnly,
             fallbackTitle = fallbackTitle,
+            selectedTag = effectiveSelectedTag,
         )
     }
 
@@ -1326,6 +1335,13 @@ private fun OfflineOutfitsTab(
                     .testTag("offline_hub_outfits_filter_pinned"),
             )
         }
+
+        OutfitTagFilterChipsRow(
+            availableTags = availableTags,
+            selectedTag = effectiveSelectedTag,
+            onSelectTag = { selectedTag = it },
+            testTagPrefix = "offline_hub_outfits",
+        )
 
         outfitStatus?.let { currentStatus ->
             if (currentStatus.isError) {
@@ -1609,6 +1625,10 @@ private fun OfflineOutfitCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OutfitTagBadgesRow(
+                    tags = entry.tags,
+                    modifier = Modifier.testTag("offline_hub_outfit_tags_${entry.folderId}"),
+                )
                 val wearActionLabel = stringResource(
                     if (isQueuedForNextLogin) {
                         R.string.offline_hub_outfits_queued_next_login

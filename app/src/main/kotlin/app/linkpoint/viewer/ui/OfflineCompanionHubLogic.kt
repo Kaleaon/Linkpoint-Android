@@ -16,6 +16,7 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotJournalEntry
@@ -305,13 +306,16 @@ internal object OfflineCompanionHubLogic {
         query: String,
         pinnedOnly: Boolean,
         fallbackTitle: String,
+        selectedTag: OutfitTag? = null,
     ): List<OfflineOutfitEntry> {
         val q = query.trim().lowercase(Locale.ROOT)
         return entries.filter { entry ->
             if (pinnedOnly && !entry.isPinned) return@filter false
+            if (selectedTag != null && entry.tags.none { it.matchesTag(selectedTag) }) return@filter false
             if (q.isEmpty()) return@filter true
             val effectiveTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
-            effectiveTitle.lowercase(Locale.ROOT).contains(q)
+            effectiveTitle.lowercase(Locale.ROOT).contains(q) ||
+                entry.tags.any { it.matchesQuery(q) }
         }
     }
 

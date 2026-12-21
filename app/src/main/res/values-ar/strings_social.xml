@@ -227,6 +227,19 @@
     <string name="inventory_create_new_script">نص برمجي جديد</string>
     <string name="inventory_create_upload_local_asset">رفع أصل محلي</string>
     <string name="inventory_create_wearable_notice">تم إنشاء \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">تجريبي</string>
+    <string name="inventory_demo_filter_toggle">التجريبي فقط</string>
+    <string name="inventory_demo_trash_action">نقل التجريبي (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="zero">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="one">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="two">نقل %1$d عنصرين تجريبيين إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="few">نقل %1$d عناصر تجريبية إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="many">نقل %1$d عنصراً تجريبياً إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="other">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">نقل إلى سلة المهملات</string>
+    <string name="inventory_demo_trash_dialog_title">نقل العناصر التجريبية إلى سلة المهملات؟</string>
     <string name="inventory_filter_more_types_helper">اختيار نوع إضافي يمسح مرشح الفئة.</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>

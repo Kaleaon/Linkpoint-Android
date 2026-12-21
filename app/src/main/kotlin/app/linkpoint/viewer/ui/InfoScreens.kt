@@ -364,6 +364,7 @@ private class InventoryUiState(
     var bulkProgress by mutableStateOf<Pair<Int, Int>?>(null)
     var bulkActionVerb by mutableStateOf<String?>(null)
     var confirmBulkDelete by mutableStateOf(false)
+    var pendingDemoTrashPlan by mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null)
     var showBulkMovePicker by mutableStateOf(false)
     var showBulkSharePicker by mutableStateOf(false)
     var confirmBulkPermanentDelete by mutableStateOf(false)
@@ -491,6 +492,7 @@ fun InventoryScreen(
                 assetFilter = InventoryAssetFilter.ALL,
                 permissionFilters = emptySet(),
                 includeTrash = false,
+                demosOnly = false,
             )
         }
 
@@ -2226,6 +2228,68 @@ private fun InventorySearchAndStatusSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_sort_toggle"),
             )
+            if (filterState.tab != InventoryTab.LIBRARY) {
+                ThemedChip(
+                    selected = filterState.demosOnly,
+                    enabled = !mutationBusy,
+                    onClick = {
+                        clearActiveSelection()
+                        val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                            .toggleDemosOnly()
+                        baseFilterState = next.filterState
+                        selectedAssetTypes = next.selectedAssetTypes
+                    },
+                    label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1) },
+                    leadingIcon = if (filterState.demosOnly) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_demo_filter_chip"),
+                )
+            }
+            if (filterState.demosOnly && filterState.tab != InventoryTab.LIBRARY && isConnected) {
+                val demoTrashPlan = remember(inv, visible.folders, visible.items) {
+                    val visibleTargets = buildList<InventoryTarget>(visible.folders.size + visible.items.size) {
+                        visible.folders.forEach { add(InventoryTarget.Folder(it)) }
+                        visible.items.forEach { add(InventoryTarget.Item(it)) }
+                    }
+                    InventoryActionLogic.planBulkDemoTrash(inv, visibleTargets)
+                }
+                if (!demoTrashPlan.isEmpty) {
+                    ThemedChip(
+                        selected = false,
+                        enabled = !mutationBusy,
+                        onClick = { pendingDemoTrashPlan = demoTrashPlan },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.inventory_demo_trash_action, demoTrashPlan.totalTrashableCount),
+                                maxLines = 1,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        shape = LocalLinkpointLook.current.badgeShape,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_demo_trash_action"),
+                    )
+                }
+            }
             ThemedChip(
                 selected = activeFilterCount > 0,
                 enabled = !mutationBusy,
@@ -2954,6 +3018,10 @@ private fun InventoryContextualActionSheetHost(
                 onToggleIncludeTrash = { checked ->
                     clearActiveSelection()
                     baseFilterState = baseFilterState.copy(includeTrash = checked)
+                },
+                onToggleDemosOnly = { checked ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(demosOnly = checked)
                 },
                 onReset = { clearSearchAndFilters() },
                 onDismiss = { showFilterSheet = false },
@@ -4135,6 +4203,51 @@ private fun InventoryBulkActionDialogsHost(
     val bulkPastDeleted = stringResource(R.string.inventory_bulk_past_deleted)
     val bulkPastShared = stringResource(R.string.inventory_bulk_past_shared)
     with(uiState) {
+        // Bulk Move Demos to Trash Confirmation Dialog (never permanently deletes)
+        pendingDemoTrashPlan?.takeIf { !it.isEmpty }?.let { plan ->
+            val count = plan.totalTrashableCount
+            ThemedDialog(
+                title = stringResource(R.string.inventory_demo_trash_dialog_title),
+                onDismissRequest = { pendingDemoTrashPlan = null },
+                modifier = Modifier.testTag("inventory_demo_trash_dialog"),
+                confirmButton = {
+                    ThemedButton(
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                        onClick = {
+                            pendingDemoTrashPlan = null
+                            host.inventoryClipboard.value = plan.folderIds.fold(
+                                InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                    host.inventoryClipboard.value,
+                                    plan.itemIds,
+                                ),
+                            ) { entries, folderId ->
+                                InventoryClipboardPolicy.pruneOnFolderDeleted(inv, entries, folderId)
+                            }
+                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed) { onProgress ->
+                                host.session.trashInventoryTargetsBulkAsync(
+                                    folderIds = plan.folderIds,
+                                    itemIds = plan.itemIds,
+                                    onProgress = onProgress,
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("inventory_demo_trash_confirm"),
+                    ) { Text(stringResource(R.string.inventory_demo_trash_dialog_confirm)) }
+                },
+                dismissButton = {
+                    ThemedButton(
+                        onClick = { pendingDemoTrashPlan = null },
+                        variant = ThemedButtonVariant.TEXT,
+                    ) { Text(stringResource(R.string.action_cancel)) }
+                },
+            ) {
+                Text(pluralStringResource(R.plurals.inventory_demo_trash_dialog_body, count, count))
+            }
+        }
+
         // Bulk Delete to Trash Confirmation Dialog (single confirmation for the whole selection)
         if (confirmBulkDelete && selectedTargets.isNotEmpty() && bulkCaps.canMoveToTrash) {
             val count = selectedTargets.size
@@ -5000,6 +5113,7 @@ private fun InventoryFilterSheet(
     onToggleExtraAssetType: (AssetTypeFilterChip) -> Unit,
     onTogglePermissionFilter: (InventoryPermissionFilter) -> Unit,
     onToggleIncludeTrash: (Boolean) -> Unit,
+    onToggleDemosOnly: (Boolean) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -5198,6 +5312,13 @@ private fun InventoryFilterSheet(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.semantics { heading() },
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.inventory_demo_filter_toggle),
+                        checked = filterState.demosOnly,
+                        onCheckedChange = onToggleDemosOnly,
+                        enabled = enabled && filterState.tab != InventoryTab.LIBRARY,
+                        modifier = Modifier.testTag("inventory_filter_demos_only"),
                     )
                     ThemedSwitchRow(
                         title = stringResource(R.string.social_info_include_trash),

@@ -1305,6 +1305,7 @@
     <string name="offline_grid_reset_password_btn">Сбросить пароль</string>
     <string name="outfits_action_add_count">Добавить (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Действие ограничено RLVa.</string>
+    <string name="outfits_action_edit_tags">Изменить теги</string>
     <string name="outfits_action_failed">Не удалось выполнить действие с нарядом.</string>
     <string name="outfits_action_mandatory_body_part">Нельзя снять обязательный элемент (%1$s) без замены.</string>
     <string name="outfits_action_mandatory_body_part_generic">Нельзя снять обязательную часть тела без замены.</string>
@@ -1360,6 +1361,17 @@
     <string name="outfits_save_in_place_cd">Сохранить изменения в активном наряде</string>
     <string name="outfits_search_clear_cd">Очистить поиск нарядов</string>
     <string name="outfits_search_placeholder">Поиск нарядов и надетых вещей…</string>
+    <string name="outfits_tag_editor_add_cd">Добавить тег</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d тегов</string>
+    <string name="outfits_tag_editor_empty">Тегов пока нет. Выберите категорию и добавьте тег выше.</string>
+    <string name="outfits_tag_editor_placeholder">напр. Maitreya, EvoX, Addams, Casual</string>
+    <string name="outfits_tag_editor_remove_cd">Удалить тег %1$s</string>
+    <string name="outfits_tag_editor_title">Теги для %1$s</string>
+    <string name="outfits_tag_facet_body">Тело</string>
+    <string name="outfits_tag_facet_brand">Бренд</string>
+    <string name="outfits_tag_facet_head">Голова</string>
+    <string name="outfits_tag_facet_style">Стиль</string>
+    <string name="outfits_tag_filter_all">Все теги</string>
     <string name="outfits_update_in_place_fallback_success">Активный наряд обновлён</string>
     <string name="pay_price_load_failed">Регион не сообщил варианты оплаты для этого объекта.</string>
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>
