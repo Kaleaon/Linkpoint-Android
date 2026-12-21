@@ -373,6 +373,24 @@ class GyroCameraControllerTest {
             File("src/main/kotlin/$relativePath"),
             File("app/src/main/kotlin/$relativePath"),
         )
-        return candidates.first { it.exists() }.readText()
+        val file = candidates.first { it.exists() }
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                file,
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 }

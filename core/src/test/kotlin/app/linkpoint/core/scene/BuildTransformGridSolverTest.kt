@@ -2,6 +2,8 @@ package app.linkpoint.core.scene
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -217,6 +219,126 @@ class BuildTransformGridSolverTest {
         assertEquals(2.0f, stretched.face(3).repeatU, 1e-4f)
         assertEquals(2.0f, stretched.face(3).repeatV, 1e-4f)
         assertFalse(stretched.face(3).texGen == FaceAppearance.TEX_GEN_PLANAR)
+    }
+
+    @Test
+    fun extractPrimSnapTargetsCoversRotatedBoxVerticesEdgesFacesNormalsAndCustomPivots() {
+        val boxMesh = PrimVolume.build(PrimParams())
+        val pos = Vec3(10f, 20f, 5f)
+        val rot90Z = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val scale = Vec3(4f, 2f, 2f) // After +90 deg Z: X span is [-1, +1] -> [9, 11], Y span is [-2, +2] -> [18, 22], Z is [4, 6]
+        val targets = BuildTransformGridSolver.extractPrimSnapTargets(
+            mesh = boxMesh,
+            position = pos,
+            rotation = rot90Z,
+            scale = scale,
+            sourceLocalId = 42L,
+            customLocalPivots = listOf(Vec3(1f, 0f, 0f)), // Rotates to world (10, 21, 5)
+        )
+
+        val vertices = targets.filter { it.kind == GeometrySnapKind.VERTEX }
+        val edges = targets.filter { it.kind == GeometrySnapKind.EDGE_MIDPOINT }
+        val faceCenters = targets.filter { it.kind == GeometrySnapKind.FACE_CENTER }
+        val faceNormals = targets.filter { it.kind == GeometrySnapKind.FACE_NORMAL }
+        val pivots = targets.filter { it.kind == GeometrySnapKind.PIVOT }
+
+        // Corner (9, 18, 4) and opposite corner (11, 22, 6) must be present.
+        assertTrue(vertices.any { (it.position - Vec3(9f, 18f, 4f)).length() < 1e-3f })
+        assertTrue(vertices.any { (it.position - Vec3(11f, 22f, 6f)).length() < 1e-3f })
+        // Top-east edge midpoint at (11, 20, 6) must be present.
+        assertTrue(edges.any { (it.position - Vec3(11f, 20f, 6f)).length() < 1e-3f })
+        // All 6 faces have face centers and face normals.
+        assertEquals(6, faceCenters.size)
+        assertEquals(6, faceNormals.size)
+        // Local +X face (faceIndex 2) rotated +90 deg Z points along +Y with center (10, 22, 5).
+        val plusYFace = faceNormals.first { it.faceIndex == 2 }
+        assertVec3Equals(Vec3(10f, 22f, 5f), plusYFace.position, 1e-3f)
+        assertNotNull(plusYFace.normal)
+        assertVec3Equals(Vec3(0f, 1f, 0f), plusYFace.normal!!, 1e-3f)
+        // Custom local pivot (1, 0, 0) rotated +90 deg Z lands at (10, 21, 5).
+        assertEquals(1, pivots.size)
+        assertVec3Equals(Vec3(10f, 21f, 5f), pivots[0].position, 1e-3f)
+        assertTrue(targets.all { it.sourceLocalId == 42L })
+    }
+
+    @Test
+    fun extractPrimSnapTargetsSkipsDegenerateTrianglesAndFallsBackToAabbWhenMeshUnavailable() {
+        // Mesh with one valid triangle in z=0 and one degenerate zero-area triangle.
+        val mixedFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0f, 0f, 0f,
+                1f, 0f, 0f,
+                0f, 1f, 0f,
+                5f, 5f, 5f, // Collinear / zero-area triangle
+                5f, 5f, 5f,
+                6f, 6f, 6f,
+            ),
+            normals = FloatArray(18),
+            uvs = FloatArray(12),
+            indices = intArrayOf(0, 1, 2, 3, 4, 5),
+        )
+        val targets = BuildTransformGridSolver.extractPrimSnapTargets(
+            mesh = PrimMesh(listOf(mixedFace)),
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            enabledKinds = setOf(GeometrySnapKind.FACE_CENTER, GeometrySnapKind.FACE_NORMAL),
+        )
+        assertEquals(2, targets.size)
+        val centerTarget = targets.first { it.kind == GeometrySnapKind.FACE_CENTER }
+        assertVec3Equals(Vec3(1f / 3f, 1f / 3f, 0f), centerTarget.position, 1e-4f)
+        assertVec3Equals(Vec3(0f, 0f, 1f), centerTarget.normal!!, 1e-4f)
+
+        // Null mesh falls back to WorldAabb corners (8), edge midpoints (12), face centers (6), face normals (6), and pivot (1).
+        val fallback = BuildTransformGridSolver.extractPrimSnapTargets(
+            mesh = null,
+            position = Vec3(2f, 4f, 6f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(2f, 2f, 2f),
+        )
+        assertEquals(8, fallback.count { it.kind == GeometrySnapKind.VERTEX })
+        assertEquals(12, fallback.count { it.kind == GeometrySnapKind.EDGE_MIDPOINT })
+        assertEquals(6, fallback.count { it.kind == GeometrySnapKind.FACE_CENTER })
+        assertEquals(6, fallback.count { it.kind == GeometrySnapKind.FACE_NORMAL })
+        assertEquals(1, fallback.count { it.kind == GeometrySnapKind.PIVOT })
+    }
+
+    @Test
+    fun findNearestSnapTargetRespectsRadiusAndBreaksTiesDeterministically() {
+        val pivot = GeometrySnapTarget(GeometrySnapKind.PIVOT, Vec3(1f, 0f, 0f), sourceLocalId = 1L)
+        val faceCenter = GeometrySnapTarget(GeometrySnapKind.FACE_CENTER, Vec3(1f, 0f, 0f), Vec3(0f, 0f, 1f), sourceLocalId = 1L, faceIndex = 0)
+        val vertexRight = GeometrySnapTarget(GeometrySnapKind.VERTEX, Vec3(1f, 0f, 0f), sourceLocalId = 2L)
+        val vertexLeft = GeometrySnapTarget(GeometrySnapKind.VERTEX, Vec3(-1f, 0f, 0f), sourceLocalId = 3L)
+
+        // Outside snap radius -> null
+        assertNull(
+            BuildTransformGridSolver.findNearestSnapTarget(
+                queryPoint = Vec3.ZERO,
+                candidates = listOf(pivot, faceCenter, vertexRight, vertexLeft),
+                snapRadius = 0.5f,
+            ),
+        )
+
+        // At equal distance 1.0m from origin: VERTEX beats FACE_CENTER/PIVOT, and (-1,0,0) beats (1,0,0) by X coordinate.
+        val match = BuildTransformGridSolver.findNearestSnapTarget(
+            queryPoint = Vec3.ZERO,
+            candidates = listOf(pivot, faceCenter, vertexRight, vertexLeft),
+            snapRadius = 1.5f,
+        )
+        assertNotNull(match)
+        assertEquals(vertexLeft, match!!.target)
+        assertEquals(1.0f, match.distance, 1e-5f)
+
+        // Filtering to FACE_CENTER and PIVOT at identical position: FACE_CENTER beats PIVOT by kind ordinal.
+        val kindTie = BuildTransformGridSolver.findNearestSnapTarget(
+            queryPoint = Vec3(1f, 0f, 0f),
+            candidates = listOf(pivot, faceCenter),
+            snapRadius = 0.5f,
+            allowedKinds = setOf(GeometrySnapKind.FACE_CENTER, GeometrySnapKind.PIVOT),
+        )
+        assertNotNull(kindTie)
+        assertEquals(faceCenter, kindTie!!.target)
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
