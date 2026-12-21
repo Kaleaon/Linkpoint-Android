@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -1104,6 +1105,10 @@ class SharedMediaSheetAccessibilityComposeTest {
                     onDismiss = {},
                 )
             }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("shared_media_scrubber").fetchSemanticsNodes().isNotEmpty()
         }
 
         val _ = composeRule.onNodeWithTag("shared_media_video_overlay")

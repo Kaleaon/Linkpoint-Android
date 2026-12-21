@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -93,6 +94,10 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
                     onDismiss = {},
                 )
             }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("shared_media_scrubber").fetchSemanticsNodes().isNotEmpty()
         }
 
         val _ = composeRule.onNodeWithTag("shared_media_scrubber")
