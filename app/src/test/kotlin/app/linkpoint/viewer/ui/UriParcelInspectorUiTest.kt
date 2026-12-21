@@ -86,7 +86,7 @@ class UriParcelInspectorUiTest {
         assertNull(host.parcelInspectorState.value)
         assertNull(host.pendingTeleportPrompt.value)
         assertEquals(SlurlDestination("Sandbox", 40, 50, 25), host.pendingMapDestination.value)
-        assertEquals("MAP", host.activeAppTab.value)
+        assertEquals("MAP", host.pendingTabNavigation.value?.second)
     }
 
     @Test
