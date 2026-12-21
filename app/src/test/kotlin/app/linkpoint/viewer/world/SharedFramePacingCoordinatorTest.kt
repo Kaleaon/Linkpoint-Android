@@ -972,45 +972,200 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
-    fun `FilamentGpuFenceTracker measures non-blocking GPU completion bounds slots and destroys fences on stop`() {
-        var nextId = 1
-        val completedIds = HashSet<Int>()
-        val destroyedIds = ArrayList<Int>()
-        val tracker = FilamentGpuFenceTracker(
+    fun `FilamentGpuCompletionTracker matches FIFO callbacks evicts stale samples and coexists with FirstFrameSwapChainCallbackTracker`() {
+        val tracker = FilamentGpuCompletionTracker(
             maxSlots = 4,
-            createFence = { nextId++ },
-            pollFenceCompleted = { id -> id in completedIds },
-            destroyFence = { id -> destroyedIds.add(id) },
+            maxSampleAgeNanos = 100_000_000L,
         )
 
-        // Frame 1 submitted at t = 10ms; polling while incomplete returns 0L and keeps fence alive.
+        // Before any completion callback, returns UNMEASURED_GPU_EXECUTION_NANOS.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.latestGpuExecutionNanos(10_000_000L),
+        )
         assertTrue(tracker.recordSubmission(10_000_000L))
-        assertEquals(1, tracker.activeFenceCount)
-        assertEquals(0L, tracker.pollCompleted(14_000_000L))
-        assertTrue(destroyedIds.isEmpty())
+        assertEquals(1, tracker.activeSubmissionCount)
 
-        // Mark fence 1 completed and poll at t = 18ms -> measures 8ms GPU duration and destroys fence 1.
-        val _ = completedIds.add(1)
-        assertEquals(8_000_000L, tracker.pollCompleted(18_000_000L))
-        assertEquals(0, tracker.activeFenceCount)
-        assertEquals(listOf(1), destroyedIds)
+        // Backend callback completes 6ms later -> measures exact 6ms GPU execution without VSync idle wait.
+        assertEquals(6_000_000L, tracker.onFrameCompleted(16_000_000L))
+        assertEquals(0, tracker.activeSubmissionCount)
+        assertEquals(6_000_000L, tracker.latestGpuExecutionNanos(26_000_000L))
 
-        // Fill all 4 slots without completing any fence, then submit a 5th -> evicts and destroys oldest (id 2).
-        assertTrue(tracker.recordSubmission(20_000_000L)) // id 2
-        assertTrue(tracker.recordSubmission(30_000_000L)) // id 3
-        assertTrue(tracker.recordSubmission(40_000_000L)) // id 4
-        assertTrue(tracker.recordSubmission(50_000_000L)) // id 5
-        assertEquals(4, tracker.activeFenceCount)
+        // Stale sample older than maxSampleAgeNanos (100ms) is evicted to UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.latestGpuExecutionNanos(120_000_000L),
+        )
 
-        assertTrue(tracker.recordSubmission(60_000_000L)) // id 6 -> evicts id 2
-        assertEquals(4, tracker.activeFenceCount)
-        assertEquals(listOf(1, 2), destroyedIds)
+        // Fill all 4 slots without callbacks, then submit a 5th -> evicts oldest (20ms).
+        assertTrue(tracker.recordSubmission(20_000_000L))
+        assertTrue(tracker.recordSubmission(30_000_000L))
+        assertTrue(tracker.recordSubmission(40_000_000L))
+        assertTrue(tracker.recordSubmission(50_000_000L))
+        assertEquals(4, tracker.activeSubmissionCount)
+        assertTrue(tracker.recordSubmission(60_000_000L))
+        assertEquals(4, tracker.activeSubmissionCount)
 
-        // Lifecycle stop/destroy cleans up all remaining pending fences and resets measured duration.
-        tracker.clearAndDestroyAll()
-        assertEquals(0, tracker.activeFenceCount)
-        assertEquals(0L, tracker.lastCompletedGpuDurationNanos)
-        assertEquals(setOf(1, 2, 3, 4, 5, 6), destroyedIds.toSet())
+        // Next completion matches the new oldest slot (30ms), not the evicted 20ms slot.
+        assertEquals(5_000_000L, tracker.onFrameCompleted(35_000_000L))
+        assertEquals(3, tracker.activeSubmissionCount)
+        tracker.reset()
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Coexistence / multiplexing with FirstFrameSwapChainCallbackTracker across primary and external swapchains.
+        val attachedCallbacks = LinkedHashMap<String, () -> Unit>()
+        var firstFrameSignals = 0
+        var firstFrameCompleted = false
+        val swapChainTracker = FirstFrameSwapChainCallbackTracker<String>(
+            attachCallback = { sc ->
+                attachedCallbacks[sc] = {
+                    val _ = tracker.onFrameCompleted(204_000_000L)
+                    if (!firstFrameCompleted) {
+                        firstFrameCompleted = true
+                        firstFrameSignals++
+                    }
+                }
+            },
+            detachCallback = { sc ->
+                val _ = attachedCallbacks.remove(sc)
+                tracker.reset()
+            },
+        )
+
+        swapChainTracker.attachIfNeeded("primary-sc")
+        assertTrue(tracker.recordSubmission(200_000_000L))
+        attachedCallbacks["primary-sc"]?.invoke()
+        assertEquals(1, firstFrameSignals)
+        assertEquals(4_000_000L, tracker.latestGpuExecutionNanos(205_000_000L))
+        // Callback stays attached after first frame so subsequent frames keep measuring GPU time.
+        assertEquals("primary-sc", swapChainTracker.activeSwapChain)
+
+        // Switching to external swapchain detaches primary, resets stale pending submissions, and attaches external.
+        swapChainTracker.attachIfNeeded("external-sc")
+        assertEquals("external-sc", swapChainTracker.activeSwapChain)
+        assertEquals(0, tracker.activeSubmissionCount)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.latestGpuExecutionNanos(206_000_000L),
+        )
+        assertTrue(tracker.recordSubmission(201_000_000L))
+        attachedCallbacks["external-sc"]?.invoke()
+        // One-shot first-frame signal does not re-fire, while external GPU duration is recorded.
+        assertEquals(1, firstFrameSignals)
+        assertEquals(3_000_000L, tracker.latestGpuExecutionNanos(206_000_000L))
+
+        // Cleanup detaches callback and resets tracker.
+        swapChainTracker.clear()
+        assertEquals(null, swapChainTracker.activeSwapChain)
+        assertEquals(0, tracker.activeSubmissionCount)
+    }
+
+    @Test
+    fun `healthy Filament frames with asynchronous gpuExecutionNanos evaluate pipelined maxOf without false VSync step-downs`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val frameIntervalNs = 16_666_667L
+        var nowNs = 1_000_000_000L
+        // CPU = 10ms, asynchronous GPU = 11ms: serially summed = 21ms (> 18.67ms deadline),
+        // but pipelined maxOf(10ms, 11ms) = 11ms (well within 60 FPS budget).
+        repeat(20) {
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 10_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+                targetFps = 60f,
+                displayRefreshHz = 60f,
+                gpuExecutionNanos = 11_000_000L,
+                swapWaitNanos = 0L,
+            )
+            assertFalse("Pipelined 10ms CPU + 11ms GPU must not miss 60 FPS deadline", result.deadlineMissed)
+            assertFalse("Healthy pipelined frames must not step down VSync", coordinator.vsyncController.isSteppedDownForLoad)
+            assertEquals(11_000_000L, result.effectiveFrameDurationNanos)
+            assertEquals(10_000_000L, result.adpfCpuDurationNanos)
+            assertEquals(11_000_000L, result.adpfGpuDurationNanos)
+            assertEquals(11_000_000L, result.adpfTotalDurationNanos)
+            nowNs += frameIntervalNs
+        }
+
+        // Software Filament fallback (unmeasured GPU execution + 0 swapWait) also reports zero false misses.
+        val swResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 7_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            swapWaitNanos = 0L,
+        )
+        assertFalse(swResult.deadlineMissed)
+        assertEquals(7_000_000L, swResult.effectiveFrameDurationNanos)
+        assertEquals(0L, swResult.adpfGpuDurationNanos)
+        assertEquals(7_000_000L, swResult.adpfTotalDurationNanos)
+    }
+
+    @Test
+    fun `GLES frames with swapInterval greater than 1 preserve non-zero adpfGpuDurationNanos and telemetry gpuFrameMs`() {
+        val coordinator = createCoordinator()
+        val telemetry = FramePacingTelemetry(windowSize = 16)
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var nowNs = 2_000_000_000L
+        repeat(4) {
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 2,
+                gpuExecutionNanos = 8_500_000L,
+                swapWaitNanos = 14_000_000L,
+            )
+            assertFalse("Healthy 30 FPS GLES frame must not miss deadline", result.deadlineMissed)
+            assertEquals(8_500_000L, result.effectiveFrameDurationNanos)
+            assertEquals(5_000_000L, result.adpfCpuDurationNanos)
+            assertEquals(8_500_000L, result.adpfGpuDurationNanos)
+            assertEquals(8_500_000L, result.adpfTotalDurationNanos)
+
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = result.effectiveFrameDurationNanos,
+                deadlineMissed = result.deadlineMissed,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 500_000L,
+                uiNanos = 500_000L,
+                swapNanos = 14_000_000L,
+                drawCalls = 42,
+                triangleCount = 12_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = result.adpfCpuDurationNanos,
+                gpuWaitNanos = result.adpfGpuDurationNanos,
+            )
+            nowNs += 33_333_333L
+        }
+
+        val snapshot = telemetry.snapshot(nowNs)
+        assertEquals(8.5f, snapshot.gpuFrameMs, 0.05f)
+        assertEquals(8.5f, snapshot.gpuDurationMeanMs ?: 0f, 0.05f)
     }
 
     @Test
@@ -2216,5 +2371,57 @@ class SharedFramePacingCoordinatorTest {
         assertTrue(throttledTelemetry.effectiveBatterySaver)
         assertEquals("BATTERY", throttledTelemetry.androidGameMode)
         assertTrue(throttledTelemetry.preferPowerEfficiency)
+    }
+
+    @Test
+    fun `resolveWorldVideoRecordingPolicy and resolveWorldReplayBufferPolicy enforce battery saver under Game Mode Battery`() {
+        val fullBudget = createCoordinator().currentBudget
+        val plentyStorage = app.linkpoint.core.scene.VideoRecordingPolicy.MIN_START_FREE_STORAGE_BYTES * 4L
+
+        val batteryPower = DevicePowerState(gameMode = AndroidGameMode.BATTERY)
+        val batteryVideo = resolveWorldVideoRecordingPolicy(
+            deviceTier = DeviceTier.HIGH_END,
+            graphicsPresetLevel = GraphicsPreset.HIGH.level,
+            budget = fullBudget,
+            powerState = batteryPower,
+            batterySaverEnabled = false,
+            availableStorageBytes = plentyStorage,
+        )
+        assertFalse("Video recording must be blocked under Game Mode Battery", batteryVideo.allowed)
+        assertEquals(app.linkpoint.core.scene.VideoPolicyBlockReason.BATTERY_SAVER, batteryVideo.blockReason)
+
+        val batteryReplay = resolveWorldReplayBufferPolicy(
+            deviceTier = DeviceTier.HIGH_END,
+            graphicsPresetLevel = GraphicsPreset.HIGH.level,
+            budget = fullBudget,
+            powerState = batteryPower,
+            batterySaverEnabled = false,
+            availableStorageBytes = plentyStorage,
+        )
+        assertFalse("Replay buffer must be blocked under Game Mode Battery", batteryReplay.allowed)
+        assertEquals(app.linkpoint.core.scene.VideoPolicyBlockReason.BATTERY_SAVER, batteryReplay.blockReason)
+
+        for (mode in listOf(AndroidGameMode.STANDARD, AndroidGameMode.PERFORMANCE)) {
+            val normalPower = DevicePowerState(gameMode = mode)
+            val normalVideo = resolveWorldVideoRecordingPolicy(
+                deviceTier = DeviceTier.HIGH_END,
+                graphicsPresetLevel = GraphicsPreset.HIGH.level,
+                budget = fullBudget,
+                powerState = normalPower,
+                batterySaverEnabled = false,
+                availableStorageBytes = plentyStorage,
+            )
+            assertTrue("Video recording must remain allowed under Game Mode $mode", normalVideo.allowed)
+
+            val normalReplay = resolveWorldReplayBufferPolicy(
+                deviceTier = DeviceTier.HIGH_END,
+                graphicsPresetLevel = GraphicsPreset.HIGH.level,
+                budget = fullBudget,
+                powerState = normalPower,
+                batterySaverEnabled = false,
+                availableStorageBytes = plentyStorage,
+            )
+            assertTrue("Replay buffer must remain allowed under Game Mode $mode", normalReplay.allowed)
+        }
     }
 }

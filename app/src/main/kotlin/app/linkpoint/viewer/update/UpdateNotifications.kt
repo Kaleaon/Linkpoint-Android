@@ -15,10 +15,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
-import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.data.Prefs
 
 /**
@@ -110,32 +111,26 @@ object UpdateNotifications {
             toneUri ?: runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
         }
         val _ = runCatching { nm.deleteNotificationChannel(CHANNEL_ID) }
-        if (!currentChannelSoundMatches(context, resolvedRevision, resolvedToneUri)) {
-            val nextRevision = resolvedRevision + 1
-            val _ = runCatching { Prefs(context).appUpdatesChannelRevision = nextRevision }
-            val _ = rotateChannel(
-                context = context,
-                previousRevision = resolvedRevision,
-                newRevision = nextRevision,
-                toneUri = resolvedToneUri,
-            )
-            (context.applicationContext as? LinkpointApp)?.hostOrNull?.syncAppUpdatesChannelRevision(nextRevision)
-            onRevisionUpdated(nextRevision)
-            return
-        }
+        val activeChannelId = channelId(resolvedRevision)
+        val existing = runCatching { nm.getNotificationChannel(activeChannelId) }.getOrNull()
         val channel = createUpdateChannel(
             localized = localized,
-            channelId = channelId(resolvedRevision),
+            channelId = activeChannelId,
             toneUri = resolvedToneUri,
-            priorChannel = null,
+            priorChannel = existing,
+            preserveExistingSound = existing != null,
         )
         nm.createNotificationChannel(channel)
+        val _ = RetiredNotificationChannelCleanupQueue.drain(
+            context = context,
+            protectedChannelIds = setOf(activeChannelId),
+        )
     }
 
     /**
      * Rotates the app updates Android `NotificationChannel` from [previousRevision] to
      * [newRevision] with [toneUri] and `USAGE_NOTIFICATION`, preserving user OS customizations
-     * and deleting the superseded channel ID.
+     * and enqueuing the superseded channel ID for deferred deletion.
      */
     fun rotateChannel(
         context: Context,
@@ -160,7 +155,11 @@ object UpdateNotifications {
             ),
         )
         if (priorId != nextId) {
-            val _ = runCatching { nm.deleteNotificationChannel(priorId) }
+            RetiredNotificationChannelCleanupQueue.retireChannel(
+                context = context,
+                channelId = priorId,
+                protectedChannelId = nextId,
+            )
         }
         val _ = runCatching { nm.deleteNotificationChannel(CHANNEL_ID) }
         return nextId
@@ -178,16 +177,11 @@ object UpdateNotifications {
     ): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
         val existing = runCatching { nm.getNotificationChannel(channelId(revision)) }.getOrNull() ?: return true
-        if (!Prefs.isSilentNotificationTone(expectedToneUri)) {
-            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
-            if (expectedRawUri != null && existing.sound == expectedRawUri) {
-                return true
-            }
-        }
-        val expectedSound = resolveNotificationSoundUri(context, expectedToneUri)
-        return existing.sound == expectedSound
+        return AndroidBackgroundNotificationPoster.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = { uri -> resolveNotificationSoundUri(context, uri) },
+        )
     }
 
     private fun createUpdateChannel(
@@ -195,6 +189,7 @@ object UpdateNotifications {
         channelId: String,
         toneUri: String?,
         priorChannel: NotificationChannel?,
+        preserveExistingSound: Boolean = false,
     ): NotificationChannel {
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -220,7 +215,9 @@ object UpdateNotifications {
                 setShowBadge(priorChannel.canShowBadge())
                 setBypassDnd(priorChannel.canBypassDnd())
             }
-            if (Prefs.isSilentNotificationTone(toneUri)) {
+            if (preserveExistingSound && priorChannel != null) {
+                setSound(priorChannel.sound, priorChannel.audioAttributes)
+            } else if (Prefs.isSilentNotificationTone(toneUri)) {
                 setSound(null, null)
             } else {
                 setSound(resolveNotificationSoundUri(localized, toneUri), audioAttributes)
@@ -339,6 +336,7 @@ class AndroidUpdateNotificationPoster(
         UpdateNotifications.activeRelease = null
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(UpdateNotifications.NOTIFICATION_ID) }
+        val _ = RetiredNotificationChannelCleanupQueue.drain(context)
     }
 
     internal fun buildNotification(

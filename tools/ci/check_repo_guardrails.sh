@@ -31,11 +31,11 @@
 #      (all required status checks listed in docs/AUTO-PUBLISH.md), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
 #      publish.yml has no push trigger).
-#   8. Validates .github/workflows/publish.yml gates the build job behind
-#      needs: [verify], if: github.ref == 'refs/heads/main', and
-#      environment: production-release, and also binds jobs.release to
+#   8. Validates .github/workflows/publish.yml gates jobs.build and jobs.build-wear
+#      behind needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
-#      production signing secrets or publish releases.
+#      production signing secrets, while forbidding environment: and secrets.*
+#      references on the secret-free jobs.release job.
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
@@ -1779,16 +1779,18 @@ required_verification_tasks = %w[
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
-  :app:lintRelease
-  :app:assembleDebugAndroidTest
-  :wear:testDebugUnitTest
+  resolveVerificationDependencies
+  :app:verifyDesignTokensParity
+  :app:checkDebugAarMetadata
+  :app:checkReleaseAarMetadata
+  :app:compileDebugUnitTestKotlin
+  :app:compileDebugAndroidTestKotlin
+  :app:compileReleaseKotlin
   :wear:checkDebugAarMetadata
   :wear:checkReleaseAarMetadata
-  :wear:lintDebug
-  :wear:lintRelease
-  :wear:assembleDebug
-  :wear:assembleRelease
-  :macrobenchmark:assembleBenchmark
+  :wear:compileDebugUnitTestKotlin
+  :wear:compileReleaseKotlin
+  :macrobenchmark:compileBenchmarkKotlin
 ]
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
@@ -1981,11 +1983,27 @@ else
     end
   end
 
-  raw_release_env = release_job["environment"]
-  release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
-  unless release_env_name == "production-release"
-    errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
+  if release_job.key?("environment")
+    errors << "publish.yml (job release): must not declare environment (got #{release_job["environment"].inspect}); keep release secret-free outside production-release"
   end
+
+  check_release_secrets = lambda do |node, path_label|
+    case node
+    when Hash
+      node.each do |k, v|
+        check_release_secrets.call(v, "#{path_label}.#{k}")
+      end
+    when Array
+      node.each_with_index do |item, idx|
+        check_release_secrets.call(item, "#{path_label}[#{idx}]")
+      end
+    when String
+      if node.match?(/\bsecrets\s*(?:\.|\[)/)
+        errors << "publish.yml (job release, #{path_label}): must not reference secrets.*"
+      end
+    end
+  end
+  check_release_secrets.call(release_job, "release")
 
   forbidden_output_refs = %w[needs.build.outputs. needs.build-wear.outputs.]
   forbidden_output_refs.each do |ref|
@@ -2227,6 +2245,9 @@ else
         errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): gradle/actions/setup-gradle must set cache-read-only: true (got #{cache_ro.inspect})"
       end
     end
+    if uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")
+      errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): must not write GitHub Actions caches via #{uses} (use actions/cache/restore only)"
+    end
     has_upload = true if uses.start_with?("actions/upload-artifact@")
 
     step_refs_token = [step["run"], step["if"], with_cfg.values, step["env"].is_a?(Hash) ? step["env"].values : []]
@@ -2249,6 +2270,12 @@ else
   end
   unless has_upload
     errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/upload-artifact step"
+  end
+
+  write_cmds.each do |cmd|
+    unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
+      errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-configuration-cache"
+    end
   end
 
   required_verification_tasks.each do |task|
