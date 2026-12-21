@@ -47,7 +47,6 @@ import org.robolectric.annotation.Config
 import android.graphics.Color as AndroidColor
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w420dp-h900dp")
 class QrPairingTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

@@ -24,12 +24,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class TerrainTileBitmapPipelineTest {
 
     private fun testRegion(gridX: Int = 1000, gridY: Int = 1000, waterHeight: Float = 20f): RegionInfo {

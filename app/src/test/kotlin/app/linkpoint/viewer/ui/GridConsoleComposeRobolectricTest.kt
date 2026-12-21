@@ -24,10 +24,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w412dp-h915dp", application = TestLinkpointApp::class)
 class GridConsoleComposeRobolectricTest {
 
     @get:Rule
@@ -38,6 +37,8 @@ class GridConsoleComposeRobolectricTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        val _ = app.host
+        ShadowLooper.idleMainLooper()
         app.host.errorRecoveryManager.clearTelemetry()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
     }

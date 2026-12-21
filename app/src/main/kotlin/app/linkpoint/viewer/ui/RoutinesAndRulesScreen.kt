@@ -1132,6 +1132,59 @@ private fun RoutineManageCard(
     }
 }
 
+@Composable
+private fun RoutineIconPicker(
+    selectedIcon: QuickRoutineIcon,
+    onIconSelected: (QuickRoutineIcon) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.automation_icon_section_title))
+    ThemedFlowActionRow {
+        for (icon in QuickRoutineIcon.entries) {
+            ThemedChip(
+                selected = selectedIcon == icon,
+                onClick = { onIconSelected(icon) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = icon.toMaterialIcon(),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                label = { Text(iconLabel(icon)) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoutineStepKindPicker(
+    builderKinds: List<AutomationStepKind>,
+    selectedStepKind: AutomationStepKind,
+    editingStepIndex: Int?,
+    onKindSelected: (AutomationStepKind) -> Unit,
+) {
+    ThemedSectionTitle(
+        editingStepIndex?.let { idx ->
+            stringResource(R.string.automation_edit_step_section_title, idx + 1)
+        } ?: stringResource(R.string.automation_add_step_section_title),
+    )
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        for (kind in builderKinds) {
+            ThemedChip(
+                selected = selectedStepKind == kind,
+                onClick = { onKindSelected(kind) },
+                label = { Text(stepKindLabel(kind)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("routine_step_kind_${kind.name.lowercase()}"),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoutineBuilderSheet(
@@ -1316,47 +1369,20 @@ private fun RoutineBuilderSheet(
                     .testTag("routine_builder_name_input"),
             )
 
-            ThemedSectionTitle(stringResource(R.string.automation_icon_section_title))
-            ThemedFlowActionRow {
-                for (icon in QuickRoutineIcon.entries) {
-                    ThemedChip(
-                        selected = selectedIcon == icon,
-                        onClick = { selectedIcon = icon },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = icon.toMaterialIcon(),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        label = { Text(iconLabel(icon)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    )
-                }
-            }
-
-            ThemedSectionTitle(
-                editingStepIndex?.let { idx ->
-                    stringResource(R.string.automation_edit_step_section_title, idx + 1)
-                } ?: stringResource(R.string.automation_add_step_section_title),
+            RoutineIconPicker(
+                selectedIcon = selectedIcon,
+                onIconSelected = { selectedIcon = it },
             )
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-            ) {
-                for (kind in builderKinds) {
-                    ThemedChip(
-                        selected = selectedStepKind == kind,
-                        onClick = {
-                            selectedStepKind = kind
-                            resetComposerInputs(kind)
-                        },
-                        label = { Text(stepKindLabel(kind)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("routine_step_kind_${kind.name.lowercase()}"),
-                    )
-                }
-            }
+
+            RoutineStepKindPicker(
+                builderKinds = builderKinds,
+                selectedStepKind = selectedStepKind,
+                editingStepIndex = editingStepIndex,
+                onKindSelected = { kind ->
+                    selectedStepKind = kind
+                    resetComposerInputs(kind)
+                },
+            )
 
             // Parameter inputs for selected step kind
             when (selectedStepKind) {
@@ -1429,7 +1455,7 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.EEP_ENVIRONMENT -> {
-                    RoutineEepPresetChipRow(
+                    RoutineEepPresetSelector(
                         selectedPreset = presetParam,
                         onSelectPreset = { presetParam = it },
                     )
@@ -1845,7 +1871,7 @@ private fun RoutineBuilderSheet(
 }
 
 @Composable
-private fun RoutineEepPresetChipRow(
+private fun RoutineEepPresetSelector(
     selectedPreset: String,
     onSelectPreset: (String) -> Unit,
 ) {
