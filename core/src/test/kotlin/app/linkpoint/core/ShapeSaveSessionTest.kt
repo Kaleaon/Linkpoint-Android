@@ -114,6 +114,7 @@ class ShapeSaveSessionTest {
         calls: MutableList<HttpCall>,
         createdShapeItems: MutableList<Map<String, Any?>> = mutableListOf(),
         includeViewerAssetCap: Boolean = true,
+        includeUpdateAvatarAppearanceCap: Boolean = false,
         viewerAssetHandler: (String) -> HttpResponse = { HttpResponse(200, existingShapeAssetText().toByteArray(Charsets.UTF_8)) },
     ): Http = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
@@ -144,6 +145,7 @@ class ShapeSaveSessionTest {
                         put("InventoryAPIv3", "https://sim.test/ais")
                         if (includeViewerAssetCap) put("ViewerAsset", "https://sim.test/asset")
                         if (includeUpdateCap) put("UpdateAgentInventory", "https://sim.test/update_inv")
+                        if (includeUpdateAvatarAppearanceCap) put("UpdateAvatarAppearance", "https://sim.test/update_appearance")
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
@@ -679,7 +681,12 @@ class ShapeSaveSessionTest {
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(
-                buildHttp(includeUpdateCap = false, calls = calls, includeViewerAssetCap = false),
+                buildHttp(
+                    includeUpdateCap = false,
+                    calls = calls,
+                    includeViewerAssetCap = false,
+                    includeUpdateAvatarAppearanceCap = true,
+                ),
                 scope,
                 assetDiskCache = diskCache,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,

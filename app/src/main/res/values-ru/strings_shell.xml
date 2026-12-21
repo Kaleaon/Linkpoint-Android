@@ -420,8 +420,11 @@
         <item quantity="other">%1$d фото</item>
     </plurals>
     <string name="offline_hub_journal_remove">Удалить из дневника</string>
+    <string name="offline_hub_journal_remove_confirm_body">Удалить эту запись из дневника путешествий? Исходное фото в галерее устройства не будет удалено.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Удалить из дневника путешествий?</string>
     <string name="offline_hub_journal_search_label">Поиск в дневнике</string>
     <string name="offline_hub_journal_search_placeholder">Фильтр по региону или участку</string>
+    <string name="offline_hub_journal_share_failed">Не удалось поделиться SLURL на этом устройстве.</string>
     <string name="offline_hub_journal_share_slurl">Поделиться SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>
@@ -1529,6 +1532,11 @@
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
+    <string name="shell_update_download_detail_checksum">Загрузка не прошла проверку контрольной суммы SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Загрузка превысила максимально допустимый размер %1$d байт</string>
+    <string name="shell_update_download_detail_exceeds">Загрузка превышает максимально допустимый размер %1$d байт</string>
+    <string name="shell_update_download_detail_http">Ошибка загрузки (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Загрузка неполная: получено %1$d из %2$d байт</string>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>

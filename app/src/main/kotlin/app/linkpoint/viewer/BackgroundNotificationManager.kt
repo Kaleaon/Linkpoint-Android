@@ -1068,35 +1068,45 @@ internal class AndroidBackgroundNotificationPoster(
         priorChannel: NotificationChannel? = null,
         importanceOverride: Int? = null,
     ) {
+        val existingChannel = if (priorChannel == null) {
+            runCatching { nm.getNotificationChannel(versionedId) }.getOrNull()
+        } else {
+            null
+        }
+        val sourceChannel = priorChannel ?: existingChannel
         val androidChannel = NotificationChannel(
             versionedId,
             localized.getString(channel.displayNameRes),
-            importanceOverride ?: priorChannel?.importance ?: channel.importance,
+            importanceOverride ?: sourceChannel?.importance ?: channel.importance,
         ).apply {
             description = localized.getString(channel.descriptionRes)
-            if (priorChannel != null) {
-                val shouldVibrate = priorChannel.shouldVibrate()
+            if (sourceChannel != null) {
+                val shouldVibrate = sourceChannel.shouldVibrate()
                 enableVibration(shouldVibrate)
-                val pattern = priorChannel.vibrationPattern
+                val pattern = sourceChannel.vibrationPattern
                 if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
                     vibrationPattern = pattern.copyOf()
                 }
-                lightColor = priorChannel.lightColor
-                enableLights(priorChannel.shouldShowLights())
-                lockscreenVisibility = priorChannel.lockscreenVisibility
-                setShowBadge(priorChannel.canShowBadge())
-                setBypassDnd(priorChannel.canBypassDnd())
+                lightColor = sourceChannel.lightColor
+                enableLights(sourceChannel.shouldShowLights())
+                lockscreenVisibility = sourceChannel.lockscreenVisibility
+                setShowBadge(sourceChannel.canShowBadge())
+                setBypassDnd(sourceChannel.canBypassDnd())
             } else {
                 setShowBadge(channel.showBadge)
             }
-            applyChannelSound(
-                toneUri = toneUri,
-                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
-                resolveSound = ::resolveSoundUri,
-                audioAttributes = ::notificationAudioAttributes,
-            )
-            if (priorChannel != null) {
-                setAllowBubbles(priorChannel.canBubble())
+            if (existingChannel != null) {
+                setSound(existingChannel.sound, existingChannel.audioAttributes)
+            } else {
+                applyChannelSound(
+                    toneUri = toneUri,
+                    setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                    resolveSound = ::resolveSoundUri,
+                    audioAttributes = ::notificationAudioAttributes,
+                )
+            }
+            if (sourceChannel != null) {
+                setAllowBubbles(sourceChannel.canBubble())
             } else if (
                 channel == BackgroundNotificationChannel.PRIVATE_IM ||
                 channel == BackgroundNotificationChannel.GROUP_CHAT ||
@@ -1159,28 +1169,20 @@ internal class AndroidBackgroundNotificationPoster(
                 onChannelRevisionUpdated(BackgroundNotificationChannel.RADAR_ALERTS, nextRevision)
             },
         )
+        val activeChannelIds = LinkedHashSet<String>()
         registerChannelsAndDeleteLegacy(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
             createChannel = { ch, versionedId, toneUri ->
+                val _ = activeChannelIds.add(versionedId)
                 if (!(radarMigrated && ch == BackgroundNotificationChannel.RADAR_ALERTS)) {
-                    val previousRevision = channelConfigProvider(ch).normalizedRevision
-                    if (!currentChannelSoundMatchesWithContext(localized, ch, previousRevision, toneUri)) {
-                        val nextRevision = previousRevision + 1
-                        rotateChannelInternal(
-                            nm = nm,
-                            localized = localized,
-                            channel = ch,
-                            previousRevision = previousRevision,
-                            newRevision = nextRevision,
-                            toneUri = toneUri,
-                        )
-                        onChannelRevisionUpdated(ch, nextRevision)
-                    } else {
-                        createVersionedChannel(nm, localized, ch, versionedId, toneUri)
-                    }
+                    createVersionedChannel(nm, localized, ch, versionedId, toneUri)
                 }
             },
             configProvider = channelConfigProvider,
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drain(
+            context = effectiveContext,
+            protectedChannelIds = activeChannelIds,
         )
         registeredLocaleTag = currentLocaleTag
     }
@@ -1195,13 +1197,20 @@ internal class AndroidBackgroundNotificationPoster(
         importanceOverride: Int? = null,
     ) = synchronized(channelLock) {
         val priorId = channel.versionedChannelId(previousRevision)
+        val nextId = channel.versionedChannelId(newRevision)
         val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
         val _ = rotateVersionedChannel(
             channel = channel,
             previousRevision = previousRevision,
             nextRevision = newRevision,
             toneUri = toneUri,
-            deleteChannel = { oldId -> nm.deleteNotificationChannel(oldId) },
+            deleteChannel = { oldId ->
+                RetiredNotificationChannelCleanupQueue.retireChannel(
+                    context = context,
+                    channelId = oldId,
+                    protectedChannelId = nextId,
+                )
+            },
             createChannel = { ch, versionedId, uri ->
                 createVersionedChannel(
                     nm = nm,
@@ -1249,18 +1258,11 @@ internal class AndroidBackgroundNotificationPoster(
         val nm = targetContext.getSystemService(NotificationManager::class.java) ?: return true
         val channelId = channel.versionedChannelId(revision.coerceAtLeast(1))
         val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
-        val expectedSound: Uri? = if (Prefs.isSilentNotificationTone(expectedToneUri)) {
-            null
-        } else {
-            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
-            if (expectedRawUri != null && existing.sound == expectedRawUri) {
-                return true
-            }
-            Companion.resolveSoundUri(targetContext, expectedToneUri)
-        }
-        return existing.sound == expectedSound
+        return Companion.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = { uri -> Companion.resolveSoundUri(targetContext, uri) },
+        )
     }
 
     override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
@@ -1989,6 +1991,7 @@ internal class AndroidBackgroundNotificationPoster(
         } catch (_: Exception) {
             // Ignore notification cancellation failures on restricted OEM ROMs.
         }
+        val _ = RetiredNotificationChannelCleanupQueue.drain(context)
     }
 
     override fun activeBubbleNotificationIds(): Set<Int> {
@@ -2068,15 +2071,42 @@ internal class AndroidBackgroundNotificationPoster(
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        internal fun resolveSoundUri(context: Context, toneUri: String?): Uri? {
-            val defaultUri = runCatching {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            }.getOrNull()
-            val parsed = toneUri?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            } ?: return defaultUri
+        internal fun resolveSoundUri(
+            context: Context,
+            toneUri: String?,
+            defaultUriProvider: () -> Uri? = {
+                runCatching {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                }.getOrNull()
+            },
+        ): Uri? {
+            if (Prefs.isSilentNotificationTone(toneUri)) return null
+            val defaultUri = defaultUriProvider() ?: Settings.System.DEFAULT_NOTIFICATION_URI
+            val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
+            val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
             val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
             return if (playable) parsed else defaultUri
+        }
+
+        /**
+         * Compares an existing Android `NotificationChannel`'s [existingSound] against a tri-state
+         * [expectedToneUri] using a raw URI equality fast-path before falling back to [resolveSound].
+         */
+        internal fun channelSoundMatches(
+            existingSound: Uri?,
+            expectedToneUri: String?,
+            resolveSound: (String?) -> Uri?,
+        ): Boolean {
+            if (Prefs.isSilentNotificationTone(expectedToneUri)) {
+                return existingSound == null
+            }
+            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
+                runCatching { raw.toUri() }.getOrNull()
+            }
+            if (expectedRawUri != null && existingSound == expectedRawUri) {
+                return true
+            }
+            return existingSound == resolveSound(expectedToneUri)
         }
 
         /**

@@ -717,7 +717,17 @@ class SoundController(
             if (audioFocusCoordinator != null) {
                 val owner = Any()
                 focusOwner = owner
-                val focusResult = audioFocusCoordinator.requestTonePreviewFocus(owner) { change ->
+                val focusResult = audioFocusCoordinator.requestTonePreviewFocus(
+                    owner = owner,
+                    onAudioBecomingNoisy = {
+                        cancelledByFocusOrStop.set(true)
+                        currentJob.get()?.let { j ->
+                            val _ = activeJob?.compareAndSet(j, null)
+                            j.cancel()
+                        }
+                        abandonFocus(externalLoss = false)
+                    },
+                ) { change ->
                     when (change) {
                         AudioManager.AUDIOFOCUS_LOSS -> {
                             cancelledByFocusOrStop.set(true)

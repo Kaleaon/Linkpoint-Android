@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
@@ -88,6 +92,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -930,6 +935,8 @@ fun GestureEditorDialog(
         soundPickerLoadState = AssetPickerLoadState(loading = false, error = firstError)
     }
 
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
     }
@@ -1029,6 +1036,24 @@ fun GestureEditorDialog(
         },
         onDismiss = onDismiss,
     )
+}
+
+@Composable
+private fun GesturePreviewLifecycleEffect(onStop: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnStop by rememberUpdatedState(onStop)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                currentOnStop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            currentOnStop()
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1136,12 +1161,11 @@ internal fun GestureEditorDialogContent(
     var localPreviewLines by remember(mode) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            previewJob?.cancel()
-            previewJob = null
-            onStopPreview()
-        }
+    GesturePreviewLifecycleEffect {
+        previewJob?.cancel()
+        previewJob = null
+        previewing = false
+        onStopPreview()
     }
     var deletedStepUndo by remember(mode) { mutableStateOf<DeletedGestureStep?>(null) }
     var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
@@ -1324,6 +1348,7 @@ internal fun GestureEditorDialogContent(
                         .testTag("gesture_editor_preview_button"),
                     variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                     selected = previewing,
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
@@ -1828,9 +1853,6 @@ private fun GestureStepEditorDialog(
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
     val isEditing = request.editIndex != null
     val confirmStepLabel = if (isEditing) {
         stringResource(R.string.world_gesture_editor_step_action_update)
@@ -1841,83 +1863,37 @@ private fun GestureStepEditorDialog(
     when (request.kind) {
         GestureStepKind.ANIMATION -> {
             val existing = request.initialStep as? GestureStep.Animation
-            var selectedName by remember(request) { mutableStateOf(existing?.name.orEmpty()) }
-            var selectedAssetId by remember(request) { mutableStateOf(existing?.assetId) }
             var stopAnim by remember(request) { mutableStateOf(existing?.stop ?: false) }
-            var searchQuery by remember(request) { mutableStateOf("") }
-            val sourceItems = animationItems ?: inventoryItems
-            var candidates by remember(request) { mutableStateOf<List<InventoryItem>>(emptyList()) }
-            var hasFilteredCandidates by remember(request) { mutableStateOf(false) }
-            var lastAsyncQuery by remember(request) { mutableStateOf(searchQuery) }
-            LaunchedEffect(request, sourceItems, searchQuery, isCrawling, activeLocaleTags, defaultLocale) {
-                val queryChanged = searchQuery != lastAsyncQuery
-                lastAsyncQuery = searchQuery
-                val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-                    queryChanged = queryChanged,
-                    isCrawling = isCrawling,
-                    hasPreviousResult = hasFilteredCandidates,
-                )
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
-                    items = sourceItems,
-                    assetType = InventoryActionLogic.ASSET_ANIMATION,
-                    query = searchQuery,
-                    dispatcher = filterDispatcher,
-                    locale = defaultLocale,
-                )
-                withContext(Dispatchers.Main.immediate) {
-                    candidates = filtered
-                    hasFilteredCandidates = true
-                }
-            }
-            ThemedDialog(
+            GestureAssetStepEditorDialog(
+                request = request,
+                assetType = InventoryActionLogic.ASSET_ANIMATION,
+                sourceItems = animationItems ?: inventoryItems,
+                initialName = existing?.name.orEmpty(),
+                initialAssetId = existing?.assetId,
+                isCrawling = isCrawling,
                 title = if (isEditing) {
                     stringResource(R.string.world_gesture_editor_anim_dialog_edit)
                 } else {
                     stringResource(R.string.world_gesture_editor_anim_dialog_add)
                 },
-                onDismissRequest = onDismiss,
-                modifier = Modifier.testTag("gesture_step_animation_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        enabled = selectedAssetId != null && selectedAssetId != Messages.NULL_UUID,
-                        onClick = {
-                            val assetId = selectedAssetId ?: return@ThemedButton
-                            onConfirm(
-                                GestureStep.Animation(
-                                    name = selectedName.ifBlank { assetId.toString().take(8) },
-                                    assetId = assetId,
-                                    stop = stopAnim,
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_step_confirm_button"),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(confirmStepLabel)
-                    }
+                dialogTestTag = "gesture_step_animation_dialog",
+                confirmStepLabel = confirmStepLabel,
+                searchLabel = stringResource(R.string.world_gesture_editor_anim_search_label),
+                emptyMessage = stringResource(R.string.world_gesture_editor_anim_empty),
+                pickerLoadState = animationPickerLoadState,
+                onReload = onReloadAnimations,
+                textFieldModifier = textFieldModifier,
+                filterDispatcher = filterDispatcher,
+                buildStep = { name, assetId ->
+                    GestureStep.Animation(
+                        name = name,
+                        assetId = assetId,
+                        stop = stopAnim,
+                    )
                 },
-                dismissButton = {
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_step_cancel_button"),
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_cancel))
-                    }
-                },
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                headerContent = {
                     ThemedSwitchRow(
                         title = stringResource(R.string.world_gesture_editor_anim_stop_title),
                         summary = stringResource(R.string.world_gesture_editor_anim_stop_summary),
@@ -1925,203 +1901,41 @@ private fun GestureStepEditorDialog(
                         onCheckedChange = { stopAnim = it },
                         modifier = Modifier.testTag("gesture_step_anim_stop_switch"),
                     )
-                    if (selectedAssetId != null) {
-                        Text(
-                            text = stringResource(
-                                R.string.world_gesture_editor_step_selected,
-                                selectedName.ifBlank { selectedAssetId.toString() },
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("gesture_step_selected_asset"),
-                        )
-                    }
-                    ThemedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        label = { Text(stringResource(R.string.world_gesture_editor_anim_search_label)) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                ThemedIconButton(
-                                    onClick = { searchQuery = "" },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("gesture_step_picker_search_clear"),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.world_gesture_editor_picker_clear_search_cd),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(textFieldModifier())
-                            .testTag("gesture_step_picker_search"),
-                    )
-                    InventoryAssetPickerList(
-                        items = candidates,
-                        selectedAssetId = selectedAssetId,
-                        emptyMessage = stringResource(R.string.world_gesture_editor_anim_empty),
-                        // Candidates start empty and only fill when the first off-main-thread
-                        // filter lands; until then this is loading, not an empty inventory.
-                        // Showing the empty state (with Reload) here misleads residents who
-                        // open the picker before inventory projection/filtering completes.
-                        loadState = animationPickerLoadState.copy(
-                            loading = animationPickerLoadState.loading || !hasFilteredCandidates,
-                        ),
-                        hasSearchQuery = searchQuery.isNotBlank(),
-                        onReload = onReloadAnimations,
-                        onSelect = { item ->
-                            selectedName = item.name
-                            selectedAssetId = item.assetId
-                        },
-                    )
-                }
-            }
+                },
+            )
         }
 
         GestureStepKind.SOUND -> {
             val existing = request.initialStep as? GestureStep.Sound
-            var selectedName by remember(request) { mutableStateOf(existing?.name.orEmpty()) }
-            var selectedAssetId by remember(request) { mutableStateOf(existing?.assetId) }
-            var searchQuery by remember(request) { mutableStateOf("") }
-            val sourceItems = soundItems ?: inventoryItems
-            var candidates by remember(request) { mutableStateOf<List<InventoryItem>>(emptyList()) }
-            var hasFilteredCandidates by remember(request) { mutableStateOf(false) }
-            var lastAsyncQuery by remember(request) { mutableStateOf(searchQuery) }
-            LaunchedEffect(request, sourceItems, searchQuery, isCrawling, activeLocaleTags, defaultLocale) {
-                val queryChanged = searchQuery != lastAsyncQuery
-                lastAsyncQuery = searchQuery
-                val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-                    queryChanged = queryChanged,
-                    isCrawling = isCrawling,
-                    hasPreviousResult = hasFilteredCandidates,
-                )
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
-                    items = sourceItems,
-                    assetType = InventoryActionLogic.ASSET_SOUND,
-                    query = searchQuery,
-                    dispatcher = filterDispatcher,
-                    locale = defaultLocale,
-                )
-                withContext(Dispatchers.Main.immediate) {
-                    candidates = filtered
-                    hasFilteredCandidates = true
-                }
-            }
-            ThemedDialog(
+            GestureAssetStepEditorDialog(
+                request = request,
+                assetType = InventoryActionLogic.ASSET_SOUND,
+                sourceItems = soundItems ?: inventoryItems,
+                initialName = existing?.name.orEmpty(),
+                initialAssetId = existing?.assetId,
+                isCrawling = isCrawling,
                 title = if (isEditing) {
                     stringResource(R.string.world_gesture_editor_sound_dialog_edit)
                 } else {
                     stringResource(R.string.world_gesture_editor_sound_dialog_add)
                 },
-                onDismissRequest = onDismiss,
-                modifier = Modifier.testTag("gesture_step_sound_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        enabled = selectedAssetId != null && selectedAssetId != Messages.NULL_UUID,
-                        onClick = {
-                            val assetId = selectedAssetId ?: return@ThemedButton
-                            onConfirm(
-                                GestureStep.Sound(
-                                    name = selectedName.ifBlank { assetId.toString().take(8) },
-                                    assetId = assetId,
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_step_confirm_button"),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(confirmStepLabel)
-                    }
-                },
-                dismissButton = {
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_cancel))
-                    }
-                },
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (selectedAssetId != null) {
-                        Text(
-                            text = stringResource(
-                                R.string.world_gesture_editor_step_selected,
-                                selectedName.ifBlank { selectedAssetId.toString() },
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("gesture_step_selected_asset"),
-                        )
-                    }
-                    ThemedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        label = { Text(stringResource(R.string.world_gesture_editor_sound_search_label)) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                ThemedIconButton(
-                                    onClick = { searchQuery = "" },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("gesture_step_picker_search_clear"),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.world_gesture_editor_picker_clear_search_cd),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(textFieldModifier())
-                            .testTag("gesture_step_picker_search"),
+                dialogTestTag = "gesture_step_sound_dialog",
+                confirmStepLabel = confirmStepLabel,
+                searchLabel = stringResource(R.string.world_gesture_editor_sound_search_label),
+                emptyMessage = stringResource(R.string.world_gesture_editor_sound_empty),
+                pickerLoadState = soundPickerLoadState,
+                onReload = onReloadSounds,
+                textFieldModifier = textFieldModifier,
+                filterDispatcher = filterDispatcher,
+                buildStep = { name, assetId ->
+                    GestureStep.Sound(
+                        name = name,
+                        assetId = assetId,
                     )
-                    InventoryAssetPickerList(
-                        items = candidates,
-                        selectedAssetId = selectedAssetId,
-                        emptyMessage = stringResource(R.string.world_gesture_editor_sound_empty),
-                        // See the animation picker: empty candidates before the first
-                        // filter lands mean loading, not an empty inventory.
-                        loadState = soundPickerLoadState.copy(
-                            loading = soundPickerLoadState.loading || !hasFilteredCandidates,
-                        ),
-                        hasSearchQuery = searchQuery.isNotBlank(),
-                        onReload = onReloadSounds,
-                        onSelect = { item ->
-                            selectedName = item.name
-                            selectedAssetId = item.assetId
-                        },
-                    )
-                }
-            }
+                },
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+            )
         }
 
         GestureStepKind.CHAT -> {
@@ -2269,6 +2083,167 @@ private fun GestureStepEditorDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GestureAssetStepEditorDialog(
+    request: GestureStepEditorRequest,
+    assetType: Int,
+    sourceItems: List<InventoryItem>,
+    initialName: String,
+    initialAssetId: UUID?,
+    isCrawling: Boolean,
+    title: String,
+    dialogTestTag: String,
+    confirmStepLabel: String,
+    searchLabel: String,
+    emptyMessage: String,
+    pickerLoadState: AssetPickerLoadState,
+    onReload: (() -> Unit)?,
+    textFieldModifier: () -> Modifier,
+    filterDispatcher: CoroutineDispatcher,
+    buildStep: (name: String, assetId: UUID) -> GestureStep,
+    onConfirm: (GestureStep) -> Unit,
+    onDismiss: () -> Unit,
+    headerContent: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    var selectedName by remember(request) { mutableStateOf(initialName) }
+    var selectedAssetId by remember(request) { mutableStateOf(initialAssetId) }
+    var searchQuery by remember(request) { mutableStateOf("") }
+    var candidates by remember(request) { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasFilteredCandidates by remember(request) { mutableStateOf(false) }
+    var lastAsyncQuery by remember(request) { mutableStateOf(searchQuery) }
+
+    LaunchedEffect(request, assetType, sourceItems, searchQuery, isCrawling, activeLocaleTags, defaultLocale) {
+        val queryChanged = searchQuery != lastAsyncQuery
+        lastAsyncQuery = searchQuery
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = isCrawling,
+            hasPreviousResult = hasFilteredCandidates,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
+            items = sourceItems,
+            assetType = assetType,
+            query = searchQuery,
+            dispatcher = filterDispatcher,
+            locale = defaultLocale,
+        )
+        withContext(Dispatchers.Main.immediate) {
+            candidates = filtered
+            hasFilteredCandidates = true
+        }
+    }
+
+    ThemedDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(dialogTestTag),
+        confirmButton = {
+            ThemedButton(
+                enabled = selectedAssetId != null && selectedAssetId != Messages.NULL_UUID,
+                onClick = {
+                    val assetId = selectedAssetId ?: return@ThemedButton
+                    onConfirm(
+                        buildStep(
+                            selectedName.ifBlank { assetId.toString().take(8) },
+                            assetId,
+                        ),
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("gesture_step_confirm_button"),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(confirmStepLabel)
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("gesture_step_cancel_button"),
+            ) {
+                Text(stringResource(R.string.commerce_grid_search_cancel))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            headerContent?.invoke()
+            if (selectedAssetId != null) {
+                Text(
+                    text = stringResource(
+                        R.string.world_gesture_editor_step_selected,
+                        selectedName.ifBlank { selectedAssetId.toString() },
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("gesture_step_selected_asset"),
+                )
+            }
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(searchLabel) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("gesture_step_picker_search_clear"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.world_gesture_editor_picker_clear_search_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(textFieldModifier())
+                    .testTag("gesture_step_picker_search"),
+            )
+            InventoryAssetPickerList(
+                items = candidates,
+                selectedAssetId = selectedAssetId,
+                emptyMessage = emptyMessage,
+                // Candidates start empty and only fill when the first off-main-thread
+                // filter lands; until then this is loading, not an empty inventory.
+                // Showing the empty state (with Reload) here misleads residents who
+                // open the picker before inventory projection/filtering completes.
+                loadState = pickerLoadState.copy(
+                    loading = pickerLoadState.loading || !hasFilteredCandidates,
+                ),
+                hasSearchQuery = searchQuery.isNotBlank(),
+                onReload = onReload,
+                onSelect = { item ->
+                    selectedName = item.name
+                    selectedAssetId = item.assetId
+                },
+            )
         }
     }
 }

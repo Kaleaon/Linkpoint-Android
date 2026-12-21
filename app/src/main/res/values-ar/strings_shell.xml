@@ -448,8 +448,11 @@
         <item quantity="other">%1$d صورة</item>
     </plurals>
     <string name="offline_hub_journal_remove">إزالة من السجل</string>
+    <string name="offline_hub_journal_remove_confirm_body">هل تريد إزالة هذا الإدخال من سجل الرحلات؟ لن يتم حذف الصورة الأصلية في معرض جهازك.</string>
+    <string name="offline_hub_journal_remove_confirm_title">إزالة من سجل الرحلات؟</string>
     <string name="offline_hub_journal_search_label">بحث في السجل</string>
     <string name="offline_hub_journal_search_placeholder">تصفية حسب المنطقة أو القطعة</string>
+    <string name="offline_hub_journal_share_failed">تعذرت مشاركة SLURL على هذا الجهاز.</string>
     <string name="offline_hub_journal_share_slurl">مشاركة SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">مسح بحث المعالم</string>
@@ -1631,6 +1634,11 @@
     <string name="shell_update_check_for_updates">التحقق من المستجدات</string>
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
+    <string name="shell_update_download_detail_checksum">فشل التنزيل في التحقق من المجموع الاختباري SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_exceeds">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_http">فشل التنزيل (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>

@@ -792,9 +792,11 @@
     <string name="world_ao_yield_hud_title">Ceder al AO del HUD equipado</string>
     <string name="world_area_search_action_beacon">Baliza</string>
     <string name="world_area_search_action_clear_beacon">Quitar baliza</string>
+    <string name="world_area_search_action_derez">Retirar</string>
     <string name="world_area_search_action_deselect">Deseleccionar</string>
     <string name="world_area_search_action_focus">Enfocar</string>
     <string name="world_area_search_action_inspect">Inspeccionar objeto</string>
+    <string name="world_area_search_action_inspect_short">Inspeccionar</string>
     <string name="world_area_search_action_more">Más acciones</string>
     <string name="world_area_search_action_owner_profile">Perfil del propietario</string>
     <string name="world_area_search_action_pay">Pagar L$</string>
@@ -803,8 +805,12 @@
     <string name="world_area_search_action_stand">Levantarse</string>
     <string name="world_area_search_action_teleport">Teletransportar</string>
     <string name="world_area_search_action_touch">Tocar</string>
+    <string name="world_area_search_action_track">Rastrear</string>
     <string name="world_area_search_avatars">Avatares</string>
     <string name="world_area_search_back_to_nearby">Volver a Cercanos</string>
+    <string name="world_area_search_badge_phantom">FANTASMA</string>
+    <string name="world_area_search_badge_physical">FÍSICO</string>
+    <string name="world_area_search_badge_temp">TEMPORAL</string>
     <string name="world_area_search_browse_nearby">Explorar cercanos</string>
     <string name="world_area_search_build_studio_title">Estudio de construcción</string>
     <string name="world_area_search_bulk_action_blacklist">Lista negra</string>
@@ -887,19 +893,23 @@
     <string name="world_area_search_empty_offline">Conéctate a una región para buscar objetos y residentes cercanos.</string>
     <string name="world_area_search_empty_region">Aún no se han detectado objetos ni residentes en esta región.</string>
     <string name="world_area_search_empty_selection">Aún no hay ningún objeto seleccionado. Elige un objeto en Cercanos o inspecciona el más cercano.</string>
+    <string name="world_area_search_filter_all">Todo</string>
     <string name="world_area_search_filter_click_action_any">Cualquiera</string>
     <string name="world_area_search_filter_creator_placeholder">Nombre del creador o UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contiene texto de descripción…</string>
+    <string name="world_area_search_filter_display_header">Vista y alcance</string>
     <string name="world_area_search_filter_distance_header">Distancia (m)</string>
     <string name="world_area_search_filter_exclude_header">Excluir</string>
     <string name="world_area_search_filter_group_placeholder">Nombre del grupo o UUID…</string>
     <string name="world_area_search_filter_max_distance">Máx. (m)</string>
     <string name="world_area_search_filter_min_distance">Mín. (m)</string>
+    <string name="world_area_search_filter_mine">Míos</string>
     <string name="world_area_search_filter_my_objects">Mis objetos</string>
     <string name="world_area_search_filter_object_flags_header">Indicadores de objeto</string>
     <string name="world_area_search_filter_owner_placeholder">Nombre del propietario o UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permisos</string>
     <string name="world_area_search_filter_reset">Restablecer filtros</string>
+    <string name="world_area_search_filter_temp">Temporal</string>
     <string name="world_area_search_filters_subtitle">Filtrar por indicadores, acción al hacer clic, distancia, metadatos y venta</string>
     <string name="world_area_search_filters_title">Filtros de búsqueda de área</string>
     <string name="world_area_search_freeze_order">Orden de congelación</string>
@@ -911,6 +921,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">Inspeccionar el más cercano</string>
     <string name="world_area_search_inspector_subtitle_empty">Selecciona un objeto de Cercanos para inspeccionarlo</string>
+    <string name="world_area_search_land_impact_short">IT %1$d</string>
     <string name="world_area_search_lights">Luces</string>
     <string name="world_area_search_matches_in_region">%1$d resultados en la región</string>
     <string name="world_area_search_matches_within">%1$d resultados en %2$d m</string>
@@ -918,6 +929,11 @@
     <string name="world_area_search_object_inspector_title">Inspector de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
     <string name="world_area_search_order_frozen">Orden congelado</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitivas</item>
+        <item quantity="other">%1$d primitivas</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Región</string>
@@ -2031,6 +2047,28 @@
     <string name="world_hud_stats_particles">%1$d partículas</string>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
     <string name="world_hud_toggle_cd">Alternar visibilidad de %1$s</string>
+    <string name="world_inspector_action_derender">Ocultar</string>
+    <string name="world_inspector_action_reset_scripts">Reiniciar scripts</string>
+    <string name="world_inspector_card_geometry">Transformación y geometría</string>
+    <string name="world_inspector_card_ownership">Propiedad y creación</string>
+    <string name="world_inspector_card_permissions">Matriz de permisos</string>
+    <string name="world_inspector_card_scripts">Motor de scripts y ejecución</string>
+    <string name="world_inspector_perm_copy_short">COPIA</string>
+    <string name="world_inspector_perm_mod_short">MODIF</string>
+    <string name="world_inspector_perm_trans_short">TRANSF</string>
+    <string name="world_inspector_prim_count_label">Primitivas</string>
+    <string name="world_inspector_script_count_label">Guiones</string>
+    <string name="world_inspector_script_status_label">Estado del script</string>
+    <string name="world_inspector_script_unscripted">Sin scripts</string>
+    <string name="world_inspector_server_weight_label">Peso del servidor</string>
+    <string name="world_inspector_status_derendered">Se ocultó %1$s</string>
+    <string name="world_inspector_status_no_scripts">No se encontraron scripts en el objeto</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="one">Se reinició %1$d script</item>
+        <item quantity="many">Se reiniciaron %1$d scripts</item>
+        <item quantity="other">Se reiniciaron %1$d scripts</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">UUID del objeto</string>
     <string name="world_inventory_rez_in_world">Rez en el mundo</string>
     <string name="world_inventory_rez_in_world_desc">Coloque el objeto delante de su avatar</string>
     <string name="world_joystick_mode_strafe">Desplazamiento lateral</string>
@@ -2269,7 +2307,7 @@
         <item quantity="other">%1$d fotos</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">La foto original se eliminó de la galería del dispositivo. Mostrando vista previa en caché.</string>
-    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Abrir recuerdo fotográfico</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d recuerdo fotográfico</item>
@@ -2277,8 +2315,11 @@
         <item quantity="other">%1$s, %2$d recuerdos fotográficos</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Quitar del diario</string>
+    <string name="world_map_photo_memory_remove_confirm_body">¿Quitar esta entrada de tu diario de viajes? La foto original en la galería de tu dispositivo no se eliminará.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">¿Quitar recuerdo fotográfico?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Teletransportar</string>
+    <string name="world_map_photo_memory_teleport_rejected">No se puede iniciar el teletransporte a esta ubicación ahora mismo.</string>
     <string name="world_map_photo_memory_title">Recuerdo fotográfico</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_recenter_cd">Centrar mapa</string>
@@ -2415,6 +2456,7 @@
     <string name="world_minimap_track">Rastrear</string>
     <string name="world_minimap_waypoint_label">Minimapa</string>
     <string name="world_minimap_world_map">Mapa del mundo</string>
+    <string name="world_mouselook_click_to_recapture">Haz clic en la vista para recapturar el ratón</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
     <string name="world_nearby_resident">Residente cercano</string>
