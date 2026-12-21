@@ -5,11 +5,13 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
@@ -1018,5 +1020,108 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
         }
         assertTrue("WorldRenderer must pass governorTier", worldRenderer.contains("governorTier = budget.tier") && worldRenderer.contains("governorTier = currentBudget.tier"))
         assertTrue("GlesWorldRenderer must pass governorTier = currentBudget.tier", glesRenderer.contains("governorTier = currentBudget.tier"))
+    }
+
+    @Test
+    fun avatarRotationChangeTriggersRecomputeOnSlopedPlaneButNotFlatPlane() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val pos = Vec3(128f, 128f, 25f)
+        val flatPlane = Vec4(0f, 0f, 1f, -24.1f)
+        val slopedNormal = Vec3(-0.5f, 0f, 0.8660254f)
+        val groundOrigin = Vec3(pos.x, pos.y, pos.z - 0.9f)
+        val slopedPlane = Vec4(
+            slopedNormal.x,
+            slopedNormal.y,
+            slopedNormal.z,
+            -slopedNormal.dot(groundOrigin),
+        )
+
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = pos,
+                rotation = Quat.IDENTITY,
+                collisionPlane = flatPlane,
+            ),
+        )
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+        )
+        val rev1 = coordinator.stateFor(10L)!!.poseRevision
+        assertEquals(1L, rev1)
+
+        // Rotating on a flat horizontal plane within idle cadence must NOT force a recompute.
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = pos,
+                rotation = Quat.aroundZ((Math.PI / 2.0).toFloat()),
+                collisionPlane = flatPlane,
+            ),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals(
+            "Yaw rotation on a flat horizontal plane should not force an idle pose recompute",
+            rev1,
+            coordinator.stateFor(10L)!!.poseRevision,
+        )
+
+        // Switching to a sloped plane triggers recompute immediately via planeChanged.
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = pos,
+                rotation = Quat.aroundZ((Math.PI / 2.0).toFloat()),
+                collisionPlane = slopedPlane,
+            ),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            ownAvatarId = selfId,
+        )
+        val revOnSlope = coordinator.stateFor(10L)!!.poseRevision
+        assertEquals(rev1 + 1L, revOnSlope)
+
+        // Rotating on the same sloped plane within idle cadence MUST trigger immediate recompute.
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = pos,
+                rotation = Quat.aroundZ(Math.PI.toFloat()),
+                collisionPlane = slopedPlane,
+            ),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals(
+            "Yaw rotation on a sloped ground plane must trigger immediate pose recompute",
+            revOnSlope + 1L,
+            coordinator.stateFor(10L)!!.poseRevision,
+        )
     }
 }
