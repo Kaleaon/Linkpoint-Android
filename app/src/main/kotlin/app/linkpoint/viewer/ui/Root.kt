@@ -79,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,6 +103,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -2373,6 +2375,7 @@ internal fun HeaderActionIcons(
     onLogout: () -> Unit,
     host: ViewerHost? = null,
     snack: SnackbarHostState? = null,
+    forceCollapseSecondary: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2381,14 +2384,8 @@ internal fun HeaderActionIcons(
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val largeTypeEnabled = LocalLargeTypeEnabled.current
-    val windowWidthDp =
-        with(density) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-                .value
-                .toInt()
-        }
-    val collapseSecondary = shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled)
+    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+    val collapseSecondary = forceCollapseSecondary || shouldCollapseHeaderActions(windowWidthDp, density.fontScale, largeTypeEnabled)
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -3029,7 +3026,10 @@ private fun topBarNotificationsLabel(unreadCount: Int): String = if (unreadCount
 }
 
 @Composable
-internal fun HeaderActionIcons(state: ShellChromeState) {
+internal fun HeaderActionIcons(
+    state: ShellChromeState,
+    forceCollapseSecondary: Boolean = false,
+) {
     HeaderActionIcons(
         balance = state.balance,
         onOpenBalance = state.onOpenBalance,
@@ -3038,6 +3038,7 @@ internal fun HeaderActionIcons(state: ShellChromeState) {
         onLogout = state.onLogout,
         host = state.host,
         snack = state.snack,
+        forceCollapseSecondary = forceCollapseSecondary,
     )
 }
 
@@ -4806,48 +4807,165 @@ private fun OrbitalHudShell(
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
-    Row(Modifier.fillMaxSize().background(cs.background)) {
-        if (state.isWide) {
-            DecoratedScrollableShellRail(
-                color = cs.surfaceContainer,
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
-                applySurfaceTreatment = true,
-                modifier = Modifier.testTag("shell_orbital_rail"),
-                contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
-                    vertical = spacingUnit.coerceIn(8.dp, 12.dp),
-                ),
-                verticalArrangement = Arrangement.spacedBy(panelGap.coerceIn(4.dp, 10.dp)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
+    val floatOverWorld = state.selectedDestination == NavDestination.WORLD
+    val imeVisible = rememberImeVisible()
+    val density = LocalDensity.current
+    val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
+    val canopyVerticalMargin = (panelGap * 0.6f).coerceAtLeast(4.dp)
+    var canopyHeightPx by remember { mutableIntStateOf(0) }
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+
+    val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
+        DecoratedScrollableShellRail(
+            color = cs.surfaceContainer,
+            baseWidth = resolvePackRailBaseWidth(packGeometry),
+            applySurfaceTreatment = true,
+            modifier = railModifier.testTag("shell_orbital_rail"),
+            contentPadding = PaddingValues(
+                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                vertical = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
+            ),
+            verticalArrangement = Arrangement.spacedBy(panelGap.coerceIn(4.dp, 10.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .clip(look.badgeShape)
+                    .background(cs.primary),
+            )
+            for (dest in NavDestination.ALL_ITEMS) {
+                val active = state.isDestinationActive(dest)
+                val badgeCount = state.badgeCount(dest)
+                Column(
+                    modifier =
                     Modifier
-                        .size(10.dp)
-                        .clip(look.badgeShape)
-                        .background(cs.primary),
-                )
-                for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.isDestinationActive(dest)
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(navShape)
+                        .border(
+                            width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+                            color = if (active) cs.primary else cs.outlineVariant,
+                            shape = navShape,
+                        ).background(
+                            if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
+                        ).shellTabSelectable(
+                            selected = active,
+                            shape = navShape,
+                            onClick = { state.onSelectDestination(dest) },
+                        ).shellChatDropTarget(state, dest, capsuleShape)
+                        .padding(vertical = 6.dp, horizontal = 2.dp)
+                        .testTag("nav_tab_${dest.testTagKey}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    ShellBadgedTabIcon(
+                        destination = dest,
+                        badgeCount = badgeCount,
+                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        iconSize = 18.dp,
+                        active = active,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+
+    val orbitalCanopy: @Composable (Modifier) -> Unit = { canopyContainerModifier ->
+        ShellTopBarFrame(
+            host = state.host,
+            applyStatusBarsPadding = false,
+            applySurfaceTreatment = true,
+            containerColor = cs.surfaceContainerHigh,
+            shape = capsuleShape,
+            border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.4f), width = chromeRuleWidth),
+            tonalElevation = chromeElevation,
+            shadowElevation = chromeElevation,
+            containerModifier = canopyContainerModifier.testTag("shell_orbital_canopy"),
+        ) {
+            ShellHeaderRow(
+                state = state,
+                modifier = Modifier.padding(start = 14.dp, end = 6.dp),
+                subtitleText = if (floatOverWorld && state.isWide) "" else state.subtitle.uppercase(),
+                titleStyle = MaterialTheme.typography.titleSmall,
+                subtitleColor = cs.primary,
+                leadingContent = {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(look.badgeShape)
+                            .background(cs.primary),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                },
+                trailingActions = {
+                    HeaderActionIcons(
+                        state = state,
+                        forceCollapseSecondary = floatOverWorld && state.isWide,
+                    )
+                },
+            )
+        }
+    }
+
+    val orbitalDock: @Composable (Modifier) -> Unit = { dockWrapperModifier ->
+        Box(
+            modifier =
+            dockWrapperModifier
+                .fillMaxWidth()
+                .safeBottomBarPadding()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            ShellBottomBarContainer(
+                minHeight = dockBarHeight,
+                color = cs.surfaceContainerHigh,
+                shape = capsuleShape,
+                border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.45f), width = chromeRuleWidth),
+                tonalElevation = chromeElevation,
+                shadowElevation = chromeElevation,
+                applySystemBarPadding = false,
+                applySurfaceTreatment = true,
+                verticalArrangement = Arrangement.Center,
+                containerModifier = Modifier
+                    .testTag("shell_orbital_dock")
+                    .onSizeChanged { dockHeightPx = it.height },
+            ) {
+                AdaptiveCompactNavBar(
+                    items = NavDestination.COMPACT_ITEMS,
+                    selectedItem = state.selectedDestination.compactSelection(),
+                    contentPadding = PaddingValues(
+                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                    ),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { dest, itemModifier, isScrollable ->
+                    val active = state.selectedDestination.compactSelection() == dest
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
-                        Modifier
-                            .fillMaxWidth()
+                        itemModifier
                             .minimumInteractiveComponentSize()
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(navShape)
-                            .border(
-                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                                color = if (active) cs.primary else cs.outlineVariant,
-                                shape = navShape,
-                            ).background(
-                                if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
-                            ).shellTabSelectable(
+                            .background(if (active) cs.primaryContainer else Color.Transparent)
+                            .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).shellChatDropTarget(state, dest, capsuleShape)
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -4859,130 +4977,100 @@ private fun OrbitalHudShell(
                             iconSize = 18.dp,
                             active = active,
                         )
-                        Spacer(Modifier.height(2.dp))
                         Text(
-                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            maxLines = 2,
-                            softWrap = true,
-                            textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
         }
+    }
 
-        ShellScaffoldFrame(
-            state = state,
-            modifier = Modifier.weight(1f),
-            containerColor = cs.background,
-            topBar = {
-                ShellTopBarFrame(
-                    host = state.host,
-                    applyStatusBarsPadding = false,
-                    applySurfaceTreatment = true,
-                    containerColor = cs.surfaceContainerHigh,
-                    shape = capsuleShape,
-                    border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.4f), width = chromeRuleWidth),
-                    tonalElevation = chromeElevation,
-                    shadowElevation = chromeElevation,
-                    containerModifier = Modifier
-                        .safeTopBarPadding()
-                        .padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
-                ) {
-                    ShellHeaderRow(
-                        state = state,
-                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        subtitleText = state.subtitle.uppercase(),
-                        titleStyle = MaterialTheme.typography.titleSmall,
-                        subtitleColor = cs.primary,
-                        leadingContent = {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .clip(look.badgeShape)
-                                    .background(cs.primary),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        },
-                    )
-                }
-            },
-            bottomBar = {
-                Box(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(cs.background)
-                        .safeBottomBarPadding()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                ) {
-                    ShellBottomBarContainer(
-                        minHeight = dockBarHeight,
-                        color = cs.surfaceContainerHigh,
-                        shape = capsuleShape,
-                        border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.45f), width = chromeRuleWidth),
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                        applySystemBarPadding = false,
-                        applySurfaceTreatment = true,
-                        verticalArrangement = Arrangement.Center,
-                        containerModifier = Modifier.testTag("shell_orbital_dock"),
-                    ) {
-                        AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                                vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
-                            ),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
-                            val badgeCount = state.badgeCount(dest)
-                            Column(
-                                modifier =
-                                itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(navShape)
-                                    .background(if (active) cs.primaryContainer else Color.Transparent)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = badgeCount,
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            content = content,
+    if (floatOverWorld) {
+        val topInset = (if (canopyHeightPx > 0) with(density) { canopyHeightPx.toDp() } else packGeometry.toolbarHeightDp.dp) +
+            canopyVerticalMargin * 2
+        val bottomInset = if (!state.isWide && !imeVisible) {
+            (if (dockHeightPx > 0) with(density) { dockHeightPx.toDp() } else dockBarHeight) + 12.dp
+        } else {
+            0.dp
+        }
+        val floatingInsets = PaddingValues(
+            start = if (state.isWide) adaptiveRailWidth else 0.dp,
+            top = topInset,
+            end = 0.dp,
+            bottom = bottomInset,
         )
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalShellOverlayInsets provides floatingInsets) {
+                Box(Modifier.fillMaxSize()) {
+                    content()
+                }
+            }
+            if (state.isWide) {
+                orbitalRail(Modifier.align(Alignment.CenterStart))
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = adaptiveRailWidth)
+                        .safeTopBarPadding()
+                        .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
+                        .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
+                ) {
+                    orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .safeTopBarPadding()
+                        .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
+                ) {
+                    orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                }
+                if (!imeVisible) {
+                    orbitalDock(Modifier.align(Alignment.BottomCenter))
+                }
+            }
+            LinkpointSnackbarHost(
+                hostState = state.snack,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomInset),
+                windowInsets = WindowInsets.ime
+                    .exclude(safeAreaChromeInsets())
+                    .only(WindowInsetsSides.Bottom),
+            )
+        }
+    } else {
+        Row(Modifier.fillMaxSize().background(cs.background)) {
+            if (state.isWide) {
+                orbitalRail(Modifier)
+                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+            }
+
+            ShellScaffoldFrame(
+                state = state,
+                modifier = Modifier.weight(1f),
+                containerColor = cs.background,
+                topBar = {
+                    orbitalCanopy(
+                        Modifier
+                            .safeTopBarPadding()
+                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
+                    )
+                },
+                bottomBar = {
+                    orbitalDock(Modifier)
+                },
+                content = content,
+            )
+        }
     }
 }
 

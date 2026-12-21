@@ -320,6 +320,12 @@ object LpLayoutPackDescriptors {
             minimapSizeDp = 192,
             panelGapDp = 8,
         ),
+        "orbital" to LpGeometryOverride(
+            dockRailWidthDp = 68,
+            dockBarHeightDp = 48,
+            toolbarHeightDp = 48,
+            panelGapDp = 6,
+        ),
     )
 
     /**
