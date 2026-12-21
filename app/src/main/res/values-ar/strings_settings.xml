@@ -769,6 +769,15 @@
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
     <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
+    <string name="settings_chat_play_typing_animation_summary_off">متوقف — يحتفظ الأفاتار بوضعيته الحالية أثناء الكتابة في الدردشة المحلية</string>
+    <string name="settings_chat_play_typing_animation_summary_on">مفعّل — تشغيل حركة الكتابة للأفاتار أثناء الكتابة في الدردشة المحلية</string>
+    <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_off">متوقف — إخفاء مؤشر الكتابة أثناء الرسائل الفورية الفردية</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_on">مفعّل — إعلام المستخدم الآخر عند الكتابة في الرسائل الفورية الفردية</string>
+    <string name="settings_chat_send_im_typing_indicators_title">إرسال إشعارات الكتابة في الرسائل الفورية</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_off">متوقف — عدم بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_on">مفعّل — بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
+    <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
     <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
@@ -2111,7 +2120,7 @@
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
     <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
-    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء</string>
+    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر typing animation indicator</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>

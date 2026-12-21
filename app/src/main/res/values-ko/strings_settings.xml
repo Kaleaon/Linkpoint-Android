@@ -674,6 +674,15 @@
     <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
     <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
     <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
+    <string name="settings_chat_play_typing_animation_summary_off">꺼짐 — 로컬 채팅 입력 중 아바타가 현재 포즈를 유지합니다</string>
+    <string name="settings_chat_play_typing_animation_summary_on">켜짐 — 로컬 채팅 입력 중 아바타 타이핑 애니메이션을 재생합니다</string>
+    <string name="settings_chat_play_typing_animation_title">타이핑 애니메이션 재생</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_off">꺼짐 — 1:1 IM 중 입력 중 표시를 숨깁니다</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_on">켜짐 — 1:1 IM에서 입력 중일 때 상대방에게 알립니다</string>
+    <string name="settings_chat_send_im_typing_indicators_title">IM 입력 알림 보내기</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_off">꺼짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알리지 않습니다</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_on">켜짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알립니다</string>
+    <string name="settings_chat_send_local_typing_indicators_title">로컬 채팅 입력 상태 보내기</string>
     <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
     <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
@@ -1891,7 +1900,7 @@
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
     <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
-    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기</string>
+    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기 typing animation indicator</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>

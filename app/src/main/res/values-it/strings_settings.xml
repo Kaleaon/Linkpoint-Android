@@ -712,6 +712,15 @@
     <string name="settings_chat_bar_command_line_summary_off">Richiedi una barra iniziale per i comandi chat; le parole semplici vanno nella chat locale</string>
     <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) senza barra iniziale</string>
     <string name="settings_chat_bar_command_line_title">Riga di comando della barra chat</string>
+    <string name="settings_chat_play_typing_animation_summary_off">Disattivato — l\'avatar mantiene la posa attuale mentre scrivi nella chat locale</string>
+    <string name="settings_chat_play_typing_animation_summary_on">Attivo — riproduci l\'animazione di digitazione dell\'avatar nella chat locale</string>
+    <string name="settings_chat_play_typing_animation_title">Riproduci animazione di digitazione</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_off">Disattivato — nascondi l\'indicatore di digitazione nei messaggi istantanei 1 a 1</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_on">Attivo — avvisa l\'altro residente mentre scrivi nei messaggi istantanei 1 a 1</string>
+    <string name="settings_chat_send_im_typing_indicators_title">Invia notifiche di digitazione IM</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_off">Disattivato — non trasmettere lo stato di digitazione ai residenti vicini nella chat locale</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_on">Attivo — trasmetti lo stato di digitazione ai residenti vicini nella chat locale</string>
+    <string name="settings_chat_send_local_typing_indicators_title">Invia stato di digitazione in chat locale</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacchetti offline scaricati</string>
     <string name="settings_chat_translation_local_auto_summary">Traduci automaticamente in linea sul dispositivo i messaggi di chat locale in arrivo in lingua straniera</string>
     <string name="settings_chat_translation_local_auto_title">Traduci automaticamente la chat locale</string>
@@ -1979,7 +1988,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
     <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete connettività</string>
-    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura</string>
+    <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura digitazione scrittura animazione indicatore typing animation indicator</string>
     <string name="settings_search_keywords_diagnostics">sviluppatore diagnostica errore segnalazione registri arresto prestazioni monitor</string>
     <string name="settings_search_keywords_display_name">nome visualizzato nome utente storico avatar formato</string>
     <string name="settings_search_keywords_graphics">grafica qualità fotogrammi distanza ombre dettaglio risparmio batteria memoria</string>

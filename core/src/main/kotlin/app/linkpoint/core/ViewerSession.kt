@@ -584,6 +584,7 @@ class ViewerSession(
     logoutTimeoutMs: Long = 5_000L,
     private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
+    initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -2304,9 +2305,78 @@ class ViewerSession(
         _typingPeers.value = emptySet()
     }
     private val outgoingTypingLock = Any()
-    private var localChatTypingActive = false
+    private var localTypingIndicatorSent = false
     private var activeTypingAnimationId: UUID? = null
     private val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    @Volatile
+    private var typingSettingsBacking: OutgoingTypingSettings = initialTypingSettings
+
+    /** Current outgoing typing animation and indicator preferences (all enabled by default). */
+    val typingSettings: OutgoingTypingSettings
+        get() = typingSettingsBacking
+
+    /**
+     * Updates outgoing typing animation and indicator preferences. Disabling any option while
+     * typing is currently active immediately sends the matching stop packet (`AgentAnimation`,
+     * `ChatType.STOP_TYPING`, or `ImDialog.TYPING_STOP`) and clears lock-guarded state.
+     */
+    fun updateTypingSettings(
+        playTypingAnimation: Boolean = typingSettingsBacking.playTypingAnimation,
+        sendLocalTypingIndicators: Boolean = typingSettingsBacking.sendLocalTypingIndicators,
+        sendImTypingIndicators: Boolean = typingSettingsBacking.sendImTypingIndicators,
+    ) {
+        updateTypingSettings(
+            OutgoingTypingSettings(
+                playTypingAnimation = playTypingAnimation,
+                sendLocalTypingIndicators = sendLocalTypingIndicators,
+                sendImTypingIndicators = sendImTypingIndicators,
+            ),
+        )
+    }
+
+    /**
+     * Updates outgoing typing animation and indicator preferences using [settings]. Disabling any
+     * option while typing is currently active immediately sends the matching stop packet and clears
+     * lock-guarded state.
+     */
+    fun updateTypingSettings(settings: OutgoingTypingSettings) {
+        var sendStopLocalChat = false
+        var animToStop: Pair<UUID, Boolean>? = null
+        var imPeersToStop: List<UUID> = emptyList()
+        synchronized(outgoingTypingLock) {
+            typingSettingsBacking = settings
+            if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
+                localTypingIndicatorSent = false
+                sendStopLocalChat = true
+            }
+            if (!settings.playTypingAnimation) {
+                activeTypingAnimationId?.let { prevAnim ->
+                    activeTypingAnimationId = null
+                    animToStop = prevAnim to false
+                }
+            }
+            if (!settings.sendImTypingIndicators && outgoingImTypingPeers.isNotEmpty()) {
+                imPeersToStop = outgoingImTypingPeers.toList()
+                outgoingImTypingPeers.clear()
+            }
+        }
+        val c = circuit ?: return
+        if (sendStopLocalChat && rlva.canSendChat(0)) {
+            c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
+        }
+        animToStop?.let { anim ->
+            c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+        }
+        if (imPeersToStop.isNotEmpty()) {
+            val fromName = login?.fullName
+            if (fromName != null) {
+                for (peerId in imPeersToStop) {
+                    c.send(Messages.instantMessage(agentId, sessionId, fromName, peerId, "", dialog = ImDialog.TYPING_STOP))
+                }
+            }
+        }
+    }
 
     /**
      * Optional override provider returning a custom client AO typing animation UUID when the
@@ -2336,7 +2406,7 @@ class ViewerSession(
 
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
-            localChatTypingActive = false
+            localTypingIndicatorSent = false
             activeTypingAnimationId = null
             outgoingImTypingPeers.clear()
         }
@@ -10946,7 +11016,7 @@ class ViewerSession(
         val c = circuit ?: run {
             if (!typing) {
                 synchronized(outgoingTypingLock) {
-                    localChatTypingActive = false
+                    localTypingIndicatorSent = false
                     activeTypingAnimationId = null
                 }
             }
@@ -10955,32 +11025,43 @@ class ViewerSession(
         if (!rlva.canSendChat(0)) {
             if (!typing) {
                 synchronized(outgoingTypingLock) {
-                    localChatTypingActive = false
+                    localTypingIndicatorSent = false
                     activeTypingAnimationId = null
                 }
             }
             return
         }
-        val animToSend: Pair<UUID, Boolean>? = synchronized(outgoingTypingLock) {
-            if (localChatTypingActive == typing) {
-                null
-            } else {
-                localChatTypingActive = typing
-                if (typing) {
+        var chatTypeToSend: Int? = null
+        var animToSend: Pair<UUID, Boolean>? = null
+        synchronized(outgoingTypingLock) {
+            if (typing) {
+                val settings = typingSettingsBacking
+                if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
+                    localTypingIndicatorSent = true
+                    chatTypeToSend = ChatType.START_TYPING
+                }
+                if (settings.playTypingAnimation && activeTypingAnimationId == null) {
                     val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
                     activeTypingAnimationId = targetAnim
-                    targetAnim to true
-                } else {
-                    val prevAnim = activeTypingAnimationId ?: AvatarAnimations.TYPE_ANIM_ID
+                    animToSend = targetAnim to true
+                }
+            } else {
+                if (localTypingIndicatorSent) {
+                    localTypingIndicatorSent = false
+                    chatTypeToSend = ChatType.STOP_TYPING
+                }
+                activeTypingAnimationId?.let { prevAnim ->
                     activeTypingAnimationId = null
-                    prevAnim to false
+                    animToSend = prevAnim to false
                 }
             }
         }
-        if (animToSend == null) return
-        val chatType = if (typing) ChatType.START_TYPING else ChatType.STOP_TYPING
-        c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
-        c.send(Messages.agentAnimations(agentId, sessionId, listOf(animToSend)))
+        chatTypeToSend?.let { chatType ->
+            c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
+        }
+        animToSend?.let { anim ->
+            c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+        }
     }
 
     // ---- Gestures (Fetch, Activate, Deactivate, Execute) ---------------------------------------
@@ -31977,7 +32058,15 @@ class ViewerSession(
         val fromName = login?.fullName ?: return
         if (toId == agentId) return
         val shouldSend = synchronized(outgoingTypingLock) {
-            if (typing) outgoingImTypingPeers.add(toId) else outgoingImTypingPeers.remove(toId)
+            if (typing) {
+                if (!typingSettingsBacking.sendImTypingIndicators) {
+                    false
+                } else {
+                    outgoingImTypingPeers.add(toId)
+                }
+            } else {
+                outgoingImTypingPeers.remove(toId)
+            }
         }
         if (!shouldSend) return
         val dialog = if (typing) ImDialog.TYPING_START else ImDialog.TYPING_STOP
