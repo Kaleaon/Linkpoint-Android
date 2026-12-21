@@ -11,6 +11,7 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -4598,6 +4599,96 @@ class ShapeSaveAndBakeStatusTest {
                 )
             } finally {
                 cachedResponder.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun takeOffDirtyClothingSlotAllowsIncomingAppearanceRefreshWhileProtectingDirtyShape() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+
+        val shapeIdx = VisualParams.IDX_HEIGHT
+        val shirtIdx = VisualParams.wireIndicesFor(WearableType.SHIRT).first()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == "https://sim.test/seed") {
+                    return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = fakeHttp, scope = scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(2)
+                    .uuid(shapeItemId).uuid(shapeAssetId).u8(WearableType.SHAPE.code and 0xFF)
+                    .uuid(shirtItemId).uuid(shirtAssetId).u8(WearableType.SHIRT.code and 0xFF)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
+
+                val localParams = VisualParams.defaultParams().also {
+                    it[shapeIdx] = 215.toByte()
+                    it[shirtIdx] = 205.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = localParams,
+                    appearanceVersion = 1,
+                    cofVersion = 2,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT))
+                val takeOffRes = session.takeOffWearableResult(WearableType.SHIRT)
+                assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
+                assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+
+                val serverParams = VisualParams.defaultParams().also {
+                    it[shapeIdx] = 48.toByte()
+                    it[shirtIdx] = 73.toByte()
+                }
+                injectAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 2, cofVersion = 3)
+                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 after take-off") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
+                }
+
+                val merged = session.scene.avatarAppearance(sim.agent)!!.visualParams
+                assertEquals(
+                    "Dirty SHAPE slot must keep local preview byte after taking off SHIRT",
+                    215,
+                    merged[shapeIdx].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Taken-off SHIRT slot must adopt incoming server byte instead of stale preview byte",
+                    73,
+                    merged[shirtIdx].toInt() and 0xFF,
+                )
+            } finally {
                 session.logout()
                 scope.cancel()
             }
