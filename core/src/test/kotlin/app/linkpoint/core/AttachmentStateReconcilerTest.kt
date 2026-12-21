@@ -312,8 +312,8 @@ class AttachmentStateReconcilerTest {
 
                     // Both attachments set RLVa restrictions before crossing.
                     session.setRlvaEnabled(true)
-                    val _ = session.rlva.processCommand(permObjFullId, "Permanent Collar", "@detach=n")
-                    val _ = session.rlva.processCommand(tempObjFullId, "Temp Cuff", "@fly=n")
+                    applyRlvaCommand(session, permObjFullId, "Permanent Collar", "@detach=n")
+                    applyRlvaCommand(session, tempObjFullId, "Temp Cuff", "@fly=n")
                     assertFalse(session.rlva.canFly())
                     assertTrue(session.rlva.isAnyObjectDetachLocked(setOf(permObjFullId)))
 
@@ -416,7 +416,7 @@ class AttachmentStateReconcilerTest {
                     )
                     session.attachmentStateReconciler.recordAttach(setOf(tempItemId), attachmentPt = 5)
                     session.setRlvaEnabled(true)
-                    val _ = session.rlva.processCommand(tempObjFullId, "Temp Cuff", "@fly=n")
+                    applyRlvaCommand(session, tempObjFullId, "Temp Cuff", "@fly=n")
                     assertFalse(session.rlva.canFly())
 
                     // Cross to region 2 which never sends AvatarAppearance or the temp attachment.
@@ -497,9 +497,9 @@ class AttachmentStateReconcilerTest {
                     session.attachmentStateReconciler.recordAttach(setOf(hudItemId), attachmentPt = AttachmentPoint.HUD_CENTER)
 
                     session.setRlvaEnabled(true)
-                    val _ = session.rlva.processCommand(oldPermObjFullId, "Permanent Collar", "@detach=n")
-                    val _ = session.rlva.processCommand(tempObjFullId, "Temp Cuff", "@fly=n")
-                    val _ = session.rlva.processCommand(oldHudObjFullId, "Status HUD", "@sit=n")
+                    applyRlvaCommand(session, oldPermObjFullId, "Permanent Collar", "@detach=n")
+                    applyRlvaCommand(session, tempObjFullId, "Temp Cuff", "@fly=n")
+                    applyRlvaCommand(session, oldHudObjFullId, "Status HUD", "@sit=n")
                     assertFalse(session.rlva.canFly())
                     assertFalse(session.rlva.canSit())
 
@@ -636,8 +636,8 @@ class AttachmentStateReconcilerTest {
                     session.attachmentStateReconciler.recordAttach(setOf(permItemId), attachmentPt = 39)
                     session.attachmentStateReconciler.recordAttach(setOf(lostHudItemId), attachmentPt = AttachmentPoint.HUD_TOP)
                     session.setRlvaEnabled(true)
-                    val _ = session.rlva.processCommand(permObjFullId, "Permanent Collar", "@detach=n")
-                    val _ = session.rlva.processCommand(lostHudObjFullId, "Lost HUD", "@fly=n")
+                    applyRlvaCommand(session, permObjFullId, "Permanent Collar", "@detach=n")
+                    applyRlvaCommand(session, lostHudObjFullId, "Lost HUD", "@fly=n")
                     assertFalse(session.rlva.canFly())
 
                     session.enterSimulator(
@@ -1013,7 +1013,7 @@ class AttachmentStateReconcilerTest {
                 )
                 val _ = session.scene.awaitSceneValue(what = "cuff rezzed") { it.findByAttachItemId(cuffItemId, ownerLocalId = selfLocalId) }
                 assertEquals("left hand", session.resolveAttachmentPointName(cuffItemId))
-                val _ = session.rlva.processCommand(cuffFullId, "Wrist Cuff", "@fly=n")
+                applyRlvaCommand(session, cuffFullId, "Wrist Cuff", "@fly=n")
                 assertFalse(session.rlva.canFly())
 
                 // Send @detach:Cuffs=force via OwnerSay chat.
@@ -1708,9 +1708,9 @@ class AttachmentStateReconcilerTest {
                 val _ = session.scene.awaitSceneValue(what = "child prim tracked") { it.get(attachChildLocalId) }
 
                 // Apply RLVa restrictions from root prim, child prim, and non-attached world object.
-                val _ = session.rlva.processCommand(attachRootFullId, "RLV Collar Root", "@fly=n")
-                val _ = session.rlva.processCommand(attachChildFullId, "RLV Collar Child", "@tplm=n")
-                val _ = session.rlva.processCommand(worldObjFullId, "World Cage", "@sit=n")
+                applyRlvaCommand(session, attachRootFullId, "RLV Collar Root", "@fly=n")
+                applyRlvaCommand(session, attachChildFullId, "RLV Collar Child", "@tplm=n")
+                applyRlvaCommand(session, worldObjFullId, "World Cage", "@sit=n")
                 assertFalse(session.rlva.canFly())
                 assertFalse(session.rlva.canTeleportLandmark())
                 assertFalse(session.rlva.canSit())
@@ -1894,10 +1894,10 @@ class AttachmentStateReconcilerTest {
                         if (scene.get(attachChildLocalId) != null && scene.get(lostChildLocalId) != null) Unit else null
                     }
 
-                    val _ = session.rlva.processCommand(attachRootFullId, "RLV Collar Root", "@fly=n")
-                    val _ = session.rlva.processCommand(attachChildFullId, "RLV Collar Child", "@tplm=n")
-                    val _ = session.rlva.processCommand(lostRootFullId, "Lost Cuff Root", "@sendchat=n")
-                    val _ = session.rlva.processCommand(lostChildFullId, "Lost Cuff Child", "@recvim=n")
+                    applyRlvaCommand(session, attachRootFullId, "RLV Collar Root", "@fly=n")
+                    applyRlvaCommand(session, attachChildFullId, "RLV Collar Child", "@tplm=n")
+                    applyRlvaCommand(session, lostRootFullId, "Lost Cuff Root", "@sendchat=n")
+                    applyRlvaCommand(session, lostChildFullId, "Lost Cuff Child", "@recvim=n")
                     assertFalse(session.rlva.canFly())
                     assertFalse(session.rlva.canTeleportLandmark())
                     assertFalse(session.rlva.canSendChat())
@@ -1960,7 +1960,7 @@ class AttachmentStateReconcilerTest {
                     session.scene.awaitSceneValue(what = "sim2 child prim and world obj present") { scene ->
                         if (scene.get(attachChildLocalId) != null && scene.get(worldLocalId) != null) Unit else null
                     }
-                    val _ = session.rlva.processCommand(worldObjFullId, "Sim2 World Trap", "@sit=n")
+                    applyRlvaCommand(session, worldObjFullId, "Sim2 World Trap", "@sit=n")
                     assertFalse(session.rlva.canSit())
 
                     // Killing the world object during the grace window releases its RLVa lock immediately.
@@ -2102,8 +2102,8 @@ class AttachmentStateReconcilerTest {
                 val _ = session.wornAttachmentIds.awaitState(what = "worn attachment tracked") { wornItemId in it }
                 val _ = session.scene.awaitSceneValue(what = "child prim tracked") { it.get(attachChildLocalId) }
 
-                val _ = session.rlva.processCommand(attachRootFullId, "RLV Collar Root", "@fly=n")
-                val _ = session.rlva.processCommand(attachChildFullId, "RLV Collar Child", "@tplm=n")
+                applyRlvaCommand(session, attachRootFullId, "RLV Collar Root", "@fly=n")
+                applyRlvaCommand(session, attachChildFullId, "RLV Collar Child", "@tplm=n")
                 assertFalse(session.rlva.canFly())
                 assertFalse(session.rlva.canTeleportLandmark())
 
@@ -2577,6 +2577,18 @@ class AttachmentStateReconcilerTest {
             w.uuid(id).u8(pt)
         }
         return Outgoing(Msg.AvatarAppearance, w.toByteArray(), true)
+    }
+
+    private fun applyRlvaCommand(
+        session: ViewerSession,
+        objectId: UUID,
+        objectName: String,
+        command: String,
+    ) {
+        val _ = session.rlva.processCommand(objectId, objectName, command)
+        // Publish updated restrictions to session.rlvaRestrictions so StateFlow equality
+        // conflation cannot suppress subsequent release updates awaited by tests.
+        session.setRlvaEnabled(true)
     }
 
     private fun encodeOwnerSay(
