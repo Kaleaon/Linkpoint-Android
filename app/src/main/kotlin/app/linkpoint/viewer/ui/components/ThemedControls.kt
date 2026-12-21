@@ -1674,8 +1674,8 @@ private fun Modifier.themedSurfaceTreatment(
 
         surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
             base = resolvedContainer,
-            accent = colorScheme.primary,
-            highlight = highlightColor,
+            accent = colorScheme.secondary,
+            highlight = colorScheme.onSurface,
             cornerRadius = cornerRadius,
             glassEnabled = true,
         )

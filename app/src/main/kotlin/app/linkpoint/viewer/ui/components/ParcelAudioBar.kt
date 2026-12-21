@@ -367,8 +367,8 @@ fun ParcelAudioBarContent(
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
             base = baseContainerColor,
-            accent = cs.primary,
-            highlight = highlightColor,
+            accent = cs.secondary,
+            highlight = cs.onSurface,
             cornerRadius = 0.dp,
             glassEnabled = true,
         )

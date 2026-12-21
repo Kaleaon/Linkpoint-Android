@@ -415,7 +415,7 @@ object LookResolver {
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
         CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
-        CardStyle.GLOSS -> RoundedCornerShape(999.dp)
+        CardStyle.GLOSS -> RoundedCornerShape(layout.cornerSmall)
         CardStyle.FROSTED -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
         CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
         CardStyle.TONAL -> RoundedCornerShape(999.dp)
@@ -498,7 +498,18 @@ object LookResolver {
     }
 
     /** Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile]. */
-    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens = densityTokensFor(layout.densityProfile)
+    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
+        val base = densityTokensFor(layout.densityProfile)
+        return if (layout.navChrome == NavChrome.FRUTIGER_AERO) {
+            base.copy(
+                listSpacing = layout.look.gap,
+                screenPadding = layout.spacingUnit,
+                cardPadding = layout.spacingUnit,
+            )
+        } else {
+            base
+        }
+    }
 
     /**
      * Resolves the navigation indicator shape directly from [LayoutPack.navIndicatorRadius]

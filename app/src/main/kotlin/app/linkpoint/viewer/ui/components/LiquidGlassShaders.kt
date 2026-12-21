@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -317,6 +318,22 @@ private fun DrawScope.drawLiquidGlassSurface(
     }
 }
 
+internal val FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS: Dp = 12.dp
+
+internal data class FrutigerAeroGlossColors(
+    val accent: Color,
+    val highlight: Color,
+)
+
+/**
+ * Resolves Frutiger Aero gloss shader color roles per `skin-contracts.v1.json`:
+ * `uAccent` -> `secondary`, `uHighlight` -> `onSurface`.
+ */
+internal fun resolveFrutigerAeroGlossColors(colorScheme: ColorScheme): FrutigerAeroGlossColors = FrutigerAeroGlossColors(
+    accent = colorScheme.secondary,
+    highlight = colorScheme.onSurface,
+)
+
 /**
  * Renders the iconic Frutiger Aero glossy "wet glass" horizon split (curved specular upper 48%
  * + luminous aurora bottom glow + crisp inner white glow border).
@@ -325,7 +342,7 @@ fun Modifier.frutigerAeroGloss(
     base: Color,
     accent: Color,
     highlight: Color,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS,
     glassEnabled: Boolean = true,
     bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = drawWithCache {
@@ -456,7 +473,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
  * and [LocalGlassEffectsEnabled] from the active theme in the draw phase.
  */
 fun Modifier.frutigerAeroGloss(
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS,
     tint: Color,
     bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = this then ThemedFrutigerAeroGlossElement(
@@ -531,10 +548,8 @@ private class ThemedFrutigerAeroGlossNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        val lp = currentValueOf(LocalLinkpoint)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val accent = cs.primary
-        val highlight = lp.specularHighlight
+        val (accent, highlight) = resolveFrutigerAeroGlossColors(cs)
         val topRadiusPx = cornerRadius.toPx()
         val bottomRadiusPx = bottomCornerRadius.toPx()
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
