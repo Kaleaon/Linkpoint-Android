@@ -389,8 +389,16 @@
         <item quantity="other">RLVa 有効 (%1$d 件の制限)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 無効</string>
+    <string name="settings_appearance_badge_crt_off">CRT オフ</string>
+    <string name="settings_appearance_badge_crt_on">CRT オン</string>
+    <string name="settings_appearance_badge_crt_paused">CRT 一時停止</string>
+    <string name="settings_appearance_badge_glass_off">ガラス オフ</string>
+    <string name="settings_appearance_badge_glass_on">ガラス オン</string>
+    <string name="settings_appearance_badge_glass_paused">ガラス 一時停止</string>
     <string name="settings_appearance_colour_presets_title">カラープリセット (%1$d)</string>
     <string name="settings_appearance_corners_value">角丸: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT オフ</string>
+    <string name="settings_appearance_crt_on">CRT オン</string>
     <string name="settings_appearance_crt_summary">Pip-Boy 外観に繊細なレトロ CRT 質感を重ねます</string>
     <string name="settings_appearance_crt_title">CRT スキャンラインと蛍光ビネット</string>
     <string name="settings_appearance_density_value">密度: %1$s</string>
@@ -403,6 +411,8 @@
     <string name="settings_appearance_layout_pack_title">レイアウトパック (%1$d)</string>
     <string name="settings_appearance_minimize_all">すべて折りたたむ</string>
     <string name="settings_appearance_minimize_group_action">%1$sを折りたたむ</string>
+    <string name="settings_appearance_mode_dark">ダーク</string>
+    <string name="settings_appearance_mode_light">ライト</string>
     <string name="settings_appearance_motion_value">モーション: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">ダークパレット</string>
     <string name="settings_appearance_palette_light_cd">ライトパレット</string>
@@ -410,6 +420,9 @@
     <string name="settings_appearance_picker_active">アクティブ: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">構造ジオメトリ、フラミング、タイポグラフィ、ナビゲーションクローム — %1$sカラープリセットと独立してペアリングします。</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s・下段のプリセットグループをタップして展開</string>
+    <string name="settings_appearance_preview_chip_friends">フレンド</string>
+    <string name="settings_appearance_preview_chip_groups">グループ</string>
+    <string name="settings_appearance_preview_chip_nearby">近く</string>
     <string name="settings_auto_replace_add_entry">項目を追加</string>
     <string name="settings_auto_replace_add_entry_dialog_title">自動置換項目を追加</string>
     <string name="settings_auto_replace_back_cd">戻る</string>
@@ -591,6 +604,8 @@
         <item quantity="other">%1$s · %3$s中 %2$s使用 (%5$dグリッド合計 %4$s)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">ストレージ・キャッシュ (最大100 GB)・認証情報</string>
+    <string name="settings_cache_switch_root_target_external">アプリ専用の外部ストレージ</string>
+    <string name="settings_cache_switch_root_target_internal">アプリ内部キャッシュ</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">有効</string>

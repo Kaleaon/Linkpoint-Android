@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "defaults": {
+    "softThresholdPct": 20.0,
+    "hardThresholdPct": 50.0,
+    "minDeltaAbs": {
+      "finalEmaFrameTimeMs": 2.5,
+      "maxEmaFrameTimeMs": 4.0,
+      "pacingRatio": 0.15
+    }
+  },
+  "backends": {
+    "filament": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 14.0,
+          "maxEmaFrameTimeMs": 22.0,
+          "maxPacingRatio": 1.5
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 16.0,
+          "maxEmaFrameTimeMs": 26.0,
+          "maxPacingRatio": 1.75
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 22.0,
+          "maxEmaFrameTimeMs": 36.0,
+          "maxPacingRatio": 1.5
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 13.0,
+          "maxEmaFrameTimeMs": 22.0,
+          "maxPacingRatio": 1.25
+        }
+      }
+    },
+    "gles": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 14.0,
+          "maxEmaFrameTimeMs": 22.0,
+          "maxPacingRatio": 1.5
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 16.0,
+          "maxEmaFrameTimeMs": 26.0,
+          "maxPacingRatio": 1.75
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 22.0,
+          "maxEmaFrameTimeMs": 36.0,
+          "maxPacingRatio": 1.5
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 13.0,
+          "maxEmaFrameTimeMs": 22.0,
+          "maxPacingRatio": 1.25
+        }
+      }
+    }
+  }
+}

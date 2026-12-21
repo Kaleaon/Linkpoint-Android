@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de diffuser vos expressions faciales en direct sur votre avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accès à la caméra pour l\'animation faciale en direct</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'utiliser le retour caméra en direct dans les outils photo.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accès à la caméra pour le retour caméra</string>
     <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
     <string name="camera_permission_recovery_pose_title">Accès à la caméra pour la capture de poses</string>
     <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
@@ -386,6 +390,8 @@
     <string name="outfits_worn_attachment_touch_desc">Déclencher les scripts de l\'accessoire ou le menu de taille</string>
     <string name="outfits_worn_attachment_touch_failed">Impossible de toucher %1$s.</string>
     <string name="outfits_worn_attachment_touched">%1$s touché.</string>
+    <string name="outfits_worn_layer">%1$s · Couche %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Partie du corps requise</string>
     <string name="radar_action_derender">Masquer</string>
     <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>
@@ -1025,6 +1031,7 @@
     <string name="social_people_see_online">Voir en ligne</string>
     <string name="social_people_status_unknown">Statut inconnu</string>
     <string name="social_people_stop">Arrête.</string>
+    <string name="social_people_stopped_following">Vous ne suivez plus</string>
     <string name="social_people_tap_radar_teleport">Toucher radar : Téléporter</string>
     <string name="social_people_tap_radar_walk_to">Toucher radar : Marcher vers</string>
     <string name="social_people_this_resident_fallback">ce résident</string>

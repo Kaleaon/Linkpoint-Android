@@ -352,11 +352,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "      - name: Verify repository guardrails\n"
+            "        env:\n"
+            "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
             "        run: |"
         )
         replacement = (
             "      - name: Verify repository guardrails\n"
             "        if: steps.changes.outputs.code == 'true'\n"
+            "        env:\n"
+            "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
             "        run: |"
         )
         self.assertIn(target, content)
@@ -373,6 +379,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         guardrail_step = (
             "      - name: Verify repository guardrails\n"
+            "        env:\n"
+            "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
             "        run: |\n"
             "          test -x tools/ci/check_repo_guardrails.sh\n"
             "          ./tools/ci/check_repo_guardrails.sh\n"
@@ -1009,27 +1018,48 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release)", result.stderr)
         self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
 
-    def test_fails_when_publish_release_omits_or_changes_production_release_environment(self) -> None:
+    def test_fails_when_publish_release_declares_environment_or_secrets(self) -> None:
         cases = (
             (
-                "omitted",
-                "      group: publish-release-main\n"
-                "      cancel-in-progress: false\n"
-                "    environment: production-release\n",
+                "production_release_env",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n",
-            ),
-            (
-                "wrong_env",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n"
                 "    environment: production-release\n",
+                "must not declare environment",
+            ),
+            (
+                "staging_env_mapping",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n"
-                "    environment: staging\n",
+                "    environment:\n"
+                "      name: staging\n",
+                "must not declare environment",
+            ),
+            (
+                "secret_in_env",
+                "        id: release-guard\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ github.token }}\n",
+                "        id: release-guard\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ secrets.RELEASE_PAT }}\n",
+                "must not reference secrets.*",
+            ),
+            (
+                "secret_in_run",
+                "          set -euo pipefail\n"
+                "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
+                "          set -euo pipefail\n"
+                "          echo \"${{ secrets.RELEASE_KEY_ALIAS }}\"\n"
+                "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
+                "must not reference secrets.*",
             ),
         )
-        for case_name, target, replacement in cases:
+        for case_name, target, replacement, expected_msg in cases:
             with self.subTest(case=case_name):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 workflow_path = fixture / ".github/workflows/publish.yml"
@@ -1039,8 +1069,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("publish.yml (job release)", result.stderr)
-                self.assertIn("must target environment: production-release", result.stderr)
+                self.assertIn("publish.yml (job release", result.stderr)
+                self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_publish_build_allows_cancel_in_progress(self) -> None:
         cases = (
@@ -1187,6 +1217,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "      - name: Set up Android SDK 37\n"
                 "        id: android-sdk\n"
                 "        uses: ./.github/actions/setup-android-sdk\n"
+                "        with:\n"
+                "          include-ndk: false\n"
                 "\n"
                 "      - name: Compute version for this publish\n"
                 "        id: version\n"
@@ -1240,6 +1272,55 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
+    def test_fails_when_setup_android_sdk_uses_unexpected_cache_key(self) -> None:
+        for case_name, target_key, bad_key in (
+            (
+                "stale_full_cache_key",
+                "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                "key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2",
+            ),
+            (
+                "stale_slim_cache_key",
+                "key: android-sdk-linux-37.0-37.0.0-v3",
+                "key: android-sdk-linux-37.0-37.0.0-v2",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+                content = action_path.read_text(encoding="utf-8")
+                self.assertIn(target_key, content)
+                action_path.write_text(content.replace(target_key, bad_key, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Android SDK 37 cache key must be one of", result.stderr)
+                self.assertIn(bad_key.removeprefix("key: "), result.stderr)
+
+    def test_fails_when_setup_android_sdk_omits_expected_cache_key(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+        content = action_path.read_text(encoding="utf-8")
+        slim_step = (
+            "    - name: Cache Android SDK platform 37.0, build-tools 37.0.0, and licenses\n"
+            "      id: cache-android-sdk-slim\n"
+            "      if: ${{ inputs.include-ndk == 'false' }}\n"
+            "      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+            "      with:\n"
+            "        path: |\n"
+            "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0\n"
+            "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/build-tools/37.0.0\n"
+            "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/licenses\n"
+            "        key: android-sdk-linux-37.0-37.0.0-v3\n\n"
+        )
+        self.assertIn(slim_step, content)
+        action_path.write_text(content.replace(slim_step, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing expected Android SDK 37 cache key(s)", result.stderr)
+        self.assertIn("android-sdk-linux-37.0-37.0.0-v3", result.stderr)
 
     def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
         for flag in (
@@ -1804,6 +1885,99 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("merge_queue.grouping_strategy", result.stderr)
         self.assertIn("merge_queue.merge_method", result.stderr)
         self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
+
+    def test_fails_when_merge_queue_timeout_is_below_workflow_critical_path(self) -> None:
+        for bad_timeout in (60, 109):
+            with self.subTest(timeout=bad_timeout):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/main-protection.json"
+                ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                for rule in ruleset["rules"]:
+                    if rule.get("type") == "merge_queue":
+                        rule["parameters"]["check_response_timeout_minutes"] = bad_timeout
+                ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"main-protection.json: merge_queue.check_response_timeout_minutes ({bad_timeout}) must be >= required merge_group critical-path timeout (110m",
+                    result.stderr,
+                )
+
+    def test_fails_when_merge_queue_timeout_is_outside_github_range(self) -> None:
+        for invalid_timeout in (0, 361, "150"):
+            with self.subTest(timeout=invalid_timeout):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/main-protection.json"
+                ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                for rule in ruleset["rules"]:
+                    if rule.get("type") == "merge_queue":
+                        rule["parameters"]["check_response_timeout_minutes"] = invalid_timeout
+                ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 1 and 360",
+                    result.stderr,
+                )
+
+    def test_passes_when_merge_queue_timeout_equals_workflow_critical_path(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        for rule in ruleset["rules"]:
+            if rule.get("type") == "merge_queue":
+                rule["parameters"]["check_response_timeout_minutes"] = 110
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_fails_when_reusable_verify_job_timeout_exceeds_merge_queue_timeout(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "    name: Android App Macrobenchmarks\n    needs: [preflight]\n"
+        self.assertIn(target, content)
+        marker = content.index(target)
+        timeout_snippet = "    timeout-minutes: 90\n"
+        timeout_pos = content.index(timeout_snippet, marker)
+        updated = (
+            content[:timeout_pos]
+            + "    timeout-minutes: 140\n"
+            + content[timeout_pos + len(timeout_snippet) :]
+        )
+        workflow_path.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "main-protection.json: merge_queue.check_response_timeout_minutes (150) must be >= required merge_group critical-path timeout (160m",
+            result.stderr,
+        )
+
+    def test_fails_when_opensim_live_merge_group_timeout_exceeds_merge_queue_timeout(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/opensim-live.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}"
+        self.assertIn(target, content)
+        workflow_path.write_text(
+            content.replace(
+                target,
+                "timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 160 }}",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "main-protection.json: merge_queue.check_response_timeout_minutes (150) must be >= required merge_group critical-path timeout (160m",
+            result.stderr,
+        )
 
     def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
         fixture = self._create_repo_fixture()

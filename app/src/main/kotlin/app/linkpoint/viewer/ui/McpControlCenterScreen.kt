@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -83,8 +81,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -502,7 +502,7 @@ fun McpControlCenterScreen(
                         }
                     }
 
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                     Text(
                         text = stringResource(
@@ -519,7 +519,7 @@ fun McpControlCenterScreen(
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = primaryDisplayUrl,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             )
                             if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
                                 Text(
@@ -530,7 +530,7 @@ fun McpControlCenterScreen(
                                     ),
                                     style =
                                     MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     ),
                                     color = cs.onSurfaceVariant,
                                 )
@@ -548,7 +548,7 @@ fun McpControlCenterScreen(
                         McpCodeBlockSurface {
                             Text(
                                 text = tlsFingerprint,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 modifier =
                                 Modifier
                                     .padding(10.dp)
@@ -583,7 +583,7 @@ fun McpControlCenterScreen(
                     McpCodeBlockSurface {
                         Text(
                             text = if (showToken) token else "••••••••••••••••••••••••••••••••",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             modifier = Modifier.padding(10.dp),
                         )
                     }
@@ -597,7 +597,7 @@ fun McpControlCenterScreen(
                         McpCodeBlockSurface {
                             Text(
                                 text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 modifier = Modifier.padding(10.dp),
                             )
                         }
@@ -1050,7 +1050,7 @@ fun McpControlCenterScreen(
                             val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
                             Text(
                                 text = "$auditTime · ${entry.action}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
@@ -1309,7 +1309,7 @@ private fun ExternalRoutineIntentCard(
                 Text(
                     text = maskedToken,
                     style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     modifier = Modifier.testTag("mcp_external_routine_intent_token"),
                 )
                 Row(

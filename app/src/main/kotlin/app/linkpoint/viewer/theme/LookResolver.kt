@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -348,8 +349,18 @@ data class ResolvedLook(
     val motionProfile: MotionProfile,
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
+    val monoFontFamily: FontFamily,
     val measure: Dp?,
-)
+) {
+    /**
+     * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
+     * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
+     */
+    fun borderStroke(
+        color: Color = controlBorder,
+        width: Dp = controlBorderWidth,
+    ): BorderStroke = BorderStroke(width, color)
+}
 
 /**
  * Pure, JVM-testable look resolver modeled on `linkpoint-design/docs/react/src/theme/look.js`.
@@ -1236,11 +1247,15 @@ object LookResolver {
         val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-        val cardElevation = when (look.card) {
-            CardStyle.FROSTED -> 6.dp
-            CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
-            CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
-            else -> 0.dp
+        val cardElevation = if (shadowPolicy == ShadowPolicy.NONE) {
+            0.dp
+        } else {
+            when (look.card) {
+                CardStyle.FROSTED -> 6.dp
+                CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+                CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
+                else -> 0.dp
+            }
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
 
@@ -1457,6 +1472,7 @@ object LookResolver {
             motionProfile = layout.motionProfile,
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
+            monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
         )
     }

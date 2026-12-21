@@ -4,14 +4,19 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.ContextCompat
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
@@ -258,6 +263,7 @@ import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -303,6 +309,7 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -1026,10 +1033,15 @@ class ViewerHost(
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
     private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
 
-    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy = if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
-        EndpointPolicy.ALLOW_LOCAL
-    } else {
-        EndpointPolicy.PUBLIC_ONLY
+    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
+        if (grid.key == Grid.LOCAL.key) return EndpointPolicy.ALLOW_LOCAL
+        if (grid.isCustom &&
+            EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+            runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+        ) {
+            return EndpointPolicy.ALLOW_LOCAL
+        }
+        return EndpointPolicy.PUBLIC_ONLY
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRootPath(external: Boolean): File {
@@ -1261,6 +1273,13 @@ class ViewerHost(
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
+
+    /** Grid-aware map tile loader backed by [http] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    val mapTileLoader: MapTileLoader = MapTileLoader(
+        http = http,
+        diskCacheProvider = streamingCache::mapTileDiskCache,
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+    )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
@@ -1421,6 +1440,20 @@ class ViewerHost(
 
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
+
+    internal data class MemoryTrimEvent(
+        val sequence: Long = 0L,
+        val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
+    )
+
+    private val _dressingRoomTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so modal [OfflineDressingRoomSheet]
+     * instances can trim GPU caches or fall back to 2D without overwriting
+     * [activeRenderEngineRegistry].
+     */
+    internal val dressingRoomTrimEvent: StateFlow<MemoryTrimEvent> = _dressingRoomTrimEvent.asStateFlow()
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -1801,6 +1834,7 @@ class ViewerHost(
         engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
         audioFocusCoordinator = audioFocusCoordinator,
         settingsProvider = { audioSettings.value },
+        policyGate = systemAudioPolicyGate,
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         isDoNotDisturb = { session.doNotDisturb.value },
         mutedIdsProvider = { session.mutedIds.value },
@@ -3219,7 +3253,9 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            systemAudioPolicyGate.stopObserving()
+            if (!audioSettings.value.spokenReadoutEnabled) {
+                systemAudioPolicyGate.stopObserving()
+            }
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
@@ -4154,6 +4190,7 @@ class ViewerHost(
      * when nothing is copied. Never persisted.
      */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
+    private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -4171,9 +4208,90 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     private val resourcesReleased = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val spokenReadoutOutputListenerLock = Any()
+    private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
+    private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
+
+    private fun syncSystemAudioPolicyObservation(
+        inForeground: Boolean = appInForeground.value,
+        spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
+    ) {
+        if (resourcesReleased.get()) return
+        if (inForeground || spokenReadoutEnabled) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
+        } else {
+            systemAudioPolicyGate.stopObserving()
+        }
+    }
+
+    private fun registerSpokenReadoutOutputListeners() {
+        synchronized(spokenReadoutOutputListenerLock) {
+            if (resourcesReleased.get()) return
+            if (spokenReadoutNoisyReceiver == null) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                            spokenReadout.onAudioBecomingNoisy()
+                        }
+                    }
+                }
+                val registered = runCatching {
+                    val _ = ContextCompat.registerReceiver(
+                        app,
+                        receiver,
+                        IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                        ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
+                }.isSuccess
+                if (registered) {
+                    spokenReadoutNoisyReceiver = receiver
+                }
+            }
+            if (spokenReadoutAudioDeviceCallback == null) {
+                val am = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+                if (am != null) {
+                    val callback = object : AudioDeviceCallback() {
+                        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                            if (!AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)) {
+                                spokenReadout.onAudioBecomingNoisy()
+                            }
+                        }
+                    }
+                    val registered = runCatching {
+                        am.registerAudioDeviceCallback(callback, null)
+                    }.isSuccess
+                    if (registered) {
+                        spokenReadoutAudioDeviceCallback = callback
+                    }
+                }
+            }
+        }
+    }
+
+    private fun unregisterSpokenReadoutOutputListeners() {
+        val receiver: BroadcastReceiver?
+        val callback: AudioDeviceCallback?
+        synchronized(spokenReadoutOutputListenerLock) {
+            receiver = spokenReadoutNoisyReceiver
+            spokenReadoutNoisyReceiver = null
+            callback = spokenReadoutAudioDeviceCallback
+            spokenReadoutAudioDeviceCallback = null
+        }
+        if (receiver != null) {
+            val _ = runCatching { app.unregisterReceiver(receiver) }
+        }
+        if (callback != null) {
+            val am = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+            if (am != null) {
+                val _ = runCatching { am.unregisterAudioDeviceCallback(callback) }
+            }
+        }
+    }
 
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
         val _ = runCatching { soundController.release() }
@@ -4215,6 +4333,26 @@ class ViewerHost(
                     inventorySoundPreview.stop()
                     spokenReadout.clearQueue()
                 }
+            }
+        }
+        val _ = scope.launch {
+            var initialized = false
+            audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged().collect { enabled ->
+                if (enabled) {
+                    registerSpokenReadoutOutputListeners()
+                } else {
+                    unregisterSpokenReadoutOutputListeners()
+                }
+                if (initialized) {
+                    syncSystemAudioPolicyObservation(spokenReadoutEnabled = enabled)
+                } else {
+                    initialized = true
+                }
+            }
+        }
+        val _ = scope.launch {
+            systemAudioPolicyGate.policyState.collect {
+                spokenReadout.onSystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
@@ -4557,6 +4695,16 @@ class ViewerHost(
         scope.launch {
             quickRoutineStatus.collect { status ->
                 mcpController.onRoutineStatusUpdated(status)
+            }
+        }
+        scope.launch {
+            session.mapServerUrl.collect { mapServerUrl ->
+                streamingCache.updateImageHostPolicy(
+                    CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                        mapServerUrl = mapServerUrl,
+                        endpointPolicy = activeEndpointPolicy.get(),
+                    ),
+                )
             }
         }
         scope.launch {
@@ -4947,7 +5095,9 @@ class ViewerHost(
         session.typingAnimationOverrideProvider = {
             val profile = aoProfile.value
             if (profile.enabled && !aoRuntime.value.yieldedToHudAo) {
-                profile.activeSet().animationsFor(AoSlot.TYPING).firstOrNull()?.assetId
+                val typingAnims = profile.activeSet().animationsFor(AoSlot.TYPING)
+                typingAnims.getOrNull(selectedAoIndexForSlot(AoSlot.TYPING))?.assetId
+                    ?: typingAnims.firstOrNull()?.assetId
             } else {
                 null
             }
@@ -6220,6 +6370,12 @@ class ViewerHost(
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
+        streamingCache.updateImageHostPolicy(
+            CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = session.mapServerUrl.value,
+                endpointPolicy = activeEndpointPolicy.get(),
+            ),
+        )
         loginUi.value = LoginUi.Working
         refreshActiveGrid()
         syncPowerWifiLock(loginInProgress = true)
@@ -6892,6 +7048,7 @@ class ViewerHost(
             flushMedia = true,
         )
         streamingCache.clearMemoryCache()
+        mapTileLoader.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
@@ -7075,6 +7232,7 @@ class ViewerHost(
 
                             CacheBucket.DOWNLOADS -> {
                                 streamingCache.clearMemoryCache()
+                                mapTileLoader.clearMemoryCache()
                                 _mapTileCacheTrimSignal.value += 1L
                             }
 
@@ -10745,6 +10903,7 @@ class ViewerHost(
 
     fun clearMcpAuditLog() = mcpController.clearMcpAuditLog()
 
+    @IgnorableReturnValue
     fun requestAppNavigation(
         tab: String? = null,
         moreScreen: String? = null,
@@ -10752,40 +10911,30 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
-    ) {
-        val stamp = System.nanoTime()
+    ): Long {
+        val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
-            activeAppTab.value = cleanTab
             pendingTabNavigation.value = stamp to cleanTab
-            bugReporter.noteCurrentScreen(cleanTab)
-            if (cleanTab != "MORE" && moreScreen.isNullOrBlank() && !clearMoreScreen) {
-                activeMoreSubscreen.value = null
-            }
         }
         if (clearMoreScreen) {
-            activeMoreSubscreen.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
-            activeMoreSubscreen.value = cleanMore
             pendingMoreNavigation.value = stamp to cleanMore
-            bugReporter.noteCurrentScreen(cleanMore)
         }
         if (!worldTool.isNullOrBlank()) {
             val cleanTool = worldTool.trim().uppercase()
-            activeWorldToolName.value = cleanTool
             pendingWorldToolNavigation.value = stamp to cleanTool
         }
         if (zenMode != null) {
-            zenModeActive.value = zenMode
             pendingZenModeRequest.value = stamp to zenMode
         }
         if (!startupOverlay.isNullOrBlank()) {
             val cleanOverlay = startupOverlay.trim().uppercase()
-            activeStartupOverlay.value = cleanOverlay
             pendingStartupOverlayNavigation.value = stamp to cleanOverlay
         }
+        return stamp
     }
 
     fun reportAppTab(tabName: String) {
@@ -11418,6 +11567,7 @@ class ViewerHost(
 
     suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
         val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
         val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
             EndpointPolicy.ALLOW_LOCAL
         } else {
@@ -11856,6 +12006,7 @@ class ViewerHost(
 
     data class CapturedWorldSceneBundle(
         val sceneReportMarkdown: String = "",
+        val sceneReportJson: String = "",
         val sceneObjectCount: Int = 0,
         val sceneDrawnCount: Int = 0,
         val snapshot: CapturedSnapshot? = null,
@@ -12097,6 +12248,7 @@ class ViewerHost(
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
+            sceneReportJson = SceneDiagnosticsFormatter.toJson(snapshotObj),
             sceneObjectCount = allObjects.size,
             sceneDrawnCount = 0,
             snapshot = fallbackSnap,
@@ -12163,6 +12315,7 @@ class ViewerHost(
             _releaseParkedWorldSignal.value += 1L
         }
         streamingCache.clearMemoryCache()
+        mapTileLoader.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
         animations.trimMemory()
@@ -12172,6 +12325,10 @@ class ViewerHost(
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         activeExoPlayerRegistry.dispatchTrimMemory(tier)
+        _dressingRoomTrimEvent.value = MemoryTrimEvent(
+            sequence = _dressingRoomTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)

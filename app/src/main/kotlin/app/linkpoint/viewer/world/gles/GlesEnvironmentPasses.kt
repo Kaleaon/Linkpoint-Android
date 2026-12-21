@@ -70,6 +70,7 @@ import app.linkpoint.viewer.world.TerrainPbrArrayUploader
 import app.linkpoint.viewer.world.TerrainPbrLayerState
 import app.linkpoint.viewer.world.TerrainPbrSliceCache
 import app.linkpoint.viewer.world.VirtualWorldNode
+import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.createTerrainPbrStagingPool
 import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
@@ -277,7 +278,10 @@ internal class GlesEnvironmentPasses(
     terrainSliceCacheOverride: TerrainPbrSliceCache? = null,
     private val allowGpuMipmapGeneration: Boolean = true,
     maxTerrainArrayDimension: Int = textures.maxTextureSize,
+    private val allowTerrainPbrArrays: Boolean = true,
 ) {
+    internal val useTerrainPbrArrays: Boolean = isEs3 && allowTerrainPbrArrays
+
     // ---- Sky dome ----
     private var skyVbo = 0
     private var skyIbo = 0
@@ -345,7 +349,7 @@ internal class GlesEnvironmentPasses(
         GlesTerrainChunkUpdater(
             sink = terrainChunkSink,
             throttle = TerrainRebuildThrottle(),
-            defaultStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+            defaultStep = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         )
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
@@ -493,8 +497,10 @@ internal class GlesEnvironmentPasses(
     private var shadowLastLightDirZ = Float.NaN
     private var shadowLastStructuralVersion = Long.MIN_VALUE
     private var shadowLastSize = 0
+    private var shadowLastHalfExtent = Float.NaN
     private var shadowLastRenderTerrain = false
     private var shadowFramesSinceLastRedraw = 0
+    private val shadowCastersScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     var shadowActiveThisFrame: Boolean = false
         private set
     var shadowRedrawnThisFrame: Boolean = false
@@ -510,7 +516,7 @@ internal class GlesEnvironmentPasses(
     fun initGpuResources() {
         buildSkyDome()
         buildWaterPlane()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             ensureDefaultTerrainArrays()
         }
     }
@@ -528,7 +534,7 @@ internal class GlesEnvironmentPasses(
         weatherDropCount = next.maxWeatherDrops
         releaseParticleBuffers()
         releaseWeatherBuffers()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
             val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
             val dimChanged = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
@@ -572,7 +578,7 @@ internal class GlesEnvironmentPasses(
     fun releaseTerrainStagingBuffers() {
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             terrainSliceCache.trim()
             terrainPbrUploader.trimStagingPool()
             terrainPbrUploader.clearCpuSlices()
@@ -586,7 +592,7 @@ internal class GlesEnvironmentPasses(
      */
     fun trimTerrainMemory(tier: MemoryTrimTier) {
         releaseTerrainStagingBuffers()
-        if (isEs3 && tier.isAggressive) {
+        if (useTerrainPbrArrays && tier.isAggressive) {
             releaseTerrainPbrArrayTextures()
         }
     }
@@ -597,7 +603,7 @@ internal class GlesEnvironmentPasses(
      */
     fun resetTerrainForRegionChange() {
         releaseTerrainStagingBuffers()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             releaseTerrainPbrArrayTextures()
             terrainPbrState.clearAll { textures.touch(it) }
             terrainSliceCache.reset()
@@ -611,7 +617,7 @@ internal class GlesEnvironmentPasses(
             terrainPbrUploader.stagingPool.pooledBytes
 
     private fun ensureDefaultTerrainArrays() {
-        if (!isEs3) return
+        if (!useTerrainPbrArrays) return
         if (defaultDetailArrayTex == 0) {
             defaultDetailArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = supportsSrgb8A8)
         }
@@ -783,7 +789,7 @@ internal class GlesEnvironmentPasses(
         gridX: Int,
         gridY: Int,
         nowNanos: Long,
-        step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+        step: Int = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
         maxChunksPerFrame: Int = GlesTerrainChunkUpdater.DEFAULT_MAX_CHUNKS_PER_FRAME,
         camX: Float = Float.NaN,
@@ -792,15 +798,15 @@ internal class GlesEnvironmentPasses(
         effectiveLodFactor: Float = Float.NaN,
         budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier =
             app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
-        minStep: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+        minStep: Int = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         requestMaterial: ((UUID) -> Unit)? = null,
         peekMaterial: ((UUID) -> GltfMaterial?)? = null,
         pbrEnabled: Boolean = true,
         textureCapabilityUrl: String? = null,
         useTriplanar: Boolean = terrainTriplanarEnabled,
     ) {
-        terrainTriplanarEnabled = isEs3 && useTriplanar
-        if (isEs3) {
+        terrainTriplanarEnabled = useTerrainPbrArrays && useTriplanar
+        if (useTerrainPbrArrays) {
             if (textureCapabilityUrl != lastTerrainTextureCapabilityUrl) {
                 lastTerrainTextureCapabilityUrl = textureCapabilityUrl
                 terrainSliceCache.clearRetryBackoffs()
@@ -1021,7 +1027,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (terrainCompTex != 0) terrainCompTex else textures.whiteTextureId)
         GLES20.glUniform1i(program.uniform("uComposition"), 0)
 
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             ensureDefaultTerrainArrays()
             val detailArray = terrainPbrUploader.detailArrayTex?.takeIf { it != 0 } ?: defaultDetailArrayTex
             val normalArray = terrainPbrUploader.normalArrayTex?.takeIf { it != 0 } ?: defaultNormalArrayTex
@@ -1218,6 +1224,7 @@ internal class GlesEnvironmentPasses(
         maskedRiggedDepthProgram: GlesProgram? = null,
         whiteTextureId: Int = 0,
         elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
         uniformBuffers: GlesUniformBuffers,
         uboReady: Boolean,
         opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
@@ -1284,7 +1291,11 @@ internal class GlesEnvironmentPasses(
         }
         val targetReallocated = shadowFbo != prevFbo || shadowDepthTex != prevTex || shadowSize != prevSize
 
-        val halfExtent = GLES_SUN_SHADOW_HALF_EXTENT
+        val shadowPolicy = resolveGlesSunShadowCasterPolicy(
+            deviceTier = deviceTier,
+            sunCascadeReduction = sunCascadeReduction,
+        )
+        val halfExtent = shadowPolicy.halfExtent
         val lightDist = GLES_SUN_SHADOW_LIGHT_DIST
         buildGlesSunShadowLightView(
             focusX = focusPos.x,
@@ -1303,6 +1314,10 @@ internal class GlesEnvironmentPasses(
         val snapZ = shadowLightViewScratch[14]
         val texelWorld = (halfExtent * 2f) / shadowSize.coerceAtLeast(1)
         val elapsedFrames = shadowFramesSinceLastRedraw + 1
+        val halfExtentChanged =
+            !shadowCacheValid ||
+                !shadowLastHalfExtent.isFinite() ||
+                halfExtent != shadowLastHalfExtent
         val lightDirChanged =
             !shadowCacheValid ||
                 hasGlesSunShadowLightDirChanged(
@@ -1336,6 +1351,7 @@ internal class GlesEnvironmentPasses(
             hasDynamicSceneMotion = hasDynamicSceneMotion,
             deviceTier = deviceTier,
             sunCascadeReduction = sunCascadeReduction,
+            halfExtentChanged = halfExtentChanged,
         )
         if (!mustRedraw) {
             shadowFramesSinceLastRedraw = elapsedFrames
@@ -1390,6 +1406,7 @@ internal class GlesEnvironmentPasses(
                         boundsCenter = chunk.boundsCenter,
                         boundsHalfExtents = chunk.boundsHalfExtents,
                         lightView = shadowLightView,
+                        halfExtent = halfExtent,
                     )
                 ) {
                     GlesGeometryBuilder.drawMesh(depthProgram, chunk)
@@ -1401,148 +1418,158 @@ internal class GlesEnvironmentPasses(
         val maskedStaticAvailable = maskedDepthProgram != null
         val maskedRiggedAvailable = maskedRiggedDepthProgram != null
 
-        for (item in opaqueItems) {
-            if (!isDrawItemInGlesSunShadowVolume(item, shadowLightView)) continue
-            val selectedId =
-                GlesDrawListPlanner.resolveShadowProgramId(
-                    item = item,
-                    riggedAvailable = riggedAvailable,
-                    maskedStaticAvailable = maskedStaticAvailable,
-                    maskedRiggedAvailable = maskedRiggedAvailable,
-                )
-            val prog =
-                when (selectedId) {
-                    GlesShaderProgramId.SHADOW_RIGGED_MASKED -> maskedRiggedDepthProgram ?: riggedDepthProgram ?: depthProgram
-                    GlesShaderProgramId.SHADOW_RIGGED -> riggedDepthProgram ?: depthProgram
-                    GlesShaderProgramId.SHADOW_DEPTH_MASKED -> maskedDepthProgram ?: depthProgram
-                    else -> depthProgram
-                }
-            val isRigged =
-                selectedId == GlesShaderProgramId.SHADOW_RIGGED ||
-                    selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
-            val isMasked =
-                selectedId == GlesShaderProgramId.SHADOW_DEPTH_MASKED ||
-                    selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
-            if (prog !== activeProg) {
-                prog.use()
-                activeProg = prog
-                lastBoneMatrices = null
-                lastBoneCount = -1
-                sunShadowDrawState.reset()
-                GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
-                if (isMasked) {
-                    val texLoc = prog.uniform("uTex")
-                    if (texLoc >= 0) {
-                        GLES20.glUniform1i(texLoc, 0)
+        val _ = collectGlesSunShadowCasters(
+            opaqueItems = opaqueItems,
+            lightView = shadowLightView,
+            policy = shadowPolicy,
+            outCasters = shadowCastersScratch,
+        )
+        try {
+            for (i in shadowCastersScratch.indices) {
+                val item = shadowCastersScratch[i]
+                val selectedId =
+                    GlesDrawListPlanner.resolveShadowProgramId(
+                        item = item,
+                        riggedAvailable = riggedAvailable,
+                        maskedStaticAvailable = maskedStaticAvailable,
+                        maskedRiggedAvailable = maskedRiggedAvailable,
+                    )
+                val prog =
+                    when (selectedId) {
+                        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> maskedRiggedDepthProgram ?: riggedDepthProgram ?: depthProgram
+                        GlesShaderProgramId.SHADOW_RIGGED -> riggedDepthProgram ?: depthProgram
+                        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> maskedDepthProgram ?: depthProgram
+                        else -> depthProgram
+                    }
+                val isRigged =
+                    selectedId == GlesShaderProgramId.SHADOW_RIGGED ||
+                        selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
+                val isMasked =
+                    selectedId == GlesShaderProgramId.SHADOW_DEPTH_MASKED ||
+                        selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
+                if (prog !== activeProg) {
+                    prog.use()
+                    activeProg = prog
+                    lastBoneMatrices = null
+                    lastBoneCount = -1
+                    sunShadowDrawState.reset()
+                    GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
+                    if (isMasked) {
+                        val texLoc = prog.uniform("uTex")
+                        if (texLoc >= 0) {
+                            GLES20.glUniform1i(texLoc, 0)
+                        }
                     }
                 }
-            }
-            val wantCull = !item.doubleSided
-            if (wantCull != cullEnabled) {
-                if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
-                cullEnabled = wantCull
-            }
-            if (isRigged) {
-                val bones = item.boneMatrices
-                if (bones != null && item.boneCount > 0) {
-                    val count = minOf(item.boneCount, prog.maxBones)
-                    if (prog.usesBoneUbo && uboReady) {
-                        if (bones !== lastBoneMatrices || count != lastBoneCount) {
-                            uniformBuffers.uploadBones(bones, count)
-                            lastBoneMatrices = bones
-                            lastBoneCount = count
+                val wantCull = !item.doubleSided
+                if (wantCull != cullEnabled) {
+                    if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+                    cullEnabled = wantCull
+                }
+                if (isRigged) {
+                    val bones = item.boneMatrices
+                    if (bones != null && item.boneCount > 0) {
+                        val count = minOf(item.boneCount, prog.maxBones)
+                        if (prog.usesBoneUbo && uboReady) {
+                            if (bones !== lastBoneMatrices || count != lastBoneCount) {
+                                uniformBuffers.uploadBones(bones, count)
+                                lastBoneMatrices = bones
+                                lastBoneCount = count
+                            }
+                        } else {
+                            val bonesLoc = if (prog.uBonesLoc >= 0) prog.uBonesLoc else prog.uniform("uBones")
+                            if (sunShadowDrawState.shouldUploadBones(bonesLoc, bones, count)) {
+                                GLES20.glUniformMatrix4fv(bonesLoc, count, false, bones, 0)
+                            }
+                        }
+                    }
+                }
+                if (isMasked) {
+                    val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
+                    if (texId != boundTex) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                        boundTex = texId
+                    }
+                    val uvTransformLoc = prog.uUvTransformLoc
+                    val uvRotLoc = prog.uUvRotLoc
+                    if (item.textureAnim != null) {
+                        evaluateDrawItemUv(item, elapsedSeconds, shadowUvScratch, nowNanos = nowNanos)
+                        val repU = shadowUvScratch[DRAW_UV_REPEAT_U]
+                        val repV = shadowUvScratch[DRAW_UV_REPEAT_V]
+                        val offU = shadowUvScratch[DRAW_UV_OFFSET_U]
+                        val offV = shadowUvScratch[DRAW_UV_OFFSET_V]
+                        if (sunShadowDrawState.shouldUploadUvTransform(uvTransformLoc, repU, repV, offU, offV)) {
+                            GLES20.glUniform4f(uvTransformLoc, repU, repV, offU, offV)
+                        }
+                        val cosR = shadowUvScratch[DRAW_UV_COS_ROT]
+                        val sinR = shadowUvScratch[DRAW_UV_SIN_ROT]
+                        if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, cosR, sinR)) {
+                            GLES20.glUniform2f(uvRotLoc, cosR, sinR)
                         }
                     } else {
-                        val bonesLoc = if (prog.uBonesLoc >= 0) prog.uBonesLoc else prog.uniform("uBones")
-                        if (sunShadowDrawState.shouldUploadBones(bonesLoc, bones, count)) {
-                            GLES20.glUniformMatrix4fv(bonesLoc, count, false, bones, 0)
+                        if (sunShadowDrawState.shouldUploadUvTransform(
+                                uvTransformLoc,
+                                item.repeatU,
+                                item.repeatV,
+                                item.offsetU,
+                                item.offsetV,
+                            )
+                        ) {
+                            GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
+                        }
+                        if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
+                            GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
                         }
                     }
-                }
-            }
-            if (isMasked) {
-                val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
-                if (texId != boundTex) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                    boundTex = texId
-                }
-                val uvTransformLoc = prog.uUvTransformLoc
-                val uvRotLoc = prog.uUvRotLoc
-                if (item.textureAnim != null) {
-                    evaluateDrawItemUv(item, elapsedSeconds, shadowUvScratch)
-                    val repU = shadowUvScratch[DRAW_UV_REPEAT_U]
-                    val repV = shadowUvScratch[DRAW_UV_REPEAT_V]
-                    val offU = shadowUvScratch[DRAW_UV_OFFSET_U]
-                    val offV = shadowUvScratch[DRAW_UV_OFFSET_V]
-                    if (sunShadowDrawState.shouldUploadUvTransform(uvTransformLoc, repU, repV, offU, offV)) {
-                        GLES20.glUniform4f(uvTransformLoc, repU, repV, offU, offV)
-                    }
-                    val cosR = shadowUvScratch[DRAW_UV_COS_ROT]
-                    val sinR = shadowUvScratch[DRAW_UV_SIN_ROT]
-                    if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, cosR, sinR)) {
-                        GLES20.glUniform2f(uvRotLoc, cosR, sinR)
-                    }
-                } else {
-                    if (sunShadowDrawState.shouldUploadUvTransform(
-                            uvTransformLoc,
-                            item.repeatU,
-                            item.repeatV,
-                            item.offsetU,
-                            item.offsetV,
+                    val khrXformLoc = prog.uKhrBaseXformLoc
+                    val khrRotLoc = prog.uKhrBaseRotLoc
+                    val baseKhr = item.baseKhr
+                    val khrOffsetU = baseKhr?.offsetU ?: 0f
+                    val khrOffsetV = baseKhr?.offsetV ?: 0f
+                    val khrScaleU = baseKhr?.scaleU ?: 1f
+                    val khrScaleV = baseKhr?.scaleV ?: 1f
+                    if (sunShadowDrawState.shouldUploadKhrXform(
+                            GlesDrawShadowState.KHR_SLOT_BASE,
+                            khrXformLoc,
+                            khrOffsetU,
+                            khrOffsetV,
+                            khrScaleU,
+                            khrScaleV,
                         )
                     ) {
-                        GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
+                        GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
                     }
-                    if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
-                        GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
+                    val khrRot = baseKhr?.rotation ?: 0f
+                    if (sunShadowDrawState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
+                        if (khrRot != 0f) {
+                            GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
+                        } else {
+                            GLES20.glUniform2f(khrRotLoc, 1f, 0f)
+                        }
                     }
-                }
-                val khrXformLoc = prog.uKhrBaseXformLoc
-                val khrRotLoc = prog.uKhrBaseRotLoc
-                val baseKhr = item.baseKhr
-                val khrOffsetU = baseKhr?.offsetU ?: 0f
-                val khrOffsetV = baseKhr?.offsetV ?: 0f
-                val khrScaleU = baseKhr?.scaleU ?: 1f
-                val khrScaleV = baseKhr?.scaleV ?: 1f
-                if (sunShadowDrawState.shouldUploadKhrXform(
-                        GlesDrawShadowState.KHR_SLOT_BASE,
-                        khrXformLoc,
-                        khrOffsetU,
-                        khrOffsetV,
-                        khrScaleU,
-                        khrScaleV,
-                    )
-                ) {
-                    GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
-                }
-                val khrRot = baseKhr?.rotation ?: 0f
-                if (sunShadowDrawState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
-                    if (khrRot != 0f) {
-                        GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
-                    } else {
-                        GLES20.glUniform2f(khrRotLoc, 1f, 0f)
+                    val texFlipLoc = prog.uTexFlipYLoc
+                    val texFlip = item.textureGlId != 0 && item.textureFlipY
+                    if (sunShadowDrawState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
+                        GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
+                    }
+                    val colorLoc = prog.uColorLoc
+                    if (sunShadowDrawState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
+                        GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
+                    }
+                    val alphaCutoffLoc = prog.uAlphaCutoffLoc
+                    if (sunShadowDrawState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
+                        GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
                     }
                 }
-                val texFlipLoc = prog.uTexFlipYLoc
-                val texFlip = item.textureGlId != 0 && item.textureFlipY
-                if (sunShadowDrawState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
-                    GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
+                val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")
+                if (modelLoc >= 0) {
+                    GLES20.glUniformMatrix4fv(modelLoc, 1, false, item.modelMatrix, 0)
                 }
-                val colorLoc = prog.uColorLoc
-                if (sunShadowDrawState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
-                    GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
-                }
-                val alphaCutoffLoc = prog.uAlphaCutoffLoc
-                if (sunShadowDrawState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
-                    GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
-                }
+                GlesGeometryBuilder.drawMesh(prog, item.mesh)
             }
-            val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")
-            if (modelLoc >= 0) {
-                GLES20.glUniformMatrix4fv(modelLoc, 1, false, item.modelMatrix, 0)
-            }
-            GlesGeometryBuilder.drawMesh(prog, item.mesh)
+        } finally {
+            shadowCastersScratch.clear()
         }
 
         if (boundTex != -1) {
@@ -1565,6 +1592,7 @@ internal class GlesEnvironmentPasses(
         shadowLastLightDirZ = dirZ
         shadowLastStructuralVersion = structuralVersion
         shadowLastSize = shadowSize
+        shadowLastHalfExtent = halfExtent
         shadowLastRenderTerrain = renderTerrain
         shadowFramesSinceLastRedraw = 0
         shadowActiveThisFrame = true
@@ -1689,6 +1717,7 @@ internal class GlesEnvironmentPasses(
         shadowLastLightDirZ = Float.NaN
         shadowLastStructuralVersion = Long.MIN_VALUE
         shadowLastSize = 0
+        shadowLastHalfExtent = Float.NaN
         shadowLastRenderTerrain = false
         shadowFramesSinceLastRedraw = 0
         shadowRedrawnThisFrame = false
@@ -2354,7 +2383,7 @@ internal class GlesEnvironmentPasses(
 
     /** Record all texture UUIDs currently bound to terrain detail and water normal-map samplers. */
     fun collectActiveTextures(out: MutableSet<UUID>) {
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             terrainPbrState.collectActiveTextures(out)
         } else {
             for (i in 0..3) {
@@ -2398,7 +2427,7 @@ internal class GlesEnvironmentPasses(
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             // Context lost: detach handles without issuing glDeleteTextures.
             val _ = terrainPbrUploader.detachArrays()
             terrainPbrUploader.trimStagingPool()
@@ -2437,7 +2466,7 @@ internal class GlesEnvironmentPasses(
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             releaseTerrainPbrArrayTextures()
             terrainPbrUploader.destroy()
             terrainPbrState.clearAll { textures.touch(it) }
@@ -2822,6 +2851,7 @@ internal class GlesHudPass(
         visibleHudIds: List<Long>,
         transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
         elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
         structuralVersion: Long = session.scene.structuralVersion,
         hudStateRevision: Long = 0L,
         materialCompletionVersion: Long = materialFetcher?.completionVersion ?: 0L,
@@ -2873,7 +2903,7 @@ internal class GlesHudPass(
         if (!shouldRun && existingPlan != null) {
             if (program != null) {
                 if (existingPlan.hasTextureAnim) {
-                    GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds)
+                    GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds, nowNanos = nowNanos)
                     textureAnimRefreshCount++
                 }
                 planReuseCount++
@@ -3068,6 +3098,7 @@ internal class GlesHudPass(
                             appearance = app,
                             faceIndex = buf.faceIndex,
                             textureAnim = liveObj.textureAnim,
+                            textureAnimStartNanos = liveObj.textureAnimStartNanos,
                             mediaTextureId = mediaId,
                             pbr = pbr,
                             legacyMaterial = legacyMat,
@@ -3103,6 +3134,7 @@ internal class GlesHudPass(
                 }
             },
             elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
         )
         cachedPlan = plan
         planBuildCount++
@@ -3421,6 +3453,7 @@ internal data class GlesHudFaceCandidate<T>(
     val appearance: FaceAppearance?,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val textureAnimStartNanos: Long = 0L,
     val mediaTextureId: UUID? = null,
     val pbr: ResolvedPbr? = null,
     val legacyMaterial: LegacyMaterial? = null,
@@ -3451,6 +3484,7 @@ internal data class GlesHudDrawCommand<T>(
     val baseAppearance: FaceAppearance? = null,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val textureAnimStartNanos: Long = 0L,
     val emissiveGlTextureId: Int = 0,
     val emissiveFlipY: Boolean = false,
     val emissiveR: Float = 0f,
@@ -3810,6 +3844,7 @@ internal object GlesHudDrawPlanner {
         whiteTextureId: Int,
         resolveTexture: (UUID) -> GlesTexture?,
         elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
     ): GlesHudDrawPlan<T> {
         val opaque = ArrayList<GlesHudDrawCommand<T>>(candidates.size)
         val blended = ArrayList<GlesHudDrawCommand<T>>()
@@ -3820,7 +3855,12 @@ internal object GlesHudDrawPlanner {
             val anim = candidate.textureAnim
             val isAnimated = anim != null && anim.appliesToFace(candidate.faceIndex)
             val app = if (isAnimated) {
-                anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, elapsedSeconds)
+                val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
+                    startNanos = candidate.textureAnimStartNanos,
+                    nowNanos = nowNanos,
+                    fallbackElapsedSeconds = elapsedSeconds,
+                )
+                anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, animTimeSeconds)
             } else {
                 baseApp
             }
@@ -3920,6 +3960,7 @@ internal object GlesHudDrawPlanner {
                 baseAppearance = if (isAnimated) baseApp else null,
                 faceIndex = candidate.faceIndex,
                 textureAnim = if (isAnimated) anim else null,
+                textureAnimStartNanos = if (isAnimated) candidate.textureAnimStartNanos else 0L,
                 emissiveGlTextureId = emissiveTex?.glId ?: whiteTextureId,
                 emissiveFlipY = emissiveTex?.isTopDown == true,
                 emissiveR = emissiveFactor?.getOrElse(0) { 0f } ?: 0f,
@@ -3957,12 +3998,18 @@ internal object GlesHudDrawPlanner {
     fun <T> refreshAnimatedUvs(
         plan: GlesHudDrawPlan<T>,
         elapsedSeconds: Float,
+        nowNanos: Long = 0L,
     ) {
         val animated = plan.animatedCommands
         for (i in animated.indices) {
             val cmd = animated[i]
             val anim = cmd.textureAnim ?: continue
-            val updated = anim.applyTo(cmd.baseAppearance ?: DEFAULT_APPEARANCE, cmd.faceIndex, elapsedSeconds)
+            val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
+                startNanos = cmd.textureAnimStartNanos,
+                nowNanos = nowNanos,
+                fallbackElapsedSeconds = elapsedSeconds,
+            )
+            val updated = anim.applyTo(cmd.baseAppearance ?: DEFAULT_APPEARANCE, cmd.faceIndex, animTimeSeconds)
             cmd.repeatU = updated.repeatU
             cmd.repeatV = updated.repeatV
             cmd.offsetU = updated.offsetU
@@ -4191,9 +4238,135 @@ internal fun handleGlesTerrainDetailTextureDestroy(
 internal fun resolveActiveWeatherDropCount(maxDropCount: Int, capacity: Int): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))
 
 internal const val GLES_SUN_SHADOW_HALF_EXTENT: Float = 48f
+internal const val GLES_SUN_SHADOW_BALANCED_HALF_EXTENT: Float = 36f
+internal const val GLES_SUN_SHADOW_CONSTRAINED_HALF_EXTENT: Float = 32f
+internal const val GLES_SUN_SHADOW_CONSTRAINED_BALANCED_HALF_EXTENT: Float = 24f
+internal const val GLES_SUN_SHADOW_MAX_CASTERS_FULL: Int = 256
+internal const val GLES_SUN_SHADOW_MAX_CASTERS_BALANCED: Int = 128
+internal const val GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED: Int = 96
+internal const val GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED_BALANCED: Int = 64
 internal const val GLES_SUN_SHADOW_LIGHT_DIST: Float = 96f
 internal const val GLES_SUN_SHADOW_NEAR: Float = 2f
 internal const val GLES_SUN_SHADOW_FAR: Float = GLES_SUN_SHADOW_LIGHT_DIST * 2.5f
+
+/**
+ * Resolved OpenGL ES 3.0 directional sun shadow-map bounds, tiny-prop rejection thresholds, and
+ * nearest-first caster draw cap for a given [DeviceTier] and governor [sunCascadeReduction].
+ */
+internal data class GlesSunShadowCasterPolicy(
+    val halfExtent: Float,
+    val tinyObjectRadiusMeters: Float,
+    val tinyObjectMaxDistanceMeters: Float,
+    val maxCasters: Int,
+)
+
+/**
+ * Pure-Kotlin helper resolving OpenGL ES 3.0 sun shadow half-extent, tiny-object cutoffs, and
+ * maximum caster draw count from [deviceTier] and [sunCascadeReduction].
+ */
+internal fun resolveGlesSunShadowCasterPolicy(
+    deviceTier: DeviceTier,
+    sunCascadeReduction: Int = 0,
+): GlesSunShadowCasterPolicy = when {
+    deviceTier == DeviceTier.CONSTRAINED && sunCascadeReduction >= 1 -> GlesSunShadowCasterPolicy(
+        halfExtent = GLES_SUN_SHADOW_CONSTRAINED_BALANCED_HALF_EXTENT,
+        tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
+        tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
+        maxCasters = GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED_BALANCED,
+    )
+
+    deviceTier == DeviceTier.CONSTRAINED -> GlesSunShadowCasterPolicy(
+        halfExtent = GLES_SUN_SHADOW_CONSTRAINED_HALF_EXTENT,
+        tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
+        tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
+        maxCasters = GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED,
+    )
+
+    sunCascadeReduction >= 1 -> GlesSunShadowCasterPolicy(
+        halfExtent = GLES_SUN_SHADOW_BALANCED_HALF_EXTENT,
+        tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_RADIUS,
+        tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
+        maxCasters = GLES_SUN_SHADOW_MAX_CASTERS_BALANCED,
+    )
+
+    else -> GlesSunShadowCasterPolicy(
+        halfExtent = GLES_SUN_SHADOW_HALF_EXTENT,
+        tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_RADIUS,
+        tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_MAX_DISTANCE,
+        maxCasters = GLES_SUN_SHADOW_MAX_CASTERS_FULL,
+    )
+}
+
+private val GLES_SHADOW_CASTER_DISTANCE_COMPARATOR = Comparator<GlesDrawItem<*>> { a, b ->
+    val da = if (a.distSq.isFinite()) a.distSq else Float.POSITIVE_INFINITY
+    val db = if (b.distSq.isFinite()) b.distSq else Float.POSITIVE_INFINITY
+    da.compareTo(db)
+}
+
+/**
+ * Pure-Kotlin eligibility test for a single opaque [GlesDrawItem] in the GLES 3.0 sun shadow pass.
+ *
+ * Rejects faces below [WorldRenderOptimization.SHADOW_MIN_OPAQUE_ALPHA], distant tiny static props
+ * (preserving rigged casters and items with unknown/non-finite [GlesDrawItem.worldBoundingRadius]),
+ * and items outside the tier-scaled shadow orthographic volume.
+ */
+internal fun <T> isDrawItemEligibleGlesSunShadowCaster(
+    item: GlesDrawItem<T>,
+    lightView: FloatArray,
+    policy: GlesSunShadowCasterPolicy,
+    near: Float = GLES_SUN_SHADOW_NEAR,
+    far: Float = GLES_SUN_SHADOW_FAR,
+): Boolean {
+    if (item.colorA.isFinite() && item.colorA < WorldRenderOptimization.SHADOW_MIN_OPAQUE_ALPHA) {
+        return false
+    }
+    val radius = item.worldBoundingRadius
+    if (!item.isRigged && radius.isFinite() && radius >= 0f && radius < policy.tinyObjectRadiusMeters) {
+        val maxTinyDistSq = policy.tinyObjectMaxDistanceMeters * policy.tinyObjectMaxDistanceMeters
+        if (item.distSq.isFinite() && item.distSq > maxTinyDistSq) {
+            return false
+        }
+    }
+    return isDrawItemInGlesSunShadowVolume(
+        item = item,
+        lightView = lightView,
+        halfExtent = policy.halfExtent,
+        near = near,
+        far = far,
+    )
+}
+
+/**
+ * Pure-Kotlin caster filter and nearest-first cap for the GLES 3.0 sun shadow pass.
+ *
+ * Populates [outCasters] with eligible items from [opaqueItems]. When eligible casters exceed
+ * [GlesSunShadowCasterPolicy.maxCasters], sorts by [GlesDrawItem.distSq] ascending and retains
+ * only the nearest items so shader-sorted opaque lists never drop nearby casters.
+ */
+internal fun <T> collectGlesSunShadowCasters(
+    opaqueItems: List<GlesDrawItem<T>>,
+    lightView: FloatArray,
+    policy: GlesSunShadowCasterPolicy,
+    outCasters: MutableList<GlesDrawItem<T>>,
+    near: Float = GLES_SUN_SHADOW_NEAR,
+    far: Float = GLES_SUN_SHADOW_FAR,
+): Int {
+    outCasters.clear()
+    if (policy.maxCasters <= 0) return 0
+    for (i in opaqueItems.indices) {
+        val item = opaqueItems[i]
+        if (isDrawItemEligibleGlesSunShadowCaster(item, lightView, policy, near = near, far = far)) {
+            outCasters += item
+        }
+    }
+    if (outCasters.size > policy.maxCasters) {
+        outCasters.sortWith(GLES_SHADOW_CASTER_DISTANCE_COMPARATOR)
+        while (outCasters.size > policy.maxCasters) {
+            val _ = outCasters.removeAt(outCasters.lastIndex)
+        }
+    }
+    return outCasters.size
+}
 
 /**
  * Conservative bounding-radius padding (meters) added to rigged avatars, rigged attachments,
@@ -4556,9 +4729,10 @@ internal fun shouldRedrawGlesSunShadowMap(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     sunCascadeReduction: Int = 0,
     maxStaleFrames: Int = GLES_SUN_SHADOW_MAX_STALE_FRAMES,
+    halfExtentChanged: Boolean = false,
 ): Boolean {
     if (!hasValidCachedShadow || targetReallocated) return true
-    if (structuralVersionChanged || terrainVisibilityChanged || shadowSizeChanged) return true
+    if (structuralVersionChanged || terrainVisibilityChanged || shadowSizeChanged || halfExtentChanged) return true
     if (lightDirChanged || snappedOriginChanged) return true
     if (hasDynamicSceneMotion) {
         val cadence = resolveGlesSunShadowMotionCadence(

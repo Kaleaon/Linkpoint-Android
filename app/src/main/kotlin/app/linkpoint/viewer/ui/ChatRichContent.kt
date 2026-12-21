@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +82,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -1124,7 +1125,7 @@ internal fun GroupRosterPanel(
                             },
                             modifier = Modifier.testTag("group_roster_row_${p.id}"),
                         )
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
                 }
             }
@@ -1321,7 +1322,7 @@ internal fun ImComposeResidentSheet(
                                 },
                             )
                         }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
                 }
             }

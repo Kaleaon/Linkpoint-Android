@@ -63,11 +63,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ChatScreenChromeAndDictationRobolectricTest {
 
     @get:Rule
@@ -510,7 +508,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val _ = peopleBtn.assertHeightIsAtLeast(48.dp)
         val _ = peopleBtn.performClick()
         composeRule.waitForIdle()
-        assertEquals("PEOPLE", host.activeAppTab.value)
+        assertEquals("PEOPLE", host.pendingTabNavigation.value?.second)
 
         // Switch to empty GroupsChat and verify Search CTA navigates to SEARCH.
         composeRule.runOnUiThread {
@@ -523,7 +521,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val _ = searchBtn.assertHeightIsAtLeast(48.dp)
         val _ = searchBtn.performClick()
         composeRule.waitForIdle()
-        assertEquals("SEARCH", host.activeAppTab.value)
+        assertEquals("SEARCH", host.pendingTabNavigation.value?.second)
     }
 
     @Test

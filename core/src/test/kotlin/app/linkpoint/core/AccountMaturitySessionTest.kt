@@ -35,7 +35,7 @@ class AccountMaturitySessionTest {
         put("circuit_code", 101)
         put("sim_ip", "127.0.0.1")
         put("sim_port", 9000)
-        put("seed_capability", "http://sim.test/seed")
+        put("seed_capability", "https://sim.test/seed")
         put("first_name", "Test")
         put("last_name", "Resident")
         put("region_x", 256000)
@@ -55,7 +55,7 @@ class AccountMaturitySessionTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Maturity",
         lastName = "Tester",
         regionX = 256000,
@@ -111,17 +111,17 @@ class AccountMaturitySessionTest {
                 val text = body.toString(Charsets.UTF_8)
                 postedCalls += Triple(url, contentType, text)
                 return when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "UpdateAgentInformation" to "http://sim.test/update_agent_info",
-                                "AgentPreferences" to "http://sim.test/agent_prefs",
+                                "UpdateAgentInformation" to "https://sim.test/update_agent_info",
+                                "AgentPreferences" to "https://sim.test/agent_prefs",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/update_agent_info" -> HttpResponse(
+                    "https://sim.test/update_agent_info" -> HttpResponse(
                         200,
                         Llsd.toXml(mapOf("access_prefs" to mapOf("max" to "A"))).toByteArray(),
                     )
@@ -157,7 +157,7 @@ class AccountMaturitySessionTest {
             assertFalse(session.accountMaturity.value.canRaise)
             assertNull(session.accountMaturity.value.lastError)
 
-            val call = postedCalls.lastOrNull { it.first == "http://sim.test/update_agent_info" }
+            val call = postedCalls.lastOrNull { it.first == "https://sim.test/update_agent_info" }
             assertNotNull("Expected POST to UpdateAgentInformation", call)
             assertEquals("application/llsd+xml", call!!.second)
             val parsed = Llsd.parseXml(call.third).asLlsdMap()
@@ -189,12 +189,12 @@ class AccountMaturitySessionTest {
             ): HttpResponse {
                 postedUrls += url
                 return when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("AgentPreferences" to "http://sim.test/agent_prefs")).toByteArray(),
+                        Llsd.toXml(mapOf("AgentPreferences" to "https://sim.test/agent_prefs")).toByteArray(),
                     )
 
-                    "http://sim.test/agent_prefs" -> if (failAgentPrefs) {
+                    "https://sim.test/agent_prefs" -> if (failAgentPrefs) {
                         HttpResponse(503, ByteArray(0))
                     } else {
                         HttpResponse(
@@ -228,7 +228,7 @@ class AccountMaturitySessionTest {
             assertEquals(MaturityRating.GENERAL, session.accountMaturity.value.current)
             assertFalse(
                 "Must not POST when requested rating exceeds agent_access_max",
-                postedUrls.any { it == "http://sim.test/agent_prefs" },
+                postedUrls.any { it == "https://sim.test/agent_prefs" },
             )
 
             // Succeeds via AgentPreferences fallback.
@@ -260,8 +260,8 @@ class AccountMaturitySessionTest {
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ): HttpResponse = if (url == "http://sim.test/seed") {
-                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://sim.test/eq")).toByteArray())
+            ): HttpResponse = if (url == "https://sim.test/seed") {
+                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://sim.test/eq")).toByteArray())
             } else {
                 HttpResponse(200, ByteArray(0))
             }

@@ -188,6 +188,7 @@ data class GlesDrawItem<T>(
     /** Normalized legacy EnvIntensity in [0f, 1f]. */
     val envIntensity: Float = 0f,
     val textureAnim: TextureAnimParams? = null,
+    val textureAnimStartNanos: Long = 0L,
     val faceIndex: Int = -1,
     val baseRotation: Float = 0f,
     /** World-space bounding sphere radius in meters (`POSITIVE_INFINITY` = bounds unknown). */
@@ -238,12 +239,18 @@ internal fun <T> evaluateDrawItemUv(
     item: GlesDrawItem<T>,
     elapsedSeconds: Float,
     outUv: FloatArray,
+    nowNanos: Long = 0L,
 ) {
     require(outUv.size >= DRAW_UV_SCRATCH_SIZE) {
         "outUv array must have length >= $DRAW_UV_SCRATCH_SIZE, got ${outUv.size}"
     }
     val anim = item.textureAnim
     if (anim != null) {
+        val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
+            startNanos = item.textureAnimStartNanos,
+            nowNanos = nowNanos,
+            fallbackElapsedSeconds = elapsedSeconds,
+        )
         anim.evaluateUv(
             baseRepeatU = item.repeatU,
             baseRepeatV = item.repeatV,
@@ -251,7 +258,7 @@ internal fun <T> evaluateDrawItemUv(
             baseOffsetV = item.offsetV,
             baseRotation = item.baseRotation,
             faceIndex = item.faceIndex,
-            timeSeconds = elapsedSeconds,
+            timeSeconds = animTimeSeconds,
             out = outUv,
         )
         val rot = outUv[TextureAnimParams.UV_ROTATION]

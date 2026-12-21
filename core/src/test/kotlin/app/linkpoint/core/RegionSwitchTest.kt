@@ -57,12 +57,12 @@ class RegionSwitchTest {
 
         fun queue(sim: String): ScriptedEventQueue = queues.queue(sim)
 
-        fun seed(sim: String) = "http://caps.test/$sim/seed"
+        fun seed(sim: String) = "https://caps.test/$sim/seed"
 
-        fun eq(sim: String) = "http://caps.test/$sim/eq"
+        fun eq(sim: String) = "https://caps.test/$sim/eq"
 
         fun http() = FakeHttp { url, _ ->
-            val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+            val sim = url.removePrefix("https://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> {
                     HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(sim))).toByteArray())
@@ -1699,14 +1699,14 @@ class RegionSwitchTest {
                 // Single-use seed_capability endpoint: returns 200 once and HTTP 404 on any re-POST,
                 // matching Second Life's real single-use seed capability behavior.
                 val singleUseHttp = FakeHttp { url, _ ->
-                    val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+                    val sim = url.removePrefix("https://caps.test/").substringBefore('/')
                     when {
                         url.endsWith("/seed") -> {
                             val count = seedPostCounts
                                 .computeIfAbsent(url) { java.util.concurrent.atomic.AtomicInteger(0) }
                                 .incrementAndGet()
                             if (count == 1) {
-                                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$sim/eq")).toByteArray())
+                                HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/$sim/eq")).toByteArray())
                             } else {
                                 HttpResponse(404, ByteArray(0))
                             }
@@ -1731,20 +1731,20 @@ class RegionSwitchTest {
                     eventQueueMinHeldPollMs = 0L,
                 )
                 try {
-                    s.connect(login(west, "http://caps.test/west/seed"))
+                    s.connect(login(west, "https://caps.test/west/seed"))
                     val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
                     val _ = s.capabilities.awaitStateValue(what = "west EventQueueGet") {
-                        it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/west/eq" }
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/west/eq" }
                     }
 
-                    val eastSeed = "http://caps.test/east/seed"
+                    val eastSeed = "https://caps.test/east/seed"
                     // Deliver CrossedRegion on BOTH EventQueue and UDP for the same (ip, port, seedCapability).
                     queues.queue("west").add(simEvent("CrossedRegion", "RegionData", east, eastSeed))
                     west.inject(udpCrossedRegionPacket(west.agent, east, eastSeed))
 
                     val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
                     val _ = s.capabilities.awaitStateValue(what = "east EventQueueGet") {
-                        it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/east/eq" }
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/east/eq" }
                     }
                     val eastCircuit = s.currentCircuit
                     val _ = s.scene.awaitObject(5)
@@ -1774,7 +1774,7 @@ class RegionSwitchTest {
                     assertEquals(eastCircuit, s.currentCircuit)
                     assertNotNull("scene objects must not be wiped by duplicate CrossedRegion", s.scene.findByFullId(landmarkPrimId))
                     assertEquals("heightmap must not be wiped by duplicate CrossedRegion", 1, s.heightmap.patchCount)
-                    assertEquals("http://caps.test/east/eq", s.capabilities.value["EventQueueGet"])
+                    assertEquals("https://caps.test/east/eq", s.capabilities.value["EventQueueGet"])
                     assertTrue(
                         "duplicate handoff suppression must be logged to errorRecoveryManager",
                         recovery.telemetryLogs.value.any { it.code == "REGION_HANDOFF_DUPLICATE_SUPPRESSED" },
