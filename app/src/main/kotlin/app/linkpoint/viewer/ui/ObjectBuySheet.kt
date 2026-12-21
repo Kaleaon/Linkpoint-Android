@@ -340,7 +340,7 @@ fun ObjectBuySheet(
 
     ThemedCommerceConfirmationDialog(
         title = LocaleFormatters.isolateBidi(objectTitle),
-        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, LocaleFormatters.isolateBidi(props.saleTypeLabel))}$priceFormatted",
+        subtitle = "${stringResource(R.string.commerce_object_buy_sale_type, LocaleFormatters.isolateBidi(stringResource(formatSaleTypeLabel(props.saleType))))}$priceFormatted",
         onDismissRequest = onDismiss,
         canDismiss = !submitting,
         onDismissBlocked = {
