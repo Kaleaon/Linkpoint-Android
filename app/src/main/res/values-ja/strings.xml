@@ -1322,6 +1322,7 @@
     <string name="outfits_tag_facet_style">スタイル</string>
     <string name="outfits_tag_filter_all">すべてのタグ</string>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
+    <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
     <string name="phototools_action_2d_photo">2Dフォト</string>

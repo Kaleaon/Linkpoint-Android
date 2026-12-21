@@ -1424,6 +1424,7 @@
     <string name="outfits_tag_facet_style">Stile</string>
     <string name="outfits_tag_filter_all">Tutti i tag</string>
     <string name="outfits_update_in_place_fallback_success">Abbigliamento attivo aggiornato</string>
+    <string name="outfits_updating_folder_status">Aggiornamento di %1$s…</string>
     <string name="pay_price_load_failed">La regione non ha fornito opzioni di pagamento per questo oggetto.</string>
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
