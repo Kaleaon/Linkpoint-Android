@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
@@ -79,10 +79,10 @@ fun QuickRoutinesSection(
     modifier: Modifier = Modifier,
     showSectionTitle: Boolean = true,
 ) {
-    val status by host.quickRoutineStatus.collectAsState()
-    val canUndoQuickRoutine by host.canUndoQuickRoutine.collectAsState()
-    val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
-    val allRoutines by host.allRoutines.collectAsState()
+    val status by host.quickRoutineStatus.collectAsStateWithLifecycle()
+    val canUndoQuickRoutine by host.canUndoQuickRoutine.collectAsStateWithLifecycle()
+    val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsStateWithLifecycle()
+    val allRoutines by host.allRoutines.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val running = status as? QuickRoutineStatus.Running
     val isAnyRunning = running != null
