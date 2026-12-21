@@ -5691,7 +5691,7 @@ class WorldRenderer(
             val avatarSkinStartNs = System.nanoTime()
             updateAvatarsEveryFrame(simDt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
-            stepDynamicEffects()
+            stepDynamicEffects(now)
         }
         syncBeacon(now)
         val hudSyncStartNs = System.nanoTime()
@@ -7700,8 +7700,8 @@ class WorldRenderer(
     }
 
     /** Tick live `llSetTextureAnim` UV offsets and `PARAMS_FLEXIBLE` spine bends on drawn prims. */
-    private fun stepDynamicEffects() {
-        hudRenderer.stepTextureAnims(elapsedSeconds, rm)
+    private fun stepDynamicEffects(nowNanos: Long) {
+        hudRenderer.stepTextureAnims(elapsedSeconds, rm, nowNanos = nowNanos)
         if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
         if (flexDrawnIds.isNotEmpty()) {
             val effectsBudget = resolveEffectsBudget()
@@ -7752,6 +7752,7 @@ class WorldRenderer(
                 drawn = drawn,
                 scene = session.scene,
                 elapsedSeconds = elapsedSeconds,
+                nowNanos = nowNanos,
                 frustumCuller = frustumCuller,
                 uvScratch = texAnimUvScratch,
                 defaultAppearance = WHITE_APPEARANCE,
@@ -14961,6 +14962,7 @@ internal object FilamentTextureAnimStepper {
         worldHalfExtentsOf: (D) -> Vec3,
         ensureAppliedUvCacheOf: (D) -> FloatArray,
         applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
+        nowNanos: Long = 0L,
     ): Int {
         require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
             "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
@@ -14987,6 +14989,7 @@ internal object FilamentTextureAnimStepper {
                     worldHalfExtentsOf = worldHalfExtentsOf,
                     ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
                     applyFaceUv = applyFaceUv,
+                    nowNanos = nowNanos,
                 )
             }
         } else {
@@ -15009,6 +15012,7 @@ internal object FilamentTextureAnimStepper {
                     worldHalfExtentsOf = worldHalfExtentsOf,
                     ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
                     applyFaceUv = applyFaceUv,
+                    nowNanos = nowNanos,
                 )
             }
         }
@@ -15031,6 +15035,7 @@ internal object FilamentTextureAnimStepper {
         worldHalfExtentsOf: (D) -> Vec3,
         ensureAppliedUvCacheOf: (D) -> FloatArray,
         applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
+        nowNanos: Long = 0L,
     ): Int {
         val d = getByBoxedKey(drawn, boxedLocalId) ?: return 0
         val o = scene.getByBoxedKey(boxedLocalId) ?: return 0
@@ -15049,6 +15054,11 @@ internal object FilamentTextureAnimStepper {
         }
         val faceCount = faceCountOf(d)
         if (faceCount <= 0) return 0
+        val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
+            startNanos = o.textureAnimStartNanos,
+            nowNanos = nowNanos,
+            fallbackElapsedSeconds = elapsedSeconds,
+        )
         val appliedCache = ensureAppliedUvCacheOf(d)
         var updatedFaces = 0
         for (i in 0 until faceCount) {
@@ -15062,7 +15072,7 @@ internal object FilamentTextureAnimStepper {
                 baseOffsetV = baseApp.offsetV,
                 baseRotation = baseApp.rotation,
                 faceIndex = faceIdx,
-                timeSeconds = elapsedSeconds,
+                timeSeconds = animTimeSeconds,
                 out = uvScratch,
             )
             val repeatU = uvScratch[TextureAnimParams.UV_REPEAT_U]

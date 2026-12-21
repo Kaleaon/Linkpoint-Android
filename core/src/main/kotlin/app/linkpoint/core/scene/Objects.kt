@@ -175,6 +175,8 @@ data class SimObject(
     val hasFlexible: Boolean = false,
     val flexible: FlexibleParams? = null,
     val textureAnim: TextureAnimParams? = null,
+    /** Monotonic `System.nanoTime()` timestamp recorded by [SceneStore] when [textureAnim] was enabled or changed; `0L` when unset. */
+    val textureAnimStartNanos: Long = 0L,
     val isAnimesh: Boolean = false,
     val ownerId: UUID? = null,
     val text: String? = null,

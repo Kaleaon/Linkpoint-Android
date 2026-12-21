@@ -633,10 +633,31 @@ class SceneStore(
         version++
     }
 
+    private fun resolveTextureAnimStartNanos(
+        prev: SimObject?,
+        incoming: SimObject,
+        nowNanos: Long,
+    ): Long {
+        val anim = incoming.textureAnim
+        if (anim == null || !anim.isEnabled) return 0L
+        if (incoming.textureAnimStartNanos != 0L) return incoming.textureAnimStartNanos
+        if (prev != null && prev.textureAnim == anim && prev.textureAnimStartNanos != 0L) {
+            return prev.textureAnimStartNanos
+        }
+        return nowNanos
+    }
+
     /** Insert or replace [obj] directly (used by offline dressing room hydration and tests). */
     fun putObject(obj: SimObject) {
         val now = clockNanos()
-        val stamped = if (obj.motionTimestampNanos == 0L) obj.copy(motionTimestampNanos = now) else obj
+        val existing = objects[obj.localId]
+        val motionTs = if (obj.motionTimestampNanos == 0L) now else obj.motionTimestampNanos
+        val animStartTs = resolveTextureAnimStartNanos(existing, obj, now)
+        val stamped = if (motionTs != obj.motionTimestampNanos || animStartTs != obj.textureAnimStartNanos) {
+            obj.copy(motionTimestampNanos = motionTs, textureAnimStartNanos = animStartTs)
+        } else {
+            obj
+        }
         val prev = objects.put(stamped.localId, stamped)
         recordMotionState(prev, stamped, stamped.motionTimestampNanos)
         onObjectReplaced(prev, stamped)
@@ -1214,14 +1235,22 @@ class SceneStore(
                 is ObjectChange.Full -> {
                     structuralChanged = true
                     val prev = objects[c.obj.localId]
+                    val animStartNanos = resolveTextureAnimStartNanos(prev, c.obj, now)
                     val baseIncoming = if (
                         c.obj.attachItemId == null &&
                         prev?.attachItemId != null &&
                         prev.parentId == c.obj.parentId
                     ) {
-                        c.obj.copy(attachItemId = prev.attachItemId, motionTimestampNanos = now)
+                        c.obj.copy(
+                            attachItemId = prev.attachItemId,
+                            motionTimestampNanos = now,
+                            textureAnimStartNanos = animStartNanos,
+                        )
                     } else {
-                        c.obj.copy(motionTimestampNanos = now)
+                        c.obj.copy(
+                            motionTimestampNanos = now,
+                            textureAnimStartNanos = animStartNanos,
+                        )
                     }
                     val existingAuthState = if (baseIncoming.isAvatar && baseIncoming.fullId != null) {
                         avatarStates[baseIncoming.fullId]?.takeIf { it.authoritativeTexturesReceived }

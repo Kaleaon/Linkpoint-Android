@@ -1218,6 +1218,7 @@ internal class GlesEnvironmentPasses(
         maskedRiggedDepthProgram: GlesProgram? = null,
         whiteTextureId: Int = 0,
         elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
         uniformBuffers: GlesUniformBuffers,
         uboReady: Boolean,
         opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
@@ -1470,7 +1471,7 @@ internal class GlesEnvironmentPasses(
                 val uvTransformLoc = prog.uUvTransformLoc
                 val uvRotLoc = prog.uUvRotLoc
                 if (item.textureAnim != null) {
-                    evaluateDrawItemUv(item, elapsedSeconds, shadowUvScratch)
+                    evaluateDrawItemUv(item, elapsedSeconds, shadowUvScratch, nowNanos = nowNanos)
                     val repU = shadowUvScratch[DRAW_UV_REPEAT_U]
                     val repV = shadowUvScratch[DRAW_UV_REPEAT_V]
                     val offU = shadowUvScratch[DRAW_UV_OFFSET_U]
@@ -2822,6 +2823,7 @@ internal class GlesHudPass(
         visibleHudIds: List<Long>,
         transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
         elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
         structuralVersion: Long = session.scene.structuralVersion,
         hudStateRevision: Long = 0L,
         materialCompletionVersion: Long = materialFetcher?.completionVersion ?: 0L,
@@ -2873,7 +2875,7 @@ internal class GlesHudPass(
         if (!shouldRun && existingPlan != null) {
             if (program != null) {
                 if (existingPlan.hasTextureAnim) {
-                    GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds)
+                    GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds, nowNanos = nowNanos)
                     textureAnimRefreshCount++
                 }
                 planReuseCount++
@@ -3068,6 +3070,7 @@ internal class GlesHudPass(
                             appearance = app,
                             faceIndex = buf.faceIndex,
                             textureAnim = liveObj.textureAnim,
+                            textureAnimStartNanos = liveObj.textureAnimStartNanos,
                             mediaTextureId = mediaId,
                             pbr = pbr,
                             legacyMaterial = legacyMat,
@@ -3103,6 +3106,7 @@ internal class GlesHudPass(
                 }
             },
             elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
         )
         cachedPlan = plan
         planBuildCount++
@@ -3421,6 +3425,7 @@ internal data class GlesHudFaceCandidate<T>(
     val appearance: FaceAppearance?,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val textureAnimStartNanos: Long = 0L,
     val mediaTextureId: UUID? = null,
     val pbr: ResolvedPbr? = null,
     val legacyMaterial: LegacyMaterial? = null,
@@ -3451,6 +3456,7 @@ internal data class GlesHudDrawCommand<T>(
     val baseAppearance: FaceAppearance? = null,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val textureAnimStartNanos: Long = 0L,
     val emissiveGlTextureId: Int = 0,
     val emissiveFlipY: Boolean = false,
     val emissiveR: Float = 0f,
@@ -3810,6 +3816,7 @@ internal object GlesHudDrawPlanner {
         whiteTextureId: Int,
         resolveTexture: (UUID) -> GlesTexture?,
         elapsedSeconds: Float = 0f,
+        nowNanos: Long = 0L,
     ): GlesHudDrawPlan<T> {
         val opaque = ArrayList<GlesHudDrawCommand<T>>(candidates.size)
         val blended = ArrayList<GlesHudDrawCommand<T>>()
@@ -3820,7 +3827,12 @@ internal object GlesHudDrawPlanner {
             val anim = candidate.textureAnim
             val isAnimated = anim != null && anim.appliesToFace(candidate.faceIndex)
             val app = if (isAnimated) {
-                anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, elapsedSeconds)
+                val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
+                    startNanos = candidate.textureAnimStartNanos,
+                    nowNanos = nowNanos,
+                    fallbackElapsedSeconds = elapsedSeconds,
+                )
+                anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, animTimeSeconds)
             } else {
                 baseApp
             }
@@ -3920,6 +3932,7 @@ internal object GlesHudDrawPlanner {
                 baseAppearance = if (isAnimated) baseApp else null,
                 faceIndex = candidate.faceIndex,
                 textureAnim = if (isAnimated) anim else null,
+                textureAnimStartNanos = if (isAnimated) candidate.textureAnimStartNanos else 0L,
                 emissiveGlTextureId = emissiveTex?.glId ?: whiteTextureId,
                 emissiveFlipY = emissiveTex?.isTopDown == true,
                 emissiveR = emissiveFactor?.getOrElse(0) { 0f } ?: 0f,
@@ -3957,12 +3970,18 @@ internal object GlesHudDrawPlanner {
     fun <T> refreshAnimatedUvs(
         plan: GlesHudDrawPlan<T>,
         elapsedSeconds: Float,
+        nowNanos: Long = 0L,
     ) {
         val animated = plan.animatedCommands
         for (i in animated.indices) {
             val cmd = animated[i]
             val anim = cmd.textureAnim ?: continue
-            val updated = anim.applyTo(cmd.baseAppearance ?: DEFAULT_APPEARANCE, cmd.faceIndex, elapsedSeconds)
+            val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
+                startNanos = cmd.textureAnimStartNanos,
+                nowNanos = nowNanos,
+                fallbackElapsedSeconds = elapsedSeconds,
+            )
+            val updated = anim.applyTo(cmd.baseAppearance ?: DEFAULT_APPEARANCE, cmd.faceIndex, animTimeSeconds)
             cmd.repeatU = updated.repeatU
             cmd.repeatV = updated.repeatV
             cmd.offsetU = updated.offsetU

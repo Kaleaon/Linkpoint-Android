@@ -788,6 +788,8 @@ class GlesWorldRenderer(
     @Volatile
     override var freezeFrameEnabled: Boolean = false
     private val freezeFrameClock = FreezeFrameClock()
+    private var lastSimFrameNanos: Long = 0L
+    private var currentAnimNowNanos: Long = 0L
     private val elapsedSeconds: Float
         get() = freezeFrameClock.elapsedSeconds
     private var frames = 0
@@ -1937,6 +1939,9 @@ class GlesWorldRenderer(
             retainedDrawCache.invalidate()
         }
         val simDt = freezeFrameClock.advance(dt, frozen)
+        if (!frozen) {
+            lastSimFrameNanos = nowNanos
+        }
         drainPendingDeviceTier()
         drainPendingTrim()
         drainPendingBudget()
@@ -4016,6 +4021,8 @@ class GlesWorldRenderer(
 
     private fun renderFrame(frameTimeNanos: Long) {
         val lib = shaders ?: return
+        val animNowNanos = if (freezeFrameEnabled && lastSimFrameNanos != 0L) lastSimFrameNanos else frameTimeNanos
+        currentAnimNowNanos = animNowNanos
         val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
         lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
         lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
@@ -4140,6 +4147,7 @@ class GlesWorldRenderer(
             maskedRiggedDepthProgram = shadowPrograms.maskedRiggedDepth,
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
+            nowNanos = animNowNanos,
             uniformBuffers = uniformBuffers,
             uboReady = glContext.isEs3 && uniformBuffers.isReady,
             opaqueItems = buckets.opaque,
@@ -4442,6 +4450,7 @@ class GlesWorldRenderer(
                     visibleHudIds = effectiveVisibleHudIds,
                     transformFor = ::hudTransformFor,
                     elapsedSeconds = elapsedSeconds,
+                    nowNanos = animNowNanos,
                     structuralVersion = session.scene.structuralVersion,
                     hudStateRevision = multiHudState.stateRevision,
                     materialCompletionVersion = matVersion,
@@ -5800,6 +5809,7 @@ class GlesWorldRenderer(
                         specExp = resolvedFaceMat.specExp,
                         envIntensity = resolvedFaceMat.envIntensity,
                         textureAnim = resolveFaceTextureAnim(o.textureAnim, buf.faceIndex),
+                        textureAnimStartNanos = o.textureAnimStartNanos,
                         faceIndex = buf.faceIndex,
                         baseRotation = rot,
                         worldBoundingRadius = shadowRadius,
@@ -6308,7 +6318,7 @@ class GlesWorldRenderer(
             val uvTransformLoc = prog.uUvTransformLoc
             val uvRotLoc = prog.uUvRotLoc
             if (item.textureAnim != null) {
-                evaluateDrawItemUv(item, elapsedSeconds, uvAnimScratch)
+                evaluateDrawItemUv(item, elapsedSeconds, uvAnimScratch, nowNanos = currentAnimNowNanos)
                 val repU = uvAnimScratch[DRAW_UV_REPEAT_U]
                 val repV = uvAnimScratch[DRAW_UV_REPEAT_V]
                 val offU = uvAnimScratch[DRAW_UV_OFFSET_U]
