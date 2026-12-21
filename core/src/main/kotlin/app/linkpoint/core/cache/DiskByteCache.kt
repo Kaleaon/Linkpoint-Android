@@ -2060,6 +2060,9 @@ class AssetCacheManager(
         const val CONTRIBUTOR_BUG_REPORTS: String = "bug_reports"
         const val CONTRIBUTOR_CHAT_LOGS: String = "chat_logs"
         const val CONTRIBUTOR_APPSEARCH_INDEX: String = "appsearch_index"
+        const val CONTRIBUTOR_SNAPSHOT_JOURNAL: String = "snapshot_journal"
+        const val CONTRIBUTOR_LINDEN_LEDGER: String = "linden_ledger"
+        const val CONTRIBUTOR_OFFLINE_OUTBOX: String = "offline_outbox"
         const val CONTRIBUTOR_NOTECARD_DRAFTS: String = "notecard_drafts"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(

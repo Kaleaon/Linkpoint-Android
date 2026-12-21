@@ -7347,7 +7347,9 @@ private fun InventoryClipboardActionSection(
     if (target is InventoryTarget.Item &&
         InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
     ) {
-        val copyClipboardSubtitleRes = if (InventoryClipboardItem.from(target.item).canPasteCopy) {
+        val copyClipboardSubtitleRes = if (
+            InventoryClipboardItem.from(target.item).canPasteCopy || inv.isLibraryItem(target.item)
+        ) {
             R.string.inventory_action_copy_clipboard_subtitle
         } else {
             R.string.inventory_action_copy_clipboard_link_only_subtitle

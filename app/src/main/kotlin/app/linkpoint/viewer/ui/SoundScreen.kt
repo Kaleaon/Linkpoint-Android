@@ -1731,7 +1731,7 @@ private fun buildRingtonePickerIntent(
     }
 }
 
-private fun launchChannelSettingsAsync(
+internal fun launchChannelSettingsAsync(
     scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
     ensureChannelOnIo: () -> Unit,

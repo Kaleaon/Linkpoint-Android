@@ -44,7 +44,6 @@ import java.util.UUID
 import kotlin.math.hypot
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class RadarPolarScopeAndInlineActionsTest {
 
     @get:Rule
@@ -314,7 +313,6 @@ class RadarPolarScopeAndInlineActionsTest {
     }
 
     @Test
-    @Config(qualifiers = "w420dp-h900dp")
     fun avatarSearchFilterChipsEmptyStateAndPolarScopeUnfilteredWorkEndToEnd() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nearFriendId = UUID(0L, 5001L)
@@ -411,7 +409,7 @@ class RadarPolarScopeAndInlineActionsTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h900dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun avatarSortMenuReordersImmediatelyEvenWhenFreezeOrderIsEnabled() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val zedId = UUID(0L, 6001L)
@@ -462,7 +460,7 @@ class RadarPolarScopeAndInlineActionsTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h900dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun objectModeSearchFilterChipsAndSortMenuWorkEndToEnd() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val scriptedId = 801L
