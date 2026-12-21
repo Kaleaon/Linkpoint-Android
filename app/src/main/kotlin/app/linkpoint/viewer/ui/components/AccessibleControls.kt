@@ -2445,6 +2445,7 @@ fun ThemedFlowActionRow(
     horizontalSpacing: Dp = 8.dp,
     verticalSpacing: Dp = 6.dp,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    itemVerticalAlignment: Alignment.Vertical = Alignment.Top,
     fillMaxWidth: Boolean = true,
     content: @Composable FlowRowScope.() -> Unit,
 ) {
@@ -2452,6 +2453,7 @@ fun ThemedFlowActionRow(
         modifier = if (fillMaxWidth) modifier.fillMaxWidth() else modifier,
         horizontalArrangement = horizontalArrangement,
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+        itemVerticalAlignment = itemVerticalAlignment,
         content = content,
     )
 }
