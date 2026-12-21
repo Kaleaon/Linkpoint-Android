@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -53,6 +54,7 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -77,7 +79,6 @@ import org.robolectric.annotation.Config
  * production Kotlin source files.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldHudOverlaysComposeRobolectricTest {
 
     @get:Rule
@@ -1169,5 +1170,94 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_hud_front_101").assertDoesNotExist()
         composeRule.onNodeWithTag("world_hud_front_102").assertDoesNotExist()
+    }
+
+    @Test
+    fun alwaysRunToggleButtonSeparatesOfflineDisabledFromRlvaLockBadgeAndSemantics() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var isConnected by mutableStateOf(false)
+        var rlvaCanAlwaysRun by mutableStateOf(true)
+        var alwaysRun by mutableStateOf(false)
+        var toggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlwaysRunToggleButton(
+                    alwaysRun = alwaysRun,
+                    enabled = isConnected && rlvaCanAlwaysRun,
+                    rlvaLocked = !rlvaCanAlwaysRun,
+                    onToggle = {
+                        toggles++
+                        alwaysRun = !alwaysRun
+                    },
+                )
+            }
+        }
+
+        // Offline + RLVa allowed: disabled, no RLVa lock badge, non-locked semantics, taps ignored.
+        val toggleNode = composeRule.onNodeWithTag("world_always_run_toggle")
+        val _ = toggleNode
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    ctx.getString(R.string.world_always_run_state_off),
+                ),
+            )
+            .assertContentDescriptionContains(ctx.getString(R.string.world_always_run_off_cd))
+        composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertDoesNotExist()
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, toggles)
+
+        // Connected + RLVa allowed: enabled, no lock badge, taps invoke onToggle.
+        composeRule.runOnUiThread { isConnected = true }
+        composeRule.waitForIdle()
+        val _ = toggleNode.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, toggles)
+        assertTrue(alwaysRun)
+        composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertDoesNotExist()
+        val _ = toggleNode
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    ctx.getString(R.string.world_always_run_state_on),
+                ),
+            )
+            .assertContentDescriptionContains(ctx.getString(R.string.world_always_run_on_cd))
+
+        // Connected + RLVa locked: disabled, lock badge displayed, locked semantics.
+        composeRule.runOnUiThread { rlvaCanAlwaysRun = false }
+        composeRule.waitForIdle()
+        val _ = toggleNode
+            .assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    ctx.getString(R.string.world_always_run_state_locked),
+                ),
+            )
+            .assertContentDescriptionContains(ctx.getString(R.string.world_always_run_locked_cd))
+        val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, toggles)
+
+        // Offline + RLVa locked: still shows lock badge and locked semantics while disabled.
+        composeRule.runOnUiThread { isConnected = false }
+        composeRule.waitForIdle()
+        val _ = toggleNode
+            .assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    ctx.getString(R.string.world_always_run_state_locked),
+                ),
+            )
+        val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
     }
 }

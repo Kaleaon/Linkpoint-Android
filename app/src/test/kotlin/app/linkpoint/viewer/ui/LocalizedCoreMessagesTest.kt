@@ -37,7 +37,6 @@ import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -46,7 +45,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -55,7 +53,6 @@ import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class LocalizedCoreMessagesTest {
 
     private val context: Application

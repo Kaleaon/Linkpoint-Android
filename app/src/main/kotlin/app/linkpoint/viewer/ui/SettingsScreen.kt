@@ -671,7 +671,13 @@ internal fun settingsPanelSearchText(
 ): Pair<Map<String, String>, Map<String, String>> {
     val subtitles = mapOf(
         SETTINGS_BRAND_HEADER_KEY to brandSubtitle,
-        SETTINGS_APPEARANCE_PANEL_KEY to "$brandSubtitle Light Dark CRT On Off",
+        SETTINGS_APPEARANCE_PANEL_KEY to listOf(
+            brandSubtitle,
+            stringResource(R.string.settings_appearance_mode_light),
+            stringResource(R.string.settings_appearance_mode_dark),
+            stringResource(R.string.settings_appearance_crt_on),
+            stringResource(R.string.settings_appearance_crt_off),
+        ).joinToString(" "),
         SETTINGS_LANGUAGE_PANEL_KEY to
             stringResource(R.string.settings_language_system_default_summary, ""),
         SETTINGS_DISPLAY_NAME_PANEL_KEY to listOf(

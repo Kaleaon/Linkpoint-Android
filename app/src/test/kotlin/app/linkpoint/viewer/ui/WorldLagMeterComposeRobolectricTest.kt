@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * (`computeTopStartAvailableWidth`), C.17 stale telemetry handling, and >= 48dp touch targets.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class WorldLagMeterComposeRobolectricTest {
 
     @get:Rule
