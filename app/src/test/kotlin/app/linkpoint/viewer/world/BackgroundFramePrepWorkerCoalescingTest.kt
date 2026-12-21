@@ -1,0 +1,739 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+class BackgroundFramePrepWorkerCoalescingTest {
+    private val selfLocalId = 1L
+    private val headMeshId = UUID(10L, 1L)
+    private val mouselookFilter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+
+    private fun buildSceneWithSelfMesh(): SceneStore {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = selfLocalId,
+                fullId = UUID(1L, selfLocalId),
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+                params = PrimParams(),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = UUID(0L, 10L),
+                parentId = selfLocalId,
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.3f, 0.3f, 0.3f),
+                params = PrimParams(),
+                sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                attachmentPoint = 40,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = UUID(2L, 100L),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 136f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 2f),
+            ),
+        )
+        return scene
+    }
+
+    private fun cullerLookingNorth(camPos: Vec3): FrustumCuller = FrustumCuller.fromCamera(
+        CameraPose(camPos, Vec3(camPos.x, camPos.y + 20f, camPos.z), fovYDegrees = 60f),
+        aspect = 1.5f,
+        near = 0.1f,
+        far = 128f,
+    )
+
+    @Test
+    fun `coalesces overlapping schedule calls while busy and publishes latest pose and version`() {
+        val scene = buildSceneWithSelfMesh()
+        val worker = BackgroundFramePrepWorker("test-coalesce-latest")
+        val job1Started = CountDownLatch(1)
+        val releaseJob1 = CountDownLatch(1)
+        val job2Runs = AtomicInteger(0)
+        val job3Runs = AtomicInteger(0)
+
+        val pose1 = Vec3(128f, 120f, 25f)
+        val pose2 = Vec3(128f, 124f, 25f)
+        val pose3 = Vec3(128f, 128f, 25f)
+
+        try {
+            val initialVer = scene.structuralVersion
+            worker.schedule(
+                scene = scene,
+                camPos = pose1,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose1),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                blacklistVersion = 1L,
+                meshDecodeVersion = 1L,
+                isHeadRiggedMesh = {
+                    job1Started.countDown()
+                    val _ = releaseJob1.await(5L, TimeUnit.SECONDS)
+                    false
+                },
+            )
+            assertTrue("Job 1 should start executing", job1Started.await(3L, TimeUnit.SECONDS))
+
+            assertTrue(
+                "In-flight job 1 should be reported as fresh",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = initialVer,
+                    camPos = pose1,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 1L,
+                    meshDecodeVersion = 1L,
+                ),
+            )
+            assertFalse(
+                "Drifted pose 2 must not match in-flight job 1",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = initialVer,
+                    camPos = pose2,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 1L,
+                    meshDecodeVersion = 1L,
+                ),
+            )
+
+            // Queue job 2 while job 1 is running; it should later be overwritten by job 3.
+            worker.schedule(
+                scene = scene,
+                camPos = pose2,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose2),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                blacklistVersion = 1L,
+                meshDecodeVersion = 1L,
+                isHeadRiggedMesh = {
+                    val _ = job2Runs.incrementAndGet()
+                    false
+                },
+            )
+            assertTrue(
+                "Coalesced pending job 2 should report as fresh for pose 2",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = initialVer,
+                    camPos = pose2,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 1L,
+                    meshDecodeVersion = 1L,
+                ),
+            )
+
+            // Stream a new object into the scene and submit job 3 to overwrite job 2 in the single pending slot.
+            val streamedPrimId = 200L
+            scene.putForTest(
+                SimObject(
+                    localId = streamedPrimId,
+                    fullId = UUID(2L, streamedPrimId),
+                    pcode = PCode.PRIM,
+                    position = Vec3(128f, 140f, 25f),
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(2f, 2f, 2f),
+                ),
+            )
+            val updatedVer = scene.structuralVersion
+            assertTrue(updatedVer > initialVer)
+
+            worker.schedule(
+                scene = scene,
+                camPos = pose3,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose3),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                blacklistVersion = 2L,
+                meshDecodeVersion = 3L,
+                isHeadRiggedMesh = {
+                    val _ = job3Runs.incrementAndGet()
+                    false
+                },
+            )
+            assertTrue(
+                "Coalesced pending job 3 should report as fresh for pose 3 and updated versions",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = updatedVer,
+                    camPos = pose3,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 2L,
+                    meshDecodeVersion = 3L,
+                ),
+            )
+            assertFalse(
+                "Overwritten pose 2 should no longer report as fresh",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = initialVer,
+                    camPos = pose2,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 1L,
+                    meshDecodeVersion = 1L,
+                ),
+            )
+
+            releaseJob1.countDown()
+            assertTrue("Worker should drain active and coalesced jobs", worker.awaitIdleForTest(3_000L))
+
+            assertEquals("Intermediate overwritten job 2 must not execute", 0, job2Runs.get())
+            assertTrue("Latest coalesced job 3 must execute", job3Runs.get() > 0)
+
+            assertNull(
+                "Stale pose 1 must miss after coalesced job 3 publishes",
+                worker.consumeIfFresh(
+                    sceneVersion = initialVer,
+                    camPos = pose1,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 1L,
+                    meshDecodeVersion = 1L,
+                ),
+            )
+
+            val consumed =
+                worker.consumeIfFresh(
+                    sceneVersion = updatedVer,
+                    camPos = pose3,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 2L,
+                    meshDecodeVersion = 3L,
+                )
+            assertNotNull("Latest coalesced pose 3 and versions must hit", consumed)
+            assertTrue(
+                "Published snapshot must include the newly streamed prim",
+                consumed!!.candidates.any { it.obj.localId == streamedPrimId },
+            )
+            assertFalse(
+                "hasFreshOrInFlight must return false once snapshot is consumed",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = updatedVer,
+                    camPos = pose3,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 2L,
+                    meshDecodeVersion = 3L,
+                ),
+            )
+        } finally {
+            releaseJob1.countDown()
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `hasFreshOrInFlight detects pose, rotation, and version drift against latest snapshot`() {
+        val scene = buildSceneWithSelfMesh()
+        val worker = BackgroundFramePrepWorker("test-freshness-drift")
+        val camPos = Vec3(128f, 120f, 25f)
+        val forwardNorth = Vec3(0f, 1f, 0f)
+        val filter = RenderDebugFilter()
+        try {
+            val ver = scene.structuralVersion
+            assertFalse(
+                "Empty worker must not report fresh",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    camForward = forwardNorth,
+                ),
+            )
+
+            worker.schedule(
+                scene = scene,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(camPos),
+                filter = filter,
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                blacklistVersion = 4L,
+                camForward = forwardNorth,
+                meshDecodeVersion = 5L,
+                jellyDollStateVersion = 6L,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            // Within position (<= 1.5m) and rotation (~1 deg) tolerance: fresh.
+            assertTrue(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = Vec3(128.5f, 120f, 25f),
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 4L,
+                    camForward = Vec3(0.01745f, 0.99985f, 0f),
+                    meshDecodeVersion = 5L,
+                    jellyDollStateVersion = 6L,
+                ),
+            )
+
+            // Position drift > 1.5m: stale.
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = Vec3(130f, 120f, 25f),
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 4L,
+                    camForward = forwardNorth,
+                    meshDecodeVersion = 5L,
+                    jellyDollStateVersion = 6L,
+                ),
+            )
+
+            // Rotation drift ~10 deg (> ~4.05 deg): stale.
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 4L,
+                    camForward = Vec3(0.1736f, 0.9848f, 0f),
+                    meshDecodeVersion = 5L,
+                    jellyDollStateVersion = 6L,
+                ),
+            )
+
+            // Structural version bump: stale.
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver + 1L,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 4L,
+                    camForward = forwardNorth,
+                    meshDecodeVersion = 5L,
+                    jellyDollStateVersion = 6L,
+                ),
+            )
+
+            // Blacklist version bump: stale.
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 5L,
+                    camForward = forwardNorth,
+                    meshDecodeVersion = 5L,
+                    jellyDollStateVersion = 6L,
+                ),
+            )
+
+            // Mesh decode version bump: stale.
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 4L,
+                    camForward = forwardNorth,
+                    meshDecodeVersion = 6L,
+                    jellyDollStateVersion = 6L,
+                ),
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `invalidate clears latest snapshot, suppresses in-flight publication, and drops pending request`() {
+        val scene = buildSceneWithSelfMesh()
+        val worker = BackgroundFramePrepWorker("test-invalidate-pending")
+        val job1Started = CountDownLatch(1)
+        val releaseJob1 = CountDownLatch(1)
+        val pendingJobRuns = AtomicInteger(0)
+
+        val pose0 = Vec3(128f, 118f, 25f)
+        val pose1 = Vec3(128f, 122f, 25f)
+        val pose2 = Vec3(128f, 126f, 25f)
+
+        try {
+            val ver = scene.structuralVersion
+
+            // 1. Publish a snapshot and verify invalidate() clears it.
+            worker.schedule(
+                scene = scene,
+                camPos = pose0,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose0),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+            assertTrue(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = pose0,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+            worker.invalidate()
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = pose0,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+            assertNull(
+                worker.consumeIfFresh(
+                    sceneVersion = ver,
+                    camPos = pose0,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+
+            // 2. Start job 1 (held on latch) and queue pending job 2, then invalidate().
+            worker.schedule(
+                scene = scene,
+                camPos = pose1,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose1),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                isHeadRiggedMesh = {
+                    job1Started.countDown()
+                    val _ = releaseJob1.await(5L, TimeUnit.SECONDS)
+                    false
+                },
+            )
+            assertTrue(job1Started.await(3L, TimeUnit.SECONDS))
+
+            worker.schedule(
+                scene = scene,
+                camPos = pose2,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose2),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                isHeadRiggedMesh = {
+                    val _ = pendingJobRuns.incrementAndGet()
+                    false
+                },
+            )
+
+            worker.invalidate()
+            assertFalse(
+                "invalidate() must clear pending request freshness immediately",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = pose2,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+
+            releaseJob1.countDown()
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            assertEquals("Pending request cleared by invalidate() must never run", 0, pendingJobRuns.get())
+            assertNull(
+                "In-flight job 1 invalidated before completion must not publish",
+                worker.consumeIfFresh(
+                    sceneVersion = ver,
+                    camPos = pose1,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+            assertNull(
+                "Cleared pending job 2 must not publish",
+                worker.consumeIfFresh(
+                    sceneVersion = ver,
+                    camPos = pose2,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+        } finally {
+            releaseJob1.countDown()
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `shutdown clears coalesced pending request and prevents subsequent publications`() {
+        val scene = buildSceneWithSelfMesh()
+        val worker = BackgroundFramePrepWorker("test-shutdown-pending")
+        val job1Started = CountDownLatch(1)
+        val releaseJob1 = CountDownLatch(1)
+        val pendingJobRuns = AtomicInteger(0)
+        val pose1 = Vec3(128f, 120f, 25f)
+        val pose2 = Vec3(128f, 125f, 25f)
+
+        try {
+            worker.schedule(
+                scene = scene,
+                camPos = pose1,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose1),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                isHeadRiggedMesh = {
+                    job1Started.countDown()
+                    val _ = releaseJob1.await(5L, TimeUnit.SECONDS)
+                    false
+                },
+            )
+            assertTrue(job1Started.await(3L, TimeUnit.SECONDS))
+
+            worker.schedule(
+                scene = scene,
+                camPos = pose2,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose2),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                isHeadRiggedMesh = {
+                    val _ = pendingJobRuns.incrementAndGet()
+                    false
+                },
+            )
+
+            worker.shutdown()
+            releaseJob1.countDown()
+            assertTrue(worker.awaitTerminationForTest(3_000L))
+
+            assertEquals("Pending job cleared by shutdown() must never execute", 0, pendingJobRuns.get())
+            assertFalse(
+                worker.hasFreshOrInFlight(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = pose2,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+            assertNull(
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = pose1,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                ),
+            )
+        } finally {
+            releaseJob1.countDown()
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `coalesced pending cull yields executor queue fairness to predictive preload`() {
+        val scene = buildSceneWithSelfMesh()
+        val preloadTex = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = UUID(3L, 300L),
+                pcode = PCode.PRIM,
+                position = Vec3(138f, 118f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 2f),
+                textures =
+                TextureEntry(
+                    default = FaceAppearance(preloadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+            ),
+        )
+        val worker = BackgroundFramePrepWorker("test-preload-fairness")
+        val job1Started = CountDownLatch(1)
+        val releaseJob1 = CountDownLatch(1)
+        val events = Collections.synchronizedList(ArrayList<String>())
+        val pose1 = Vec3(128f, 120f, 25f)
+        val pose2 = Vec3(128f, 126f, 25f)
+        val preloader = PredictiveTexturePreloader()
+
+        try {
+            worker.schedule(
+                scene = scene,
+                camPos = pose1,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose1),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                isHeadRiggedMesh = {
+                    val _ = events.add("cull-1")
+                    job1Started.countDown()
+                    val _ = releaseJob1.await(5L, TimeUnit.SECONDS)
+                    false
+                },
+            )
+            assertTrue(job1Started.await(3L, TimeUnit.SECONDS))
+
+            // Enqueue predictive preload while cull-1 is running, plus coalesce cull-2.
+            val preloadScheduled =
+                worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = CameraPose(pose1, Vec3(pose1.x, pose1.y + 20f, pose1.z), fovYDegrees = 60f),
+                    aspect = 1.5f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 128f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 1_000L,
+                    requestMip = { _, _ ->
+                        val _ = events.add("preload")
+                        true
+                    },
+                )
+            assertTrue("Predictive preload must be accepted while culling is running", preloadScheduled)
+
+            worker.schedule(
+                scene = scene,
+                camPos = pose2,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(pose2),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                isHeadRiggedMesh = {
+                    val _ = events.add("cull-2")
+                    false
+                },
+            )
+
+            releaseJob1.countDown()
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            val preloadIdx = events.indexOf("preload")
+            val cull2Idx = events.indexOf("cull-2")
+            assertTrue("Preload must have executed: $events", preloadIdx >= 0)
+            assertTrue("Coalesced cull-2 must have executed: $events", cull2Idx >= 0)
+            assertTrue("Preload must not be starved behind coalesced cull-2: $events", preloadIdx < cull2Idx)
+        } finally {
+            releaseJob1.countDown()
+            worker.shutdown()
+        }
+    }
+}
