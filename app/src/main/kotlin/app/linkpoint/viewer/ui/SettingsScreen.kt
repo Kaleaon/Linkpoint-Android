@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +38,6 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
@@ -61,7 +58,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
@@ -768,125 +764,6 @@ internal fun maturityRatingLabelResId(rating: app.linkpoint.core.model.MaturityR
 }
 
 @Composable
-private fun SettingsSearchAndCategoryHeader(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    selectedCategory: SettingsPanelCategory?,
-    onSelectCategory: (SettingsPanelCategory?) -> Unit,
-) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 4.dp)
-            .testTag("settings_search_and_category_header"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = densityTokens.screenPadding),
-        ) {
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.settings_search_placeholder),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = onClearSearch,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.settings_search_clear_cd),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_search_input"),
-            )
-        }
-        SettingsCategoryPillBar(
-            selectedCategory = selectedCategory,
-            onSelectCategory = onSelectCategory,
-        )
-    }
-}
-
-@Composable
-private fun SettingsCategoryPillBar(
-    selectedCategory: SettingsPanelCategory?,
-    onSelectCategory: (SettingsPanelCategory?) -> Unit,
-) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .testTag("settings_category_pill_bar"),
-        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item(key = "all") {
-            ThemedChip(
-                selected = selectedCategory == null,
-                onClick = { onSelectCategory(null) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.enum_controls_section_filter_all),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(settingsCategoryPillTag(null)),
-            )
-        }
-        items(
-            items = SettingsPanelCategory.entries,
-            key = { it.name },
-        ) { category ->
-            ThemedChip(
-                selected = selectedCategory == category,
-                onClick = { onSelectCategory(category) },
-                label = {
-                    Text(
-                        text = stringResource(category.titleRes),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(settingsCategoryPillTag(category)),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun SettingsScreen(
     host: ViewerHost,
     onOpenControls: () -> Unit = {},
@@ -1190,8 +1067,7 @@ internal fun SettingsScreen(
                         manualExpandedOverrides = emptyMap()
                         val expectedCount = categoryDescriptors.size
                         settingsScrollScope.launch {
-                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
-                                .first { it >= expectedCount }
+                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }.first { it >= expectedCount }
                             settingsListState.scrollToItem(0)
                         }
                     },

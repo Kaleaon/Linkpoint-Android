@@ -6,19 +6,25 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -57,6 +64,9 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
@@ -219,7 +229,6 @@ fun SettingsAccentBadge(
  * Themed hero banner at the top of [SettingsScreen], reflecting the active Layout Pack chrome,
  * Colour Pack swatches, and Palette Preset Group identity.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsHeroBanner(
     host: ViewerHost,
@@ -440,6 +449,125 @@ fun PresetGroupHeaderStrip(
                 contentDescription = null,
                 tint = groupAccent,
                 modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SettingsSearchAndCategoryHeader(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    selectedCategory: SettingsPanelCategory?,
+    onSelectCategory: (SettingsPanelCategory?) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = densityTokens.screenPadding)
+            .testTag("settings_search_and_category_header"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = densityTokens.screenPadding),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.settings_search_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = onClearSearch,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("settings_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.settings_search_clear_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_search_input"),
+            )
+        }
+        SettingsCategoryPillBar(
+            selectedCategory = selectedCategory,
+            onSelectCategory = onSelectCategory,
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryPillBar(
+    selectedCategory: SettingsPanelCategory?,
+    onSelectCategory: (SettingsPanelCategory?) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .testTag("settings_category_pill_bar"),
+        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = settingsCategoryPillTag(null)) {
+            ThemedChip(
+                selected = selectedCategory == null,
+                onClick = { onSelectCategory(null) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.enum_controls_section_filter_all),
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(settingsCategoryPillTag(null)),
+            )
+        }
+        items(
+            items = SettingsPanelCategory.entries,
+            key = { settingsCategoryPillTag(it) },
+        ) { category ->
+            ThemedChip(
+                selected = selectedCategory == category,
+                onClick = { onSelectCategory(category) },
+                label = {
+                    Text(
+                        text = stringResource(category.titleRes),
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(settingsCategoryPillTag(category)),
             )
         }
     }
