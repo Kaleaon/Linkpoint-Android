@@ -614,8 +614,12 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">접힘</string>
     <string name="world_action_accordion_expanded">펼쳐짐</string>
-    <string name="world_action_arc_label">ARC %1$d · 첨부 %2$d개</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · 첨부 %2$d개 (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="other">ARC %1$d · 첨부 %2$d개</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="other">ARC %1$d · 첨부 %2$d개 (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_build_chip">빌드</string>

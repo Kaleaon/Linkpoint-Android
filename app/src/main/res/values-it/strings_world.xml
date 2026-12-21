@@ -638,8 +638,16 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Compresso</string>
     <string name="world_action_accordion_expanded">Espanso</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d allegati</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d allegati (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d allegato</item>
+        <item quantity="many">ARC %1$d · %2$d allegati</item>
+        <item quantity="other">ARC %1$d · %2$d allegati</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d allegato (JellyDoll)</item>
+        <item quantity="many">ARC %1$d · %2$d allegati (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d allegati (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Indossamento bloccato da RLVa</string>
     <string name="world_action_attached_object">Indossato %1$s</string>
     <string name="world_action_build_chip">Costruisci</string>
