@@ -75,6 +75,7 @@ CI_HELPERS_RE = re.compile(
     r"|tools/opensim/"
     r"|\.github/"
     r"|\.githooks/"
+    r"|gradle/verification-metadata\.xml$"
     r")"
 )
 
@@ -252,6 +253,9 @@ BENCHMARKS_RE = re.compile(
     r"tools/ci/benchmark_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|\.github/workflows/benchmark-baseline-refresh\.yml$"
+    r"|\.github/workflows/macrobenchmark-baseline-refresh\.yml$"
+    r"|\.github/workflows/baseline-profile-refresh\.yml$"
+    r"|\.github/workflows/pss-soak-baseline-refresh\.yml$"
     r")"
 )
 

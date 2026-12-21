@@ -569,6 +569,7 @@
         <item quantity="other">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</item>
     </plurals>
     <string name="unpack_not_connected">Нет подключения к региону.</string>
+    <string name="unpack_not_owner">У вас нет разрешения распаковывать \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">До тайм-аута подтверждено только %1$d из %2$d объекта в «%3$s». Объект остался в мире.</item>
         <item quantity="few">До тайм-аута подтверждено только %1$d из %2$d объектов в «%3$s». Объект остался в мире.</item>
@@ -2713,6 +2714,7 @@
     <string name="world_phototools_quality_ssao_label">Фоновое затенение (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Усиливает отражения на снимках (требуется динамический Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Экранные отражения (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA и SSR приостановлены при активной тепловой защите.</string>
     <string name="world_phototools_reset_cam">Сбросить камеру</string>
     <string name="world_phototools_reset_look">Сбросить образ</string>
     <string name="world_phototools_saturation_label">Насыщенность</string>
