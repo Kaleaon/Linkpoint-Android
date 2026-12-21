@@ -1173,7 +1173,6 @@ class TextureFetcher(
         }
         val key = UsageCacheKey(id, usage)
         val value = fullCache[key]?.completedValueOrNull() ?: return null
-        telemetry.recordRamHit()
         synchronized(decodedLock) { val _ = fullDecodedLru[key] }
         return value
     }
@@ -1311,7 +1310,6 @@ class TextureFetcher(
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val key = UsageCacheKey(id, usage)
         val value = mipCache[key]?.completedValueOrNull() ?: return null
-        telemetry.recordRamHit()
         synchronized(decodedLock) { val _ = mipDecodedLru[key] }
         return value
     }

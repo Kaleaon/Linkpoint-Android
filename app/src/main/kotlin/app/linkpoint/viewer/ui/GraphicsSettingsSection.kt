@@ -79,6 +79,7 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
@@ -243,6 +244,7 @@ internal fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
     GraphicsCapabilityBadgeKey.ES_3_0_PLUS -> "ES 3.0+"
     GraphicsCapabilityBadgeKey.FILAMENT_ONLY -> stringResource(R.string.settings_graphics_badge_filament_only)
     GraphicsCapabilityBadgeKey.BATTERY_SAVER -> stringResource(R.string.settings_graphics_badge_battery_saver)
+    GraphicsCapabilityBadgeKey.THERMAL_THROTTLING -> stringResource(R.string.settings_graphics_badge_thermal_limit)
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(R.string.settings_graphics_badge_constrained_tier)
     GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2 -> stringResource(R.string.settings_graphics_badge_vulkan_below_1_2)
 }
@@ -353,12 +355,24 @@ internal fun GraphicsSettingsPanel(
 
     val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
     val backendLabels = rememberRenderBackendLabels()
-    val controlCap = remember(renderBackendStatus, deviceTier, batterySaver, backendLabels) {
+    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaver,
+        telemetry = displayTelemetry,
+    )
+    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val controlCap = remember(
+        renderBackendStatus,
+        deviceTier,
+        effectiveBatterySaver,
+        thermalProtectionActive,
+        backendLabels,
+    ) {
         resolveGraphicsControlCapabilities(
             status = renderBackendStatus,
             deviceTier = deviceTier,
-            batterySaverEnabled = batterySaver,
+            batterySaverEnabled = effectiveBatterySaver,
             labels = backendLabels,
+            thermalProtectionActive = thermalProtectionActive,
         )
     }
     val backendCap = controlCap.backend
@@ -394,6 +408,7 @@ internal fun GraphicsSettingsPanel(
         predictivePreloading,
         auroraSettings.godRaysEnabled,
         auroraSettings.skyAuroraEnabled,
+        pbrMaterialsEnabled,
     ) {
         GraphicsQualitySnapshot(
             drawDistanceMeters = drawDistanceMeters,
@@ -417,6 +432,7 @@ internal fun GraphicsSettingsPanel(
             predictiveTexturePreloading = predictivePreloading,
             auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
             auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
+            pbrMaterialsEnabled = pbrMaterialsEnabled,
         )
     }
 
@@ -434,7 +450,7 @@ internal fun GraphicsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, presetGroup, cs, lp)
     val performHaptic = app.linkpoint.viewer.ui.components.rememberHapticPerformer()
 
-    val batterySuffix = if (batterySaver) stringResource(R.string.settings_graphics_battery_saver_suffix) else ""
+    val batterySuffix = if (effectiveBatterySaver) stringResource(R.string.settings_graphics_battery_saver_suffix) else ""
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_graphics_panel_title),
@@ -842,27 +858,11 @@ internal fun GraphicsSettingsPanel(
                     ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_dynamic_res_scaling),
-                    summary = when (controlCap.dynamicResolutionSummaryKey(dynamicResolution)) {
-                        DynamicResolutionSummaryKey.UNSUPPORTED_ES2 -> backendCap.dynamicResolutionUnsupportedSummary
-
-                        DynamicResolutionSummaryKey.BATTERY_SAVER -> stringResource(
-                            R.string.settings_graphics_dynamic_res_summary_battery_saver,
-                        )
-
-                        DynamicResolutionSummaryKey.CONSTRAINED_TIER -> stringResource(
-                            R.string.settings_graphics_dynamic_res_summary_constrained,
-                            controlCap.dynamicResolutionMinScalePercent,
-                            controlCap.dynamicResolutionMaxScalePercent,
-                        )
-
-                        DynamicResolutionSummaryKey.ENABLED -> stringResource(
-                            R.string.settings_graphics_dynamic_res_summary_on,
-                        )
-
-                        DynamicResolutionSummaryKey.DISABLED -> stringResource(
-                            R.string.settings_graphics_dynamic_res_summary_off,
-                        )
-                    },
+                    summary = dynamicResolutionSummaryText(
+                        summaryKey = controlCap.dynamicResolutionSummaryKey(dynamicResolution),
+                        backendCap = backendCap,
+                        controlCap = controlCap,
+                    ),
                     checked = controlCap.effectiveDynamicResolutionChecked(dynamicResolution),
                     enabled = backendCap.dynamicResolutionEnabled && controlCap.dynamicResolutionEnabled,
                     onCheckedChange = { host.setDynamicResolutionEnabled(it) },
@@ -989,14 +989,7 @@ internal fun GraphicsSettingsPanel(
                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_glow_bloom),
-                    summary = stringResource(
-                        when (controlCap.glowBloomSummaryKey(glowOn)) {
-                            GlowBloomSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_glow_summary_battery_saver
-                            GlowBloomSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_glow_summary_constrained
-                            GlowBloomSummaryKey.ENABLED -> R.string.settings_graphics_glow_summary_on
-                            GlowBloomSummaryKey.DISABLED -> R.string.settings_graphics_glow_summary_off
-                        },
-                    ),
+                    summary = stringResource(glowBloomSummaryRes(controlCap.glowBloomSummaryKey(glowOn))),
                     checked = controlCap.effectiveGlowBloomChecked(glowOn),
                     enabled = controlCap.glowBloomEnabled,
                     onCheckedChange = { host.setGlowOn(it) },
@@ -1035,14 +1028,7 @@ internal fun GraphicsSettingsPanel(
                         }
                     }
                     Text(
-                        text = stringResource(
-                            when (controlCap.antiAliasingSummaryKey) {
-                                AntiAliasingSummaryKey.GLES -> R.string.settings_graphics_aa_summary_gles
-                                AntiAliasingSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_aa_summary_battery_saver
-                                AntiAliasingSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_aa_summary_constrained
-                                AntiAliasingSummaryKey.AVAILABLE -> R.string.settings_graphics_aa_summary
-                            },
-                        ),
+                        text = stringResource(antiAliasingSummaryRes(controlCap.antiAliasingSummaryKey)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -1076,14 +1062,7 @@ internal fun GraphicsSettingsPanel(
                         }
                     }
                     Text(
-                        text = stringResource(
-                            when (controlCap.ssaoSummaryKey) {
-                                SsaoSummaryKey.GLES -> R.string.settings_graphics_ssao_summary_gles
-                                SsaoSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssao_summary_battery_saver
-                                SsaoSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssao_summary_constrained
-                                SsaoSummaryKey.AVAILABLE -> R.string.settings_graphics_ssao_summary
-                            },
-                        ),
+                        text = stringResource(ssaoSummaryRes(controlCap.ssaoSummaryKey)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -1091,16 +1070,7 @@ internal fun GraphicsSettingsPanel(
                 val ssrBadgeLabel = controlCap.ssrBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_ssr_title),
-                    summary = stringResource(
-                        when (controlCap.ssrSummaryKey(ssrEnabled, skyIbl)) {
-                            SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
-                            SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
-                            SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
-                            SsrSummaryKey.NEEDS_IBL -> R.string.settings_graphics_ssr_summary_needs_ibl
-                            SsrSummaryKey.ENABLED -> R.string.settings_graphics_ssr_summary_on
-                            SsrSummaryKey.DISABLED -> R.string.settings_graphics_ssr_summary_off
-                        },
-                    ),
+                    summary = stringResource(ssrSummaryRes(controlCap.ssrSummaryKey(ssrEnabled, skyIbl))),
                     checked = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl),
                     enabled = controlCap.isSsrEnabled(skyIbl),
                     onCheckedChange = { host.setSsrEnabled(it) },
@@ -1115,13 +1085,7 @@ internal fun GraphicsSettingsPanel(
                 val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_god_rays),
-                    summary = stringResource(
-                        when (controlCap.godRaysSummaryKey) {
-                            OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_god_rays_summary_battery_saver
-                            OptionalPostFxSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_god_rays_summary_constrained
-                            OptionalPostFxSummaryKey.AVAILABLE -> R.string.settings_graphics_god_rays_summary
-                        },
-                    ),
+                    summary = stringResource(godRaysSummaryRes(controlCap.godRaysSummaryKey)),
                     checked = godRaysChecked,
                     enabled = controlCap.godRaysEnabled,
                     onCheckedChange = host::setAuroraGodRaysEnabled,
@@ -1144,13 +1108,7 @@ internal fun GraphicsSettingsPanel(
                 val skyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_sky_aurora),
-                    summary = stringResource(
-                        when (controlCap.skyAuroraSummaryKey) {
-                            OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_sky_aurora_summary_battery_saver
-                            OptionalPostFxSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_sky_aurora_summary_constrained
-                            OptionalPostFxSummaryKey.AVAILABLE -> R.string.settings_graphics_sky_aurora_summary
-                        },
-                    ),
+                    summary = stringResource(skyAuroraSummaryRes(controlCap.skyAuroraSummaryKey)),
                     checked = skyAuroraChecked,
                     enabled = controlCap.skyAuroraEnabled,
                     onCheckedChange = host::setAuroraSkyEnabled,
@@ -1181,14 +1139,7 @@ internal fun GraphicsSettingsPanel(
                 val bloomStrengthBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_bloom_strength_label),
-                    summary = stringResource(
-                        when (controlCap.bloomStrengthSummaryKey(glowOn)) {
-                            BloomStrengthSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_bloom_strength_summary_battery_saver
-                            BloomStrengthSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_bloom_strength_summary_constrained
-                            BloomStrengthSummaryKey.ENABLED -> R.string.settings_graphics_bloom_strength_summary_on
-                            BloomStrengthSummaryKey.NEEDS_GLOW -> R.string.settings_graphics_bloom_strength_summary_needs_glow
-                        },
-                    ),
+                    summary = stringResource(bloomStrengthSummaryRes(controlCap.bloomStrengthSummaryKey(glowOn))),
                     value = auroraSettings.bloomStrength,
                     onValueChange = host::setAuroraBloomStrength,
                     valueRange = 0f..1.5f,
@@ -1479,6 +1430,92 @@ private fun RenderEngineStatusCard(
 }
 
 @Composable
+private fun dynamicResolutionSummaryText(
+    summaryKey: DynamicResolutionSummaryKey,
+    backendCap: RenderBackendCapabilities,
+    controlCap: GraphicsControlCapabilities,
+): String? = when (summaryKey) {
+    DynamicResolutionSummaryKey.UNSUPPORTED_ES2 -> backendCap.dynamicResolutionUnsupportedSummary
+
+    DynamicResolutionSummaryKey.BATTERY_SAVER -> stringResource(R.string.settings_graphics_dynamic_res_summary_battery_saver)
+
+    DynamicResolutionSummaryKey.THERMAL_THROTTLING -> stringResource(R.string.settings_graphics_dynamic_res_summary_thermal)
+
+    DynamicResolutionSummaryKey.CONSTRAINED_TIER -> stringResource(
+        R.string.settings_graphics_dynamic_res_summary_constrained,
+        controlCap.dynamicResolutionMinScalePercent,
+        controlCap.dynamicResolutionMaxScalePercent,
+    )
+
+    DynamicResolutionSummaryKey.ENABLED -> stringResource(R.string.settings_graphics_dynamic_res_summary_on)
+
+    DynamicResolutionSummaryKey.DISABLED -> stringResource(R.string.settings_graphics_dynamic_res_summary_off)
+}
+
+@StringRes
+private fun glowBloomSummaryRes(summaryKey: GlowBloomSummaryKey): Int = when (summaryKey) {
+    GlowBloomSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_glow_summary_battery_saver
+    GlowBloomSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_glow_summary_thermal
+    GlowBloomSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_glow_summary_constrained
+    GlowBloomSummaryKey.ENABLED -> R.string.settings_graphics_glow_summary_on
+    GlowBloomSummaryKey.DISABLED -> R.string.settings_graphics_glow_summary_off
+}
+
+@StringRes
+private fun antiAliasingSummaryRes(summaryKey: AntiAliasingSummaryKey): Int = when (summaryKey) {
+    AntiAliasingSummaryKey.GLES -> R.string.settings_graphics_aa_summary_gles
+    AntiAliasingSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_aa_summary_battery_saver
+    AntiAliasingSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_aa_summary_thermal
+    AntiAliasingSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_aa_summary_constrained
+    AntiAliasingSummaryKey.AVAILABLE -> R.string.settings_graphics_aa_summary
+}
+
+@StringRes
+private fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) {
+    SsaoSummaryKey.GLES -> R.string.settings_graphics_ssao_summary_gles
+    SsaoSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssao_summary_battery_saver
+    SsaoSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssao_summary_thermal
+    SsaoSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssao_summary_constrained
+    SsaoSummaryKey.AVAILABLE -> R.string.settings_graphics_ssao_summary
+}
+
+@StringRes
+private fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
+    SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
+    SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
+    SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
+    SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
+    SsrSummaryKey.NEEDS_IBL -> R.string.settings_graphics_ssr_summary_needs_ibl
+    SsrSummaryKey.ENABLED -> R.string.settings_graphics_ssr_summary_on
+    SsrSummaryKey.DISABLED -> R.string.settings_graphics_ssr_summary_off
+}
+
+@StringRes
+private fun godRaysSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summaryKey) {
+    OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_god_rays_summary_battery_saver
+    OptionalPostFxSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_god_rays_summary_thermal
+    OptionalPostFxSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_god_rays_summary_constrained
+    OptionalPostFxSummaryKey.AVAILABLE -> R.string.settings_graphics_god_rays_summary
+}
+
+@StringRes
+private fun skyAuroraSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summaryKey) {
+    OptionalPostFxSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_sky_aurora_summary_battery_saver
+    OptionalPostFxSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_sky_aurora_summary_thermal
+    OptionalPostFxSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_sky_aurora_summary_constrained
+    OptionalPostFxSummaryKey.AVAILABLE -> R.string.settings_graphics_sky_aurora_summary
+}
+
+@StringRes
+private fun bloomStrengthSummaryRes(summaryKey: BloomStrengthSummaryKey): Int = when (summaryKey) {
+    BloomStrengthSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_bloom_strength_summary_battery_saver
+    BloomStrengthSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_bloom_strength_summary_thermal
+    BloomStrengthSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_bloom_strength_summary_constrained
+    BloomStrengthSummaryKey.ENABLED -> R.string.settings_graphics_bloom_strength_summary_on
+    BloomStrengthSummaryKey.NEEDS_GLOW -> R.string.settings_graphics_bloom_strength_summary_needs_glow
+}
+
+@Composable
 private fun predictivePreloadSummaryText(
     summaryKey: PredictivePreloadSummaryKey,
     totalMipsDecoded: Long,
@@ -1486,6 +1523,10 @@ private fun predictivePreloadSummaryText(
 ): String = when (summaryKey) {
     PredictivePreloadSummaryKey.BATTERY_SAVER -> stringResource(
         R.string.settings_graphics_predictive_preload_summary_battery_saver,
+    )
+
+    PredictivePreloadSummaryKey.THERMAL_THROTTLING -> stringResource(
+        R.string.settings_graphics_predictive_preload_summary_thermal,
     )
 
     PredictivePreloadSummaryKey.CONSTRAINED_TIER -> stringResource(
@@ -1521,6 +1562,10 @@ private fun ShadowDetailSettingsBlock(
             R.string.settings_graphics_shadow_sun_moon_summary_battery_saver,
         )
 
+        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> stringResource(
+            R.string.settings_graphics_shadow_sun_moon_summary_thermal,
+        )
+
         SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
             R.string.settings_graphics_shadow_sun_moon_summary_constrained,
         )
@@ -1532,6 +1577,10 @@ private fun ShadowDetailSettingsBlock(
 
         ProjectorsShadowSummaryKey.BATTERY_SAVER -> stringResource(
             R.string.settings_graphics_shadow_projectors_summary_battery_saver,
+        )
+
+        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> stringResource(
+            R.string.settings_graphics_shadow_projectors_summary_thermal,
         )
 
         ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> stringResource(

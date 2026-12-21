@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -210,6 +211,17 @@ data class MilestoneAccessibleColors(
     val iconTint: Color,
     val textTint: Color,
 )
+
+/**
+ * TalkBack state of one teleport milestone stage, localized at the call site via [labelRes]
+ * so screen-reader users hear the state in their own language instead of hardcoded English.
+ */
+enum class TeleportMilestoneState(@StringRes val labelRes: Int) {
+    COMPLETED(R.string.teleport_milestone_state_completed),
+    FAILED(R.string.teleport_milestone_state_failed),
+    IN_PROGRESS(R.string.teleport_milestone_state_in_progress),
+    PENDING(R.string.teleport_milestone_state_pending),
+}
 
 /**
  * Semantic tone for non-color status badges ([ThemedStatusBadge]).
@@ -653,23 +665,24 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Resolves `"Completed"`, `"In progress"`, `"Pending"`, or `"Failed"` for each teleport stage.
+     * Resolves the [TeleportMilestoneState] for each teleport stage; callers localize it
+     * through [TeleportMilestoneState.labelRes] for the milestone's state description.
      */
     fun resolveTeleportMilestoneState(
         milestoneIndex: Int,
         milestoneThresholds: List<Int>,
         percent: Int,
         isFailed: Boolean,
-    ): String {
+    ): TeleportMilestoneState {
         if (milestoneThresholds.isEmpty() || milestoneIndex !in milestoneThresholds.indices) {
-            return if (isFailed) "Failed" else "Pending"
+            return if (isFailed) TeleportMilestoneState.FAILED else TeleportMilestoneState.PENDING
         }
         val clamped = percent.coerceIn(0, 100)
         val threshold = milestoneThresholds[milestoneIndex]
         val nextThreshold = milestoneThresholds.getOrNull(milestoneIndex + 1)
 
         if (!isFailed && clamped >= 100) {
-            return "Completed"
+            return TeleportMilestoneState.COMPLETED
         }
 
         // Determine which milestone is currently active: the highest threshold reached, or 0 while initiating (< first threshold).
@@ -677,16 +690,16 @@ object AccessibleControlsDefaults {
         val activeIndex = if (highestReachedIndex >= 0) highestReachedIndex else 0
 
         return when {
-            milestoneIndex < activeIndex -> "Completed"
+            milestoneIndex < activeIndex -> TeleportMilestoneState.COMPLETED
 
             milestoneIndex == activeIndex -> when {
-                isFailed -> "Failed"
-                nextThreshold != null && clamped >= nextThreshold -> "Completed"
-                clamped >= threshold || milestoneIndex == 0 -> "In progress"
-                else -> "Pending"
+                isFailed -> TeleportMilestoneState.FAILED
+                nextThreshold != null && clamped >= nextThreshold -> TeleportMilestoneState.COMPLETED
+                clamped >= threshold || milestoneIndex == 0 -> TeleportMilestoneState.IN_PROGRESS
+                else -> TeleportMilestoneState.PENDING
             }
 
-            else -> "Pending"
+            else -> TeleportMilestoneState.PENDING
         }
     }
 
@@ -2445,6 +2458,7 @@ fun ThemedFlowActionRow(
     horizontalSpacing: Dp = 8.dp,
     verticalSpacing: Dp = 6.dp,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    itemVerticalAlignment: Alignment.Vertical = Alignment.Top,
     fillMaxWidth: Boolean = true,
     content: @Composable FlowRowScope.() -> Unit,
 ) {
@@ -2452,6 +2466,7 @@ fun ThemedFlowActionRow(
         modifier = if (fillMaxWidth) modifier.fillMaxWidth() else modifier,
         horizontalArrangement = horizontalArrangement,
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+        itemVerticalAlignment = itemVerticalAlignment,
         content = content,
     )
 }
@@ -2544,11 +2559,11 @@ fun ThemedSelectionActionBar(
 }
 
 /**
- * Shared theme-aware inline status banner applying [Modifier.linkpointPoliteStatus]
- * (`LiveRegionMode.Polite`, default) or [Modifier.linkpointAssertiveAlert]
- * (`LiveRegionMode.Assertive`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
- * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry or
- * override buttons) slots.
+ * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
+ * [Modifier.linkpointPoliteStatus] (`LiveRegionMode.Polite`, default for non-error tones) per
+ * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [trailingAction]
+ * (for inline refresh buttons) and [bottomAction] (for full-width retry or override buttons) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -2557,7 +2572,11 @@ fun ThemedInlineStatusBanner(
     tone: StatusBadgeTone = StatusBadgeTone.ERROR,
     icon: ImageVector? = Icons.Filled.ErrorOutline,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
-    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
+    liveRegionMode: LiveRegionMode = if (tone == StatusBadgeTone.ERROR) {
+        LiveRegionMode.Assertive
+    } else {
+        LiveRegionMode.Polite
+    },
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
 ) {
@@ -2990,127 +3009,25 @@ fun ThemedLabeledSlider(
                     color = cs.onSurfaceVariant,
                 )
             }
-            if (precisionStep != null && precisionStep > 0f) {
-                val canDecrease = enabled && value > valueRange.start + 1e-5f
-                val canIncrease = enabled && value < valueRange.endInclusive - 1e-5f
-                val decCd = stringResource(R.string.shell_slider_decrease_cd, label)
-                val incCd = stringResource(R.string.shell_slider_increase_cd, label)
-                val decTagModifier = if (testTagPrefix != null) {
-                    Modifier.testTag("${testTagPrefix}_step_dec")
-                } else {
-                    Modifier
-                }
-                val incTagModifier = if (testTagPrefix != null) {
-                    Modifier.testTag("${testTagPrefix}_step_inc")
-                } else {
-                    Modifier
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.surfaceContainer,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        ThemedIconButton(
-                            onClick = {
-                                val next = stepPrecisionSliderValue(value, -precisionStep, valueRange)
-                                applyDiscreteValue(next, HapticEffect.SLIDER_STEP)
-                            },
-                            enabled = canDecrease,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                )
-                                .then(decTagModifier),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Remove,
-                                contentDescription = decCd,
-                                tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    SkinSlider(
-                        value = value,
-                        onValueChange = { next ->
-                            if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
-                                performHaptic(HapticEffect.SLIDER_STEP)
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            onValueChange(next)
-                        },
-                        valueRange = valueRange,
-                        steps = steps,
-                        enabled = enabled,
-                        onValueChangeFinished = onValueChangeFinished,
-                        modifier = sliderModifier
-                            .weight(1f)
-                            .semantics(
-                                properties = AccessibleControlsDefaults.buildSliderSemantics(
-                                    label = label,
-                                    formattedState = formattedValue,
-                                ),
-                            ),
-                    )
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.surfaceContainer,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        ThemedIconButton(
-                            onClick = {
-                                val next = stepPrecisionSliderValue(value, precisionStep, valueRange)
-                                applyDiscreteValue(next, HapticEffect.SLIDER_STEP)
-                            },
-                            enabled = canIncrease,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                )
-                                .then(incTagModifier),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = incCd,
-                                tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            } else {
-                SkinSlider(
-                    value = value,
-                    onValueChange = { next ->
-                        if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
-                            performHaptic(HapticEffect.SLIDER_STEP)
-                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                        }
-                        onValueChange(next)
-                    },
-                    valueRange = valueRange,
-                    steps = steps,
-                    enabled = enabled,
-                    onValueChangeFinished = onValueChangeFinished,
-                    modifier = sliderModifier
-                        .fillMaxWidth()
-                        .semantics(
-                            properties = AccessibleControlsDefaults.buildSliderSemantics(
-                                label = label,
-                                formattedState = formattedValue,
-                            ),
-                        ),
-                )
-            }
+            SteppedSkinSlider(
+                label = label,
+                value = value,
+                formattedValue = formattedValue,
+                onValueChange = onValueChange,
+                sliderModifier = sliderModifier,
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+                precisionStep = precisionStep,
+                testTagPrefix = testTagPrefix,
+                stepperSpacing = 8.dp,
+                hapticTracker = hapticTracker,
+                performHaptic = performHaptic,
+                performUiAudio = performUiAudio,
+                onApplyDiscreteValue = ::applyDiscreteValue,
+                onUserAdjustStart = null,
+            )
         }
         if (showNumericDialog && allowDirectInput) {
             SliderNumericEntryDialog(
@@ -3198,135 +3115,25 @@ fun ThemedLabeledSlider(
                     color = cs.onSurfaceVariant,
                 )
             }
-            if (precisionStep != null && precisionStep > 0f) {
-                val canDecrease = enabled && value > valueRange.start + 1e-5f
-                val canIncrease = enabled && value < valueRange.endInclusive - 1e-5f
-                val decCd = stringResource(R.string.shell_slider_decrease_cd, label)
-                val incCd = stringResource(R.string.shell_slider_increase_cd, label)
-                val decTagModifier = if (testTagPrefix != null) {
-                    Modifier.testTag("${testTagPrefix}_step_dec")
-                } else {
-                    Modifier
-                }
-                val incTagModifier = if (testTagPrefix != null) {
-                    Modifier.testTag("${testTagPrefix}_step_inc")
-                } else {
-                    Modifier
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.surfaceContainer,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        ThemedIconButton(
-                            onClick = {
-                                if (editing) editing = false
-                                val next = stepPrecisionSliderValue(value, -precisionStep, valueRange)
-                                applyDiscreteValue(next, HapticEffect.SLIDER_STEP)
-                            },
-                            enabled = canDecrease,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                )
-                                .then(decTagModifier),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Remove,
-                                contentDescription = decCd,
-                                tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    SkinSlider(
-                        value = value,
-                        onValueChange = { next ->
-                            if (editing) {
-                                editing = false
-                            }
-                            if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
-                                performHaptic(HapticEffect.SLIDER_STEP)
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            onValueChange(next)
-                        },
-                        valueRange = valueRange,
-                        steps = steps,
-                        enabled = enabled,
-                        onValueChangeFinished = onValueChangeFinished,
-                        modifier = sliderModifier
-                            .weight(1f)
-                            .semantics(
-                                properties = AccessibleControlsDefaults.buildSliderSemantics(
-                                    label = label,
-                                    formattedState = formattedValue,
-                                ),
-                            ),
-                    )
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = cs.surfaceContainer,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        ThemedIconButton(
-                            onClick = {
-                                if (editing) editing = false
-                                val next = stepPrecisionSliderValue(value, precisionStep, valueRange)
-                                applyDiscreteValue(next, HapticEffect.SLIDER_STEP)
-                            },
-                            enabled = canIncrease,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                )
-                                .then(incTagModifier),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = incCd,
-                                tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            } else {
-                SkinSlider(
-                    value = value,
-                    onValueChange = { next ->
-                        if (editing) {
-                            editing = false
-                        }
-                        if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
-                            performHaptic(HapticEffect.SLIDER_STEP)
-                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                        }
-                        onValueChange(next)
-                    },
-                    valueRange = valueRange,
-                    steps = steps,
-                    enabled = enabled,
-                    onValueChangeFinished = onValueChangeFinished,
-                    modifier = sliderModifier
-                        .fillMaxWidth()
-                        .semantics(
-                            properties = AccessibleControlsDefaults.buildSliderSemantics(
-                                label = label,
-                                formattedState = formattedValue,
-                            ),
-                        ),
-                )
-            }
+            SteppedSkinSlider(
+                label = label,
+                value = value,
+                formattedValue = formattedValue,
+                onValueChange = onValueChange,
+                sliderModifier = sliderModifier,
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+                precisionStep = precisionStep,
+                testTagPrefix = testTagPrefix,
+                stepperSpacing = 4.dp,
+                hapticTracker = hapticTracker,
+                performHaptic = performHaptic,
+                performUiAudio = performUiAudio,
+                onApplyDiscreteValue = ::applyDiscreteValue,
+                onUserAdjustStart = { if (editing) editing = false },
+            )
         }
 
         if (numericInputConfig != null) {
@@ -3424,6 +3231,149 @@ fun ThemedLabeledSlider(
         } else if (numericInputConfig != null) {
             Spacer(Modifier.size(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT))
         }
+    }
+}
+
+@Composable
+private fun SteppedSkinSlider(
+    label: String,
+    value: Float,
+    formattedValue: String,
+    onValueChange: (Float) -> Unit,
+    sliderModifier: Modifier,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    enabled: Boolean,
+    onValueChangeFinished: (() -> Unit)?,
+    precisionStep: Float?,
+    testTagPrefix: String?,
+    stepperSpacing: Dp,
+    hapticTracker: SliderHapticTracker,
+    performHaptic: (HapticEffect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    onApplyDiscreteValue: (Float, HapticEffect) -> Unit,
+    onUserAdjustStart: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val handleSliderValueChange: (Float) -> Unit = { next ->
+        onUserAdjustStart?.invoke()
+        if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+            performHaptic(HapticEffect.SLIDER_STEP)
+            performUiAudio(UiInteractionSound.SLIDER_DETENT)
+        }
+        onValueChange(next)
+    }
+
+    if (precisionStep != null && precisionStep > 0f) {
+        val canDecrease = enabled && value > valueRange.start + 1e-5f
+        val canIncrease = enabled && value < valueRange.endInclusive - 1e-5f
+        val decCd = stringResource(R.string.shell_slider_decrease_cd, label)
+        val incCd = stringResource(R.string.shell_slider_increase_cd, label)
+        val decTagModifier = if (testTagPrefix != null) {
+            Modifier.testTag("${testTagPrefix}_step_dec")
+        } else {
+            Modifier
+        }
+        val incTagModifier = if (testTagPrefix != null) {
+            Modifier.testTag("${testTagPrefix}_step_inc")
+        } else {
+            Modifier
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(stepperSpacing),
+        ) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                ThemedIconButton(
+                    onClick = {
+                        onUserAdjustStart?.invoke()
+                        val next = stepPrecisionSliderValue(value, -precisionStep, valueRange)
+                        onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
+                    },
+                    enabled = canDecrease,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        )
+                        .then(decTagModifier),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Remove,
+                        contentDescription = decCd,
+                        tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            SkinSlider(
+                value = value,
+                onValueChange = handleSliderValueChange,
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+                modifier = sliderModifier
+                    .weight(1f)
+                    .semantics(
+                        properties = AccessibleControlsDefaults.buildSliderSemantics(
+                            label = label,
+                            formattedState = formattedValue,
+                        ),
+                    ),
+            )
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                ThemedIconButton(
+                    onClick = {
+                        onUserAdjustStart?.invoke()
+                        val next = stepPrecisionSliderValue(value, precisionStep, valueRange)
+                        onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
+                    },
+                    enabled = canIncrease,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        )
+                        .then(incTagModifier),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = incCd,
+                        tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    } else {
+        SkinSlider(
+            value = value,
+            onValueChange = handleSliderValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = sliderModifier
+                .fillMaxWidth()
+                .semantics(
+                    properties = AccessibleControlsDefaults.buildSliderSemantics(
+                        label = label,
+                        formattedState = formattedValue,
+                    ),
+                ),
+        )
     }
 }
 

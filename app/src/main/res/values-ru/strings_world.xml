@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Редактировать сценарий</string>
     <string name="automation_builder_new_title">Новый сценарий</string>
     <string name="automation_builtin_routines_heading">Встроенные сценарии</string>
+    <string name="automation_camera_preset_reset">Сброс</string>
     <string name="automation_cancel_button">Отмена</string>
     <string name="automation_cancel_edit_button">Отменить правку</string>
     <string name="automation_cooldown_section_title">Пауза повтора</string>
@@ -807,9 +808,11 @@
     <string name="world_ao_yield_hud_title">Уступать надетому HUD AO</string>
     <string name="world_area_search_action_beacon">Маяк</string>
     <string name="world_area_search_action_clear_beacon">Убрать маяк</string>
+    <string name="world_area_search_action_derez">Удалить</string>
     <string name="world_area_search_action_deselect">Снять выбор</string>
     <string name="world_area_search_action_focus">Фокус</string>
     <string name="world_area_search_action_inspect">Осмотреть объект</string>
+    <string name="world_area_search_action_inspect_short">Осмотр</string>
     <string name="world_area_search_action_more">Ещё действия</string>
     <string name="world_area_search_action_owner_profile">Профиль владельца</string>
     <string name="world_area_search_action_pay">Заплатить L$</string>
@@ -818,8 +821,12 @@
     <string name="world_area_search_action_stand">Встать</string>
     <string name="world_area_search_action_teleport">Телепорт</string>
     <string name="world_area_search_action_touch">Коснуться</string>
+    <string name="world_area_search_action_track">Маяк</string>
     <string name="world_area_search_avatars">Аватары</string>
     <string name="world_area_search_back_to_nearby">Назад к «Рядом»</string>
+    <string name="world_area_search_badge_phantom">ФАНТОМ</string>
+    <string name="world_area_search_badge_physical">ФИЗ</string>
+    <string name="world_area_search_badge_temp">ВРЕМ</string>
     <string name="world_area_search_browse_nearby">Обзор рядом</string>
     <string name="world_area_search_build_studio_title">Студия строительства</string>
     <string name="world_area_search_bulk_action_blacklist">В чёрный список</string>
@@ -917,19 +924,23 @@
     <string name="world_area_search_empty_offline">Подключитесь к региону, чтобы искать ближайшие объекты и жителей.</string>
     <string name="world_area_search_empty_region">В этом регионе пока не обнаружено объектов или жителей.</string>
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
+    <string name="world_area_search_filter_all">Все</string>
     <string name="world_area_search_filter_click_action_any">Любое</string>
     <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Содержит текст описания…</string>
+    <string name="world_area_search_filter_display_header">Отображение и радиус</string>
     <string name="world_area_search_filter_distance_header">Расстояние (м)</string>
     <string name="world_area_search_filter_exclude_header">Исключить</string>
     <string name="world_area_search_filter_group_placeholder">Название группы или UUID…</string>
     <string name="world_area_search_filter_max_distance">Макс. (м)</string>
     <string name="world_area_search_filter_min_distance">Мин. (м)</string>
+    <string name="world_area_search_filter_mine">Мои</string>
     <string name="world_area_search_filter_my_objects">Мои объекты</string>
     <string name="world_area_search_filter_object_flags_header">Флаги объекта</string>
     <string name="world_area_search_filter_owner_placeholder">Имя владельца или UUID…</string>
     <string name="world_area_search_filter_permissions_header">Разрешения</string>
     <string name="world_area_search_filter_reset">Сбросить фильтры</string>
+    <string name="world_area_search_filter_temp">Врем.</string>
     <string name="world_area_search_filters_subtitle">Фильтр по флагам, действию клика, расстоянию, метаданным и продаже</string>
     <string name="world_area_search_filters_title">Фильтры поиска по области</string>
     <string name="world_area_search_freeze_order">Зафиксировать порядок</string>
@@ -942,6 +953,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">Осмотреть ближайший</string>
     <string name="world_area_search_inspector_subtitle_empty">Выберите объект из списка «Рядом» для осмотра</string>
+    <string name="world_area_search_land_impact_short">ЛИ %1$d</string>
     <string name="world_area_search_lights">Источники света</string>
     <string name="world_area_search_matches_in_region">%1$d совпадений в регионе</string>
     <string name="world_area_search_matches_within">%1$d совпадений в пределах %2$d м</string>
@@ -949,6 +961,12 @@
     <string name="world_area_search_object_inspector_title">Инспектор объектов</string>
     <string name="world_area_search_objects">Объекты</string>
     <string name="world_area_search_order_frozen">Порядок закреплён</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="one">%1$d прим</item>
+        <item quantity="few">%1$d прима</item>
+        <item quantity="many">%1$d примов</item>
+        <item quantity="other">%1$d прима</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 м</string>
     <string name="world_area_search_range_512m">512 м</string>
     <string name="world_area_search_range_region">Регион</string>
@@ -1967,6 +1985,7 @@
     <string name="world_gestures_deactivate_cd">Деактивировать %1$s</string>
     <string name="world_gestures_disabled_banner">Жесты приостановлены. Триггеры в чате и воспроизведение отключены, но активные жесты сохранены.</string>
     <string name="world_gestures_done_selecting">Готово</string>
+    <string name="world_gestures_enable_action">Включить жесты</string>
     <string name="world_gestures_enabled_label">Жесты включены</string>
     <string name="world_gestures_fallback_name">Жест %1$s</string>
     <string name="world_gestures_filter_active_only">Только активные</string>
@@ -2100,6 +2119,29 @@
     <string name="world_hud_stats_particles">%1$d частиц</string>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
+    <string name="world_inspector_action_derender">Скрыть</string>
+    <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>
+    <string name="world_inspector_card_geometry">Трансформация и геометрия</string>
+    <string name="world_inspector_card_ownership">Владение и создание</string>
+    <string name="world_inspector_card_permissions">Матрица прав</string>
+    <string name="world_inspector_card_scripts">Скрипты и выполнение</string>
+    <string name="world_inspector_perm_copy_short">КОП</string>
+    <string name="world_inspector_perm_mod_short">ИЗМ</string>
+    <string name="world_inspector_perm_trans_short">ПЕР</string>
+    <string name="world_inspector_prim_count_label">Примы</string>
+    <string name="world_inspector_script_count_label">Скрипты</string>
+    <string name="world_inspector_script_status_label">Статус скриптов</string>
+    <string name="world_inspector_script_unscripted">Без скриптов</string>
+    <string name="world_inspector_server_weight_label">Вес сервера</string>
+    <string name="world_inspector_status_derendered">Скрыто: %1$s</string>
+    <string name="world_inspector_status_no_scripts">В объекте нет скриптов</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="one">Сброшен %1$d скрипт</item>
+        <item quantity="few">Сброшено %1$d скрипта</item>
+        <item quantity="many">Сброшено %1$d скриптов</item>
+        <item quantity="other">Сброшено %1$d скрипта</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">UUID объекта</string>
     <string name="world_inventory_rez_in_world">Поставить в мире</string>
     <string name="world_inventory_rez_in_world_desc">Разместить объект перед вашим аватаром</string>
     <string name="world_joystick_mode_strafe">Шаг вбок</string>
@@ -2342,7 +2384,7 @@
         <item quantity="other">%1$d фото</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">Исходное фото удалено из галереи устройства. Показано кэшированное превью.</string>
-    <string name="world_map_photo_memory_item_label">Фото %1$d</string>
+    <string name="world_map_photo_memory_item_label">Фото %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Открыть фотовоспоминание</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d фотовоспоминание</item>
@@ -2351,8 +2393,11 @@
         <item quantity="other">%1$s, %2$d фотовоспоминаний</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Удалить из дневника</string>
+    <string name="world_map_photo_memory_remove_confirm_body">Удалить эту запись из дневника путешествий? Исходное фото в галерее устройства не будет удалено.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">Удалить фотовоспоминание?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Телепорт</string>
+    <string name="world_map_photo_memory_teleport_rejected">Сейчас не удалось начать телепортацию в это место.</string>
     <string name="world_map_photo_memory_title">Фотовоспоминание</string>
     <string name="world_map_places">Места</string>
     <string name="world_map_recenter_cd">Центрировать карту</string>
@@ -2493,6 +2538,7 @@
     <string name="world_minimap_track">Отслеживать</string>
     <string name="world_minimap_waypoint_label">Мини-карта</string>
     <string name="world_minimap_world_map">Карта мира</string>
+    <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
     <string name="world_nearby_resident">Резидент поблизости</string>
@@ -2935,6 +2981,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Подавлять все исходящие пакеты LookAt</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Не отправлять цели LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Передавать нейтральный фокус камеры вперёд</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Скрыть LookAt от других</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Исключить собственный прицел камеры</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Скрыть свой прицел</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Проецировать маркеры взгляда ближайших аватаров</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Показать прицелы LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Рисовать пунктирные линии взгляда от аватаров</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Показать линии взгляда</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Показывать имена жителей у прицелов</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Показать имена аватаров</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
     <string name="world_quick_prefs_panel_title">Быстрые настройки</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
@@ -2946,6 +3004,7 @@
     <string name="world_quick_prefs_property_lines">Границы участков</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_sky_lighting">Небо и освещение</string>
+    <string name="world_quick_prefs_sky_preset_custom">Своё</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Золотой час</string>
     <string name="world_quick_prefs_sky_preset_midday">Полдень</string>
     <string name="world_quick_prefs_sky_preset_midnight">Полночь</string>

@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -765,6 +767,17 @@ internal fun ShellBadgedTabIcon(
 internal fun safeAreaChromeInsets(): WindowInsets = WindowInsets.systemBars
     .union(WindowInsets.displayCutout)
     .union(WindowInsets.captionBar)
+
+/**
+ * Bottom-and-horizontal [WindowInsets] for snackbar hosts, unioning system navigation bars,
+ * display cutouts, and the soft keyboard ([WindowInsets.ime]) so transient feedback stays clear
+ * of gesture handles, 3-button navigation bars, side cutouts, and an open keyboard.
+ */
+@Composable
+fun safeSnackbarInsets(): WindowInsets = WindowInsets.navigationBars
+    .union(WindowInsets.displayCutout)
+    .union(WindowInsets.ime)
+    .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
 /**
  * Pads and consumes safe-area chrome insets (system bars, display cutouts, and desktop caption

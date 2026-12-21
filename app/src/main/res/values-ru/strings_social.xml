@@ -730,6 +730,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
+    <string name="social_contacts_delete_cd">Удалить контакт %1$s</string>
     <string name="social_contacts_empty_hint">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>
@@ -1154,6 +1155,7 @@
     <string name="social_presence_status_chip_action">Статус присутствия: %1$s. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_chip_action_auto_response">Статус присутствия %1$s, автоответчик активен. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_section">Статус присутствия</string>
+    <string name="social_profile_action_im">ЛС</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
     <string name="social_profile_born_on">Дата регистрации: %1$s</string>
     <string name="social_profile_card_groups">Группы</string>
