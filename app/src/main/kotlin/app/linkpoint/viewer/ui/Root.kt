@@ -846,7 +846,11 @@ private fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
-                        if (!isZen) {
+                        val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
+                            navChrome = LocalLinkpointLayout.current.navChrome,
+                            screenKey = shellSubViewKey,
+                        )
+                        if (!isZen && !suppressTopSubViewBar) {
                             SubViewBarHost(
                                 host = host,
                                 screenKey = shellSubViewKey,
@@ -5139,6 +5143,16 @@ private fun CompactDockShell(
         )
     }
 }
+
+/**
+ * Returns true when the shell should suppress the top [SubViewBarHost] because the active screen
+ * renders its own layout-specific sub-tab bar (for example, Pip-Boy Inventory docks sub-tabs in
+ * the bottom thumb zone above the shell telemetry bar).
+ */
+internal fun shouldSuppressTopSubViewBar(
+    navChrome: NavChrome,
+    screenKey: String?,
+): Boolean = navChrome == NavChrome.PIP_BOY && screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
 
 /**
  * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].

@@ -66,6 +66,7 @@ import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -449,7 +450,11 @@ fun AdaptiveSplitCockpitPane(
         },
         modifier = modifier.testTag("adaptive_split_cockpit_pane"),
     ) {
-        if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey)) {
+        val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
+            navChrome = LocalLinkpointLayout.current.navChrome,
+            screenKey = cockpitSubViewKey,
+        )
+        if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey) && !suppressTopSubViewBar) {
             SubViewBarHost(
                 host = host,
                 screenKey = cockpitSubViewKey,
