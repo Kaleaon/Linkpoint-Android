@@ -2,6 +2,8 @@ package app.linkpoint.viewer.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.inventory.NotecardParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,10 +114,14 @@ class OfflineOutboxStore internal constructor(
     private val peerFlushDelayMs: Long = DEFAULT_PEER_FLUSH_DELAY_MS,
     private val peerFlushScheduler: (delayMs: Long, task: () -> Unit) -> Unit = ::scheduleDefaultPeerFlush,
     private val peerFileWriter: (File, ByteArray) -> Boolean = ::writeEncryptedAtomically,
+    maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(
         rootDir: File,
         alias: String = DEFAULT_KEY_ALIAS,
+        maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
+        maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
     ) : this(
         rootDir = rootDir,
         alias = alias,
@@ -124,6 +130,8 @@ class OfflineOutboxStore internal constructor(
         peerFlushDelayMs = DEFAULT_PEER_FLUSH_DELAY_MS,
         peerFlushScheduler = ::scheduleDefaultPeerFlush,
         peerFileWriter = ::writeEncryptedAtomically,
+        maxCachedPeersPerAccount = maxCachedPeersPerAccount,
+        maxTotalBytes = maxTotalBytes,
     )
 
     // Strict lock ordering: peerIoLock -> lock -> peerLock.
@@ -144,8 +152,113 @@ class OfflineOutboxStore internal constructor(
     @Volatile
     private var cachedKey: SecretKey? = null
 
+    @Volatile
+    private var effectiveMaxCachedPeersPerAccount: Int = maxCachedPeersPerAccount.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    internal val maxCachedPeersPerAccount: Int get() = effectiveMaxCachedPeersPerAccount
+    internal val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    /**
+     * Updates the per-account cached IM peer cap and global encrypted byte ceiling in place,
+     * immediately trimming oversized peer caches and reclaiming excess storage in priority order
+     * (`peers.enc` -> stale outbox items -> oldest remaining outbox items).
+     */
+    fun updateLimits(
+        maxCachedPeersPerAccount: Int,
+        maxTotalBytes: Long,
+    ) {
+        val clampedPeers = maxCachedPeersPerAccount.coerceAtLeast(1)
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(peerIoLock) {
+            synchronized(lock) {
+                effectiveMaxCachedPeersPerAccount = clampedPeers
+                effectiveMaxTotalBytes = clampedBytes
+                val trimmedInMemory = ArrayList<Pair<String, List<CachedImPeer>>>()
+                synchronized(peerLock) {
+                    for ((scope, peers) in peerCache.entries) {
+                        if (peers.size > clampedPeers) {
+                            val trimmed = peers.take(clampedPeers)
+                            peerCache[scope] = trimmed
+                            peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
+                            val _ = trimmedInMemory.add(scope to trimmed)
+                        }
+                    }
+                }
+                val rewrittenScopes = HashSet<String>(trimmedInMemory.size)
+                for ((scope, peers) in trimmedInMemory) {
+                    if (writePeerEnvelope(scope, peers)) {
+                        val _ = rewrittenScopes.add(scope)
+                    }
+                }
+                if (rootDir.isDirectory) {
+                    rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                        val scope = dir.name
+                        if (scope in rewrittenScopes) return@forEach
+                        val peerFile = File(dir, PEERS_FILE_NAME)
+                        if (!peerFile.isFile) return@forEach
+                        val loadedPeers = readPeerEnvelope(scope) ?: return@forEach
+                        if (loadedPeers.size > clampedPeers) {
+                            val trimmed = loadedPeers.take(clampedPeers)
+                            if (writePeerEnvelope(scope, trimmed)) {
+                                synchronized(peerLock) {
+                                    if (peerCache.containsKey(scope)) {
+                                        peerCache[scope] = trimmed
+                                        peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                enforceGlobalByteCapLocked(protectedScope = null)
+            }
+        }
+    }
+
+    /** Total bytes currently occupied by encrypted `outbox.enc` and `peers.enc` files across all accounts. */
+    fun totalBytesOnDisk(): Long = synchronized(peerIoLock) {
+        synchronized(lock) {
+            totalBytesOnDiskLocked()
+        }
+    }
+
+    /** Per-grid bytes currently occupied by encrypted outbox and peer files grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(peerIoLock) {
+        synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized emptyMap()
+            val byGrid = LinkedHashMap<String, Long>()
+            rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                val bytes = accountDirBytesLocked(dir)
+                if (bytes > 0L) {
+                    val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
+                        ?: GridCacheKey.sanitize(dir.name)
+                    byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+                }
+            }
+            byGrid
+        }
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes under storage pressure, prioritizing:
+     * 1. Cached IM peer directories (`peers.enc`, oldest modified first),
+     * 2. Expired stale outbox items (`>= STALE_ITEM_AGE_MS`, oldest first),
+     * 3. Only if still needed, oldest remaining pending outbox items.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(peerIoLock) {
+            synchronized(lock) {
+                reclaimBytesLocked(bytesToFree = bytesToFree, nowMs = clockMs(), protectedScope = null)
+            }
+        }
+    }
 
     fun loadItemsResult(accountScope: String): OfflineOutboxLoadResult {
         val scope = sanitizeScope(accountScope)
@@ -466,6 +579,10 @@ class OfflineOutboxStore internal constructor(
             }
             bumpRevision()
             OfflineOutboxResult.Ok(restored)
+        }.also { result ->
+            if (result is OfflineOutboxResult.Ok) {
+                enforceGlobalByteCap(protectedScope = scope)
+            }
         }
     }
 
@@ -505,13 +622,14 @@ class OfflineOutboxStore internal constructor(
                 displayName = cleanName,
                 updatedAtMs = clockMs(),
             )
-            val updated = ArrayList<CachedImPeer>(minOf(existing.size + 1, MAX_CACHED_PEERS_PER_ACCOUNT))
+            val peerCap = effectiveMaxCachedPeersPerAccount
+            val updated = ArrayList<CachedImPeer>(minOf(existing.size + 1, peerCap))
             updated.add(entry)
             for (peer in existing) {
                 if (peer.channelKey != cleanChannel) {
                     updated.add(peer)
                 }
-                if (updated.size >= MAX_CACHED_PEERS_PER_ACCOUNT) break
+                if (updated.size >= peerCap) break
             }
             peerCache[scope] = updated
             peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
@@ -569,6 +687,11 @@ class OfflineOutboxStore internal constructor(
         for ((scope, peers) in pending) {
             if (!writePeerEnvelope(scope, peers)) {
                 allSucceeded = false
+            }
+        }
+        if (effectiveMaxTotalBytes > 0L) {
+            synchronized(lock) {
+                enforceGlobalByteCapLocked(protectedScope = null)
             }
         }
         allSucceeded
@@ -698,6 +821,10 @@ class OfflineOutboxStore internal constructor(
         }
         bumpRevision()
         OfflineOutboxResult.Ok(newItem)
+    }.also { result ->
+        if (result is OfflineOutboxResult.Ok) {
+            enforceGlobalByteCap(protectedScope = scope)
+        }
     }
 
     private fun updateItemPayload(
@@ -821,6 +948,179 @@ class OfflineOutboxStore internal constructor(
         }
     }
 
+    private fun accountDirBytesLocked(dir: File): Long {
+        if (!dir.isDirectory) return 0L
+        var total = 0L
+        val outboxFile = File(dir, OUTBOX_FILE_NAME)
+        if (outboxFile.isFile) {
+            total += outboxFile.length().coerceAtLeast(0L)
+        }
+        val peersFile = File(dir, PEERS_FILE_NAME)
+        if (peersFile.isFile) {
+            total += peersFile.length().coerceAtLeast(0L)
+        }
+        return total
+    }
+
+    private fun totalBytesOnDiskLocked(): Long {
+        if (!rootDir.isDirectory) return 0L
+        return rootDir.listFiles()?.filter { it.isDirectory }?.sumOf(::accountDirBytesLocked) ?: 0L
+    }
+
+    private fun enforceGlobalByteCap(protectedScope: String?) {
+        if (effectiveMaxTotalBytes <= 0L) return
+        synchronized(peerIoLock) {
+            synchronized(lock) {
+                enforceGlobalByteCapLocked(protectedScope)
+            }
+        }
+    }
+
+    private fun enforceGlobalByteCapLocked(protectedScope: String?) {
+        val budget = effectiveMaxTotalBytes
+        if (budget <= 0L) return
+        val overflow = totalBytesOnDiskLocked() - budget
+        if (overflow <= 0L) return
+        val _ = reclaimBytesLocked(bytesToFree = overflow, nowMs = clockMs(), protectedScope = protectedScope)
+    }
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        nowMs: Long,
+        protectedScope: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L || !rootDir.isDirectory) return PurgeResult()
+        var filesRemoved = 0
+        var bytesFreed = 0L
+
+        // Phase 1: Reclaim cached IM peer directories (peers.enc), oldest modified first.
+        val peerFiles = ArrayList<Pair<String, File>>()
+        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            val peersFile = File(dir, PEERS_FILE_NAME)
+            if (peersFile.isFile) {
+                val _ = peerFiles.add(dir.name to peersFile)
+            }
+        }
+        peerFiles.sortWith(compareBy<Pair<String, File>> { it.second.lastModified() }.thenBy { it.second.absolutePath })
+        for ((scope, file) in peerFiles) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                synchronized(peerLock) {
+                    val _ = peerCache.remove(scope)
+                    val _ = dirtyPeerScopes.remove(scope)
+                    peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
+                }
+                pruneEmptyAccountDirLocked(scope, file.parentFile)
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+
+        if (bytesFreed >= bytesToFree) {
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+
+        // Phase 2: Reclaim expired stale outbox items (>= STALE_ITEM_AGE_MS), oldest createdAtMs first.
+        val staleResult = reclaimOutboxItemsLocked(
+            bytesNeeded = bytesToFree - bytesFreed,
+            onlyStale = true,
+            nowMs = nowMs,
+            protectedScope = null,
+        )
+        filesRemoved += staleResult.filesRemoved
+        bytesFreed += staleResult.bytesFreed
+
+        if (bytesFreed >= bytesToFree) {
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+
+        // Phase 3: Last resort — only if peers.enc and stale entries did not satisfy the target,
+        // evict oldest remaining pending outbox items.
+        val freshResult = reclaimOutboxItemsLocked(
+            bytesNeeded = bytesToFree - bytesFreed,
+            onlyStale = false,
+            nowMs = nowMs,
+            protectedScope = protectedScope,
+        )
+        filesRemoved += freshResult.filesRemoved
+        bytesFreed += freshResult.bytesFreed
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun reclaimOutboxItemsLocked(
+        bytesNeeded: Long,
+        onlyStale: Boolean,
+        nowMs: Long,
+        protectedScope: String?,
+    ): PurgeResult {
+        if (bytesNeeded <= 0L || !rootDir.isDirectory) return PurgeResult()
+        val scopeItems = LinkedHashMap<String, MutableList<OfflineOutboxItem>>()
+        val candidates = ArrayList<Pair<String, OfflineOutboxItem>>()
+        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            val scope = dir.name
+            if (protectedScope != null && scope == protectedScope) return@forEach
+            val file = File(dir, OUTBOX_FILE_NAME)
+            if (!file.isFile) return@forEach
+            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
+                is OfflineOutboxLoadResult.Ok -> res.items
+                OfflineOutboxLoadResult.EncryptionUnavailable -> return@forEach
+            }
+            if (loaded.isEmpty()) return@forEach
+            val mutable = loaded.toMutableList()
+            scopeItems[scope] = mutable
+            for (item in loaded) {
+                if (!onlyStale || item.isStale(nowMs)) {
+                    val _ = candidates.add(scope to item)
+                }
+            }
+        }
+        if (candidates.isEmpty()) return PurgeResult()
+
+        candidates.sortWith(
+            compareBy<Pair<String, OfflineOutboxItem>> { it.second.createdAtMs }
+                .thenBy { it.second.id }
+                .thenBy { it.first },
+        )
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        var anyMutated = false
+        for ((scope, item) in candidates) {
+            if (bytesFreed >= bytesNeeded) break
+            val list = scopeItems[scope] ?: continue
+            val idx = list.indexOfFirst { it.id == item.id }
+            if (idx < 0) continue
+            val outboxFile = outboxFileLocked(scope)
+            val beforeBytes = if (outboxFile.isFile) outboxFile.length().coerceAtLeast(0L) else 0L
+            val _ = list.removeAt(idx)
+            val persisted = if (list.isEmpty()) {
+                val deleted = runCatching { outboxFile.delete() }.getOrDefault(false)
+                if (deleted) {
+                    pruneEmptyAccountDirLocked(scope, outboxFile.parentFile)
+                }
+                deleted
+            } else {
+                writeOutboxEnvelopeLocked(scope, list)
+            }
+            if (!persisted) {
+                list.add(idx, item)
+                continue
+            }
+            anyMutated = true
+            val afterBytes = if (outboxFile.isFile) outboxFile.length().coerceAtLeast(0L) else 0L
+            val freed = (beforeBytes - afterBytes).coerceAtLeast(0L)
+            if (freed > 0L) {
+                bytesFreed += freed
+                filesRemoved++
+            }
+        }
+        if (anyMutated) {
+            bumpRevision()
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
     private fun accountDirLocked(scope: String): File = File(rootDir, scope)
 
     private fun outboxFileLocked(scope: String): File = File(accountDirLocked(scope), OUTBOX_FILE_NAME)
@@ -845,6 +1145,7 @@ class OfflineOutboxStore internal constructor(
         const val DEFAULT_KEY_ALIAS = "linkpoint_offline_outbox"
         const val MAX_ITEMS_PER_ACCOUNT = 50
         const val MAX_CACHED_PEERS_PER_ACCOUNT = 200
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 16L * 1024L * 1024L
         const val STALE_ITEM_AGE_MS = 24L * 60L * 60L * 1000L
         const val MAX_NOTECARD_TITLE_CHARS = 63
         const val MAX_NOTECARD_DESC_CHARS = 127

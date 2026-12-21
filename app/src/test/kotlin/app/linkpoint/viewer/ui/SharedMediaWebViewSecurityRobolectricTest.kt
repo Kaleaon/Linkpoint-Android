@@ -18,7 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.net.UnknownHostException
 
@@ -28,7 +27,6 @@ import java.net.UnknownHostException
  * navigation scheme/IP blocking, and `shouldInterceptRequest` public-only DNS enforcement.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class SharedMediaWebViewSecurityRobolectricTest {
 
     private fun fakeRequest(url: String, isMainFrame: Boolean): WebResourceRequest = object : WebResourceRequest {

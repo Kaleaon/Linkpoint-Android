@@ -610,6 +610,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             LibraryItemAction.MOVE_TO_TRASH -> R.string.core_notice_library_item_move_trash
             LibraryItemAction.DELETE -> R.string.core_notice_library_item_delete
             LibraryItemAction.ADD_TO_OBJECT -> R.string.core_notice_library_item_add_object
+            LibraryItemAction.CREATE_LINK -> R.string.core_notice_library_item_create_link
         },
     )
 

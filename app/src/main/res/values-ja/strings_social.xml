@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_live_face_title">ライブ表情トラッキング用のカメラアクセス</string>
+    <string name="camera_permission_recovery_passthrough_body">カメラの権限がオフになっています。フォトツールでカメラパススルーを使用するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_passthrough_title">カメラパススルー用のカメラアクセス</string>
     <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_pose_title">ポーズキャプチャ用のカメラアクセス</string>
     <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -296,6 +300,7 @@
         <item quantity="other">%1$d 件の会話</item>
     </plurals>
     <string name="notif_dialog_message_fallback">スクリプトメニューが応答を待機しています</string>
+    <string name="notif_direct_reply_blocked_text">返信は送信されませんでした — プライバシーシールドまたはRLVaによってブロックされました。</string>
     <string name="notif_direct_reply_disconnected_action">再接続</string>
     <string name="notif_direct_reply_disconnected_text">返信が送信されない — 切断。 タップして再接続します。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
