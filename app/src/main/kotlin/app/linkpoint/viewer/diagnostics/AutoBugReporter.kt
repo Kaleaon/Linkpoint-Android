@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -3368,54 +3367,14 @@ class AutoBugReporter(
             snapUri: Uri?,
             addNewTaskFlag: Boolean,
             sceneJsonUri: Uri? = null,
-        ): Intent {
-            val extraAttachments = ArrayList<Pair<Uri, String>>(2)
-            if (snapUri != null) {
-                extraAttachments.add(snapUri to "image/jpeg")
-            }
-            if (sceneJsonUri != null) {
-                extraAttachments.add(sceneJsonUri to "application/json")
-            }
-            val intent =
-                if (extraAttachments.isNotEmpty()) {
-                    val uris = ArrayList<Uri>(1 + extraAttachments.size).apply {
-                        add(mdUri)
-                        extraAttachments.forEach { add(it.first) }
-                    }
-                    val mimeTypes = ArrayList<String>(1 + extraAttachments.size).apply {
-                        add("text/markdown")
-                        extraAttachments.forEach { add(it.second) }
-                    }.toTypedArray()
-                    Intent(Intent.ACTION_SEND_MULTIPLE)
-                        .setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
-                        .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
-                        .putExtra(Intent.EXTRA_TEXT, markdownPreview)
-                        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .apply {
-                            clipData =
-                                ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
-                                    extraAttachments.forEach { addItem(ClipData.Item(it.first)) }
-                                }
-                        }
-                } else {
-                    Intent(Intent.ACTION_SEND)
-                        .setType("text/markdown")
-                        .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
-                        .putExtra(Intent.EXTRA_TEXT, markdownPreview)
-                        .putExtra(Intent.EXTRA_STREAM, mdUri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .apply {
-                            clipData = ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri)
-                        }
-                }
-            return Intent.createChooser(intent, "Share Bug Report").apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (addNewTaskFlag) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }
-        }
+        ): Intent = BugReportExporter.buildShareReportChooserIntent(
+            ctx = ctx,
+            title = title,
+            markdownPreview = markdownPreview,
+            mdUri = mdUri,
+            snapUri = snapUri,
+            addNewTaskFlag = addNewTaskFlag,
+            sceneJsonUri = sceneJsonUri,
+        )
     }
 }
