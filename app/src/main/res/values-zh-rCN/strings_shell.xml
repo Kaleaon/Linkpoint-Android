@@ -962,6 +962,7 @@
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_console_logs_clipboard_label">网格控制台日志</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
+    <string name="shell_grid_splash_checking">正在检查…</string>
     <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_login_uri">登录 URI</string>
@@ -969,6 +970,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
     <string name="shell_grid_splash_endpoint_splash_url">欢迎页 URL</string>
     <string name="shell_grid_splash_endpoints">端点</string>
+    <string name="shell_grid_splash_error_info_http">网格信息返回 HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">无法访问网格信息</string>
+    <string name="shell_grid_splash_error_status_http">网格状态返回 HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">无法访问网格状态</string>
     <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
     <string name="shell_grid_splash_live_status_load_failed">无法加载实时网格状态。</string>
     <string name="shell_grid_splash_live_status_unavailable">实时状态不可用</string>
@@ -984,10 +989,14 @@
     <string name="shell_grid_splash_reload">重新装入</string>
     <string name="shell_grid_splash_start_destination_selected">开始选中的目的地</string>
     <string name="shell_grid_splash_status">现况:%1$s</string>
+    <string name="shell_grid_splash_status_custom_local">自定义／本地开发网格</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim 网格信息可达</string>
+    <string name="shell_grid_splash_status_received">已收到状态</string>
     <string name="shell_grid_splash_subtitle">网格实时主页与热门目的地</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">轻触 \"访问此位置\" 或任意 secondlife:// / hop:// 链接即可在登录时直接前往。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
+    <string name="shell_grid_splash_unavailable">不可用</string>
     <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
     <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
     <string name="shell_help_about_system_info_title">关于与系统信息</string>

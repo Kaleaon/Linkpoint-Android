@@ -52,7 +52,9 @@ import androidx.core.net.toUri
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveErrorKind
 import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.GridLiveStatusKind
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.SlurlDestination
@@ -198,6 +200,26 @@ internal fun rememberGridLiveInfoState(
  * the Splash or Destinations guide calls [onSelectDestination] so Login's "Start at" location
  * automatically locks onto that region and coordinates.
  */
+/** Localized viewer-authored status text; server descriptions pass through verbatim. */
+@Composable
+internal fun localizedGridStatusDescription(info: GridLiveInfo?): String? = when (info?.statusKind) {
+    null -> null
+    GridLiveStatusKind.SERVER -> info.statusDescription.ifBlank { null }
+    GridLiveStatusKind.CUSTOM_LOCAL -> stringResource(R.string.shell_grid_splash_status_custom_local)
+    GridLiveStatusKind.OPENSIM_REACHABLE -> stringResource(R.string.shell_grid_splash_status_opensim_reachable)
+    GridLiveStatusKind.STATUS_RECEIVED -> stringResource(R.string.shell_grid_splash_status_received)
+}
+
+/** Localized viewer-authored error text; raw exception/server detail passes through verbatim. */
+@Composable
+internal fun localizedGridError(info: GridLiveInfo?): String? = when (val kind = info?.errorKind) {
+    null -> info?.error
+    is GridLiveErrorKind.InfoHttp -> stringResource(R.string.shell_grid_splash_error_info_http, kind.statusCode)
+    is GridLiveErrorKind.StatusHttp -> stringResource(R.string.shell_grid_splash_error_status_http, kind.statusCode)
+    GridLiveErrorKind.InfoUnreachable -> stringResource(R.string.shell_grid_splash_error_info_unreachable)
+    GridLiveErrorKind.StatusUnreachable -> stringResource(R.string.shell_grid_splash_error_status_unreachable)
+}
+
 @Composable
 fun GridSplashPanel(
     host: ViewerHost,
@@ -225,7 +247,7 @@ fun GridSplashPanel(
 
     ThemedToolPanel(
         title = grid.label,
-        subtitle = liveInfo?.statusDescription ?: stringResource(
+        subtitle = localizedGridStatusDescription(liveInfo) ?: stringResource(
             if (infoError != null) R.string.shell_grid_splash_live_status_unavailable else R.string.shell_grid_splash_subtitle,
         ),
         modifier = modifier.testTag("grid_splash_panel"),
@@ -510,10 +532,11 @@ internal fun GridInfoDetails(
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.primary,
                 )
+                val localizedStatus = localizedGridStatusDescription(info)
                 val statusText = when {
-                    info?.statusDescription != null -> info.statusDescription
-                    loading -> "Checking…"
-                    error != null -> "Unavailable"
+                    localizedStatus != null -> localizedStatus
+                    loading -> stringResource(R.string.shell_grid_splash_checking)
+                    error != null -> stringResource(R.string.shell_grid_splash_unavailable)
                     else -> "—"
                 }
                 val statusColor = when {
@@ -523,7 +546,7 @@ internal fun GridInfoDetails(
                     else -> cs.onSurfaceVariant
                 }
                 Text(stringResource(R.string.shell_grid_splash_status, statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
-                val splashError = info?.error
+                val splashError = localizedGridError(info)
                 if (!splashError.isNullOrBlank()) {
                     Text(
                         stringResource(R.string.shell_grid_splash_note, splashError),

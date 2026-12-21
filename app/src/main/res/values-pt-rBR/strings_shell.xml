@@ -1046,6 +1046,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros do console da grade</string>
     <string name="shell_grid_destinations_webview_cd">Guia de destinos de %1$s</string>
+    <string name="shell_grid_splash_checking">Verificando…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Socorro!</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI de login</string>
@@ -1053,6 +1054,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscrição</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL da tela inicial</string>
     <string name="shell_grid_splash_endpoints">Endpoints de rede</string>
+    <string name="shell_grid_splash_error_info_http">As informações da grade retornaram HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Não foi possível acessar as informações da grade</string>
+    <string name="shell_grid_splash_error_status_http">O status da grade retornou HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Não foi possível acessar o status da grade</string>
     <string name="shell_grid_splash_link_clipboard_label">Link da grade</string>
     <string name="shell_grid_splash_live_status_load_failed">Não foi possível carregar o status ao vivo da grade.</string>
     <string name="shell_grid_splash_live_status_unavailable">Status ao vivo indisponível</string>
@@ -1068,10 +1073,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Recarregar</string>
     <string name="shell_grid_splash_start_destination_selected">Iniciar destino selecionado</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Grade personalizada / de desenvolvimento local</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Informações da grade OpenSim acessíveis</string>
+    <string name="shell_grid_splash_status_received">Status recebido</string>
     <string name="shell_grid_splash_subtitle">Tela inicial ao vivo da grade e destinos</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque em qualquer destino ou SLurl link abaixo para definir sua região de login.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visitar este local\" ou em qualquer link secondlife:// ou hop:// para iniciar lá ao entrar.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Esta grade não publica uma página de splash na web.</string>
+    <string name="shell_grid_splash_unavailable">Indisponível</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Toque em qualquer link SLurl para selecionar seu local inicial</string>
     <string name="shell_grid_splash_webview_cd">Página inicial de %1$s</string>
     <string name="shell_help_about_system_info_title">Sobre e informações do sistema</string>

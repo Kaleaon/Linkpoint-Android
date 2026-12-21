@@ -1088,6 +1088,7 @@
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
+    <string name="shell_grid_splash_checking">Проверка…</string>
     <string name="shell_grid_splash_endpoint_destinations">Направления</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI входа</string>
@@ -1095,6 +1096,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL начальной страницы</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
+    <string name="shell_grid_splash_error_info_http">Информация о сетке вернула HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Не удалось получить информацию о сетке</string>
+    <string name="shell_grid_splash_error_status_http">Статус сетки вернул HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Не удалось получить статус сетки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
     <string name="shell_grid_splash_live_status_load_failed">Не удалось загрузить живой статус сетки.</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
@@ -1110,10 +1115,14 @@
     <string name="shell_grid_splash_reload">Обновить</string>
     <string name="shell_grid_splash_start_destination_selected">Выбрано стартовое место</string>
     <string name="shell_grid_splash_status">Статус: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Пользовательская / локальная сетка разработки</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Информация о сетке OpenSim доступна</string>
+    <string name="shell_grid_splash_status_received">Статус получен</string>
     <string name="shell_grid_splash_subtitle">Стартовый экран сети и популярные места</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Нажмите на любое место или ссылку SLurl ниже, чтобы задать регион входа.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Нажмите «Посетить это место» или любую ссылку secondlife:// / hop://, чтобы начать там при входе.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Этот грид не публикует веб-заставку. Проверьте вкладку «Инфо грида» для актуальных адресов.</string>
+    <string name="shell_grid_splash_unavailable">Недоступно</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Нажмите на любую ссылку SLurl, чтобы выбрать начальную локацию</string>
     <string name="shell_grid_splash_webview_cd">Стартовая страница %1$s</string>
     <string name="shell_help_about_system_info_title">О программе и сведения о системе</string>

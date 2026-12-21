@@ -1172,6 +1172,7 @@
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
+    <string name="shell_grid_splash_checking">جارٍ التحقق…</string>
     <string name="shell_grid_splash_endpoint_destinations">الوجهات</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI تسجيل الدخول</string>
@@ -1179,6 +1180,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL صفحة البداية</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
+    <string name="shell_grid_splash_error_info_http">أعادت معلومات الشبكة HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">تعذر الوصول إلى معلومات الشبكة</string>
+    <string name="shell_grid_splash_error_status_http">أعادت حالة الشبكة HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">تعذر الوصول إلى حالة الشبكة</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
@@ -1194,10 +1199,14 @@
     <string name="shell_grid_splash_reload">إعادة التحميل</string>
     <string name="shell_grid_splash_start_destination_selected">نقطة البداية المختارة</string>
     <string name="shell_grid_splash_status">الحالة: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">شبكة مخصصة / تطوير محلية</string>
+    <string name="shell_grid_splash_status_opensim_reachable">معلومات شبكة OpenSim قابلة للوصول</string>
+    <string name="shell_grid_splash_status_received">تم استلام الحالة</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">اربطوا اي مقصد او وصلة (سلورل) في الاسفل لتضعوا منطقتكم</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">اضغط على \"زيارة هذا الموقع\" أو أي رابط secondlife:// أو hop:// للبدء هناك عند تسجيل الدخول.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">هذه الشبكة لا تُنشر صفحة على شبكة الإنترنت تحقق من كتاب (غريد إنفو) من أجل نقاط نهاية الشبكة الحية</string>
+    <string name="shell_grid_splash_unavailable">غير متاح</string>
     <string name="shell_grid_splash_web_dialog_subtitle">اضغط على أي رابط SLurl لاختيار موقع البداية</string>
     <string name="shell_grid_splash_webview_cd">صفحة البداية لـ %1$s</string>
     <string name="shell_help_about_system_info_title">حول ومعلومات النظام</string>

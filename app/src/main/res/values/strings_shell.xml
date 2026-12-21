@@ -1008,6 +1008,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
+    <string name="shell_grid_splash_checking">Checking…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinations</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_login_uri">Login URI</string>
@@ -1015,6 +1016,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoint_splash_url">Splash URL</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
+    <string name="shell_grid_splash_error_info_http">Grid info returned HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Unable to reach grid info</string>
+    <string name="shell_grid_splash_error_status_http">Grid status returned HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Unable to reach grid status</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Could not load live grid status.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
@@ -1030,10 +1035,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Custom / local development grid</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim Grid Info reachable</string>
+    <string name="shell_grid_splash_status_received">Status received</string>
     <string name="shell_grid_splash_subtitle">Live Grid Splash &amp; Destinations</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
+    <string name="shell_grid_splash_unavailable">Unavailable</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tap any SLurl link to select your start location</string>
     <string name="shell_grid_splash_webview_cd">%1$s splash page</string>
     <string name="shell_help_about_system_info_title">About &amp; System Info</string>

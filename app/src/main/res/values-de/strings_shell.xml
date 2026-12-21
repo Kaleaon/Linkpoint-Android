@@ -1004,6 +1004,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid-Konsolenprotokolle</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
+    <string name="shell_grid_splash_checking">Prüfe…</string>
     <string name="shell_grid_splash_endpoint_destinations">Ziele</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
     <string name="shell_grid_splash_endpoint_login_uri">Login-URI</string>
@@ -1011,6 +1012,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
     <string name="shell_grid_splash_endpoint_splash_url">Splash-URL</string>
     <string name="shell_grid_splash_endpoints">Endpunkte</string>
+    <string name="shell_grid_splash_error_info_http">Grid-Info lieferte HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Grid-Info nicht erreichbar</string>
+    <string name="shell_grid_splash_error_status_http">Grid-Status lieferte HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Grid-Status nicht erreichbar</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid-Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Live-Grid-Status konnte nicht geladen werden.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live-Status nicht verfügbar</string>
@@ -1026,10 +1031,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Beladung</string>
     <string name="shell_grid_splash_start_destination_selected">Startzielpunkt ausgewählt</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Benutzerdefiniertes / lokales Entwicklungs-Grid</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim Grid Info erreichbar</string>
+    <string name="shell_grid_splash_status_received">Status empfangen</string>
     <string name="shell_grid_splash_subtitle">Live-Grid-Startseite &amp; Reiseziele</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tippen Sie auf einen beliebigen Ziel- oder SLurl-Link unten, um Ihre Anmelderegion festzulegen.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tippen Sie auf \"Diesen Ort besuchen\" oder auf einen beliebigen secondlife://- oder hop://-Link, um beim Anmelden dort zu starten.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Dieses Raster veröffentlicht keine Web-Splash-Seite. Überprüfen Sie die Registerkarte Grid Info für Live-Gitter-Endpunkte.</string>
+    <string name="shell_grid_splash_unavailable">Nicht verfügbar</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tippe auf einen beliebigen SLurl-Link, um deinen Startort auszuwählen</string>
     <string name="shell_grid_splash_webview_cd">%1$s-Startseite</string>
     <string name="shell_help_about_system_info_title">Über &amp; Systeminfos</string>
