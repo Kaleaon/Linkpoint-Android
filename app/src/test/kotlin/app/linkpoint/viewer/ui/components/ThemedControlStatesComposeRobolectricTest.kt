@@ -56,7 +56,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -75,7 +74,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -84,7 +82,6 @@ import java.util.UUID
  * across dark, light, high-contrast, sharp, beveled, and translucent themes.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
 class ThemedControlStatesComposeRobolectricTest {
 
     @get:Rule

@@ -2961,7 +2961,7 @@ object J2kHeader {
     }
 
     /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
-    internal fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
+    fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
         val (w, h) = size(b) ?: return 0
         val target = max(1, maxDimension)
         var d = 0
