@@ -1007,6 +1007,8 @@
     <string name="inventory_share_empty_search">Введите не менее 2 символов для поиска в каталоге или укажите UUID жителя ниже.</string>
     <string name="inventory_share_empty_search_no_matches">Подходящих жителей не найдено.</string>
     <string name="inventory_share_failed">Не удалось отправить предмет.</string>
+    <string name="inventory_share_friend_status_offline">Не в сети</string>
+    <string name="inventory_share_friend_status_online">В сети</string>
     <string name="inventory_share_nocopy_body">«%1$s» нельзя копировать. Передача %2$s навсегда удалит его из вашего инвентаря.</string>
     <string name="inventory_share_nocopy_confirm">Передать предмет</string>
     <string name="inventory_share_nocopy_title">Передать некопируемый предмет?</string>
