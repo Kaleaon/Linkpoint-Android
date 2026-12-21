@@ -638,6 +638,8 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Replié</string>
     <string name="world_action_accordion_expanded">Déplié</string>
+    <string name="world_action_arc_label">ARC %1$d · %2$d pièces jointes</string>
+    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d pièces jointes (JellyDoll)</string>
     <string name="world_action_attach_blocked_rlva">Attachement bloqué par RLVa</string>
     <string name="world_action_attached_object">%1$s attaché</string>
     <string name="world_action_build_chip">Construire</string>
@@ -650,6 +652,9 @@
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
+    <string name="world_action_render_override_always_render">Toujours afficher</string>
+    <string name="world_action_render_override_auto">Auto</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">Résident bloqué</string>
     <string name="world_action_resident_unblocked">Résident débloqué</string>
     <string name="world_action_scan_sign">Scanner le panneau</string>
