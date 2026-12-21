@@ -51,7 +51,9 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -359,7 +361,7 @@ private fun AlignModeChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val chipShape = LocalLinkpointLook.current.badgeShape
-    val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh
+    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh
     val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
     val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.35f)
     Surface(

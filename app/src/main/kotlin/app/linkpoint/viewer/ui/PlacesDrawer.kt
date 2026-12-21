@@ -65,7 +65,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +90,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -114,9 +114,11 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -596,10 +598,10 @@ fun FavoritesBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val favorites by host.session.favoriteLandmarks.collectAsState()
-    val inv by host.session.inventory.collectAsState()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -761,17 +763,17 @@ fun PlacesDrawer(
     onDestinationsExpandedChanged: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val favorites by host.session.favoriteLandmarks.collectAsState()
-    val allLandmarks by host.session.allLandmarks.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val recentLocations by host.recentTeleportLocations.collectAsState()
-    val teleportHistory by host.session.teleportHistory.collectAsState()
-    val showFavoritesBar by host.showFavoritesBar.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
+    val showFavoritesBar by host.showFavoritesBar.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
@@ -783,12 +785,12 @@ fun PlacesDrawer(
         rlvaEnabled = rlvaEnabled,
         canTeleportLocation = locationTeleportAllowed,
     )
-    val activeGrid by host.activeGrid.collectAsState()
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
 
-    val requestedTab by host.placesDrawerTab.collectAsState()
+    val requestedTab by host.placesDrawerTab.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(requestedTab) }
     var destinationsExpanded by rememberSaveable { mutableStateOf(false) }
     var slurlInput by rememberSaveable { mutableStateOf("") }
@@ -818,12 +820,12 @@ fun PlacesDrawer(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     LocalRecompositionObserver.current?.invoke("PlacesDrawer")
-    val currentRegion by host.session.region.collectAsState()
-    val currentPosition by host.session.agentPosition.collectAsState()
-    val currentParcel by host.session.parcel.collectAsState()
-    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
-    val mapBlocks by host.session.mapBlocks.collectAsState()
-    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
+    val currentRegion by host.session.region.collectAsStateWithLifecycle()
+    val currentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val currentParcel by host.session.parcel.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
     val hasTrashFolder = remember(inv) { PlacesUiLogic.hasTrashFolder(inv) }
@@ -2500,7 +2502,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     R.string.shell_grid_destinations_webview_cd,
                     activeGrid.label,
                 ),
-                appLanguageTag = host.appLanguageTag.collectAsState().value,
+                appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                 onSlurlSelected = { dest ->
                     host.pendingTeleportPrompt.value = dest
                     onDismiss()
@@ -3058,14 +3060,12 @@ private fun PlacesTabChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val borderColor = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
     ThemedClickableSurface(
         onClick = onClick,
         shape = look.chipShape,
-        color = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh,
-        border = BorderStroke(
-            width = look.controlBorderWidth,
-            color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
+        color = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
+        border = BorderStroke(look.controlBorderWidth, borderColor),
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Box(
@@ -3353,52 +3353,27 @@ private fun PlacesPanelHeaderActions(
     onToggleCollapsed: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val pack = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
-        StargateChevronTelemetryAccent(
-            accentColor = cs.primary,
-            containerColor = look.panelSurface,
-            chevronCount = 3,
-            activeIndex = 0,
-            compact = true,
-            modifier = Modifier.padding(end = 4.dp),
-        )
+    if (LocalLinkpointLayout.current.navChrome == NavChrome.STARGATE_COMMAND) {
+        StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = LocalLinkpointLook.current.panelSurface, compact = true, modifier = Modifier.padding(end = 4.dp))
     }
     val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
     if (regionName != null) {
         ThemedIconButton(
             enabled = canSaveHere,
             onClick = onCreateLandmarkHere,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("places_create_landmark_here"),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_create_landmark_here"),
         ) {
-            Icon(
-                imageVector = Icons.Filled.AddLocationAlt,
-                contentDescription = stringResource(R.string.world_places_create_landmark_cd),
-                tint = if (isConnected) cs.primary else cs.onSurfaceVariant,
-            )
+            Icon(Icons.Filled.AddLocationAlt, stringResource(R.string.world_places_create_landmark_cd), tint = if (isConnected) cs.primary else cs.onSurfaceVariant)
         }
         ThemedIconButton(
             onClick = { onShareCurrentQr(regionName) },
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("places_share_current_qr"),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_share_current_qr"),
         ) {
-            Icon(
-                imageVector = Icons.Filled.QrCode2,
-                contentDescription = stringResource(R.string.qr_places_share_current_cd),
-                tint = cs.primary,
-            )
+            Icon(Icons.Filled.QrCode2, stringResource(R.string.qr_places_share_current_cd), tint = cs.primary)
         }
     }
     if (showCollapseToggle) {
-        ThemedToolPanelCollapseButton(
-            collapsed = collapsed,
-            onToggle = onToggleCollapsed,
-            testTag = "places_collapse_toggle",
-        )
+        ThemedToolPanelCollapseButton(collapsed = collapsed, onToggle = onToggleCollapsed, testTag = "places_collapse_toggle")
     }
 }
 

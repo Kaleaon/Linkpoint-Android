@@ -807,6 +807,26 @@ fun Modifier.stargateTacticalFrame(
 }
 
 /**
+ * Convenience overload of [stargateTacticalFrame] that resolves WCAG 2.2 AA tactical border and
+ * chevron colors against [containerColor] via [resolveStargateTacticalColors].
+ */
+internal fun Modifier.stargateTacticalFrameForSurface(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    chamferSize: Dp = 8.dp,
+    strokeWidth: Dp = 1.5.dp,
+): Modifier {
+    val tacticalColors = resolveStargateTacticalColors(accentColor, containerColor, colorScheme)
+    return stargateTacticalFrame(
+        borderColor = tacticalColors.border,
+        chevronColor = tacticalColors.chevronActive,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+    )
+}
+
+/**
  * Compact Stargate Command chevron telemetry accent strip shared across HUD overlays, drawers,
  * chat bars, and split-pane rails. Colors are clamped through [resolveStargateTacticalColors]
  * to preserve WCAG 2.2 AA (`>= 3.0:1`) contrast on both light and dark palettes.
