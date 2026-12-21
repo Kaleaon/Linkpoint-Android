@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
@@ -970,11 +971,9 @@ private fun Main(
                         },
                     )
                     if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        val autoPilotStoppedMessage =
-                            stringResource(R.string.world_chat_status_autopilot_stopped)
-                        AutoPilotFloatingChip(
+                        RootAutoPilotFloatingChip(
                             autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+                            onStop = { session.stopAutoPilot(it) },
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }
@@ -5247,6 +5246,20 @@ internal fun shouldShowRootLovenseConsentBanner(
     isZen: Boolean,
     destination: NavDestination,
 ): Boolean = !isZen && destination != NavDestination.WORLD
+
+@Composable
+private fun RootAutoPilotFloatingChip(
+    autoPilot: AutoPilotState,
+    onStop: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { onStop(autoPilotStoppedMessage) },
+        modifier = modifier,
+    )
+}
 
 /**
  * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
