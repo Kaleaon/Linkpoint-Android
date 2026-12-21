@@ -719,8 +719,8 @@
     <string name="settings_controller_action_short_reset_camera">Kamera zurücksetzen</string>
     <string name="settings_controller_action_short_sit_on_ground">Bodensitz</string>
     <string name="settings_controller_action_short_sit_or_stand">Sitzen / Stehen</string>
-    <string name="settings_controller_action_short_strafe_left">Strafe L</string>
-    <string name="settings_controller_action_short_strafe_right">Strafe R</string>
+    <string name="settings_controller_action_short_strafe_left">Seitw. L</string>
+    <string name="settings_controller_action_short_strafe_right">Seitw. R</string>
     <string name="settings_controller_action_short_toggle_fly">Fliegen umschalten</string>
     <string name="settings_controller_action_short_toggle_master_mute">Audio stummschalten</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
@@ -1198,7 +1198,7 @@
     <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
     <string name="settings_graphics_xr_runtime_pico">PICO OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_stereo_imu">Stereo + Hardware-IMU</string>
-    <string name="settings_graphics_xr_runtime_stereo_side_by_side">Stereo Side-by-Side</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">Stereo nebeneinander</string>
     <string name="settings_keyword_alerts_enable_summary">Benachrichtigen, wenn eigene Wörter im Chat erscheinen</string>
     <string name="settings_keyword_alerts_enable_title">Schlüsselwort-Benachrichtigungen aktivieren</string>
     <string name="settings_keyword_alerts_highlight_style_label">Hervorhebungsfarbe</string>
