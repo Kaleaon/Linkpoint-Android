@@ -7418,7 +7418,6 @@ class ViewerSession(
             }
             clearFollowCamObjects(killed.allFullIds)
             reconcileAttachmentLifecycle()
-            clearFollowCamObjects(killed.allFullIds)
             checkObjectMedia(killed.allFullIds)
             checkWaterPrimMarkers(killed.allFullIds)
             return
