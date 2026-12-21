@@ -579,17 +579,18 @@ class ReportPssSoakTest(unittest.TestCase):
                 _sample_soak_report("gles"),
             )
 
-            rc = report_pss_soak.main([
-                "--results-dir", report_dir,
-                "--baseline", baseline_path,
-                "--write-baseline", out_baseline,
-                "--provenance-commit-sha", "abcdef1234567890",
-                "--provenance-timestamp-utc", "2026-12-21T17:00:00Z",
-                "--provenance-device-profile", "pixel6Api34Atd",
-                "--provenance-gpu-mode", "swiftshader_indirect",
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--provenance-commit-sha", "abcdef1234567890",
+                    "--provenance-timestamp-utc", "2026-12-21T17:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
             with open(out_baseline, encoding="utf-8") as fh:
                 doc = json.load(fh)
@@ -604,7 +605,8 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(doc["backends"]["filament"]["uiHiddenTrimCacheResidencyDeltaBytes"], 64000.0)
 
             # Written candidate baseline must pass strict schema validation.
-            val_rc = report_pss_soak.main(["--validate-baseline", out_baseline])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                val_rc = report_pss_soak.main(["--validate-baseline", out_baseline])
             self.assertEqual(val_rc, 0)
 
 
