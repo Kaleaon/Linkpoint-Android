@@ -48,9 +48,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -68,7 +70,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -471,7 +475,7 @@ fun AppearanceBottomSheet(
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ThemedHorizontalDivider()
 
                 when (activeTab) {
                     ThemeStudioTab.CUSTOMIZE -> {
@@ -1725,7 +1729,7 @@ private fun AppearanceColourPackSection(
                                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 for (p in palettesInGroup) {
                                     PaletteRow(
                                         palette = p,
@@ -1745,6 +1749,27 @@ private fun AppearanceColourPackSection(
         }
     }
 }
+
+internal data class LayoutPackTileTypography(
+    val formattedTitle: String,
+    val titleStyle: TextStyle,
+    val subtitleStyle: TextStyle,
+)
+
+internal fun resolveLayoutPackTileTypography(
+    pack: LayoutPack,
+    baseTitleStyle: TextStyle,
+    baseSubtitleStyle: TextStyle,
+): LayoutPackTileTypography = LayoutPackTileTypography(
+    formattedTitle = SettingsThemeStyle.formatTitle(pack.name, pack),
+    titleStyle = baseTitleStyle.copy(
+        fontFamily = pack.displayFontFamily,
+        letterSpacing = pack.headerLetterSpacing.sp,
+    ),
+    subtitleStyle = baseSubtitleStyle.copy(
+        fontFamily = pack.bodyFontFamily,
+    ),
+)
 
 @Composable
 private fun LayoutPackTile(
@@ -1814,15 +1839,20 @@ private fun LayoutPackTile(
                     }
                 }
             }
+            val tileTypography = resolveLayoutPackTileTypography(
+                pack = pack,
+                baseTitleStyle = MaterialTheme.typography.labelLarge,
+                baseSubtitleStyle = MaterialTheme.typography.labelSmall,
+            )
             Text(
-                text = SettingsThemeStyle.formatTitle(pack.name, activeLayout),
-                style = MaterialTheme.typography.labelLarge,
+                text = tileTypography.formattedTitle,
+                style = tileTypography.titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = pack.subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = tileTypography.subtitleStyle,
                 color = cs.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

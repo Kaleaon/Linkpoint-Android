@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -773,7 +773,7 @@ internal fun ContactSetsManagerContent(
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (sets.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_empty),
@@ -1063,7 +1063,7 @@ internal fun ContactSetsManagerContent(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (friends.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_members_empty),
@@ -1168,7 +1168,7 @@ internal fun FriendAliasAndSetsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_alias_section))
         if (resolved.hasAlias && !friend.name.isNullOrBlank()) {
             Text(
@@ -1215,7 +1215,7 @@ internal fun FriendAliasAndSetsSection(
             }
         }
 
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_title))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

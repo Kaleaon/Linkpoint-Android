@@ -16,6 +16,17 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "linkpoint-android"
+
+buildCache {
+    local {
+        isEnabled = true
+        // Gradle 9.9.4 forbids setting caches.*.setRemoveUnusedEntriesAfterDays(...)
+        // in settings.gradle.kts; CI applies retention via
+        // tools/ci/gradle-cache-retention.init.gradle.kts.
+        isPush = providers.gradleProperty("linkpoint.buildCachePush").orNull?.toBoolean() ?: true
+    }
+}
+
 val hasLocalTestSuites =
     file("app/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
