@@ -1699,8 +1699,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">このリージョンはジェスチャーのアップロードに対応していません。</string>
     <string name="world_gesture_editor_error_create_timeout">シミュレーターによるジェスチャー「%1$s」の作成がタイムアウトしました。もう一度お試しください。</string>
     <string name="world_gesture_editor_error_gestures_disabled">ジェスチャーは無効です。ライブプレビューを送信するにはジェスチャーを有効にしてください。</string>
+    <string name="world_gesture_editor_error_in_trash">編集する前にこのジェスチャーをゴミ箱から復元してください。</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">リージョンが無効なジェスチャーアセットIDを返しました。</string>
     <string name="world_gesture_editor_error_library_folder">ライブラリ内にはジェスチャーを作成できません。</string>
     <string name="world_gesture_editor_error_library_readonly">ライブラリのジェスチャーは読み取り専用です。編集するにはインベントリにコピーしてください。</string>
+    <string name="world_gesture_editor_error_link_not_loaded">このリンクされたジェスチャーの元のアイテムはまだ読み込まれていません。</string>
     <string name="world_gesture_editor_error_load_animations">アニメーションフォルダを読み込めませんでした。</string>
     <string name="world_gesture_editor_error_load_metadata">「%1$s」のインベントリメタデータを読み込めませんでした。</string>
     <string name="world_gesture_editor_error_load_sounds">サウンドフォルダを読み込めませんでした。</string>
@@ -1709,6 +1712,7 @@
     <string name="world_gesture_editor_error_preview_failed">ジェスチャーをプレビューできませんでした。</string>
     <string name="world_gesture_editor_error_save_failed">ジェスチャーの保存に失敗しました。</string>
     <string name="world_gesture_editor_error_save_state">ジェスチャーの保存に失敗しました（%1$s）。</string>
+    <string name="world_gesture_editor_error_trash_folder">ゴミ箱内にジェスチャーを作成することはできません。</string>
     <string name="world_gesture_editor_error_update_request_http">ジェスチャー更新リクエストに失敗しました（HTTP %1$d）。</string>
     <string name="world_gesture_editor_error_upload_denied">リージョンによってジェスチャーのアップロードが拒否されました。</string>
     <string name="world_gesture_editor_error_upload_denied_detail">リージョンによってジェスチャーのアップロードが拒否されました: %1$s</string>
@@ -2689,6 +2693,8 @@
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
     <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s は販売されていません</string>
+    <string name="world_quick_buy_sale_details_failed">%1$s の販売詳細を読み込めませんでした</string>
     <string name="world_quick_prefs_always_run">常に走る</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
     <string name="world_quick_prefs_audio_chat">チャット</string>
