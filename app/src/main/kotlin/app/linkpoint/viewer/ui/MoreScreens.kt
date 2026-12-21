@@ -914,15 +914,39 @@ fun MoreScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        MoreSectionHeaderRow(
-                            section = section,
-                            expanded = sectionExpanded,
-                            onToggle = {
-                                collapsedSectionNames =
-                                    toggleMoreSectionCollapsed(collapsedSections, section)
-                                        .map { it.name }
-                            },
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(role = Role.Button) {
+                                    collapsedSectionNames =
+                                        toggleMoreSectionCollapsed(collapsedSections, section)
+                                            .map { it.name }
+                                }
+                                .testTag("more_section_toggle_${section.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                ThemedSectionTitle(stringResource(section.titleRes))
+                            }
+                            Icon(
+                                imageVector = if (sectionExpanded) {
+                                    Icons.Filled.KeyboardArrowUp
+                                } else {
+                                    Icons.Filled.KeyboardArrowDown
+                                },
+                                contentDescription = stringResource(
+                                    if (sectionExpanded) {
+                                        R.string.settings_panel_collapse_cd
+                                    } else {
+                                        R.string.settings_panel_expand_cd
+                                    },
+                                    stringResource(section.titleRes),
+                                ),
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                         Surface(
                             shape = sectionShape,
                             color = sectionSurfaceColor,
@@ -1031,101 +1055,116 @@ fun MoreScreen(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            when (s) {
-                MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
+            MoreSubscreenContent(
+                host = host,
+                screen = s,
+                navigateBack = navigateBack,
+                openRoute = { target, pushCurrent -> openRoute(target, pushCurrent) },
+            )
+        }
+    }
+}
 
-                MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
+@Composable
+private fun MoreSubscreenContent(
+    host: ViewerHost,
+    screen: MoreScreen,
+    navigateBack: () -> Unit,
+    openRoute: (MoreScreen, Boolean) -> Unit,
+) {
+    when (screen) {
+        MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
 
-                MoreScreen.INVENTORY -> InventoryScreen(host)
+        MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
 
-                MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
+        MoreScreen.INVENTORY -> InventoryScreen(host)
 
-                MoreScreen.GESTURES -> GesturesScreen(host)
+        MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
 
-                MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
+        MoreScreen.GESTURES -> GesturesScreen(host)
 
-                MoreScreen.GROUPS -> GroupsScreen(host)
+        MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
 
-                MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
+        MoreScreen.GROUPS -> GroupsScreen(host)
 
-                MoreScreen.PROFILE -> ProfileScreen(host)
+        MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
-                MoreScreen.NOTICES -> {
-                    LaunchedEffect(Unit) {
-                        host.openNotificationDrawer()
-                        navigateBack()
-                    }
-                }
+        MoreScreen.PROFILE -> ProfileScreen(host)
 
-                MoreScreen.PARCEL -> ParcelAdminScreen(host)
-
-                MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
-
-                MoreScreen.PLACES -> {
-                    LaunchedEffect(Unit) {
-                        host.openPlacesDrawer(PlacesTab.FAVORITES)
-                        navigateBack()
-                    }
-                }
-
-                MoreScreen.TELEPORT -> {
-                    LaunchedEffect(Unit) {
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                        navigateBack()
-                    }
-                }
-
-                MoreScreen.DESTINATIONS -> {
-                    LaunchedEffect(Unit) {
-                        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
-                        navigateBack()
-                    }
-                }
-
-                MoreScreen.SOUND -> SoundScreen(host)
-
-                MoreScreen.BLOCKED -> BlockedListScreen(host)
-
-                MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
-
-                MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
-
-                MoreScreen.CALENDAR -> CalendarScreen(host = host)
-
-                MoreScreen.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
-                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                    onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
-                    onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
-                )
-
-                MoreScreen.CACHE -> CacheScreen(host)
-
-                MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                    onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
-                    onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
-                    onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
-                )
-
-                MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
-
-                MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
-
-                MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
-                    host = host,
-                    onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                )
-
-                MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
-
-                MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
-
-                MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+        MoreScreen.NOTICES -> {
+            LaunchedEffect(Unit) {
+                host.openNotificationDrawer()
+                navigateBack()
             }
         }
+
+        MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
+        MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
+
+        MoreScreen.PLACES -> {
+            LaunchedEffect(Unit) {
+                host.openPlacesDrawer(PlacesTab.FAVORITES)
+                navigateBack()
+            }
+        }
+
+        MoreScreen.TELEPORT -> {
+            LaunchedEffect(Unit) {
+                host.openPlacesDrawer(PlacesTab.LANDMARKS)
+                navigateBack()
+            }
+        }
+
+        MoreScreen.DESTINATIONS -> {
+            LaunchedEffect(Unit) {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                navigateBack()
+            }
+        }
+
+        MoreScreen.SOUND -> SoundScreen(host)
+
+        MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+        MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
+
+        MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
+
+        MoreScreen.CALENDAR -> CalendarScreen(host = host)
+
+        MoreScreen.SETTINGS -> SettingsScreen(
+            host = host,
+            onOpenControls = { openRoute(MoreScreen.CONTROLS, true) },
+            onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
+            onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
+            onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+        )
+
+        MoreScreen.CACHE -> CacheScreen(host)
+
+        MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+            host = host,
+            onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
+            onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, true) },
+            onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, true) },
+            onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, true) },
+        )
+
+        MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
+
+        MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+        MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
+            host = host,
+            onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, true) },
+        )
+
+        MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
+
+        MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
+
+        MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
     }
 }
 
@@ -1283,43 +1322,5 @@ fun CacheScreen(
             }
         }
         storageAndCacheSettingsItems(host = host, mode = cacheSectionMode)
-    }
-}
-
-@Composable
-private fun MoreSectionHeaderRow(
-    section: MoreSection,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onToggle)
-            .testTag("more_section_toggle_${section.name.lowercase()}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.weight(1f)) {
-            ThemedSectionTitle(stringResource(section.titleRes))
-        }
-        Icon(
-            imageVector = if (expanded) {
-                Icons.Filled.KeyboardArrowUp
-            } else {
-                Icons.Filled.KeyboardArrowDown
-            },
-            contentDescription = stringResource(
-                if (expanded) {
-                    R.string.settings_panel_collapse_cd
-                } else {
-                    R.string.settings_panel_expand_cd
-                },
-                stringResource(section.titleRes),
-            ),
-            tint = cs.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
     }
 }
