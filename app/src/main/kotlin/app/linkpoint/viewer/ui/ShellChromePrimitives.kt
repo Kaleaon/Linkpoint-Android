@@ -100,6 +100,7 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -826,6 +827,39 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 @Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
+internal data class DecoratedChromeSurfaceStyle(
+    val containerColor: Color,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val usesShaderBackdrop: Boolean,
+)
+
+internal fun resolveDecoratedChromeSurfaceStyle(
+    pack: LayoutPack,
+    color: Color,
+    tonalElevation: Dp,
+    shadowElevation: Dp,
+    applySurfaceTreatment: Boolean,
+    glassEnabled: Boolean = true,
+): DecoratedChromeSurfaceStyle {
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
+    val effectiveColor = if (applySurfaceTreatment) {
+        resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = color,
+            glassEnabled = glassEnabled,
+        )
+    } else {
+        color
+    }
+    return DecoratedChromeSurfaceStyle(
+        containerColor = effectiveColor,
+        tonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation,
+        shadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation,
+        usesShaderBackdrop = usesShaderBackdrop,
+    )
+}
+
 @Composable
 private fun DecoratedChromeSurface(
     color: Color,
@@ -841,14 +875,15 @@ private fun DecoratedChromeSurface(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
-    val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
-    } else {
-        color
-    }
-    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
-    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
+        pack = pack,
+        color = color,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
@@ -858,18 +893,19 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
+                    glassEnabled = glassEnabled,
                 )
         } else {
             Modifier
         },
     )
     Surface(
-        color = effectiveColor,
+        color = surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
-        tonalElevation = effectiveTonalElevation,
-        shadowElevation = effectiveShadowElevation,
+        tonalElevation = surfaceStyle.tonalElevation,
+        shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
         content = content,
     )

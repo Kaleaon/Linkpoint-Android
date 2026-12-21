@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalAbsoluteTonalElevation
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +37,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -607,5 +611,73 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
             }
         }
+    }
+
+    @Test
+    fun frostedChromeSurfaces_restoreNonZeroTonalElevationWhenGlassEffectsDisabled() {
+        var glassEnabled by mutableStateOf(true)
+        var topBarTonalElevation = (-1).dp
+        var bottomBarTonalElevation = (-1).dp
+        var hudTonalElevation = (-1).dp
+        var panelTonalElevation = (-1).dp
+
+        val metroMagenta = Palettes.ALL.first { it.key == "metro_magenta" }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = metroMagenta, layout = LayoutPacks.ORBITAL) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val cs = MaterialTheme.colorScheme
+                    Box(Modifier.size(width = 400.dp, height = 800.dp)) {
+                        ShellTopBarFrame(
+                            host = testHost(),
+                            applyStatusBarsPadding = false,
+                            applySurfaceTreatment = true,
+                            containerColor = cs.surfaceContainerHigh,
+                            shape = RoundedCornerShape(20.dp),
+                            tonalElevation = 6.dp,
+                            shadowElevation = 6.dp,
+                        ) {
+                            topBarTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Orbital Canopy")
+                        }
+                        ShellBottomBarContainer(
+                            minHeight = 56.dp,
+                            color = cs.surfaceContainerHigh,
+                            applySystemBarPadding = false,
+                            applySurfaceTreatment = true,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 6.dp,
+                        ) {
+                            bottomBarTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Orbital Dock")
+                        }
+                        ThemedHudSurface {
+                            hudTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Orbital HUD Card")
+                        }
+                        ThemedToolPanel(title = "Orbital Panel") {
+                            panelTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Panel Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Glass ON: DecoratedChromeSurface zeroes tonalElevation while shader backdrop owns the fill.
+        assertEquals(0.dp, topBarTonalElevation)
+        assertEquals(0.dp, bottomBarTonalElevation)
+
+        // Glass OFF: DecoratedChromeSurface restores opaque elevated Surface tonalElevation,
+        // and ThemedHudSurface / ThemedToolPanel remain elevated.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(6.dp, topBarTonalElevation)
+        assertEquals(6.dp, bottomBarTonalElevation)
+        assertTrue("Expected ThemedHudSurface tonalElevation > 0.dp when glass is off, got $hudTonalElevation", hudTonalElevation > 0.dp)
+        assertTrue("Expected ThemedToolPanel tonalElevation > 0.dp when glass is off, got $panelTonalElevation", panelTonalElevation > 0.dp)
     }
 }

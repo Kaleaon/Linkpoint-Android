@@ -1285,6 +1285,17 @@ class LookTokenAndControlContractTest {
                     ChromeSurfaceDecorationKind.STANDARD,
                     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride = true),
                 )
+                assertEquals(
+                    "${pack.key} frosted decoration must fall back to STANDARD when glass is disabled",
+                    ChromeSurfaceDecorationKind.STANDARD,
+                    resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} ($expected) decoration must remain unchanged when glass is disabled",
+                    expected,
+                    resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                )
             }
         }
 
@@ -1292,10 +1303,16 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
+        assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
     }
 

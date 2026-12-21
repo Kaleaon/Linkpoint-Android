@@ -12,6 +12,8 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
+import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -446,5 +448,156 @@ class ThemedToolPanelStyleTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun frostedChromeFallsBackToOpaqueElevatedContainersWhenGlassIsDisabled() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val fallbackColor = Color(0xFF1F2430)
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            val styleGlassOff = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val modalGlassOff = modalChromeTokens(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val decoratedGlassOff = resolveDecoratedChromeSurfaceStyle(
+                pack = pack,
+                color = fallbackColor,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+                applySurfaceTreatment = true,
+                glassEnabled = false,
+            )
+
+            when (treatment) {
+                SurfaceTreatment.FROSTED -> {
+                    assertEquals(
+                        "${pack.key} decoration kind must fall back to STANDARD when glass is off",
+                        ChromeSurfaceDecorationKind.STANDARD,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(
+                        "${pack.key} must not use shader backdrop when glass is off",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} container color must fall back to opaque fallback when glass is off",
+                        fallbackColor,
+                        resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false),
+                    )
+                    assertEquals(
+                        "${pack.key} panelChromeStyle must use opaque resolved.panelSurface when glass is off",
+                        resolved.panelSurface,
+                        styleGlassOff.containerColor,
+                    )
+                    assertEquals(
+                        "${pack.key} modalChromeTokens must use opaqueSurfaceRef when glass is off",
+                        modalGlassOff.opaqueSurfaceRef,
+                        modalGlassOff.surfaceColor,
+                    )
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(fallbackColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.GLOSS -> {
+                    assertTrue(
+                        "${pack.key} GLOSS must keep shader backdrop when glass is off",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(Color.Transparent, styleGlassOff.containerColor)
+                    assertEquals(Color.Transparent, modalGlassOff.surfaceColor)
+                    assertTrue(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(Color.Transparent, decoratedGlassOff.containerColor)
+                    assertEquals(0.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(0.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(resolved.panelSurface, styleGlassOff.containerColor)
+                    assertEquals(modalGlassOff.opaqueSurfaceRef, modalGlassOff.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(fallbackColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun orbitalHudContrastReferencesAndCanopySubtitleMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val orbitalPack = LayoutPacks.ORBITAL
+        val seenKeys = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            seenKeys += palette.key
+            val cs = buildLinkpointColorScheme(palette, orbitalPack)
+            val extra = buildLinkpointExtraColors(palette, orbitalPack)
+
+            val (hudFg, hudRefBg) = hudSurfaceColors(
+                pack = orbitalPack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD hudSurfaceColors must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                hudRefBg,
+            )
+            val hudRatio = ColorContrast.contrastRatio(hudFg, hudRefBg)
+            assertTrue(
+                "${palette.key} ORBITAL_HUD hudSurfaceColors contrast ${"%.2f".format(hudRatio)}:1 < 4.5:1",
+                hudRatio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+
+            val modalTokens = modalChromeTokens(
+                pack = orbitalPack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key} ORBITAL_HUD modalChromeTokens must use surfaceContainerHigh",
+                cs.surfaceContainerHigh,
+                modalTokens.opaqueSurfaceRef,
+            )
+
+            val subtitleColor = resolveOrbitalCanopySubtitleColor(cs)
+            val subtitleRatio = ColorContrast.contrastRatio(subtitleColor, cs.surfaceContainerHigh)
+            assertTrue(
+                "${palette.key} Orbital canopy subtitle contrast ${"%.2f".format(subtitleRatio)}:1 < 4.5:1",
+                subtitleRatio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
+
+        assertTrue("Expected metro_magenta in canonical palettes", "metro_magenta" in seenKeys)
+        assertTrue("Expected bauhaus in canonical palettes", "bauhaus" in seenKeys)
     }
 }
