@@ -1,6 +1,8 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
+  "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
+  "contentHash": "sha256:ca15325624eb4614f0f03fe77f4483b21fd33cb0c0468327a6f9da665cdcde02",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -491,9 +493,9 @@
     },
     {
       "name": "GLOSS",
-      "webCardLooks": ["gloss"],
+      "webCardLooks": ["gloss", "soft"],
       "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
-      "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
+      "description": "Curved wet-glass specular horizon surface matching gloss/soft in docs/shared/look.js."
     },
     {
       "name": "FROSTED",
