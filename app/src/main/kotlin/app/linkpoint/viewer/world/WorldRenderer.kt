@@ -5973,8 +5973,8 @@ class WorldRenderer(
         syncStudioBackdrop(lookSnap.studioBackdrop)
         syncStudioLight(lookSnap.studioLight, pose)
 
+        val effectsBudget = resolveEffectsBudget()
         if (!frozen) {
-            val effectsBudget = resolveEffectsBudget()
             val wSettings = weatherSettings
             val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
             val weatherActiveSetting = showWeather &&
@@ -6038,7 +6038,7 @@ class WorldRenderer(
                 pose = pose,
                 fovDegrees = fovDegrees,
                 nearPlane = CAMERA_NEAR,
-                farPlane = drawDistanceMeters,
+                farPlane = effectiveDrawDistanceMeters(),
                 selfLocalId = ownLocalId,
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight,
@@ -6053,6 +6053,11 @@ class WorldRenderer(
                 hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
                 hideSelfHeadOnly = isMouselookNow &&
                     renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+                minUpdateIntervalNanos = effectsBudget.worldLabelUpdateIntervalNs,
+                maxLabels = effectsBudget.maxVisibleWorldLabels,
+                maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
+                maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
+                positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
             )
             gizmoController.updateFrame(
                 pose = pose,

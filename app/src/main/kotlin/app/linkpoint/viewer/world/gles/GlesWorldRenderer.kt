@@ -2315,6 +2315,7 @@ class GlesWorldRenderer(
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
+        val labelEffectsBudget = resolveEffectsBudget()
         lastSelfAvatarLocalId = selfAv?.localId
         projectedLabels.update(
             session = session,
@@ -2338,6 +2339,11 @@ class GlesWorldRenderer(
             hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
             hideSelfHeadOnly = isMouselookNow &&
                 renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            minUpdateIntervalNanos = labelEffectsBudget.worldLabelUpdateIntervalNs,
+            maxLabels = labelEffectsBudget.maxVisibleWorldLabels,
+            maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
+            maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
+            positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
         )
         gizmoController.updateFrame(
             pose = pose,
