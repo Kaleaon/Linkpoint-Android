@@ -386,13 +386,30 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
                     ) {
-                        Text("Inventory Primary")
+                        InventoryScreen(host = app.host)
                     }
                 }
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists()
+        val _ = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true).assertExists()
+        val primaryBounds = composeRule
+            .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule
+            .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule
+            .onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Primary pane should not intersect BOOK hinge (primary=$primaryBounds, hinge=$hingeBounds)",
+            primaryBounds.right.value <= hingeBounds.left.value + 1.5f,
+        )
+        assertTrue(
+            "Secondary pane should not intersect BOOK hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
+            secondaryBounds.left.value >= hingeBounds.right.value - 1.5f,
+        )
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
     }
 
