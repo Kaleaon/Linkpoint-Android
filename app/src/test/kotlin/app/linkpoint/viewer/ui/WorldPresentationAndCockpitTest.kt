@@ -1043,7 +1043,7 @@ class WorldPresentationAndCockpitTest {
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
                     worldKeyboardFocusActive = viewportHoldsFocus,
-                    modifier = Modifier.theaterCockpitFocusAndEscape(
+                    modifier = Modifier.worldHudFocusAndEscape(
                         onFocusChanged = { composeHudFocused = it },
                         canClearFocusOnEscape = {
                             shouldClearTheaterCockpitFocusOnEscape(

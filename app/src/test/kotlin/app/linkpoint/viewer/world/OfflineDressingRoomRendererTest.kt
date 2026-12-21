@@ -10,21 +10,27 @@ import app.linkpoint.core.image.J2kException
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.J2kNativeDecoder
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.SnapshotAttachment
 import app.linkpoint.viewer.data.SnapshotQuat
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.ui.handleDressingRoomTrimEvent
+import app.linkpoint.viewer.world.shared.TextureColorSpace
+import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -801,4 +807,139 @@ class OfflineDressingRoomRendererTest {
         assertEquals(1, destroyedCount)
         assertTrue("Aggressive trim must destroy 3D renderer and enable 2D fallback", force2DFallback)
     }
+
+    @Test
+    fun textureColorSpaceAndFormatSelectionSeparatesColorAndLinearPbrMaps() {
+        assertEquals(TextureColorSpace.SRGB, dressingRoomTextureColorSpace(TextureSlot.BASE_COLOR))
+        assertEquals(TextureColorSpace.SRGB, dressingRoomTextureColorSpace(TextureSlot.EMISSIVE))
+        assertEquals(TextureColorSpace.LINEAR, dressingRoomTextureColorSpace(TextureSlot.NORMAL))
+        assertEquals(TextureColorSpace.LINEAR, dressingRoomTextureColorSpace(TextureSlot.METALLIC_ROUGHNESS))
+        assertEquals(TextureColorSpace.LINEAR, dressingRoomTextureColorSpace(TextureSlot.OCCLUSION))
+
+        assertEquals(
+            Texture.InternalFormat.SRGB8_A8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.SRGB, supportsSrgbTextureUpload = true),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = true),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.SRGB, supportsSrgbTextureUpload = false),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = false),
+        )
+    }
+
+    @Test
+    fun shaderSrgbDecodeFlagsEnableOnlyForColorMapsOnRgba8FallbackDevices() {
+        assertFalse(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload = true))
+        assertFalse(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = true))
+        assertTrue(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload = false))
+        assertFalse(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = false))
+
+        val hwSrgbCache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = true)
+        assertFalse(hwSrgbCache.colorRequiresShaderSrgbDecode)
+
+        val fallbackRgbaCache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = false)
+        assertTrue(fallbackRgbaCache.colorRequiresShaderSrgbDecode)
+    }
+
+    @Test
+    fun textureCacheKeepsSeparateColorAndLinearEntriesForSharedUuidAndDestroysAll() {
+        val sharedId = UUID.randomUUID()
+        val normalOnlyId = UUID.randomUUID()
+        val emissiveId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+            hoverHeight = SnapshotVec3(0f, 0f, 0f),
+            visualParams = ByteArray(0),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.HEAD_BAKED to sharedId),
+            attachments = emptyList(),
+        )
+        val materials = mapOf(
+            matId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to sharedId,
+                    TextureSlot.NORMAL to sharedId,
+                    TextureSlot.METALLIC_ROUGHNESS to normalOnlyId,
+                    TextureSlot.EMISSIVE to emissiveId,
+                ),
+            ),
+        )
+
+        val keys = collectDressingRoomTextureKeys(snapshot, materials)
+        assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(normalOnlyId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(normalOnlyId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(emissiveId, TextureColorSpace.SRGB) in keys)
+
+        val sampleData = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = true,
+            levels = listOf(ByteArray(2 * 2 * 4) { 0x80.toByte() }),
+            isTopDown = true,
+        )
+        val decoded = mapOf(
+            sharedId to sampleData,
+            normalOnlyId to sampleData,
+            emissiveId to sampleData,
+        )
+
+        val cache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = true)
+        var nextHandle = 1
+        cache.uploadMissing(keys, decoded) { _, format ->
+            FakeGpuTexture(handle = nextHandle++, format = format)
+        }
+
+        assertEquals(4, cache.size)
+        val sharedColor = cache.colorTexture(sharedId)
+        val sharedLinear = cache.linearTexture(sharedId)
+        assertNotNull(sharedColor)
+        assertNotNull(sharedLinear)
+        assertNotSame(sharedColor, sharedLinear)
+        assertEquals(Texture.InternalFormat.SRGB8_A8, sharedColor?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, sharedLinear?.format)
+
+        assertNull(cache.colorTexture(normalOnlyId))
+        assertEquals(Texture.InternalFormat.RGBA8, cache.linearTexture(normalOnlyId)?.format)
+        assertEquals(Texture.InternalFormat.SRGB8_A8, cache.colorTexture(emissiveId)?.format)
+
+        // Repeated uploads for already-cached keys must not recreate textures.
+        val countBeforeRepeat = nextHandle
+        cache.uploadMissing(keys, decoded) { _, format ->
+            FakeGpuTexture(handle = nextHandle++, format = format)
+        }
+        assertEquals(countBeforeRepeat, nextHandle)
+
+        // Trim eviction removes both color-space entries for a shared UUID.
+        val evicted = cache.remove(sharedId)
+        assertEquals(2, evicted.size)
+        assertEquals(2, cache.size)
+        assertNull(cache.colorTexture(sharedId))
+        assertNull(cache.linearTexture(sharedId))
+
+        val destroyed = ArrayList<FakeGpuTexture>()
+        cache.destroyAll { tex -> val _ = destroyed.add(tex) }
+        assertEquals(2, destroyed.size)
+        assertEquals(0, cache.size)
+        assertNull(cache.colorTexture(sharedId))
+        assertNull(cache.linearTexture(sharedId))
+    }
+
+    private data class FakeGpuTexture(
+        val handle: Int,
+        val format: Texture.InternalFormat,
+    )
 }

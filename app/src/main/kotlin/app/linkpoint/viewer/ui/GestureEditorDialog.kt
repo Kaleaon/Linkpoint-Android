@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
@@ -88,6 +92,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -930,6 +935,8 @@ fun GestureEditorDialog(
         soundPickerLoadState = AssetPickerLoadState(loading = false, error = firstError)
     }
 
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
     }
@@ -1029,6 +1036,24 @@ fun GestureEditorDialog(
         },
         onDismiss = onDismiss,
     )
+}
+
+@Composable
+private fun GesturePreviewLifecycleEffect(onStop: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnStop by rememberUpdatedState(onStop)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                currentOnStop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            currentOnStop()
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1136,12 +1161,11 @@ internal fun GestureEditorDialogContent(
     var localPreviewLines by remember(mode) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            previewJob?.cancel()
-            previewJob = null
-            onStopPreview()
-        }
+    GesturePreviewLifecycleEffect {
+        previewJob?.cancel()
+        previewJob = null
+        previewing = false
+        onStopPreview()
     }
     var deletedStepUndo by remember(mode) { mutableStateOf<DeletedGestureStep?>(null) }
     var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
@@ -1324,6 +1348,7 @@ internal fun GestureEditorDialogContent(
                         .testTag("gesture_editor_preview_button"),
                     variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                     selected = previewing,
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,

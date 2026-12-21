@@ -711,9 +711,18 @@
     <string name="settings_chat_ai_title">ИИ чата на устройстве</string>
     <string name="settings_chat_ai_wifi_only_summary">Ждать безлимитный Wi-Fi перед загрузкой дополнительных моделей ИИ</string>
     <string name="settings_chat_ai_wifi_only_title">Только Wi-Fi для моделей ИИ</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Отправлять текст с начальным : как есть, без преобразования в эмоции /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Преобразовывать начальные позы : и :\' в эмоции /me в канале 0, ЛС и групповом чате</string>
+    <string name="settings_chat_allow_mu_pose_title">Разрешить MU*-позы</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Отправлять OOC-реплики (( и [[ без добавления закрывающих символов</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Автоматически добавлять )) или ]] к незакрытым OOC-репликам</string>
+    <string name="settings_chat_auto_close_ooc_title">Автозакрытие OOC-разделителей</string>
     <string name="settings_chat_auto_replace_summary_off">Выкл — сокращения и исправления в чате отправляются как введены</string>
     <string name="settings_chat_auto_replace_summary_on">Вкл — автоматически раскрывать ключевые слова в локальном чате, ЛС и группах</string>
     <string name="settings_chat_auto_replace_title">Автозамена ключевых слов в чате</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Отправлять сообщения одним пакетом без разбиения по 1 023 байта</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Разбивать сообщения длиннее 1 023 байт по границам слов на упорядоченные пакеты</string>
+    <string name="settings_chat_auto_split_long_messages_title">Авторазбиение длинных сообщений</string>
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
     <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
@@ -1755,6 +1764,22 @@
     <string name="settings_outfits_status_deleted_outfit">Комплект «%1$s» удалён</string>
     <string name="settings_outfits_status_removed_outfit">Снято: %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Комплект переименован в «%1$s»</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Время затухания</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d секунда</item>
+        <item quantity="few">%1$d секунды</item>
+        <item quantity="many">%1$d секунд</item>
+        <item quantity="other">%1$d секунды</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Выкл — облачка чата показываются только над ближайшими аватарами</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Вкл — говорящие объекты в мире также показывают затухающие облачка</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Показывать облачка чата скриптовых объектов</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Непрозрачность облачков</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Настройте прозрачность облачков речи в мире от 40% до 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Облачка чата над головами в мире</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Выкл — локальный чат рядом отображается только в панели чата</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Вкл — плавающие облачка речи появляются над говорящими аватарами в 3D-сцене (отдельно от пузырей уведомлений Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Показывать облачка чата над головами</string>
     <string name="settings_panel_category_appearance">Внешний вид</string>
     <string name="settings_panel_category_connectivity">Подключение</string>
     <string name="settings_panel_category_controls">Управление</string>
