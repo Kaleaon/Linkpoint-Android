@@ -218,7 +218,7 @@ class BuildStudioSizeAspectRatioLockComposeRobolectricTest {
             // Apply Transform submits the proportionally scaled Vec3 to session.editObjectTransform
             val _ = composeRule.onNodeWithTag("build_apply_transform").performScrollTo().performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("build_status_success").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_success").assertIsDisplayed()
             val updated = app.host.session.scene.get(101L)
             assertNotNull(updated)
             assertEquals(3.15f, updated!!.scale.x, 1e-3f)

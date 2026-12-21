@@ -128,7 +128,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = posX.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-            val _ = composeRule.onNodeWithTag("build_status_error").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_error").assertIsDisplayed()
             composeRule.onNodeWithTag("build_status_success").assertDoesNotExist()
 
             // Editing the field clears its inline error immediately
@@ -141,7 +141,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             val _ = applyBtn.performScrollTo()
             val _ = applyBtn.performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("build_status_success").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_success").assertIsDisplayed()
         } finally {
             Locale.setDefault(previousLocale)
         }
@@ -178,7 +178,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = repU.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-            val _ = composeRule.onNodeWithTag("build_status_error").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_error").assertIsDisplayed()
             composeRule.onNodeWithTag("build_status_success").assertDoesNotExist()
 
             // Fixing with a valid comma decimal clears the error and succeeds
@@ -190,7 +190,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             val _ = applyTexBtn.performScrollTo()
             val _ = applyTexBtn.performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("build_status_success").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_success").assertIsDisplayed()
         } finally {
             Locale.setDefault(previousLocale)
         }
@@ -273,7 +273,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("build_pos_y").performScrollTo().assertTextContains("64,250")
             val _ = composeRule.onNodeWithTag("build_pos_z").performScrollTo().assertTextContains("23,000")
             val _ = sizeX.performScrollTo().assertTextContains("3,250")
-            val _ = composeRule.onNodeWithTag("build_status_success").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_success").assertIsDisplayed()
 
             // Paste Size and Rotation
             val _ = composeRule.onNodeWithTag("build_paste_size").performScrollTo().performClick()
@@ -287,7 +287,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("build_rot_x").performScrollTo().assertTextContains("15,0")
             val _ = composeRule.onNodeWithTag("build_rot_y").performScrollTo().assertTextContains("30,0")
             val _ = composeRule.onNodeWithTag("build_rot_z").performScrollTo().assertTextContains("45,0")
-            val _ = composeRule.onNodeWithTag("build_status_success").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_success").assertIsDisplayed()
         } finally {
             app.host.buildTransformClipboard.value = BuildTransformClipboard()
             Locale.setDefault(previousLocale)
@@ -329,7 +329,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = posX.performScrollTo().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-            val _ = composeRule.onNodeWithTag("build_status_error").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_error").assertIsDisplayed()
             assertEquals(Vec3(128.5f, 64.25f, 23f), app.host.buildTransformClipboard.value.position)
 
             // Pasting restores formatted value and clears the inline error
@@ -338,7 +338,7 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
 
             val _ = posX.performScrollTo().assertTextContains("128,500")
             val _ = posX.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
-            val _ = composeRule.onNodeWithTag("build_status_success").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("build_status_success").assertIsDisplayed()
 
             // Session logout resets the transform clipboard
             app.host.logout()
