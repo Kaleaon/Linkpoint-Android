@@ -133,6 +133,43 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 
+/**
+ * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
+ * and [NavChrome.WIN95_CLASSIC] (both using [SurfaceTreatment.BEVEL]).
+ */
+internal enum class RetroBevelPolarity {
+    RAISED,
+    SUNKEN,
+    PRESSED,
+}
+
+internal fun ResolvedLook.usesRetroBevelChrome(): Boolean = surfaceTreatment == SurfaceTreatment.BEVEL &&
+    (navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC)
+
+internal fun resolveRetroBevelPolarity(
+    selectedOrChecked: Boolean = false,
+    pressed: Boolean = false,
+): RetroBevelPolarity = when {
+    pressed -> RetroBevelPolarity.PRESSED
+    selectedOrChecked -> RetroBevelPolarity.SUNKEN
+    else -> RetroBevelPolarity.RAISED
+}
+
+internal fun Modifier.retroBevelChrome(
+    look: ResolvedLook,
+    polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
+    doubleBevel: Boolean = true,
+    strokeWidth: Dp = 1.25.dp,
+): Modifier {
+    if (!look.usesRetroBevelChrome()) return this
+    val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
+    return bevel3DFrame(
+        sunken = sunken,
+        doubleBevel = doubleBevel,
+        strokeWidth = strokeWidth,
+    )
+}
+
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
     PRIMARY,
@@ -504,7 +541,12 @@ fun ThemedTextField(
         onValueChange = onValueChange,
         modifier = modifier
             .linkpointFieldLabel(accessibilityLabel)
-            .linkpointFieldError(errorMessage),
+            .linkpointFieldError(errorMessage)
+            .retroBevelChrome(
+                look = look,
+                polarity = RetroBevelPolarity.SUNKEN,
+                doubleBevel = false,
+            ),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -605,7 +647,12 @@ fun ThemedTextField(
         onValueChange = onValueChange,
         modifier = modifier
             .linkpointFieldLabel(accessibilityLabel)
-            .linkpointFieldError(errorMessage),
+            .linkpointFieldError(errorMessage)
+            .retroBevelChrome(
+                look = look,
+                polarity = RetroBevelPolarity.SUNKEN,
+                doubleBevel = false,
+            ),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -834,9 +881,24 @@ fun ThemedChip(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
     val interactionSource = remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isPressed = if (isRetroBevel) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val chipBevelPolarity = resolveRetroBevelPolarity(
+        selectedOrChecked = selected == true,
+        pressed = isPressed,
+    )
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(interactionSource)
+        .retroBevelChrome(
+            look = look,
+            polarity = chipBevelPolarity,
+            doubleBevel = false,
+        )
     val densityPaddedLabel: @Composable () -> Unit = {
         Box(
             modifier = Modifier.padding(
@@ -873,13 +935,17 @@ fun ThemedChip(
                     colorScheme = cs,
                     stateTokens = stateTokens,
                 ),
-                border = resolveThemedFilterChipBorder(
-                    enabled = enabled,
-                    selected = selected,
-                    look = look,
-                    colorScheme = cs,
-                    stateTokens = stateTokens,
-                ),
+                border = if (isRetroBevel) {
+                    null
+                } else {
+                    resolveThemedFilterChipBorder(
+                        enabled = enabled,
+                        selected = selected,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                    )
+                },
             )
         } else {
             AssistChip(
@@ -900,12 +966,16 @@ fun ThemedChip(
                     colorScheme = cs,
                     stateTokens = stateTokens,
                 ),
-                border = resolveThemedAssistChipBorder(
-                    enabled = enabled,
-                    look = look,
-                    colorScheme = cs,
-                    stateTokens = stateTokens,
-                ),
+                border = if (isRetroBevel) {
+                    null
+                } else {
+                    resolveThemedAssistChipBorder(
+                        enabled = enabled,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                    )
+                },
             )
         }
     }
@@ -1286,11 +1356,17 @@ fun ThemedTabRow(
     scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
 ) {
-    val tabRowStyle = resolveThemedTabRowStyle(LocalLinkpointLook.current)
+    val look = LocalLinkpointLook.current
+    val tabRowStyle = resolveThemedTabRowStyle(look)
+    val rowModifier = modifier.retroBevelChrome(
+        look = look,
+        polarity = RetroBevelPolarity.SUNKEN,
+        doubleBevel = false,
+    )
     if (scrollable) {
         PrimaryScrollableTabRow(
             selectedTabIndex = selectedTabIndex,
-            modifier = modifier,
+            modifier = rowModifier,
             containerColor = containerColor,
             contentColor = contentColor,
             edgePadding = 0.dp,
@@ -1313,7 +1389,7 @@ fun ThemedTabRow(
     } else {
         PrimaryTabRow(
             selectedTabIndex = selectedTabIndex,
-            modifier = modifier,
+            modifier = rowModifier,
             containerColor = containerColor,
             contentColor = contentColor,
             indicator = {
@@ -1357,6 +1433,16 @@ fun ThemedTab(
     val performUiAudio = LocalUiAudioFeedback.current
     val baseLabelStyle = MaterialTheme.typography.labelLarge
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isPressed = if (isRetroBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val tabBevelPolarity = resolveRetroBevelPolarity(
+        selectedOrChecked = selected,
+        pressed = isPressed,
+    )
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
@@ -1379,6 +1465,11 @@ fun ThemedTab(
             modifier = modifier
                 .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
                 .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
+                .retroBevelChrome(
+                    look = look,
+                    polarity = tabBevelPolarity,
+                    doubleBevel = false,
+                )
                 .themedEnabledState(enabled),
             enabled = enabled,
             text = styledText,
@@ -2229,6 +2320,16 @@ fun ThemedIconButton(
         primary = cs.primary,
     )
     val buttonShape = containerStyle.shape
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isPressed = if (isRetroBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val bevelPolarity = resolveRetroBevelPolarity(
+        selectedOrChecked = checked == true || activeContainer,
+        pressed = isPressed,
+    )
     val sizedModifier = modifier
         .then(
             if (stateDescription != null) {
@@ -2250,7 +2351,13 @@ fun ThemedIconButton(
             },
         )
         .then(
-            if (containerStyle.borderColor != null) {
+            if (isRetroBevel) {
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = bevelPolarity,
+                    doubleBevel = true,
+                )
+            } else if (containerStyle.borderColor != null) {
                 Modifier.border(
                     1.dp,
                     containerStyle.borderColor,
@@ -2325,12 +2432,24 @@ fun ThemedFilledTonalIconButton(
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isPressed = if (isRetroBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
+        .retroBevelChrome(
+            look = look,
+            polarity = resolveRetroBevelPolarity(pressed = isPressed),
+            doubleBevel = true,
+        )
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         FilledTonalIconButton(
