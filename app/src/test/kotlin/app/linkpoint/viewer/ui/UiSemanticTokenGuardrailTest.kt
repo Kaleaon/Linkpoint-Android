@@ -508,7 +508,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupAdminPanels.kt" to 3,
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
-        "HudOverlayLayoutControls.kt" to 2,
         "InboundShareDestinationSheet.kt" to 1,
         "InfoScreens.kt" to 11,
         "InventoryAssetPickerSheet.kt" to 3,
@@ -626,7 +625,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupAdminPanels.kt" to 2,
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
-        "HudOverlayLayoutControls.kt" to 1,
         "InboundShareDestinationSheet.kt" to 1,
         "InfoScreens.kt" to 8,
         "InventoryAssetPickerSheet.kt" to 3,
@@ -708,6 +706,19 @@ class UiSemanticTokenGuardrailTest {
      * `safeTopBarPadding()`. All UI files have been migrated; no exemptions remain.
      */
     private val legacyRawSafeAreaInsetAllowlist = emptyMap<String, Int>()
+
+    private val literalCornerRadiusCallRegex = Regex(
+        """\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)""",
+    )
+
+    /**
+     * Ratcheted legacy allowlist of UI files that still pass literal `<n>.dp.toPx()` arguments to
+     * Canvas `CornerRadius(...)` instead of reading `LocalLinkpointLayout.current` corner tokens
+     * (which breaks sharp `0.dp` packs such as Metro, Windows 95, Swiss Grid, and Brutalist).
+     */
+    private val legacyLiteralCornerRadiusAllowlist = mapOf(
+        "ControllerMappingDiagram.kt" to 1,
+    )
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
@@ -2147,6 +2158,56 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
+    private fun countLiteralCornerRadiusCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
+            generateSequence(literalCornerRadiusCallRegex.find(line)) { it.next() }.forEach {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun evaluateLiteralCornerRadiusGuardrail(
+        files: List<Pair<String, List<String>>>,
+        allowlist: Map<String, Int>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, lines) in files) {
+            val hits = countLiteralCornerRadiusCalls(lines)
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = allowlist[relPath]
+            if (ceiling == null) {
+                for ((lineNo, trimmed) in hits) {
+                    violations += "$relPath:$lineNo (unlisted literal CornerRadius(<n>.dp.toPx()) call): $trimmed"
+                }
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: literal CornerRadius(<n>.dp.toPx()) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in allowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralCornerRadiusAllowlist entry " +
+                    "(0 remaining literal CornerRadius(<n>.dp.toPx()) calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralCornerRadiusAllowlist cap " +
+                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        return violations
+    }
+
     @Test
     fun noNewRawSurfaceCallsOutsideAllowlist() {
         val uiDir = resolveUiDir()
@@ -2294,6 +2355,58 @@ class UiSemanticTokenGuardrailTest {
         )
         assertTrue(
             "Expected exactly 2 violations (1 synthetic raw call + 1 stale allowlist entry), got: $violations",
+            violations.size == 2,
+        )
+    }
+
+    @Test
+    fun noNewLiteralCornerRadiusCallsOutsideAllowlist() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateLiteralCornerRadiusGuardrail(
+            files = files,
+            allowlist = legacyLiteralCornerRadiusAllowlist,
+        )
+
+        assertTrue(
+            "Found new literal CornerRadius(<n>.dp.toPx()) calls outside the ratcheted legacy allowlist " +
+                "(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun literalCornerRadiusGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
+        val syntheticFiles = listOf(
+            "NewCanvasOverlay.kt" to listOf(
+                "val r = CornerRadius(cornerRad, cornerRad)",
+                "val circle = CornerRadius(moveSize * 0.5f, moveSize * 0.5f)",
+                "// CornerRadius(6.dp.toPx(), 6.dp.toPx()) in line comment",
+                "* CornerRadius(4.dp.toPx(), 4.dp.toPx()) in KDoc",
+                "/* CornerRadius(3.dp.toPx(), 3.dp.toPx()) in block comment */",
+                "val hardcoded = CornerRadius(6.dp.toPx(), 6.dp.toPx())",
+            ),
+            "MigratedCanvasOverlay.kt" to listOf(
+                "val r = CornerRadius(frameCornerDp.toPx(), frameCornerDp.toPx())",
+            ),
+        )
+        val violations = evaluateLiteralCornerRadiusGuardrail(
+            files = syntheticFiles,
+            allowlist = mapOf("MigratedCanvasOverlay.kt" to 2),
+        )
+        assertTrue(
+            "Expected synthetic literal CornerRadius violation, got: $violations",
+            violations.any { it.startsWith("NewCanvasOverlay.kt:6 (unlisted literal CornerRadius(<n>.dp.toPx()) call)") },
+        )
+        assertTrue(
+            "Expected stale allowlist entry violation for MigratedCanvasOverlay.kt, got: $violations",
+            violations.any { it.startsWith("MigratedCanvasOverlay.kt: stale legacyLiteralCornerRadiusAllowlist entry") },
+        )
+        assertTrue(
+            "Expected exactly 2 violations (1 synthetic literal call + 1 stale allowlist entry), got: $violations",
             violations.size == 2,
         )
     }
