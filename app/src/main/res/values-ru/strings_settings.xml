@@ -1067,6 +1067,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Включена экономия заряда — управление лучами, полярным сиянием и свечением приостановлено до её отключения.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
+    <string name="settings_graphics_power_battery_percent">Батарея: %1$d%%</string>
+    <string name="settings_graphics_power_charging">Зарядка</string>
+    <string name="settings_graphics_power_hz_display">Дисплей %1$d Гц</string>
+    <string name="settings_graphics_power_os_saver">Энергосбережение ОС</string>
+    <string name="settings_graphics_power_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_predictive_preload">Упреждающая предзагрузка текстур</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · предзагружено %1$d мип, улучшено %2$d"</item>

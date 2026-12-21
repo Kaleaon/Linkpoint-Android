@@ -1043,6 +1043,11 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Economia de bateria ativa — os controles de raios solares, aurora e bloom ficam pausados até desativá-la.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nível de dispositivo limitado ativo — os controles de raios solares, aurora e bloom ficam desativados para proteger o desempenho.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nível de dispositivo limitado ativo — TAA, 4x MSAA, SSAO e SSR ficam desativados; Nenhum e FXAA continuam disponíveis no Filament.</string>
+    <string name="settings_graphics_power_battery_percent">%1$d%% de bateria</string>
+    <string name="settings_graphics_power_charging">Carregando</string>
+    <string name="settings_graphics_power_hz_display">Tela de %1$d Hz</string>
+    <string name="settings_graphics_power_os_saver">Economia de energia do sistema</string>
+    <string name="settings_graphics_power_thermal_limit">Limite térmico</string>
     <string name="settings_graphics_predictive_preload">Pré-carregamento preditivo de texturas</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip de prévia pré-carregado, %2$d atualizados"</item>
