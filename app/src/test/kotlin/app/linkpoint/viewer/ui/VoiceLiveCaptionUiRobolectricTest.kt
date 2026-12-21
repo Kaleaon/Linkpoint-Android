@@ -29,7 +29,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.voice.VoiceCaptionError
@@ -47,7 +46,6 @@ import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class VoiceLiveCaptionUiRobolectricTest {
 
     @get:Rule
@@ -240,7 +238,7 @@ class VoiceLiveCaptionUiRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "ja", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+ja")
     fun captionOverlayRendersJapaneseLocalizedErrorString() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

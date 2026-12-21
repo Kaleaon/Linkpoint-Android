@@ -30,7 +30,6 @@ import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -54,7 +53,6 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class EstateTopObjectsComposeRobolectricTest {
 
     @get:Rule
@@ -280,7 +278,7 @@ class EstateTopObjectsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "es-w360dp-h891dp")
+    @Config(qualifiers = "+es")
     fun compact360DpSpanishLabelsWrapCleanlyWithoutTruncationAcrossDensities() {
         var activeProfile by mutableStateOf(DensityProfile.COMPACT)
 
@@ -310,7 +308,7 @@ class EstateTopObjectsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de-w360dp-h891dp")
+    @Config(qualifiers = "+de")
     fun compact360DpGermanLabelsWrapCleanlyWithoutTruncationAcrossDensities() {
         var activeProfile by mutableStateOf(DensityProfile.COMPACT)
 

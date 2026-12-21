@@ -196,12 +196,17 @@ data class DevicePowerState(
     val isGameModePerformance: Boolean
         get() = gameMode == AndroidGameMode.PERFORMANCE
 
+    /** True when in-app Battery Saver, OS Battery Saver, or Android Game Mode Battery is active. */
+    val effectiveBatterySaver: Boolean
+        get() = appBatterySaver || osPowerSaveMode || isGameModeBattery
+
+    /** True when [settingBatterySaver] or [effectiveBatterySaver] is active. */
+    fun isEffectiveBatterySaver(settingBatterySaver: Boolean = false): Boolean = settingBatterySaver || effectiveBatterySaver
+
     /** True when OS/app power saving, Game Mode Battery, PiP mode, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
     val isPowerConstrained: Boolean
-        get() = appBatterySaver ||
+        get() = effectiveBatterySaver ||
             inPictureInPicture ||
-            osPowerSaveMode ||
-            isGameModeBattery ||
             isThermalProtectionActive ||
             (!isCharging && batteryPercent in 1..LOW_BATTERY_THRESHOLD_PERCENT)
 
