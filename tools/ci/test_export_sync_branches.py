@@ -1623,6 +1623,143 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("***", str(ctx.exception))
         self.assertEqual(stderr_buf.getvalue(), "")
 
+    def test_merge_locale_strings_xml_round_trip_and_determinism(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        _, work, _ = self._create_synthetic_repo()
+        (work / "app/src/main/res/values").mkdir(parents=True, exist_ok=True)
+        (work / "app/src/main/res/values-fr").mkdir(parents=True, exist_ok=True)
+        (work / "app/src/main/res/values/strings.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+            '    <string name="z_key" tools:ignore="UnusedResources">Zeta</string>\n'
+            '    <string name="shared_name">String variant</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values/strings_world.xml").write_text(
+            "<resources>\n"
+            '    <string name="a_key">Alpha \\\'quoted\\\' &amp; ready</string>\n'
+            '    <plurals name="shared_name">\n'
+            '        <item quantity="one">%d item</item>\n'
+            '        <item quantity="other">%d items</item>\n'
+            "    </plurals>\n"
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values-fr/strings.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+            '    <string name="a_key">Bonjour</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values-fr/strings_shell.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="b_key">Monde</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        self._git(work, "add", ".")
+        self._git(work, "commit", "-m", "add split locale string catalogs")
+
+        out1 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "run1"
+        out2 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "run2"
+        res1 = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out1)
+        res2 = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out2)
+
+        # Split files collapse to one strings.xml per locale (2 files instead of 4).
+        self.assertIn("app/src/main/res/values/strings.xml", res1.import_build_files)
+        self.assertIn("app/src/main/res/values-fr/strings.xml", res1.import_build_files)
+        self.assertNotIn("app/src/main/res/values/strings_world.xml", res1.import_build_files)
+        self.assertNotIn("app/src/main/res/values-fr/strings_shell.xml", res1.import_build_files)
+        self.assertEqual(
+            list(res1.import_build_files),
+            check_import_build_budget.enumerate_import_build_files(work),
+        )
+
+        # Byte-identical across repeated runs.
+        merged_en_1 = (out1 / "import-build/app/src/main/res/values/strings.xml").read_bytes()
+        merged_en_2 = (out2 / "import-build/app/src/main/res/values/strings.xml").read_bytes()
+        merged_fr_1 = (out1 / "import-build/app/src/main/res/values-fr/strings.xml").read_bytes()
+        merged_fr_2 = (out2 / "import-build/app/src/main/res/values-fr/strings.xml").read_bytes()
+        self.assertEqual(merged_en_1, merged_en_2)
+        self.assertEqual(merged_fr_1, merged_fr_2)
+
+        text_en = merged_en_1.decode("utf-8")
+        self.assertTrue(text_en.startswith('<?xml version="1.0" encoding="utf-8"?>\n'))
+        self.assertIn('xmlns:tools="http://schemas.android.com/tools"', text_en)
+        # Unused xmlns:tools on French locale is also preserved on <resources>.
+        text_fr = merged_fr_1.decode("utf-8")
+        self.assertIn('xmlns:tools="http://schemas.android.com/tools"', text_fr)
+
+        root_en = ET.fromstring(text_en)
+        self.assertEqual(root_en.tag, "resources")
+        entries = [(child.tag, child.attrib["name"]) for child in root_en]
+        self.assertEqual(
+            entries,
+            [
+                ("string", "a_key"),
+                ("plurals", "shared_name"),
+                ("string", "shared_name"),
+                ("string", "z_key"),
+            ],
+        )
+        self.assertEqual(root_en[0].text, "Alpha \\'quoted\\' & ready")
+        self.assertEqual(
+            root_en[3].attrib.get("{http://schemas.android.com/tools}ignore"),
+            "UnusedResources",
+        )
+
+    def test_merge_locale_strings_xml_rejects_duplicate_keys(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        (work / "app/src/main/res/values").mkdir(parents=True, exist_ok=True)
+        (work / "app/src/main/res/values/strings.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="dup_key">First</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        (work / "app/src/main/res/values/strings_world.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="dup_key">Second</string>\n'
+            "</resources>\n",
+            encoding="utf-8",
+        )
+        self._git(work, "add", ".")
+        self._git(work, "commit", "-m", "add duplicate string key across split files")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "dup-fail"
+        with self.assertRaises(export_sync_branches.ExportError) as ctx:
+            export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+        self.assertIn("duplicate", str(ctx.exception))
+        self.assertIn("dup_key", str(ctx.exception))
+
+    def test_actual_repository_export_merges_11_locale_string_catalogs(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-merged-strings"
+        result = export_sync_branches.export_sync_trees(
+            source_dir=REPO_ROOT,
+            output_dir=out_dir,
+            max_import_files=999,
+        )
+        exported_strings = sorted(
+            p.relative_to(result.import_build_dir).as_posix()
+            for p in (result.import_build_dir / "app/src/main/res").glob("values*/strings*.xml")
+        )
+        self.assertEqual(len(exported_strings), 11)
+        for rel in exported_strings:
+            self.assertTrue(rel.endswith("/strings.xml"), msg=f"unmerged strings file: {rel}")
+            raw = (result.import_build_dir / rel).read_text(encoding="utf-8")
+            self.assertTrue(raw.startswith('<?xml version="1.0" encoding="utf-8"?>\n'))
+            root = ET.fromstring(raw)
+            self.assertEqual(root.tag, "resources")
+            self.assertGreater(len(list(root)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

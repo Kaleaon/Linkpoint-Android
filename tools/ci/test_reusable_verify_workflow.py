@@ -819,6 +819,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             str(steps[verify_idx].get("run") or ""),
         )
 
+    def test_preflight_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
+        steps = self._jobs["preflight"]["steps"]
+        guardrail_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("name") == "Verify repository guardrails"
+        ]
+        self.assertEqual(len(guardrail_steps), 1)
+        env = guardrail_steps[0].get("env", {})
+        self.assertEqual(env.get("PR_BASE_SHA"), "${{ github.event.pull_request.base.sha }}")
+        self.assertEqual(
+            env.get("MERGE_GROUP_BASE_SHA"),
+            "${{ github.event.merge_group.base_sha }}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
