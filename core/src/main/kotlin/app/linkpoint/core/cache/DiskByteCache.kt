@@ -283,6 +283,9 @@ class DiskByteCache(
     /** Optional read-through hook for in-flight background writes not yet flushed to disk. */
     @Volatile internal var pendingReader: ((key: String) -> ByteArray?)? = null
 
+    /** Optional hook to drop an in-flight background write for [key] when explicitly removed. */
+    @Volatile internal var pendingRemover: ((key: String) -> Unit)? = null
+
     /** Optional async write-behind hook; returns true when the write was accepted for background persistence. */
     @Volatile internal var backgroundWriter: (
         (key: String, data: ByteArray, timestampMs: Long, expectedDirGeneration: Long?) -> Boolean
@@ -592,6 +595,82 @@ class DiskByteCache(
         }
         deleteFiles(victims)
         return result
+    }
+
+    /**
+     * Remove every indexed entry whose cached file name satisfies [predicate], delete the
+     * matching files off-lock, and update [bytesUsed].
+     */
+    fun removeWhere(predicate: (fileName: String) -> Boolean): PurgeResult {
+        ensureIndexed()
+        val (result, victims) = synchronized(lock) {
+            var removed = 0
+            var freed = 0L
+            val files = ArrayList<File>()
+            val it = entries.entries.iterator()
+            while (it.hasNext()) {
+                val (_, entry) = it.next()
+                if (predicate(entry.fileName)) {
+                    files.add(File(dir, entry.fileName))
+                    bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
+                    removed++
+                    freed += entry.sizeBytes
+                    it.remove()
+                }
+            }
+            PurgeResult(removed, freed) to files
+        }
+        deleteFiles(victims)
+        return result
+    }
+
+    /** Remove a single cached entry identified by raw cache [key], returning true if removed. */
+    fun remove(key: String): Boolean = removeKeys(listOf(key)).filesRemoved > 0
+
+    /**
+     * Remove cached entries for all raw cache [keys], dropping any pending background writes,
+     * deleting matching `.dat` files off-lock, and updating [bytesUsed].
+     */
+    fun removeKeys(keys: Collection<String>): PurgeResult {
+        if (keys.isEmpty()) return PurgeResult()
+        val hashedTargets = HashSet<String>(keys.size * 2)
+        for (key in keys) {
+            pendingRemover?.invoke(key)
+            val _ = hashedTargets.add(hashedFileName(key))
+        }
+        val (result, victims, unindexedCandidates) = synchronized(lock) {
+            var removed = 0
+            var freed = 0L
+            val files = ArrayList<File>(hashedTargets.size)
+            val unindexed = if (!indexed) ArrayList<File>() else null
+            for (fileName in hashedTargets) {
+                val entry = entries.remove(fileName)
+                if (entry != null) {
+                    files.add(File(dir, entry.fileName))
+                    bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
+                    removed++
+                    freed += entry.sizeBytes
+                } else if (unindexed != null) {
+                    unindexed.add(File(dir, fileName))
+                }
+            }
+            Triple(PurgeResult(removed, freed), files, unindexed)
+        }
+        deleteFiles(victims)
+        if (unindexedCandidates.isNullOrEmpty()) return result
+        var extraRemoved = 0
+        var extraFreed = 0L
+        for (file in unindexedCandidates) {
+            if (file.isFile) {
+                val len = file.length().coerceAtLeast(0L)
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    extraRemoved++
+                    extraFreed += len
+                }
+            }
+        }
+        if (extraRemoved == 0) return result
+        return result + PurgeResult(filesRemoved = extraRemoved, bytesFreed = extraFreed)
     }
 
     fun clear() {
