@@ -11,7 +11,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -43,11 +45,36 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         .build(),
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     private val connectWriteTimeoutCapMs: Int = DEFAULT_CONNECT_WRITE_TIMEOUT_MS,
+    maxRequestsPerHost: Int = DEFAULT_MAX_REQUESTS_PER_HOST,
+    maxRequests: Int = DEFAULT_MAX_REQUESTS,
+    private val connectionPool: ConnectionPool? = null,
 ) : Http {
     init {
         require(connectWriteTimeoutCapMs > 0) {
             "connectWriteTimeoutCapMs must be positive: $connectWriteTimeoutCapMs"
         }
+        require(maxRequestsPerHost > 0) {
+            "maxRequestsPerHost must be positive: $maxRequestsPerHost"
+        }
+        require(maxRequests > 0) {
+            "maxRequests must be positive: $maxRequests"
+        }
+    }
+
+    internal val dispatcher: Dispatcher = Dispatcher().apply {
+        this.maxRequests = maxRequests
+        this.maxRequestsPerHost = maxRequestsPerHost
+    }
+
+    internal fun updateConcurrencyLimits(maxRequestsPerHost: Int, maxRequests: Int) {
+        require(maxRequestsPerHost > 0) {
+            "maxRequestsPerHost must be positive: $maxRequestsPerHost"
+        }
+        require(maxRequests > 0) {
+            "maxRequests must be positive: $maxRequests"
+        }
+        dispatcher.maxRequests = maxRequests
+        dispatcher.maxRequestsPerHost = maxRequestsPerHost
     }
 
     private val policyDns = object : Dns {
@@ -73,6 +100,12 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     }
 
     private val policyClient: OkHttpClient = baseClient.newBuilder()
+        .dispatcher(dispatcher)
+        .apply {
+            if (connectionPool != null) {
+                val _ = connectionPool(connectionPool)
+            }
+        }
         .followRedirects(false)
         .followSslRedirects(false)
         .dns(policyDns)
@@ -83,6 +116,9 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         .dns(httpsPolicyDns)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .build()
+
+    internal val activeConnectionPool: ConnectionPool
+        get() = policyClient.connectionPool
 
     private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {
         val base = if (isHttps) httpsPolicyClient else policyClient
@@ -303,6 +339,8 @@ class OkHttpViewerHttp @JvmOverloads constructor(
 
     companion object {
         const val DEFAULT_CONNECT_WRITE_TIMEOUT_MS: Int = 10_000
+        const val DEFAULT_MAX_REQUESTS_PER_HOST: Int = 5
+        const val DEFAULT_MAX_REQUESTS: Int = 64
         private const val MAX_REDIRECTS: Int = 5
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }

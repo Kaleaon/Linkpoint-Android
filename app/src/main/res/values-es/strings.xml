@@ -926,6 +926,8 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_open_folder_action">Abrir carpeta</string>
+    <string name="inventory_open_item_action">Abrir elemento</string>
     <string name="inventory_picker_root_my_inventory">Mi inventario</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_asset_uuid">UUID del recurso</string>
@@ -1422,6 +1424,7 @@
     <string name="outfits_tag_facet_style">Estilo</string>
     <string name="outfits_tag_filter_all">Todas las etiquetas</string>
     <string name="outfits_update_in_place_fallback_success">Atuendo activo actualizado</string>
+    <string name="outfits_updating_folder_status">Actualizando %1$s…</string>
     <string name="pay_price_load_failed">La región no reportó opciones de pago para este objeto.</string>
     <string name="payment_notices_empty">No hay avisos de pago L$ en este período de sesiones todavía.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
@@ -1440,6 +1443,7 @@
     <string name="phototools_backend_filament_full">Filament · Paridad completa</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modo directo</string>
     <string name="phototools_backend_gles_full">%1$s · Paridad completa</string>
+    <string name="phototools_backend_thermal_limit">%1$s · Límite térmico</string>
     <string name="phototools_camera_rail_clear">Limpiar</string>
     <string name="phototools_camera_rail_delete">Eliminar riel de cámara</string>
     <string name="phototools_camera_rail_duration">Duración del riel</string>
@@ -1469,6 +1473,7 @@
     <string name="phototools_mode_video">Modo video</string>
     <string name="phototools_offscreen_disabled_battery_saver">La clasificación de colores y el bokeh se detienen mientras se permite el guardabos de batería. Los backdrops de estudio, el aislamiento avatar y el tiempo dinámico siguen activos.</string>
     <string name="phototools_offscreen_disabled_es2">Los valores de color y bokeh requieren OpenGL ES 3.0+. Los backdrops de estudio, aislamiento avatar y clima dinámico siguen activos.</string>
+    <string name="phototools_offscreen_disabled_thermal">La gradación de color y el bokeh están en pausa mientras la protección térmica está activa. Los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos.</string>
     <string name="phototools_status_capturing_2d">Capturando instantánea 2D…</string>
     <string name="phototools_status_saved_2d">Guardado %1$s en Imágenes/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot falló</string>
