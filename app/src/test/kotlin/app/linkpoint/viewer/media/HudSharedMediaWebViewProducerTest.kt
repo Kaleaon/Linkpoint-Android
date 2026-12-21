@@ -413,7 +413,7 @@ class HudSharedMediaWebViewProducerTest {
     fun respectsViewerSessionMediaFrameQueueByteBudgetBackpressure() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            // Each 64x64 RGBA8 frame = 16,384 bytes. Budget allows exactly 1 frame queued at a time.
+            // Each 64x64 RGBA8 frame = 16,384 bytes. Budget allows exactly 1 frame per tick.
             val singleFrameBytes = 64L * 64L * 4L
             val session = ViewerSession(
                 http = stubHttp(),
@@ -421,13 +421,24 @@ class HudSharedMediaWebViewProducerTest {
                 deviceTier = DeviceTier.STANDARD,
                 maxMediaFrameQueueBytes = singleFrameBytes,
             )
-            val hudId = seedMediaPrim(
+            val hudA = seedMediaPrim(
                 session = session,
                 localId = 400L,
                 attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-a",
                 widthPx = 64,
                 heightPx = 64,
             )
+            val hudB = seedMediaPrim(
+                session = session,
+                localId = 401L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://example.com/hud-b",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            // Focus hudA so it is deterministically prioritized first.
+            session.focusObjectMedia(hudA, 0)
 
             val surfaces = mutableListOf<FakeSurface>()
             var nowMs = 2_000L
@@ -435,29 +446,29 @@ class HudSharedMediaWebViewProducerTest {
                 session = session,
                 deviceTierProvider = { DeviceTier.STANDARD },
                 surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash).also { surfaces += it } },
+                queueByteBudgetProvider = { singleFrameBytes },
                 clockMs = { nowMs },
             )
 
-            // First capture fills the queue budget completely.
+            // First face fills the per-tick queue byte budget; second face is skipped without wasting a draw.
             assertEquals(1, producer.pollAndProduce())
-            assertEquals(singleFrameBytes, session.mediaFrameQueueBytesUsed)
-            assertEquals(1, surfaces.single().captureCount)
+            assertEquals(2, surfaces.size)
+            assertEquals(1, surfaces[0].captureCount)
+            assertEquals(0, surfaces[1].captureCount)
 
-            // Next tick after interval: queue is full -> backpressure skips capture completely (no wasted draw).
-            nowMs += 200L
-            assertEquals(0, producer.pollAndProduce())
-            assertEquals(1, surfaces.single().captureCount)
-            assertEquals(singleFrameBytes, session.mediaFrameQueueBytesUsed)
-
-            // Once renderer drains frames, producer resumes capturing.
             val drained = session.drainMediaFrames()
             assertEquals(1, drained.size)
-            assertEquals(hudId, drained.single().objectId)
-            assertEquals(0L, session.mediaFrameQueueBytesUsed)
+            assertEquals(hudA, drained.single().objectId)
+            assertEquals(singleFrameBytes, drained.single().frame.rgba.size.toLong())
 
-            nowMs += 200L
+            // On the next tick within hudA's throttle window, hudB (not yet captured) fits in the budget.
+            nowMs += 50L
             assertEquals(1, producer.pollAndProduce())
-            assertEquals(2, surfaces.single().captureCount)
+            assertEquals(1, surfaces[0].captureCount)
+            assertEquals(1, surfaces[1].captureCount)
+            val drainedB = session.drainMediaFrames()
+            assertEquals(1, drainedB.size)
+            assertEquals(hudB, drainedB.single().objectId)
 
             // Also verify oversized single frame (> entire budget) never triggers capture.
             val oversizedSession = ViewerSession(
@@ -468,7 +479,7 @@ class HudSharedMediaWebViewProducerTest {
             )
             val _ = seedMediaPrim(
                 session = oversizedSession,
-                localId = 401L,
+                localId = 402L,
                 attachmentPoint = AttachmentPoint.HUD_TOP,
                 widthPx = 64,
                 heightPx = 64,
@@ -478,6 +489,7 @@ class HudSharedMediaWebViewProducerTest {
                 session = oversizedSession,
                 deviceTierProvider = { DeviceTier.STANDARD },
                 surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash).also { oversizedSurfaces += it } },
+                queueByteBudgetProvider = { singleFrameBytes - 1L },
                 clockMs = { nowMs },
             )
             assertEquals(0, oversizedProducer.pollAndProduce())

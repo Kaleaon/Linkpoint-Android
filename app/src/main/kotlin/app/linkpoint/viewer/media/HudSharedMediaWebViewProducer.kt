@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -211,7 +212,7 @@ internal class AndroidOffscreenWebViewSurface(
  * in [MediaPlaybackState.LOADING] or [MediaPlaybackState.PLAYING] state, renders each active face
  * into a bounded offscreen [WebView] pool, and submits throttled (5–10 Hz) RGBA8 frames to
  * [ViewerSession.submitMediaFrame] while respecting [RenderTierPolicy.maxMediaTextureDimension] and
- * [ViewerSession.mediaFrameQueueByteBudget] backpressure.
+ * [DeviceTierDefaults.mediaFrameQueueMaxBytes] backpressure.
  */
 class HudSharedMediaWebViewProducer(
     private val session: ViewerSession,
@@ -219,6 +220,7 @@ class HudSharedMediaWebViewProducer(
     private val surfaceFactory: (width: Int, height: Int, onRenderProcessGone: () -> Unit) -> HudSharedMediaSurface?,
     captureIntervalMs: Long = DEFAULT_CAPTURE_INTERVAL_MS,
     private val maxPoolSizeProvider: (DeviceTier) -> Int = ::defaultMaxPoolSizeForTier,
+    private val queueByteBudgetProvider: (DeviceTier) -> Long = { DeviceTierDefaults.forTier(it).mediaFrameQueueMaxBytes },
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private data class ActiveSlot(
@@ -288,6 +290,8 @@ class HudSharedMediaWebViewProducer(
         }
 
         var submittedCount = 0
+        var submittedBytesThisTick = 0L
+        val queueBudget = queueByteBudgetProvider(tier).coerceAtLeast(1L)
         for (candidate in selected) {
             val (targetWidth, targetHeight) = resolveCappedDimensions(candidate.impl, maxDim)
             val slot = getOrCreateSlot(candidate.key, targetWidth, targetHeight) ?: continue
@@ -305,11 +309,11 @@ class HudSharedMediaWebViewProducer(
                 continue
             }
 
-            // Respect ViewerSession.effectiveMaxMediaFrameQueueBytes backpressure before rasterizing.
+            // Respect DeviceTierDefaults.mediaFrameQueueMaxBytes (matching ViewerSession's
+            // effectiveMaxMediaFrameQueueBytes) before rasterizing; ViewerSession.submitMediaFrame
+            // also enforces the queue byte budget with drop-oldest semantics if the renderer stalls.
             val frameBytes = targetWidth.toLong() * targetHeight.toLong() * 4L
-            val queueBudget = session.mediaFrameQueueByteBudget
-            val queueUsed = session.mediaFrameQueueBytesUsed
-            if (frameBytes > queueBudget || queueUsed + frameBytes > queueBudget) {
+            if (frameBytes > queueBudget || submittedBytesThisTick + frameBytes > queueBudget) {
                 continue
             }
 
@@ -325,6 +329,7 @@ class HudSharedMediaWebViewProducer(
             )
             slot.lastCaptureMs = nowMs
             if (session.submitMediaFrame(candidate.impl.objectId, candidate.impl.faceIndex, frame)) {
+                submittedBytesThisTick += frameBytes
                 submittedCount++
             }
         }

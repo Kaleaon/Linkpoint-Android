@@ -3966,10 +3966,10 @@ class ViewerSession(
     private val mediaFrameQueue = ArrayDeque<MediaFrameEvent>()
     private var mediaFrameQueueBytes: Long = 0L
 
-    val mediaFrameQueueBytesUsed: Long
+    internal val mediaFrameQueueBytesUsed: Long
         get() = synchronized(mediaFrameQueueLock) { mediaFrameQueueBytes }
 
-    val mediaFrameQueueByteBudget: Long
+    internal val mediaFrameQueueByteBudget: Long
         get() = effectiveMaxMediaFrameQueueBytes
 
     private fun clearMediaFrameQueue() {
