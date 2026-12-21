@@ -1834,6 +1834,27 @@ class ViewerSession(
     /** Bounded session-scoped LSL runtime errors and `DEBUG_CHANNEL` (`chatType == 6`) messages. */
     val scriptDebugState: StateFlow<ScriptDebugState> = _scriptDebugState
 
+    private val overheadChatBuffer = OverheadChatBuffer()
+
+    /**
+     * Active (non-expired) local chat utterances buffered per speaking avatar (and optionally per
+     * speaking in-world object when [includeObjects] is true) for 3D overhead chat bubbles.
+     */
+    fun activeOverheadChatUtterances(
+        nowMs: Long = clock(),
+        maxAgeMs: Long = OverheadChatBuffer.DEFAULT_FADE_DURATION_MS,
+        includeObjects: Boolean = false,
+    ): Map<UUID, List<OverheadChatUtterance>> = overheadChatBuffer.snapshotActive(
+        nowMs = nowMs,
+        maxAgeMs = maxAgeMs,
+        includeObjects = includeObjects,
+    )
+
+    /** Clears all buffered overhead chat bubble utterances for the current session. */
+    fun clearOverheadChatBuffer() {
+        overheadChatBuffer.clear()
+    }
+
     /** Marks all script debug entries (or entries for [objectId]) as read. */
     fun markScriptDebugRead(objectId: UUID? = null) {
         _scriptDebugState.value = scriptDebugStore.markRead(objectId)
@@ -3239,6 +3260,7 @@ class ViewerSession(
         _offers.value = emptyList()
         _dialogs.value = emptyList()
         _scriptDebugState.value = scriptDebugStore.clearAll()
+        overheadChatBuffer.clear()
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
@@ -5840,7 +5862,12 @@ class ViewerSession(
         trigger: TransportRecoveryTrigger,
         targetCircuit: Circuit?,
     ): Job = synchronized(transportRecoveryJobLock) {
-        transportRecoveryCoordinator.enqueue(trigger, targetCircuit)
+        val isOnline = errorRecoveryManager?.isOnline?.value ?: networkMonitor?.isOnline?.value ?: true
+        transportRecoveryCoordinator.enqueue(
+            trigger = trigger,
+            targetCircuit = targetCircuit,
+            allowInterrupt = isOnline,
+        )
         val existing = transportRecoveryJob
         if (existing != null && existing.isActive) {
             return@synchronized existing
@@ -6041,8 +6068,13 @@ class ViewerSession(
             return TransportRecoveryCycleResult.DISCONNECTED
         }
 
-        // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
-        // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
+        // HANDOVER or MANUAL trigger: if offline, wait up to silenceTimeoutMs for connectivity
+        // validation before probing; once online, rebind once, probe on the current socket, and if
+        // silent enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
+        val onlineFlow = errorRecoveryManager?.isOnline ?: networkMonitor?.isOnline
+        if (onlineFlow != null && !onlineFlow.value) {
+            awaitOnlineForTransportRecovery(trigger, onlineFlow)?.let { return it }
+        }
         val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
         val deadline = lastRebindStartedAt + reconnectProbeMs
         while (
@@ -6084,8 +6116,12 @@ class ViewerSession(
         }
 
         // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
-        // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
+        // follow-up probe (waiting for connectivity first if offline), and otherwise tear down
+        // cleanly for a full login reconnect.
         _state.value = ConnectionState.RECONNECTING
+        if (onlineFlow != null && !onlineFlow.value) {
+            awaitOnlineForTransportRecovery(trigger, onlineFlow)?.let { return it }
+        }
         val retryProbed = rebindActiveTransportCircuit()
         if (retryProbed != null) {
             val retryDeadline = lastRebindStartedAt + reconnectProbeMs
@@ -6140,6 +6176,40 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
         }
         return TransportRecoveryCycleResult.DISCONNECTED
+    }
+
+    private suspend fun awaitOnlineForTransportRecovery(
+        trigger: TransportRecoveryTrigger,
+        onlineFlow: StateFlow<Boolean>,
+    ): TransportRecoveryCycleResult? {
+        val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
+            combine(
+                onlineFlow,
+                _state,
+                transportRecoveryCoordinator.interruptActiveProbeFlow,
+            ) { online, state, interrupted ->
+                online ||
+                    (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) ||
+                    interrupted
+            }.first { it }
+        }
+        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
+            return TransportRecoveryCycleResult.INTERRUPTED
+        }
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        if (!onlineFlow.value) {
+            val _ = errorRecoveryManager?.logTelemetry(
+                "session",
+                if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
+                "Device remained offline past silence timeout; escalating to full reconnect",
+            )
+            teardown(preserveVoiceIntent = true)
+            val _ = _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        return null
     }
 
     @Volatile internal var capsJob: Job? = null
@@ -7574,9 +7644,28 @@ class ViewerSession(
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
+                val chatEntryId = nextId()
+                val chatTimestampMs = clock()
+                if (m.sourceType != 0 &&
+                    m.chatType != ChatType.START_TYPING &&
+                    m.chatType != ChatType.STOP_TYPING
+                ) {
+                    overheadChatBuffer.record(
+                        OverheadChatUtterance(
+                            id = chatEntryId,
+                            speakerId = m.sourceId,
+                            speakerName = m.fromName,
+                            ownerId = m.ownerId.takeIf { m.sourceType == 2 && it != MuteListCodec.NULL_UUID },
+                            isObject = m.sourceType == 2,
+                            text = m.message,
+                            chatType = m.chatType,
+                            timestampMs = chatTimestampMs,
+                        ),
+                    )
+                }
                 addChat(
                     ChatEntry(
-                        nextId(),
+                        chatEntryId,
                         when (m.sourceType) {
                             0 -> ChatKind.SYSTEM
                             2 -> ChatKind.OBJECT_IM
@@ -7588,7 +7677,7 @@ class ViewerSession(
                         m.chatType,
                         null,
                         false,
-                        clock(),
+                        chatTimestampMs,
                     ),
                 )
             }
@@ -12162,7 +12251,13 @@ class ViewerSession(
         onProgress: (LinkBulkProgress) -> Unit = {},
     ): LinkBulkOperationResult {
         requireConnected()
-        require(!replacementTarget.isLink) { "Replacement target cannot be another link." }
+        val state = _inventory.value
+        val resolvedReplacement = state.findItem(replacementTarget.id) ?: replacementTarget
+        requireLinkTargetEligible(
+            state = state,
+            item = resolvedReplacement,
+            linkErrorMessage = "Replacement target cannot be another link.",
+        )
         val uniqueLinks = links.distinctBy { it.id }
         val itemLinks = uniqueLinks.filter { it.assetType == InventoryLinkScanner.ASSET_LINK }
         val nonItemLinkSkippedCount = uniqueLinks.size - itemLinks.size
@@ -12265,10 +12360,11 @@ class ViewerSession(
      * Creates an `AT_LINK` (assetType = 24) inventory link to [targetId] inside [targetFolderId]
      * using caller-supplied metadata when the target item is not yet loaded in memory.
      *
-     * When [targetId] is already present in [inventory], all local safety checks (not in Current
-     * Outfit, not in Trash, not already a link) are enforced and the loaded item's metadata is
-     * preferred. When [targetId] is not loaded in memory, connection state, target UUID, asset
-     * type, and destination folder are validated before sending the link creation request.
+     * When [targetId] is already present in [inventory], all local safety checks (not a Library
+     * item, not in Current Outfit, not in Trash, not already a link) are enforced and the loaded
+     * item's metadata is preferred. When [targetId] is not loaded in memory, connection state,
+     * target UUID, asset type, and destination folder are validated before sending the link
+     * creation request.
      */
     suspend fun createInventoryLinkWithMetadataAsync(
         targetId: UUID,
@@ -12301,6 +12397,39 @@ class ViewerSession(
         )
     }
 
+    private fun requireLinkTargetEligible(
+        state: InventoryState,
+        item: InventoryItem,
+        linkErrorMessage: String = "Cannot create a link to an existing link.",
+    ) {
+        if (state.canCreateLinkTo(item)) return
+        requireNotLibraryItem(
+            item,
+            "Cannot create a link to a Library item.",
+            SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.CREATE_LINK),
+        )
+        requireItemNotInCurrentOutfit(
+            item,
+            "Cannot create a link from an item inside Current Outfit.",
+            SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK),
+        )
+        if (state.isItemInTrash(item)) {
+            val msg = "Restore \"${item.name}\" from Trash before creating a link."
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                        item.name,
+                        TrashBlockedAction.CREATE_LINK,
+                    ),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+        require(!item.isLink) { linkErrorMessage }
+        throw IllegalArgumentException("Cannot create a link to \"${item.name}\".")
+    }
+
     private suspend fun createInventoryLinkInternal(
         targetId: UUID,
         targetFolderId: UUID,
@@ -12311,25 +12440,7 @@ class ViewerSession(
     ): UUID {
         val state = _inventory.value
         if (source != null) {
-            requireItemNotInCurrentOutfit(
-                source,
-                "Cannot create a link from an item inside Current Outfit.",
-                SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK),
-            )
-            if (state.isItemInTrash(source)) {
-                val msg = "Restore \"${source.name}\" from Trash before creating a link."
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        msg,
-                        typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
-                            source.name,
-                            TrashBlockedAction.CREATE_LINK,
-                        ),
-                    ),
-                )
-                throw IllegalArgumentException(msg)
-            }
-            require(!source.isLink) { "Cannot create a link to an existing link." }
+            requireLinkTargetEligible(state, source)
         }
         requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
         val cleanName = name.trim().ifBlank { source?.name.orEmpty() }.take(63)
@@ -15581,28 +15692,38 @@ class ViewerSession(
             ?: UUID(0, 0)
     }
 
-    /**
-     * Buy an in-world object marked for sale (`ObjectBuy`, Low 102) with local balance validation,
-     * `PaymentNotice` logging, `MoneyBalanceRequest` refresh, and named folder creation via
-     * `InventoryRepository` for `Contents` (`saleType == 3`) purchases.
-     */
-    suspend fun buyObjectAsync(
+    private sealed interface PreparedObjectPurchase {
+        data class Rejected(val result: BuyObjectResult) : PreparedObjectPurchase
+
+        data class Ready(
+            val targetLocalId: Long,
+            val resolvedObjectId: UUID?,
+            val resolvedName: String,
+            val baseFolder: UUID,
+        ) : PreparedObjectPurchase
+    }
+
+    private fun prepareObjectPurchase(
         localId: Long,
         saleType: Int,
         salePrice: Int,
-        objectName: String = "",
-        objectId: UUID? = null,
-    ): BuyObjectResult {
-        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-            return BuyObjectResult.Disconnected
-        }
+        objectName: String,
+        objectId: UUID?,
+    ): PreparedObjectPurchase {
         if (saleType !in 1..3 || salePrice < 0) {
-            return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
+            return PreparedObjectPurchase.Rejected(
+                BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE),
+            )
         }
         val currentBalance = _balance.value
         if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
-            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).", typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance)))
-            return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).",
+                    typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance),
+                ),
+            )
+            return PreparedObjectPurchase.Rejected(BuyObjectResult.InsufficientBalance(currentBalance, salePrice))
         }
         val rawObj = scene.get(localId)
         val rootObj = rawObj?.let { scene.linksetRoot(it) }
@@ -15615,28 +15736,36 @@ class ViewerSession(
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val baseFolder = receivedItemsOrObjectsFolderId()
-        val destFolderId = when (saleType) {
-            3 -> if (baseFolder != UUID(0, 0)) {
-                runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
-            } else {
-                baseFolder
-            }
+        return PreparedObjectPurchase.Ready(
+            targetLocalId = targetLocalId,
+            resolvedObjectId = resolvedObjectId,
+            resolvedName = resolvedName,
+            baseFolder = receivedItemsOrObjectsFolderId(),
+        )
+    }
 
-            2 -> baseFolder
+    private fun resolveDirectPurchaseFolder(saleType: Int, baseFolder: UUID): UUID = if (saleType == 2) {
+        baseFolder
+    } else {
+        _inventory.value.personalSystemFolderId(6) ?: baseFolder
+    }
 
-            else -> _inventory.value.personalSystemFolderId(6) ?: baseFolder
-        }
+    private fun dispatchObjectPurchase(
+        prepared: PreparedObjectPurchase.Ready,
+        saleType: Int,
+        salePrice: Int,
+        destFolderId: UUID,
+    ): BuyObjectResult.Sent {
         val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
                 direction = PaymentDirection.OUTGOING,
                 status = PaymentStatus.SENT,
-                targetId = resolvedObjectId,
-                targetName = resolvedName,
+                targetId = prepared.resolvedObjectId,
+                targetName = prepared.resolvedName,
                 isResident = false,
-                ownerName = resolvedObjectId?.let { knownObjectOwnerName(it) },
+                ownerName = prepared.resolvedObjectId?.let { knownObjectOwnerName(it) },
                 amount = salePrice,
                 description = "Object purchase (${when (saleType) {
                     1 -> "Original"
@@ -15655,7 +15784,7 @@ class ViewerSession(
             Messages.objectBuy(
                 agentId = agentId,
                 sessionId = sessionId,
-                localId = targetLocalId,
+                localId = prepared.targetLocalId,
                 saleType = saleType,
                 salePrice = salePrice,
                 categoryId = destFolderId,
@@ -15664,8 +15793,39 @@ class ViewerSession(
         )
         markInventoryFolderStale(destFolderId)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-        system("Purchase request sent for $resolvedName (L$$salePrice)")
+        system("Purchase request sent for ${prepared.resolvedName} (L$$salePrice)")
         return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
+    }
+
+    /**
+     * Buy an in-world object marked for sale (`ObjectBuy`, Low 102) with local balance validation,
+     * `PaymentNotice` logging, `MoneyBalanceRequest` refresh, and named folder creation via
+     * `InventoryRepository` for `Contents` (`saleType == 3`) purchases.
+     */
+    suspend fun buyObjectAsync(
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        objectName: String = "",
+        objectId: UUID? = null,
+    ): BuyObjectResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return BuyObjectResult.Disconnected
+        }
+        val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
+            is PreparedObjectPurchase.Rejected -> return result.result
+            is PreparedObjectPurchase.Ready -> result
+        }
+        val destFolderId = if (saleType == 3) {
+            if (prepared.baseFolder != UUID(0, 0)) {
+                runCatching { createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName) }.getOrElse { prepared.baseFolder }
+            } else {
+                prepared.baseFolder
+            }
+        } else {
+            resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
+        }
+        return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
     }
 
     /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). Validates `_balance` locally before sending. */
@@ -15674,76 +15834,19 @@ class ViewerSession(
             requireConnected()
             return BuyObjectResult.Disconnected
         }
-        if (saleType !in 1..3 || salePrice < 0) {
-            return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
-        }
-        val currentBalance = _balance.value
-        if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
-            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).", typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance)))
-            return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
-        }
-        val rawObj = scene.get(localId)
-        val rootObj = rawObj?.let { scene.linksetRoot(it) }
-        val targetLocalId = rootObj?.localId ?: localId
-        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
-            rootObj.fullId ?: objectId
-        } else {
-            objectId ?: rawObj?.fullId
+        val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
+            is PreparedObjectPurchase.Rejected -> return result.result
+            is PreparedObjectPurchase.Ready -> result
         }
         if (saleType == 3) {
-            val baseFolder = receivedItemsOrObjectsFolderId()
-            markInventoryFolderStale(baseFolder)
+            markInventoryFolderStale(prepared.baseFolder)
             scope.launch {
-                val _ = runCatching { buyObjectAsync(targetLocalId, saleType, salePrice, objectName, resolvedObjectId) }
+                val _ = runCatching { buyObjectAsync(prepared.targetLocalId, saleType, salePrice, objectName, prepared.resolvedObjectId) }
             }
-            return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
+            return BuyObjectResult.Sent(destinationFolderId = prepared.baseFolder, notice = null)
         }
-        val resolvedName = objectName.ifBlank {
-            resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
-        }
-        val objFolder = if (saleType == 2) {
-            receivedItemsOrObjectsFolderId()
-        } else {
-            _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
-        }
-        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
-        val notice = if (salePrice > 0) {
-            PaymentNotice(
-                id = nextId(),
-                direction = PaymentDirection.OUTGOING,
-                status = PaymentStatus.SENT,
-                targetId = resolvedObjectId,
-                targetName = resolvedName,
-                isResident = false,
-                ownerName = resolvedObjectId?.let { knownObjectOwnerName(it) },
-                amount = salePrice,
-                description = "Object purchase (${when (saleType) {
-                    1 -> "Original"
-                    2 -> "Copy"
-                    else -> "Sale"
-                }})",
-                timestampMs = clock(),
-            ).also { created ->
-                _paymentNotices.update { (listOf(created) + it).take(MAX_PAYMENT_NOTICES) }
-            }
-        } else {
-            null
-        }
-        circuit!!.send(
-            Messages.objectBuy(
-                agentId = agentId,
-                sessionId = sessionId,
-                localId = targetLocalId,
-                saleType = saleType,
-                salePrice = salePrice,
-                categoryId = objFolder,
-                groupId = activeGroup,
-            ),
-        )
-        markInventoryFolderStale(objFolder)
-        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-        system("Purchase request sent for $resolvedName (L$$salePrice)")
-        return BuyObjectResult.Sent(destinationFolderId = objFolder, notice = notice)
+        val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
+        return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
     }
 
     /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
@@ -20948,7 +21051,7 @@ class ViewerSession(
                 if (!shouldUpdateInPlace) AppearanceUploadStage.SavingNewShape else AppearanceUploadStage.UploadingShape,
             )
 
-            if (shouldUpdateInPlace) {
+            val savedAssetId: UUID = if (shouldUpdateInPlace) {
                 val serializedShape = editedShape.serializeBytes()
                 val (_, newAssetId) = persistWearableInPlaceViaUdp(
                     wearableType = WearableType.SHAPE,
@@ -20970,6 +21073,7 @@ class ViewerSession(
                         WornWearablesStore.MutationDecision(updatedWearables, Unit, commit = true, transmit = true)
                     }
                 }
+                newAssetId
             } else {
                 val (newItem, newAssetId, _) = persistWearableCopyViaUdp(
                     wearableType = WearableType.SHAPE,
@@ -20999,6 +21103,7 @@ class ViewerSession(
                     )
                     updatedWearables
                 }
+                newAssetId
             }
             persisted = true
             val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
@@ -21028,20 +21133,27 @@ class ViewerSession(
                     false
                 }
             } else {
-                _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.SYNCING_BODY_SHAPE)
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-                sendAgentSetAppearance(persistedVisualParams)
-                clearDirtyAppearanceSlot(WearableType.SHAPE)
-                markTerminalState()
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded(
-                    if (!shouldUpdateInPlace) {
-                        AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
-                    } else {
-                        AppearanceSyncSuccessReason.SavedAndSyncedShape
-                    },
+                val successOutcome = if (!shouldUpdateInPlace) {
+                    AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
+                } else {
+                    AppearanceSyncSuccessReason.SavedAndSyncedShape
+                }
+                syncWearableAppearanceToGrid(
+                    visualParams = persistedVisualParams,
+                    successOutcome = successOutcome,
+                    editedWearableType = WearableType.SHAPE,
+                    parsedWearablesSeed = mapOf(savedAssetId to editedShape),
                 )
-                system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
-                true
+                markTerminalState()
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+                val syncState = _appearanceSyncState.value
+                if (syncState is AppearanceSyncState.Succeeded) {
+                    system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
+                    true
+                } else {
+                    false
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -24299,9 +24411,14 @@ class ViewerSession(
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        val expectedCircuit = circuit!!
+        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
         scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
+        // Refill the invalidated contents list once the simulator has had a
+        // chance to process MoveTaskInventory; an immediate request could race
+        // it and cache the pre-move contents.
+        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -26845,6 +26962,10 @@ class ViewerSession(
         }
         _scriptDebugState.value = scriptDebugStore.purgeMuted { objectId, objectName, ownerId ->
             isMuted(objectId, objectName, MuteFlags.TEXT_CHAT) ||
+                (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
+        }
+        overheadChatBuffer.purgeMuted { speakerId, speakerName, ownerId ->
+            isMuted(speakerId, speakerName, MuteFlags.TEXT_CHAT) ||
                 (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
         }
     }
@@ -34480,6 +34601,7 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         _scriptDebugState.value = scriptDebugStore.clearAll()
+        overheadChatBuffer.clear()
         _experiencePermissions.value = emptyList()
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
@@ -34727,6 +34849,7 @@ class ViewerSession(
      * simulator confirms the transition.
      */
     fun setFlying(enabled: Boolean) {
+        if (_state.value != ConnectionState.CONNECTED) return
         if (enabled && _isSeated.value) {
             _notices.tryEmit(
                 ViewerNotice.Error(

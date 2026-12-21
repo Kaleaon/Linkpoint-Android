@@ -1124,7 +1124,28 @@ internal class ViewerSessionInventoryFetchHandler(
         val fetchedFolderMeta: Map<UUID, FetchedFolderMeta> = emptyMap(),
         val skippedRecords: Int = 0,
         val refreshedParents: Set<UUID> = newItems.keys,
+        val preserveOmittedItemMetadata: Boolean = false,
     )
+
+    private fun preserveOmittedItemMetadata(
+        incoming: InventoryItem,
+        prior: InventoryItem?,
+    ): InventoryItem {
+        if (prior == null) return incoming
+        val effectiveThumbnailId = incoming.thumbnailId ?: prior.thumbnailId
+        val effectiveLastOwnerId = if (incoming.lastOwnerId != Messages.NULL_UUID) {
+            incoming.lastOwnerId
+        } else {
+            prior.lastOwnerId
+        }
+        if (effectiveThumbnailId == incoming.thumbnailId && effectiveLastOwnerId == incoming.lastOwnerId) {
+            return incoming
+        }
+        return incoming.copy(
+            thumbnailId = effectiveThumbnailId,
+            lastOwnerId = effectiveLastOwnerId,
+        )
+    }
 
     private data class ApplyFolderBatchResult(
         val addedFolders: List<InventoryFolder>,
@@ -1587,6 +1608,7 @@ internal class ViewerSessionInventoryFetchHandler(
                     fetchedFolderVersions = fetchedVersions,
                     fetchedFolderMeta = fetchedMeta,
                     refreshedParents = setOf(folderId),
+                    preserveOmittedItemMetadata = true,
                 )
             } finally {
                 if (existing == null) {
@@ -1600,12 +1622,14 @@ internal class ViewerSessionInventoryFetchHandler(
         folderUpdates: List<InventoryFolder>,
         newItems: Map<UUID, List<InventoryItem>>,
         refreshedParents: Set<UUID> = newItems.keys,
+        preserveOmittedItemMetadata: Boolean = false,
     ) {
         with(session) {
             applyFetchedInventoryFolders(
                 folderUpdates = folderUpdates,
                 newItems = newItems,
                 refreshedParents = refreshedParents,
+                preserveOmittedItemMetadata = preserveOmittedItemMetadata,
             )
         }
     }
@@ -1618,6 +1642,7 @@ internal class ViewerSessionInventoryFetchHandler(
         fetchedFolderMeta: Map<UUID, FetchedFolderMeta> = emptyMap(),
         skippedRecords: Int = 0,
         refreshedParents: Set<UUID> = newItems.keys,
+        preserveOmittedItemMetadata: Boolean = false,
     ) {
         with(session) {
             val ignored = applyFetchedInventoryFolderBatches(
@@ -1630,6 +1655,7 @@ internal class ViewerSessionInventoryFetchHandler(
                         fetchedFolderMeta = fetchedFolderMeta,
                         skippedRecords = skippedRecords,
                         refreshedParents = refreshedParents,
+                        preserveOmittedItemMetadata = preserveOmittedItemMetadata,
                     ),
                 ),
             )
@@ -1668,7 +1694,33 @@ internal class ViewerSessionInventoryFetchHandler(
                     allFetchedFolderVersions.putAll(batch.fetchedFolderVersions)
                     combinedMeta.putAll(batch.fetchedFolderMeta)
                     for ((fid, list) in batch.newItems) {
-                        combinedNewItems[fid] = list
+                        combinedNewItems[fid] = if (!batch.preserveOmittedItemMetadata || list.isEmpty()) {
+                            list
+                        } else {
+                            val priorList = combinedNewItems[fid] ?: st.items[fid]
+                            val priorById = if (priorList.isNullOrEmpty()) {
+                                emptyMap()
+                            } else {
+                                HashMap<UUID, InventoryItem>(priorList.size).also { map ->
+                                    for (priorItem in priorList) {
+                                        map[priorItem.id] = priorItem
+                                    }
+                                }
+                            }
+                            list.map { incoming ->
+                                val priorItem = priorById[incoming.id] ?: index[incoming.id]
+                                    ?.takeIf { it != fid }
+                                    ?.let { prevFid ->
+                                        (combinedNewItems[prevFid] ?: st.items[prevFid])?.firstOrNull { it.id == incoming.id }
+                                    }
+                                val merged = preserveOmittedItemMetadata(incoming, priorItem)
+                                if (merged.crc32 != 0L || merged === incoming) {
+                                    merged
+                                } else {
+                                    merged.copy(crc32 = merged.computeCrc32())
+                                }
+                            }
+                        }
                     }
                     for (fetched in batch.folderUpdates) {
                         val prior = mergedFolders[fetched.id] ?: st.folders[fetched.id]
@@ -2181,6 +2233,7 @@ internal class ViewerSessionInventoryFetchHandler(
                                 typeDefault = effectiveType,
                                 version = if (folder.version != 0) folder.version else (prior?.version ?: 0),
                                 descendents = if (folder.descendents >= 0) folder.descendents else (prior?.descendents ?: -1),
+                                thumbnailId = folder.thumbnailId ?: prior?.thumbnailId,
                             )
                             touchedFolders += folder.id
                             effectiveParent?.let { touchedFolders += it }
@@ -2203,24 +2256,32 @@ internal class ViewerSessionInventoryFetchHandler(
                 }
                 for (raw in items) {
                     if (raw.id == Messages.NULL_UUID || raw.parentId == Messages.NULL_UUID) continue
-                    val item = if (raw.crc32 != 0L) raw else raw.copy(crc32 = raw.computeCrc32())
                     // Remove from any previous folder if the item was moved, resolved in O(1) via itemParentIndex.
-                    val priorFolder = index[item.id]
-                    if (priorFolder != null && priorFolder != item.parentId) {
+                    val priorFolder = index[raw.id]
+                    var priorItem: InventoryItem? = null
+                    if (priorFolder != null && priorFolder != raw.parentId) {
                         val prevList = mutableLists[priorFolder]
                             ?: st.items[priorFolder]?.let { ArrayList(it).also { copy -> mutableLists[priorFolder] = copy } }
-                        prevList?.removeAll { it.id == item.id }
-                    }
-                    val destList = mutableLists.getOrPut(item.parentId) {
-                        ArrayList(st.items[item.parentId].orEmpty())
-                    }
-                    if (priorFolder == item.parentId) {
-                        val existingIdx = destList.indexOfFirst { it.id == item.id }
-                        if (existingIdx >= 0) {
-                            destList[existingIdx] = item
-                        } else {
-                            destList.add(item)
+                        if (prevList != null) {
+                            priorItem = prevList.firstOrNull { it.id == raw.id }
+                            val _ = prevList.removeAll { it.id == raw.id }
                         }
+                    }
+                    val destList = mutableLists.getOrPut(raw.parentId) {
+                        ArrayList(st.items[raw.parentId].orEmpty())
+                    }
+                    val existingIdx = destList.indexOfFirst { it.id == raw.id }
+                    if (priorItem == null && existingIdx >= 0) {
+                        priorItem = destList[existingIdx]
+                    }
+                    val mergedMetadata = preserveOmittedItemMetadata(raw, priorItem)
+                    val item = if (mergedMetadata.crc32 != 0L) {
+                        mergedMetadata
+                    } else {
+                        mergedMetadata.copy(crc32 = mergedMetadata.computeCrc32())
+                    }
+                    if (existingIdx >= 0) {
+                        destList[existingIdx] = item
                     } else {
                         destList.add(item)
                     }

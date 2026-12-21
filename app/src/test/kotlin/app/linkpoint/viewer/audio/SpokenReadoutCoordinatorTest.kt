@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.app.NotificationManager
 import android.media.AudioManager
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -142,6 +143,18 @@ class SpokenReadoutCoordinatorTest {
         }
     }
 
+    private class FakePolicyBridge(
+        var mode: Int = AudioManager.MODE_NORMAL,
+        var ringer: Int = AudioManager.RINGER_MODE_NORMAL,
+        var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL,
+        var soundEffects: Boolean = true,
+    ) : SystemAudioPolicyGate.PolicyBridge {
+        override fun getAudioMode(): Int = mode
+        override fun getRingerMode(): Int = ringer
+        override fun getCurrentInterruptionFilter(): Int = interruptionFilter
+        override fun isSoundEffectsEnabled(): Boolean = soundEffects
+    }
+
     private fun classification(
         priority: AlertPriority,
         effect: UiSoundEffect = UiSoundEffect.CHAT_MESSAGE,
@@ -178,6 +191,7 @@ class SpokenReadoutCoordinatorTest {
         tts: FakeTtsEngine = FakeTtsEngine(),
         focusBridge: FakeFocusBridge = FakeFocusBridge(),
         settings: () -> AudioSettings = { enabledSettings() },
+        policyGate: SystemAudioPolicyGate? = null,
         voiceActive: () -> Boolean = { false },
         dnd: () -> Boolean = { false },
         mutedIds: () -> Set<UUID> = { emptySet() },
@@ -194,6 +208,7 @@ class SpokenReadoutCoordinatorTest {
             engine = tts,
             audioFocusCoordinator = focus,
             settingsProvider = settings,
+            policyGate = policyGate,
             isVoiceOrRingingActive = voiceActive,
             isDoNotDisturb = dnd,
             mutedIdsProvider = mutedIds,
@@ -861,5 +876,218 @@ class SpokenReadoutCoordinatorTest {
         assertEquals(listOf(Locale.forLanguageTag("es")), tts.refreshedLocales)
         assertEquals(1, tts.spoken.size)
         assertEquals("Alicia: Hola mundo", tts.spoken.single().text)
+    }
+
+    @Test
+    fun systemAudioPolicyGateAllowsSpokenReadoutBypassesSoundEffectsAndBlocksCallSilentDnd() {
+        val bridge = FakePolicyBridge()
+        val gate = SystemAudioPolicyGate(bridge)
+        assertTrue(gate.allowsSpokenReadout())
+
+        // Touch sound effects disabled must not block spoken readout.
+        bridge.soundEffects = false
+        assertTrue(gate.allowsSpokenReadout())
+
+        // External cellular, VoIP, and ringtone modes block spoken readout.
+        bridge.mode = AudioManager.MODE_IN_CALL
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.mode = AudioManager.MODE_IN_COMMUNICATION
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.mode = AudioManager.MODE_RINGTONE
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.mode = AudioManager.MODE_NORMAL
+        assertTrue(gate.allowsSpokenReadout())
+
+        // Silent and Vibrate ringer modes block spoken readout.
+        bridge.ringer = AudioManager.RINGER_MODE_SILENT
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.ringer = AudioManager.RINGER_MODE_VIBRATE
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.ringer = AudioManager.RINGER_MODE_NORMAL
+        assertTrue(gate.allowsSpokenReadout())
+
+        // OS Do Not Disturb interruption filters block spoken readout.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALARMS
+        assertFalse(gate.allowsSpokenReadout())
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        assertTrue(gate.allowsSpokenReadout())
+    }
+
+    @Test
+    fun osCallSilentAndDndSuppressSpokenReadoutEnqueueAndDrain() {
+        val tts = FakeTtsEngine()
+        val focusBridge = FakeFocusBridge()
+        val policyBridge = FakePolicyBridge()
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val (coordinator, _, focus) = createCoordinator(
+            tts = tts,
+            focusBridge = focusBridge,
+            policyGate = policyGate,
+        )
+
+        // External call suppresses enqueueing.
+        policyBridge.mode = AudioManager.MODE_IN_CALL
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 1L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Alex", text = "During call", timestampMs = 1_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED),
+            ),
+        )
+        assertEquals(0, tts.spoken.size)
+        assertFalse(focus.isSpokenReadoutFocusActive)
+
+        // Silent ringer mode suppresses enqueueing.
+        policyBridge.mode = AudioManager.MODE_NORMAL
+        policyBridge.ringer = AudioManager.RINGER_MODE_SILENT
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 2L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Alex", text = "During silent", timestampMs = 2_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED),
+            ),
+        )
+        assertEquals(0, tts.spoken.size)
+
+        // OS Do Not Disturb suppresses enqueueing.
+        policyBridge.ringer = AudioManager.RINGER_MODE_NORMAL
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 3L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Alex", text = "During DND", timestampMs = 3_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED),
+            ),
+        )
+        assertEquals(0, tts.spoken.size)
+
+        // Restoring normal policy allows playback; even with touch sound effects disabled.
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        policyBridge.soundEffects = false
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 4L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Alex", text = "First allowed", timestampMs = 4_000L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED),
+            ),
+        )
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 5L, kind = ChatKind.LOCAL, fromId = UUID.randomUUID(), fromName = "Bob", text = "Queued second", timestampMs = 4_100L),
+                classification = classification(AlertPriority.NORMAL),
+            ),
+        )
+        assertEquals(1, tts.spoken.size)
+        assertEquals(1, coordinator.state.value.queueDepth)
+
+        // Policy becomes blocked before the first utterance completes -> drainNext aborts and abandons focus.
+        policyBridge.ringer = AudioManager.RINGER_MODE_SILENT
+        tts.completeLatest()
+        assertEquals(1, tts.spoken.size)
+        assertFalse(coordinator.state.value.isSpeaking)
+        assertFalse(focus.isSpokenReadoutFocusActive)
+    }
+
+    @Test
+    fun midUtteranceOsPolicyChangeStopsActiveSpeechAndReleasesFocus() {
+        val tts = FakeTtsEngine()
+        val focusBridge = FakeFocusBridge()
+        val policyBridge = FakePolicyBridge()
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val (coordinator, _, focus) = createCoordinator(
+            tts = tts,
+            focusBridge = focusBridge,
+            policyGate = policyGate,
+        )
+
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 1L, kind = ChatKind.LOCAL, fromId = UUID.randomUUID(), fromName = "Mia", text = "Active speech", timestampMs = 1_000L),
+                classification = classification(AlertPriority.NORMAL),
+            ),
+        )
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertTrue(focus.isSpokenReadoutFocusActive)
+
+        // Policy notification while still allowed must not interrupt active speech.
+        coordinator.onSystemAudioPolicyChanged()
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertEquals(0, tts.stopCount)
+        assertTrue(focus.isSpokenReadoutFocusActive)
+
+        // OS switches to external call mode mid-utterance -> stops TTS and abandons focus immediately.
+        policyBridge.mode = AudioManager.MODE_IN_COMMUNICATION
+        coordinator.onSystemAudioPolicyChanged()
+        assertFalse(coordinator.state.value.isSpeaking)
+        assertEquals(1, tts.stopCount)
+        assertFalse(focus.isSpokenReadoutFocusActive)
+    }
+
+    @Test
+    fun noisyOutputHeadsetDisconnectStopsSpeechClearsQueueAndReleasesFocusWhenHeadsetOnly() {
+        val tts = FakeTtsEngine()
+        val focusBridge = FakeFocusBridge()
+        val (coordinator, _, focus) = createCoordinator(
+            tts = tts,
+            focusBridge = focusBridge,
+            settings = { enabledSettings(headsetOnly = true) },
+            headsetConnected = { true },
+        )
+
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 1L, kind = ChatKind.LOCAL, fromId = UUID.randomUUID(), fromName = "Sam", text = "Active headset readout", timestampMs = 1_000L),
+                classification = classification(AlertPriority.NORMAL),
+            ),
+        )
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 2L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Dana", text = "Queued headset readout", timestampMs = 1_100L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED),
+            ),
+        )
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertEquals(1, coordinator.state.value.queueDepth)
+        assertTrue(focus.isSpokenReadoutFocusActive)
+
+        coordinator.onAudioBecomingNoisy()
+        assertFalse(coordinator.state.value.isSpeaking)
+        assertEquals(0, coordinator.state.value.queueDepth)
+        assertEquals(1, tts.stopCount)
+        assertFalse(focus.isSpokenReadoutFocusActive)
+    }
+
+    @Test
+    fun noisyOutputDoesNotInterruptIntentionalSpeakerPlaybackWhenHeadsetOnlyIsFalse() {
+        val tts = FakeTtsEngine()
+        val focusBridge = FakeFocusBridge()
+        val (coordinator, _, focus) = createCoordinator(
+            tts = tts,
+            focusBridge = focusBridge,
+            settings = { enabledSettings(headsetOnly = false) },
+            headsetConnected = { false },
+        )
+
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 1L, kind = ChatKind.LOCAL, fromId = UUID.randomUUID(), fromName = "Sam", text = "Speaker readout", timestampMs = 1_000L),
+                classification = classification(AlertPriority.NORMAL),
+            ),
+        )
+        coordinator.onAlertEvent(
+            SpokenAlertEvent.Chat(
+                entry = ChatEntry(id = 2L, kind = ChatKind.IM, fromId = UUID.randomUUID(), fromName = "Dana", text = "Queued speaker readout", timestampMs = 1_100L),
+                classification = classification(AlertPriority.HIGH, UiSoundEffect.IM_RECEIVED),
+            ),
+        )
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertEquals(1, coordinator.state.value.queueDepth)
+        assertTrue(focus.isSpokenReadoutFocusActive)
+
+        coordinator.onAudioBecomingNoisy()
+        assertTrue(coordinator.state.value.isSpeaking)
+        assertEquals(1, coordinator.state.value.queueDepth)
+        assertEquals(0, tts.stopCount)
+        assertTrue(focus.isSpokenReadoutFocusActive)
     }
 }
