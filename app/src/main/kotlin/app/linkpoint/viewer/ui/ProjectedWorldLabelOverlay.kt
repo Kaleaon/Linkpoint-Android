@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -68,8 +67,6 @@ fun ProjectedWorldLabelOverlay(
 
     val nameplateTitleStyle = remember(typography) {
         typography.labelLarge.copy(
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
@@ -82,8 +79,6 @@ fun ProjectedWorldLabelOverlay(
     }
     val hoverTextStyle = remember(typography) {
         typography.labelMedium.copy(
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )

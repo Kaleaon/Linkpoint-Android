@@ -443,6 +443,8 @@
     <string name="outfits_worn_attachment_touch_desc">تشغيل نصوص الملحق أو قائمة تغيير الحجم</string>
     <string name="outfits_worn_attachment_touch_failed">تعذر لمس %1$s.</string>
     <string name="outfits_worn_attachment_touched">تم لمس %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · الطبقة %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · جزء جسم مطلوب</string>
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>

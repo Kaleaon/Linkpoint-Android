@@ -277,7 +277,10 @@ internal class GlesEnvironmentPasses(
     terrainSliceCacheOverride: TerrainPbrSliceCache? = null,
     private val allowGpuMipmapGeneration: Boolean = true,
     maxTerrainArrayDimension: Int = textures.maxTextureSize,
+    private val allowTerrainPbrArrays: Boolean = true,
 ) {
+    internal val useTerrainPbrArrays: Boolean = isEs3 && allowTerrainPbrArrays
+
     // ---- Sky dome ----
     private var skyVbo = 0
     private var skyIbo = 0
@@ -345,7 +348,7 @@ internal class GlesEnvironmentPasses(
         GlesTerrainChunkUpdater(
             sink = terrainChunkSink,
             throttle = TerrainRebuildThrottle(),
-            defaultStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+            defaultStep = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         )
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
@@ -510,7 +513,7 @@ internal class GlesEnvironmentPasses(
     fun initGpuResources() {
         buildSkyDome()
         buildWaterPlane()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             ensureDefaultTerrainArrays()
         }
     }
@@ -528,7 +531,7 @@ internal class GlesEnvironmentPasses(
         weatherDropCount = next.maxWeatherDrops
         releaseParticleBuffers()
         releaseWeatherBuffers()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
             val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
             val dimChanged = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
@@ -572,7 +575,7 @@ internal class GlesEnvironmentPasses(
     fun releaseTerrainStagingBuffers() {
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             terrainSliceCache.trim()
             terrainPbrUploader.trimStagingPool()
             terrainPbrUploader.clearCpuSlices()
@@ -586,7 +589,7 @@ internal class GlesEnvironmentPasses(
      */
     fun trimTerrainMemory(tier: MemoryTrimTier) {
         releaseTerrainStagingBuffers()
-        if (isEs3 && tier.isAggressive) {
+        if (useTerrainPbrArrays && tier.isAggressive) {
             releaseTerrainPbrArrayTextures()
         }
     }
@@ -597,7 +600,7 @@ internal class GlesEnvironmentPasses(
      */
     fun resetTerrainForRegionChange() {
         releaseTerrainStagingBuffers()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             releaseTerrainPbrArrayTextures()
             terrainPbrState.clearAll { textures.touch(it) }
             terrainSliceCache.reset()
@@ -611,7 +614,7 @@ internal class GlesEnvironmentPasses(
             terrainPbrUploader.stagingPool.pooledBytes
 
     private fun ensureDefaultTerrainArrays() {
-        if (!isEs3) return
+        if (!useTerrainPbrArrays) return
         if (defaultDetailArrayTex == 0) {
             defaultDetailArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = supportsSrgb8A8)
         }
@@ -783,7 +786,7 @@ internal class GlesEnvironmentPasses(
         gridX: Int,
         gridY: Int,
         nowNanos: Long,
-        step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+        step: Int = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
         maxChunksPerFrame: Int = GlesTerrainChunkUpdater.DEFAULT_MAX_CHUNKS_PER_FRAME,
         camX: Float = Float.NaN,
@@ -792,15 +795,15 @@ internal class GlesEnvironmentPasses(
         effectiveLodFactor: Float = Float.NaN,
         budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier =
             app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
-        minStep: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+        minStep: Int = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         requestMaterial: ((UUID) -> Unit)? = null,
         peekMaterial: ((UUID) -> GltfMaterial?)? = null,
         pbrEnabled: Boolean = true,
         textureCapabilityUrl: String? = null,
         useTriplanar: Boolean = terrainTriplanarEnabled,
     ) {
-        terrainTriplanarEnabled = isEs3 && useTriplanar
-        if (isEs3) {
+        terrainTriplanarEnabled = useTerrainPbrArrays && useTriplanar
+        if (useTerrainPbrArrays) {
             if (textureCapabilityUrl != lastTerrainTextureCapabilityUrl) {
                 lastTerrainTextureCapabilityUrl = textureCapabilityUrl
                 terrainSliceCache.clearRetryBackoffs()
@@ -1021,7 +1024,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (terrainCompTex != 0) terrainCompTex else textures.whiteTextureId)
         GLES20.glUniform1i(program.uniform("uComposition"), 0)
 
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             ensureDefaultTerrainArrays()
             val detailArray = terrainPbrUploader.detailArrayTex?.takeIf { it != 0 } ?: defaultDetailArrayTex
             val normalArray = terrainPbrUploader.normalArrayTex?.takeIf { it != 0 } ?: defaultNormalArrayTex
@@ -2354,7 +2357,7 @@ internal class GlesEnvironmentPasses(
 
     /** Record all texture UUIDs currently bound to terrain detail and water normal-map samplers. */
     fun collectActiveTextures(out: MutableSet<UUID>) {
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             terrainPbrState.collectActiveTextures(out)
         } else {
             for (i in 0..3) {
@@ -2398,7 +2401,7 @@ internal class GlesEnvironmentPasses(
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             // Context lost: detach handles without issuing glDeleteTextures.
             val _ = terrainPbrUploader.detachArrays()
             terrainPbrUploader.trimStagingPool()
@@ -2437,7 +2440,7 @@ internal class GlesEnvironmentPasses(
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
-        if (isEs3) {
+        if (useTerrainPbrArrays) {
             releaseTerrainPbrArrayTextures()
             terrainPbrUploader.destroy()
             terrainPbrState.clearAll { textures.touch(it) }

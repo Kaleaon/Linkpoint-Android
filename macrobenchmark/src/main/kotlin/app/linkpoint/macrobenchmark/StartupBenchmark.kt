@@ -50,7 +50,9 @@ class StartupBenchmark {
         mode: StartupMode,
         compilationMode: CompilationMode,
     ) {
-        val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_STARTUP_ITERATIONS)
+        val iterations = resolveStartupIterations(
+            BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_STARTUP_ITERATIONS),
+        )
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
             metrics = listOf(StartupTimingMetric()),
@@ -67,5 +69,16 @@ class StartupBenchmark {
                 BenchmarkConfig.waitForLoginScreen(device),
             )
         }
+    }
+
+    companion object {
+        internal const val MIN_STARTUP_ITERATIONS = 5
+
+        /**
+         * Enforce at least [MIN_STARTUP_ITERATIONS] samples so CI runs passing
+         * `linkpoint.benchmark.iterations=3` still satisfy `report_benchmarks.py`'s
+         * `DEFAULT_MIN_SAMPLES = 5` floor with zero `insufficient_samples` warnings.
+         */
+        internal fun resolveStartupIterations(requestedIterations: Int): Int = requestedIterations.coerceAtLeast(MIN_STARTUP_ITERATIONS)
     }
 }

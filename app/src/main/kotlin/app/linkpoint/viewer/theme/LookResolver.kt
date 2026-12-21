@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -348,8 +349,18 @@ data class ResolvedLook(
     val motionProfile: MotionProfile,
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
+    val monoFontFamily: FontFamily,
     val measure: Dp?,
-)
+) {
+    /**
+     * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
+     * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
+     */
+    fun borderStroke(
+        color: Color = controlBorder,
+        width: Dp = controlBorderWidth,
+    ): BorderStroke = BorderStroke(width, color)
+}
 
 /**
  * Pure, JVM-testable look resolver modeled on `linkpoint-design/docs/react/src/theme/look.js`.
@@ -1457,6 +1468,7 @@ object LookResolver {
             motionProfile = layout.motionProfile,
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
+            monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
         )
     }

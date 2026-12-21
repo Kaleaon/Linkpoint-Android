@@ -2048,6 +2048,18 @@ class SessionFlightStateTest {
                 noHttp,
                 sc,
                 monotonicClock = { monoMs.get() },
+                // The fake monotonic clock advances 5s per round (1000s total)
+                // to expire the fly-transition grace window, but the circuit
+                // ping timeout and watchdog silence check share that clock:
+                // under CI load a pong/ack processed a few rounds late reads
+                // as >60s of silence / 3 missed pings, the watchdog declares
+                // the circuit unresponsive, and the session leaves CONNECTED
+                // so the final halt/ticker never transmit the no-FLY
+                // AgentUpdate this test awaits. Liveness is not under test
+                // here; stretch it past the total clock advance.
+                silenceTimeoutMs = 3_600_000L,
+                pingIntervalMs = 3_600_000L,
+                pingTimeoutMs = 3_600_000L,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))

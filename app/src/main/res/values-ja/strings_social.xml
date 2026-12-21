@@ -348,6 +348,8 @@
     <string name="outfits_worn_attachment_touch_desc">スクリプトやリサイザーメニューを起動します</string>
     <string name="outfits_worn_attachment_touch_failed">%1$s をタッチできませんでした。</string>
     <string name="outfits_worn_attachment_touched">%1$s をタッチしました。</string>
+    <string name="outfits_worn_layer">%1$s · レイヤー %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 必須のボディパーツ</string>
     <string name="radar_action_derender">非表示</string>
     <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>

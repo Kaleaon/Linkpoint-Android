@@ -566,6 +566,72 @@ class ReportBenchmarksTest(unittest.TestCase):
         comp_real_ci = report_benchmarks.compare_against_baseline(records, ci_baseline, in_ci=True)
         self.assertEqual(comp_real_ci["warnings"], [])
 
+    def test_non_sha_placeholder_commit_warned_in_ci(self) -> None:
+        records = {
+            "SuiteA::op": {
+                "key": "SuiteA::op",
+                "suite": "SuiteA",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 10,
+                "median": 10.0,
+                "p95": 12.0,
+            }
+        }
+        for bad_sha in ("baseline-calibrated", "unknown", "", "36152544", "z" * 40):
+            baseline = {
+                "schemaVersion": 1,
+                "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0},
+                "commit": {"sha": bad_sha, "ref": "main", "timestampUtc": "2026-12-19T00:00:00Z"},
+                "benchmarks": {
+                    "SuiteA::op": {
+                        "suite": "SuiteA",
+                        "metric": "op",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 10,
+                        "median": 10.0,
+                        "p95": 12.0,
+                    }
+                },
+            }
+            comp_ci = report_benchmarks.compare_against_baseline(records, baseline, in_ci=True)
+            self.assertEqual(len(comp_ci["warnings"]), 1, f"Expected warning for sha={bad_sha!r}")
+            self.assertEqual(comp_ci["warnings"][0]["kind"], "invalid_baseline_commit")
+            self.assertIn("40-character hexadecimal", comp_ci["warnings"][0]["message"])
+
+            comp_non_ci = report_benchmarks.compare_against_baseline(records, baseline, in_ci=False)
+            self.assertEqual(comp_non_ci["warnings"], [])
+
+    def test_parse_benchmark_reports_aggregates_multiple_opensim_workload_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, (login_ms, tex_ms) in enumerate(((1400, 900), (1420, 1000), (1500, 1300)), start=1):
+                _write_json(
+                    os.path.join(tmp, f"sample-{idx}", "sparse-baseline.json"),
+                    {
+                        "profile": "sparse-baseline",
+                        "loginDurationMs": login_ms,
+                        "streamSettleDurationMs": 1000,
+                        "primGeometryBuildMs": 20,
+                        "textureDecodeTotalMs": tex_ms,
+                        "meshDecodeTotalMs": 1,
+                        "sculptDecodeTotalMs": 0,
+                        "teleportAvgDurationMs": 0,
+                        "heapDeltaMb": 25.0,
+                    },
+                )
+            records, parse_errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            self.assertEqual(file_count, 3)
+            login_rec = records["sparse-baseline::loginDurationMs"]
+            self.assertEqual(login_rec["sampleCount"], 3)
+            self.assertAlmostEqual(login_rec["median"], 1420.0, places=4)
+            self.assertAlmostEqual(login_rec["min"], 1400.0, places=4)
+            self.assertAlmostEqual(login_rec["max"], 1500.0, places=4)
+            self.assertGreater(login_rec["p95"], 1420.0)
+            self.assertLessEqual(login_rec["p95"], 1500.0)
+
     def test_write_baseline_preserves_metric_threshold_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             report_dir = os.path.join(tmp, "reports")
@@ -1137,45 +1203,168 @@ class ReportBenchmarksTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
         data = report_benchmarks.load_baseline(baseline_path)
         assert data is not None
+        defaults = data["defaults"]
+        self.assertLess(defaults["hardThresholdPct"], 100.0)
+        self.assertLess(defaults["p95HardThresholdPct"], 150.0)
+        self.assertLessEqual(defaults["minDeltaAbs"], 10.0)
         benchmarks = data["benchmarks"]
         self.assertIn("StartupBenchmark::startupCold.timeToInitialDisplayMs", benchmarks)
         self.assertIn("StartupBenchmark::startupColdUncompiled.timeToInitialDisplayMs", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportGlesLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P95", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentCrowdedAvatarsFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P95", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
+
+    def test_macrobenchmark_reports_frame_timing_gpu_backed_mode_and_preserves_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for gpu_val, expected_label in (
+                (1.0, "SurfaceFlinger FrameTimeline (GPU-backed)"),
+                (0.0, "CPU-only emulator fallback (Choreographer+RenderThread)"),
+            ):
+                with self.subTest(gpu_val=gpu_val):
+                    case_dir = os.path.join(tmp, f"gpu_{int(gpu_val)}")
+                    report_path = os.path.join(case_dir, "benchmarkData.json")
+                    summary_path = os.path.join(case_dir, "summary.md")
+                    out_baseline = os.path.join(case_dir, "candidate.json")
+                    _write_json(
+                        report_path,
+                        {
+                            "benchmarks": [
+                                {
+                                    "name": "viewportFilamentLocalFrameTiming",
+                                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                                    "repeatIterations": 5,
+                                    "metrics": {
+                                        "frameTimingGpuBacked": {
+                                            "minimum": gpu_val,
+                                            "maximum": gpu_val,
+                                            "median": gpu_val,
+                                            "runs": [gpu_val] * 5,
+                                        }
+                                    },
+                                    "sampledMetrics": {
+                                        "frameDurationCpuMs": {
+                                            "P50": 40.0,
+                                            "P95": 80.0,
+                                            "P99": 120.0,
+                                            "runs": [[35.0, 40.0, 80.0, 120.0]] * 5,
+                                        }
+                                    },
+                                }
+                            ]
+                        },
+                    )
+                    rc = report_benchmarks.main([
+                        "--title", "Macrobenchmark Timing Mode",
+                        "--results-dir", case_dir,
+                        "--baseline", os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json"),
+                        "--write-baseline", out_baseline,
+                        "--no-fail-on-regression",
+                        "--summary-file", summary_path,
+                    ])
+                    self.assertEqual(rc, 0)
+                    with open(summary_path, encoding="utf-8") as fh:
+                        summary = fh.read()
+                    self.assertIn(f"**Frame Timing Mode:** `{expected_label}`", summary)
+                    with open(out_baseline, encoding="utf-8") as fh:
+                        candidate = json.load(fh)
+                    self.assertEqual(candidate["environment"], "pixel6Api34Atd-swiftshader_indirect")
+                    self.assertIn("notes", candidate)
+
+    def test_macrobenchmark_cpu_fallback_diagnostic_and_write_baseline(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "macro")
+            summary_path = os.path.join(tmp, "summary.md")
+            candidate_path = os.path.join(tmp, "candidate.json")
+            _write_json(
+                os.path.join(report_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "viewportFilamentDensePbrFrameTiming",
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "repeatIterations": 5,
+                            "metrics": {
+                                "frameTimingCpuFallback": {
+                                    "minimum": 1.0,
+                                    "median": 1.0,
+                                    "maximum": 1.0,
+                                    "runs": [1.0, 1.0, 1.0, 1.0, 1.0],
+                                },
+                            },
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 62.0,
+                                    "P95": 130.0,
+                                    "P99": 195.0,
+                                    "runs": [[60.0, 62.0, 64.0, 130.0, 195.0]],
+                                },
+                                "frameOverrunMs": {
+                                    "P50": 45.3,
+                                    "P95": 113.3,
+                                    "P99": 178.3,
+                                    "runs": [[43.3, 45.3, 47.3, 113.3, 178.3]],
+                                },
+                            },
+                        }
+                    ]
+                },
+            )
+            rc = report_benchmarks.main([
+                "--title", "Macrobenchmark Fallback Check",
+                "--results-dir", report_dir,
+                "--baseline", baseline_path,
+                "--write-baseline", candidate_path,
+                "--no-fail-on-regression",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("cpu_only_fallback", summary)
+            self.assertIn("GPU/presentation latency excluded", summary)
+            self.assertIn("viewportFilamentDensePbrFrameTiming", summary)
+            candidate = report_benchmarks.load_baseline(candidate_path)
+            assert candidate is not None
+            self.assertEqual(candidate.get("environment"), "pixel6Api34Atd-swiftshader_indirect")
+            self.assertIn(
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                candidate["benchmarks"],
+            )
 
     def test_parses_opensim_workload_report_and_filters_by_suite(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
         baseline = report_benchmarks.load_baseline(baseline_path)
         self.assertIsNotNone(baseline)
+        assert baseline is not None
+        self.assertRegex(baseline["commit"]["sha"].lower(), r"^[0-9a-f]{40}$")
+        self.assertGreaterEqual(baseline["defaults"]["minSamples"], 3)
+        self.assertLessEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
         for profile in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
             for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
-                self.assertIn(f"{profile}::{metric}", baseline["benchmarks"])
+                entry = baseline["benchmarks"][f"{profile}::{metric}"]
+                self.assertGreaterEqual(entry["sampleCount"], 3)
 
         with tempfile.TemporaryDirectory() as tmp:
-            report_path = os.path.join(tmp, "teleport-churn.json")
+            sample_dir = os.path.join(tmp, "samples")
             summary_path = os.path.join(tmp, "summary.md")
-            _write_json(
-                report_path,
-                {
-                    "profile": "teleport-churn",
-                    "seed": 1337,
-                    "loginDurationMs": 2800,
-                    "streamSettleDurationMs": 6200,
-                    "primGeometryBuildMs": 240,
-                    "textureDecodeTotalMs": 4200,
-                    "meshDecodeTotalMs": 2400,
-                    "sculptDecodeTotalMs": 950,
-                    "teleportAvgDurationMs": 3900,
-                    "heapDeltaMb": 120.5,
-                },
-            )
+            base_payload = {"profile": "teleport-churn", "seed": 1337}
+            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+                base_payload[metric] = baseline["benchmarks"][f"teleport-churn::{metric}"]["median"]
+            for idx in range(1, 4):
+                _write_json(os.path.join(sample_dir, f"run-{idx}", "teleport-churn.json"), base_payload)
             stdout_buf = io.StringIO()
             with mock.patch.object(sys, "stdout", stdout_buf):
                 rc = report_benchmarks.main([
                     "--title", "OpenSim Workload Benchmark (teleport-churn)",
-                    "--results-dir", report_path,
+                    "--results-dir", sample_dir,
                     "--baseline", baseline_path,
                     "--suite", "teleport-churn",
                     "--summary-file", summary_path,
@@ -1190,57 +1379,56 @@ class ReportBenchmarksTest(unittest.TestCase):
 
     def test_opensim_workload_soft_warn_hard_fail_and_missing_metric_fail(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path)
+        assert baseline is not None
+        soft_pct = float(baseline["defaults"]["softThresholdPct"])
+        hard_pct = float(baseline["defaults"]["hardThresholdPct"])
+        base_login = float(baseline["benchmarks"]["sparse-baseline::loginDurationMs"]["median"])
+        min_delta_login = float(baseline["benchmarks"]["sparse-baseline::loginDurationMs"].get("minDeltaAbs", 0.0))
+
+        def _sparse_payload(login_val: float, include_heap: bool = True) -> dict[str, object]:
+            payload: dict[str, object] = {"profile": "sparse-baseline"}
+            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+                if metric == "heapDeltaMb" and not include_heap:
+                    continue
+                payload[metric] = (
+                    login_val
+                    if metric == "loginDurationMs"
+                    else baseline["benchmarks"][f"sparse-baseline::{metric}"]["median"]
+                )
+            return payload
+
         with tempfile.TemporaryDirectory() as tmp:
-            # Soft warning (+80% on loginDurationMs: 2500 -> 4500; soft=60%, hard=200%)
+            # Soft warning between softThresholdPct and hardThresholdPct (and above minDeltaAbs)
+            mid_pct = (soft_pct + hard_pct) / 2.0
+            warn_login = max(base_login * (1.0 + mid_pct / 100.0), base_login + min_delta_login + 50.0)
             warn_path = os.path.join(tmp, "sparse-warn.json")
             warn_summary = os.path.join(tmp, "warn.md")
-            _write_json(
-                warn_path,
-                {
-                    "profile": "sparse-baseline",
-                    "loginDurationMs": 4500,
-                    "streamSettleDurationMs": 5500,
-                    "primGeometryBuildMs": 120,
-                    "textureDecodeTotalMs": 2000,
-                    "meshDecodeTotalMs": 1500,
-                    "sculptDecodeTotalMs": 500,
-                    "teleportAvgDurationMs": 0,
-                    "heapDeltaMb": 64.0,
-                },
-            )
+            _write_json(warn_path, _sparse_payload(warn_login))
             warn_out = io.StringIO()
             with mock.patch.object(sys, "stdout", warn_out):
                 rc_warn = report_benchmarks.main([
                     "--results-dir", warn_path,
                     "--baseline", baseline_path,
                     "--suite", "sparse-baseline",
+                    "--min-samples", "1",
                     "--summary-file", warn_summary,
                 ])
             self.assertEqual(rc_warn, 0)
             self.assertIn("::warning title=sparse-baseline%3A%3AloginDurationMs::", warn_out.getvalue())
 
-            # Hard failure (+300% on loginDurationMs: 2500 -> 10000) and missing heapDeltaMb
+            # Hard failure well above hardThresholdPct and missing heapDeltaMb
+            fail_login = max(base_login * (1.0 + (hard_pct + 100.0) / 100.0), base_login + min_delta_login + 1000.0)
             fail_path = os.path.join(tmp, "sparse-fail.json")
             fail_summary = os.path.join(tmp, "fail.md")
-            _write_json(
-                fail_path,
-                {
-                    "profile": "sparse-baseline",
-                    "loginDurationMs": 10000,
-                    "streamSettleDurationMs": 5500,
-                    "primGeometryBuildMs": 120,
-                    "textureDecodeTotalMs": 2000,
-                    "meshDecodeTotalMs": 1500,
-                    "sculptDecodeTotalMs": 500,
-                    "teleportAvgDurationMs": 0,
-                },
-            )
+            _write_json(fail_path, _sparse_payload(fail_login, include_heap=False))
             fail_out = io.StringIO()
             with mock.patch.object(sys, "stdout", fail_out):
                 rc_fail = report_benchmarks.main([
                     "--results-dir", fail_path,
                     "--baseline", baseline_path,
                     "--suite", "sparse-baseline",
+                    "--min-samples", "1",
                     "--summary-file", fail_summary,
                 ])
             self.assertEqual(rc_fail, 1)
