@@ -7064,6 +7064,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_people_see_online">Ver en línea</string>
     <string name="social_people_status_unknown">Estado desconocido</string>
     <string name="social_people_stop">Para.</string>
+    <string name="social_people_stopped_following">Dejaste de seguir</string>
     <string name="social_people_tap_radar_teleport">Tocar radar: Teletransportar</string>
     <string name="social_people_tap_radar_walk_to">Tocar radar: Caminar hacia</string>
     <string name="social_people_this_resident_fallback">este residente</string>

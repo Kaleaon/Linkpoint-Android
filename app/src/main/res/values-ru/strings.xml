@@ -7270,6 +7270,7 @@
     <string name="social_people_see_online">Видеть в сети</string>
     <string name="social_people_status_unknown">Статус неизвестен</string>
     <string name="social_people_stop">Стоп</string>
+    <string name="social_people_stopped_following">Вы перестали следить</string>
     <string name="social_people_tap_radar_teleport">Касание радара: Телепорт</string>
     <string name="social_people_tap_radar_walk_to">Касание радара: Подойти</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
