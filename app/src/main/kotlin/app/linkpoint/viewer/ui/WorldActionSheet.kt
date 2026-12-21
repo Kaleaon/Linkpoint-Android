@@ -79,7 +79,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -377,6 +379,30 @@ internal fun canPerformWorldObjectInventoryActions(
 ): Boolean = !obj.isAvatar && attachRoot == null
 
 /**
+ * True when [obj] is a non-avatar, non-attachment world object whose known ownership/group
+ * permissions allow the local resident to bulk-unpack its contents.
+ *
+ * Remains `true` while [objectProperties] and [ownerId] are still null during initial property
+ * fetch so owned objects are never blocked before metadata arrives.
+ */
+internal fun canUnpackWorldObject(
+    obj: SimObject,
+    attachRoot: SimObject?,
+    objectProperties: ObjectPropertiesInfo?,
+    ownerId: UUID?,
+    selfId: UUID?,
+    activeGroupId: UUID? = null,
+): Boolean {
+    if (!canPerformWorldObjectInventoryActions(obj, attachRoot)) return false
+    return ObjectPermissionsLogic.canUnpackObject(
+        objectProperties = objectProperties,
+        objectOwnerId = ownerId,
+        agentId = selfId,
+        activeGroupId = activeGroupId,
+    )
+}
+
+/**
  * Resolves a non-avatar [PickHit] to its linkset root in [scene], keeping [hit] unchanged when
  * it is an avatar, already the root, or missing its parent chain in [scene].
  */
@@ -423,6 +449,7 @@ fun WorldActionSheet(
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val isSeated by session.isSeated.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
     val mutedIds by session.mutedIds.collectAsState()
@@ -1086,8 +1113,27 @@ fun WorldActionSheet(
                 val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
                 val isWornAttachment = isLocalWornAttachment(attachRoot, selfAvatarLocalId)
                 val canAttach = !isWornAttachment && canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)
+                val unpackTargetProps = if (worldActionRoot.localId != obj.localId) {
+                    (worldActionRoot.fullId?.let { propsMap[it] })
+                        ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
+                        ?: props
+                } else {
+                    props
+                }
+                val unpackTargetOwnerId = unpackTargetProps?.ownerId ?: worldActionRoot.ownerId ?: ownerId
+                val canUnpack = canUnpackWorldObject(
+                    obj = obj,
+                    attachRoot = attachRoot,
+                    objectProperties = unpackTargetProps,
+                    ownerId = unpackTargetOwnerId,
+                    selfId = session.selfId,
+                    activeGroupId = activeGroupId,
+                )
                 val buildInventoryCount =
-                    3 + (if (isWornAttachment || canAttach) 1 else 0) + (if (showWorldInventoryActions) 3 else 0)
+                    3 +
+                        (if (isWornAttachment || canAttach) 1 else 0) +
+                        (if (canUnpack) 1 else 0) +
+                        (if (showWorldInventoryActions) 2 else 0)
 
                 WorldActionAccordionSection(
                     title = stringResource(R.string.world_action_section_build_inventory),
@@ -1161,7 +1207,7 @@ fun WorldActionSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
                             )
                         }
-                        if (showWorldInventoryActions) {
+                        if (canUnpack) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_action_unpack_chip),
                                 icon = Icons.Filled.Unarchive,
@@ -1186,6 +1232,8 @@ fun WorldActionSheet(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
                             )
+                        }
+                        if (showWorldInventoryActions) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_action_take_chip),
                                 icon = Icons.Filled.Inventory2,

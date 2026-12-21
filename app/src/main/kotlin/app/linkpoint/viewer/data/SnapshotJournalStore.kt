@@ -398,7 +398,10 @@ class SnapshotJournalStore(
     fun loadThumbnailBitmap(accountScope: String, entryId: UUID): Bitmap? {
         val file = thumbnailFile(accountScope, entryId)
         if (!file.isFile) return null
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        return BoundedBitmapDecoder.decodeFile(
+            file = file,
+            maxEdgePx = MAX_THUMB_EDGE_PX,
+        )
     }
 
     /** Removes a single journal entry and its cached thumbnail for [accountScope]. */
