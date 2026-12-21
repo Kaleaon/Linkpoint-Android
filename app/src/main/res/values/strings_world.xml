@@ -2380,6 +2380,7 @@
     <string name="world_minimap_track">Track</string>
     <string name="world_minimap_waypoint_label">Mini-Map</string>
     <string name="world_minimap_world_map">World Map</string>
+    <string name="world_mouselook_click_to_recapture">Click viewport to recapture mouse</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
     <string name="world_nearby_resident">Nearby resident</string>

@@ -346,7 +346,9 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.PointerCaptureLossAction
 import app.linkpoint.viewer.world.PointerCapturePolicy
+import app.linkpoint.viewer.world.PointerCaptureStateTracker
 import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -1171,12 +1173,43 @@ private class WorldScreenState(
     var pendingOpenEepEditor by mutableStateOf(host.pendingOpenEepEditor.value)
     var windowHasFocus by mutableStateOf(host.worldInput.windowHasFocus.value)
     var pointerCaptured by mutableStateOf(host.worldInput.pointerCaptured.value)
+    var mouselookRecapturePromptVisible by mutableStateOf(false)
+    val pointerCaptureTracker = PointerCaptureStateTracker()
     var textInputFocused by mutableStateOf(host.worldInput.textInputFocusedState.value)
     var gyroViewfinderState by mutableStateOf(gyroViewfinder.state.value)
     var handheldGyroEnabled by mutableStateOf(host.handheldGyroEnabled.value)
     var layout by mutableStateOf(host.activeLayoutPack.value)
     var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
     var cameraTurnPulseActive: Boolean = false
+
+    fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
+        isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+        worldActive = isActive,
+        windowHasFocus = host.worldInput.windowHasFocus.value && (surfaceViewRef?.hasWindowFocus() != false),
+        overlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused || imeVisible || host.worldInput.textInputFocused,
+        isInPip = isInPip,
+        dockedPanelOpen = dockedPanelOpen,
+        theaterCockpitActive = theaterCockpitActive,
+    )
+
+    fun handlePointerCaptureChanged(hasCapture: Boolean) {
+        val shouldCapture = evaluatePointerCapturePolicy()
+        val isMouselookForced = renderer.cameraRig.isMouselookForced()
+        val action = pointerCaptureTracker.onPointerCaptureChanged(
+            hasCapture = hasCapture,
+            shouldCapture = shouldCapture,
+            isMouselookForced = isMouselookForced,
+        )
+        mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
+            shouldCapture = shouldCapture,
+            pointerCaptured = hasCapture,
+            isMouselookForced = isMouselookForced,
+        )
+        if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+            renderer.cameraRig.selectMode(CameraMode.ORBIT, host.session.bodyYawRadians)
+        }
+    }
 
     val isCameraDecoupled: Boolean get() = camMode.isDecoupled
     val isConnected: Boolean get() = connectionState == ConnectionState.CONNECTED
@@ -3501,6 +3534,17 @@ private fun WorldScreenState.HudSharedMediaProducerEffect() {
 
 @Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
+    DisposableEffect(host.worldInput) {
+        val listener: (Boolean) -> Unit = { hasCapture ->
+            handlePointerCaptureChanged(hasCapture)
+        }
+        host.worldInput.onPointerCaptureChangedListener = listener
+        onDispose {
+            if (host.worldInput.onPointerCaptureChangedListener === listener) {
+                host.worldInput.onPointerCaptureChangedListener = null
+            }
+        }
+    }
     LaunchedEffect(isActive, worldInputOverlaySuppressed) {
         host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false
     }
@@ -3525,6 +3569,12 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
             theaterCockpitActive = theaterCockpitActive,
+        )
+        pointerCaptureTracker.onPolicyUpdated(shouldCapture)
+        mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
+            shouldCapture = shouldCapture,
+            pointerCaptured = host.worldInput.pointerCaptured.value,
+            isMouselookForced = renderer.cameraRig.isMouselookForced(),
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
     }
@@ -4495,6 +4545,20 @@ private fun WorldScreenState.WorldViewportSurface(
                                     }
                                     sv.onViewportTouchDown = {
                                         requestViewportFocus(clearComposeFocus = true)
+                                        val shouldCapture = evaluatePointerCapturePolicy()
+                                        if (pointerCaptureTracker.shouldRecaptureOnViewportClick(
+                                                shouldCapture = shouldCapture,
+                                                pointerCaptured = host.worldInput.pointerCaptured.value,
+                                            )
+                                        ) {
+                                            surfaceViewRef?.syncPointerCapture(true)
+                                        }
+                                    }
+                                    sv.shouldConsumePrimaryMouseClickForRecapture = {
+                                        pointerCaptureTracker.shouldRecaptureOnViewportClick(
+                                            shouldCapture = evaluatePointerCapturePolicy(),
+                                            pointerCaptured = host.worldInput.pointerCaptured.value,
+                                        )
                                     }
                                     sv.onStylusHover = { action, x, y ->
                                         dragAndStylusState.onStylusHover(
@@ -4580,6 +4644,9 @@ private fun WorldScreenState.WorldViewportSurface(
                                 sv.onStylusHover = null
                                 sv.onStylusHoverPrimaryButton = null
                                 sv.onMouseScroll = null
+                                sv.shouldConsumePrimaryMouseClickForRecapture = null
+                                pointerCaptureTracker.onPolicyUpdated(false)
+                                mouselookRecapturePromptVisible = false
                                 sv.syncPointerCapture(false)
                                 if (surfaceViewRef === sv) {
                                     surfaceViewRef = null
@@ -4702,6 +4769,15 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             capturing360 = capturing360,
             isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
             hardwareActiveFlow = host.worldInput.hardwareActive,
+        )
+
+        MouselookRecaptureHint(
+            visible = !capturing360 &&
+                !zenMode &&
+                !anyOverlayOpen &&
+                mouselookRecapturePromptVisible &&
+                !pointerCaptured &&
+                camMode == CameraMode.MOUSELOOK,
         )
     }
 }
@@ -9553,6 +9629,37 @@ private fun BoxScope.WorldCenterReticle(
                     .border(1.5.dp, cs.primary, CircleShape),
             )
         }
+    }
+}
+
+@Composable
+private fun BoxScope.MouselookRecaptureHint(
+    visible: Boolean,
+) {
+    if (!visible) return
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .padding(top = 64.dp)
+            .background(
+                color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                shape = CircleShape,
+            )
+            .border(
+                width = 1.dp,
+                color = cs.outlineVariant.copy(alpha = 0.65f),
+                shape = CircleShape,
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("world_mouselook_recapture_hint"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.world_mouselook_click_to_recapture),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface,
+        )
     }
 }
 

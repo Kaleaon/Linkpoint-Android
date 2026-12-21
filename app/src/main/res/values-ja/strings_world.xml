@@ -2296,6 +2296,7 @@
     <string name="world_minimap_track">追跡</string>
     <string name="world_minimap_waypoint_label">ミニマップ</string>
     <string name="world_minimap_world_map">ワールドマップ</string>
+    <string name="world_mouselook_click_to_recapture">ビューポートをクリックしてマウスを再捕捉</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
     <string name="world_nearby_resident">近くの住人</string>

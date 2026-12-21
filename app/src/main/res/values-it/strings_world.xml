@@ -2456,6 +2456,7 @@
     <string name="world_minimap_track">Traccia</string>
     <string name="world_minimap_waypoint_label">Minimappa</string>
     <string name="world_minimap_world_map">Mappa del mondo</string>
+    <string name="world_mouselook_click_to_recapture">Fai clic nella vista per ricatturare il mouse</string>
     <string name="world_movement_hide_cd">Nascondi pad di movimento</string>
     <string name="world_movement_reveal_cd">Mostra pad di movimento</string>
     <string name="world_nearby_resident">Residente vicino</string>

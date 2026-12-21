@@ -2536,6 +2536,7 @@
     <string name="world_minimap_track">Отслеживать</string>
     <string name="world_minimap_waypoint_label">Мини-карта</string>
     <string name="world_minimap_world_map">Карта мира</string>
+    <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
     <string name="world_nearby_resident">Резидент поблизости</string>

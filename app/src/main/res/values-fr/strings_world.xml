@@ -2456,6 +2456,7 @@
     <string name="world_minimap_track">Suivre</string>
     <string name="world_minimap_waypoint_label">Mini-carte</string>
     <string name="world_minimap_world_map">Carte du monde</string>
+    <string name="world_mouselook_click_to_recapture">Cliquez dans la vue pour recapturer la souris</string>
     <string name="world_movement_hide_cd">Cacher le tampon de mouvement</string>
     <string name="world_movement_reveal_cd">Afficher le tampon de mouvement</string>
     <string name="world_nearby_resident">Résident à proximité</string>
