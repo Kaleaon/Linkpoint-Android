@@ -295,6 +295,7 @@
     <string name="commerce_object_buy_loading_contents">Inhalt des Objekts laden…</string>
     <string name="commerce_object_buy_no_contained_items">Keine enthaltenen Elemente, die für dieses Objekt gemeldet wurden.</string>
     <string name="commerce_object_buy_no_extra_items">Keine zusätzlichen Gegenstände im Inneren; kauft das Objekt selbst.</string>
+    <string name="commerce_object_buy_perm_no_transfer">Keine Übertragung</string>
     <string name="commerce_object_buy_processing">Verarbeitung …</string>
     <string name="commerce_object_buy_purchased">%1$s (%2$s) gekauft</string>
     <string name="commerce_object_buy_purchased_contents_folder">Gekaufte Inhalte</string>

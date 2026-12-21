@@ -292,6 +292,7 @@
     <string name="commerce_object_buy_loading_contents">로딩중…</string>
     <string name="commerce_object_buy_no_contained_items">이 객체에 대한 포함 된 항목이 없습니다.</string>
     <string name="commerce_object_buy_no_extra_items">추가 항목 없음 내부; 개체 자체를 구입.</string>
+    <string name="commerce_object_buy_perm_no_transfer">양도 불가</string>
     <string name="commerce_object_buy_processing">기타…</string>
     <string name="commerce_object_buy_purchased">%1$s (%2$s) 구매</string>
     <string name="commerce_object_buy_purchased_contents_folder">구매된 내용</string>

@@ -1654,6 +1654,15 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Nessun motore di sintesi vocale disponibile sul dispositivo. Installa o attiva i Servizi vocali nelle impostazioni Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Riattiva lettura</string>
     <string name="sound_spoken_readout_volume_label">Volume voce</string>
+    <string name="spoken_readout_dialog_choices_inline">Opzioni: %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d opzione, tra cui %2$s.</item>
+        <item quantity="many">%1$d opzioni, tra cui %2$s.</item>
+        <item quantity="other">%1$d opzioni, tra cui %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">Oggetto con script</string>
+    <string name="spoken_readout_dialog_header">Finestra di dialogo da %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">Risposta di testo richiesta.</string>
     <string name="system_dialog_anonymous_resident">Un residente</string>
     <string name="system_dialog_block_object">Blocca oggetto</string>
     <string name="system_dialog_block_owner">Blocca proprietario</string>
@@ -1837,6 +1846,7 @@
     <string name="voice_active_channel">Chiamate vocali attive</string>
     <string name="voice_call_accept_failed">Impossibile accettare la chiamata vocale. Riprova.</string>
     <string name="voice_call_decline_failed">Impossibile rifiutare la chiamata vocale. Riprova.</string>
+    <string name="voice_call_default_label">Chiamata vocale</string>
     <string name="voice_call_start_failed">Impossibile avviare la chiamata vocale. Riprova.</string>
     <string name="voice_error_listen_only_fallback">Acquisizione microfono non disponibile, quindi la voce è rimasta in modalità solo ascolto. Controlla il permesso del microfono o le app audio e riprova.</string>
     <string name="voice_error_missing_call_capability">Le chiamate vocali non sono supportate in questa regione. Spostati in una regione con voce abilitata e riprova.</string>

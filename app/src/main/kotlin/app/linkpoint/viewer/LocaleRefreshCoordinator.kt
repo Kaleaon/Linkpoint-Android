@@ -93,6 +93,14 @@ object LocaleRefreshCoordinator {
                 val host = app?.hostOrNull
                 host?.refreshVoiceLiveCaptionsLocale(context)
             },
+            refreshSpokenReadout = {
+                val host = app?.hostOrNull
+                host?.refreshSpokenReadoutLocale(context)
+            },
+            refreshVoiceTelecom = {
+                val host = app?.hostOrNull
+                host?.refreshVoiceTelecomLocale(context)
+            },
             refreshLocalGridService = {
                 LocalGridService.ensureNotificationChannel(context)
                 LocalGridService.refreshActiveNotification(context)
@@ -135,6 +143,8 @@ object LocaleRefreshCoordinator {
         refreshViewerService: () -> Unit,
         refreshParcelAudioMedia: () -> Unit = {},
         refreshVoiceLiveCaptions: () -> Unit = {},
+        refreshSpokenReadout: () -> Unit = {},
+        refreshVoiceTelecom: () -> Unit = {},
         refreshLocalGridService: () -> Unit,
         refreshMcpBridgeService: () -> Unit,
         refreshPresenceWidget: () -> Unit,
@@ -150,6 +160,8 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshViewerService() }
         val _ = runCatching { refreshParcelAudioMedia() }
         val _ = runCatching { refreshVoiceLiveCaptions() }
+        val _ = runCatching { refreshSpokenReadout() }
+        val _ = runCatching { refreshVoiceTelecom() }
         val _ = runCatching { refreshLocalGridService() }
         val _ = runCatching { refreshMcpBridgeService() }
         val _ = runCatching { refreshPresenceWidget() }
