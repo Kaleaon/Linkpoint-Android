@@ -685,9 +685,6 @@ private fun Main(
     val appInForeground by host.appInForeground.collectAsStateWithLifecycle()
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
-    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
-    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
-    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -708,21 +705,7 @@ private fun Main(
             }
         }
     }
-    LaunchedEffect(pendingMapRegionQuery) {
-        if (!pendingMapRegionQuery.isNullOrBlank()) {
-            destination = NavDestination.MAP
-        }
-    }
-    LaunchedEffect(pendingOpenEepEditor) {
-        if (pendingOpenEepEditor) {
-            destination = NavDestination.WORLD
-        }
-    }
-    LaunchedEffect(pendingOpenLinkManager) {
-        if (pendingOpenLinkManager != null) {
-            destination = NavDestination.INVENTORY
-        }
-    }
+    RootPendingNavigationEffects(host = host, onNavigate = { destination = it })
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
@@ -739,9 +722,15 @@ private fun Main(
                     onToggleZen = toggleZen,
                     onFocusChat = focusChat,
                     onOpenGraphicsSettings = {
-                        returnDestination = NavDestination.WORLD
-                        host.openSettingsRequested.value = true
-                        destination = NavDestination.MORE
+                        openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                    },
+                    onOpenHudLayoutSettings = {
+                        openSettingsFromWorld(
+                            host = host,
+                            targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                            onSetReturnDestination = { returnDestination = it },
+                            onNavigate = { destination = it },
+                        )
                     },
                     onOpenMoreDestination = { moreScreen ->
                         returnDestination = NavDestination.WORLD
@@ -1190,6 +1179,45 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootPendingNavigationEffects(
+    host: ViewerHost,
+    onNavigate: (NavDestination) -> Unit,
+) {
+    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
+    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
+    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingMapRegionQuery) {
+        if (!pendingMapRegionQuery.isNullOrBlank()) {
+            onNavigate(NavDestination.MAP)
+        }
+    }
+    LaunchedEffect(pendingOpenEepEditor) {
+        if (pendingOpenEepEditor) {
+            onNavigate(NavDestination.WORLD)
+        }
+    }
+    LaunchedEffect(pendingOpenLinkManager) {
+        if (pendingOpenLinkManager != null) {
+            onNavigate(NavDestination.INVENTORY)
+        }
+    }
+}
+
+internal fun openSettingsFromWorld(
+    host: ViewerHost,
+    targetKey: String? = null,
+    onSetReturnDestination: (NavDestination) -> Unit,
+    onNavigate: (NavDestination) -> Unit,
+) {
+    onSetReturnDestination(NavDestination.WORLD)
+    if (targetKey != null) {
+        host.openSettingsTargetKey.value = targetKey
+    }
+    host.openSettingsRequested.value = true
+    onNavigate(NavDestination.MORE)
 }
 
 @Composable
