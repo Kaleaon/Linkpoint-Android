@@ -3495,6 +3495,7 @@
     <string name="outfits_tag_facet_style">Estilo</string>
     <string name="outfits_tag_filter_all">Todas as etiquetas</string>
     <string name="outfits_update_in_place_fallback_success">Visual ativo atualizado</string>
+    <string name="outfits_updating_folder_status">Atualizando %1$s…</string>
     <string name="outfits_view_mode_grid">Grade</string>
     <string name="outfits_view_mode_list">Lista</string>
     <string name="outfits_view_mode_toggle_cd">Alternar visualização de roupas em grade ou lista</string>

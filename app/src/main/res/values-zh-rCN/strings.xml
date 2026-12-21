@@ -3295,6 +3295,7 @@
     <string name="outfits_tag_facet_style">风格</string>
     <string name="outfits_tag_filter_all">所有标签</string>
     <string name="outfits_update_in_place_fallback_success">已更新当前服装</string>
+    <string name="outfits_updating_folder_status">正在更新 %1$s…</string>
     <string name="outfits_view_mode_grid">网格</string>
     <string name="outfits_view_mode_list">列表</string>
     <string name="outfits_view_mode_toggle_cd">切换装扮网格或列表视图</string>

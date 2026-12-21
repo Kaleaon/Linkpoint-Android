@@ -3495,6 +3495,7 @@
     <string name="outfits_tag_facet_style">Stile</string>
     <string name="outfits_tag_filter_all">Tutti i tag</string>
     <string name="outfits_update_in_place_fallback_success">Abbigliamento attivo aggiornato</string>
+    <string name="outfits_updating_folder_status">Aggiornamento di %1$s…</string>
     <string name="outfits_view_mode_grid">Griglia</string>
     <string name="outfits_view_mode_list">Elenco</string>
     <string name="outfits_view_mode_toggle_cd">Alterna vista a griglia o elenco degli outfit</string>

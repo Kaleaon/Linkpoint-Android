@@ -3395,6 +3395,7 @@
     <string name="outfits_tag_facet_style">Stil</string>
     <string name="outfits_tag_filter_all">Alle Tags</string>
     <string name="outfits_update_in_place_fallback_success">Aktives Outfit aktualisiert</string>
+    <string name="outfits_updating_folder_status">%1$s wird aktualisiert…</string>
     <string name="outfits_view_mode_grid">Raster</string>
     <string name="outfits_view_mode_list">Liste</string>
     <string name="outfits_view_mode_toggle_cd">Zwischen Raster- und Listenansicht wechseln</string>

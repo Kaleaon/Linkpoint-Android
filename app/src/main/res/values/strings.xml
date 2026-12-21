@@ -3411,6 +3411,7 @@
     <string name="outfits_tag_facet_style">Style</string>
     <string name="outfits_tag_filter_all">All tags</string>
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
+    <string name="outfits_updating_folder_status">Updating %1$s…</string>
     <string name="outfits_view_mode_grid">Grid</string>
     <string name="outfits_view_mode_list">List</string>
     <string name="outfits_view_mode_toggle_cd">Toggle outfit grid or list view</string>

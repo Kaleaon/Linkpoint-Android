@@ -3495,6 +3495,7 @@
     <string name="outfits_tag_facet_style">Thème</string>
     <string name="outfits_tag_filter_all">Toutes les étiquettes</string>
     <string name="outfits_update_in_place_fallback_success">Tenue active mise à jour</string>
+    <string name="outfits_updating_folder_status">Mise à jour de %1$s…</string>
     <string name="outfits_view_mode_grid">Grille</string>
     <string name="outfits_view_mode_list">Liste</string>
     <string name="outfits_view_mode_toggle_cd">Basculer entre la vue grille et la vue liste</string>

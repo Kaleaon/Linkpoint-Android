@@ -2722,7 +2722,10 @@ private fun ActiveOutfitHeroCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
+                    modifier = Modifier.linkpointPoliteStatus(
+                        stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders),
+                        mergeDescendants = true,
+                    ),
                 ) {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                     Text(
@@ -3421,7 +3424,7 @@ internal fun SavedOutfitLookbookCard(
                             CrystalLoader(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointPoliteStatus("Updating ${folder.name}…")
+                                    .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
                                     .testTag("outfit_busy_loader_${folder.id}"),
                                 variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,

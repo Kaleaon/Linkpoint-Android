@@ -3795,6 +3795,7 @@
     <string name="outfits_tag_facet_style">الأسلوب</string>
     <string name="outfits_tag_filter_all">كل الوسوم</string>
     <string name="outfits_update_in_place_fallback_success">تم تحديث الزي النشط</string>
+    <string name="outfits_updating_folder_status">جارٍ تحديث %1$s…</string>
     <string name="outfits_view_mode_grid">شبكة</string>
     <string name="outfits_view_mode_list">قائمة</string>
     <string name="outfits_view_mode_toggle_cd">التبديل بين عرض الشبكة والقائمة للأزياء</string>

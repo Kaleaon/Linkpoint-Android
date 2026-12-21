@@ -3595,6 +3595,7 @@
     <string name="outfits_tag_facet_style">Стиль</string>
     <string name="outfits_tag_filter_all">Все теги</string>
     <string name="outfits_update_in_place_fallback_success">Активный наряд обновлён</string>
+    <string name="outfits_updating_folder_status">Обновление %1$s…</string>
     <string name="outfits_view_mode_grid">Сетка</string>
     <string name="outfits_view_mode_list">Список</string>
     <string name="outfits_view_mode_toggle_cd">Переключить отображение нарядов: сетка или список</string>

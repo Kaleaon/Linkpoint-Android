@@ -3295,6 +3295,7 @@
     <string name="outfits_tag_facet_style">スタイル</string>
     <string name="outfits_tag_filter_all">すべてのタグ</string>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
+    <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="outfits_view_mode_grid">グリッド</string>
     <string name="outfits_view_mode_list">リスト</string>
     <string name="outfits_view_mode_toggle_cd">アウトフィットのグリッド表示とリスト表示を切り替え</string>
