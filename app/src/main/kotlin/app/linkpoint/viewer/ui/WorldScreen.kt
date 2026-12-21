@@ -3447,6 +3447,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         host.registerActiveRenderEngine(renderer)
         host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
             var sceneMd = ""
+            var sceneJson = ""
             var objCount = 0
             var drawnCount = 0
             if (includeScene) {
@@ -3464,6 +3465,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     initial
                 }
                 sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
+                sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
                 objCount = finalSnap.regionObjectCount
                 drawnCount = finalSnap.drawnCount
             }
@@ -3474,6 +3476,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
             }
             ViewerHost.CapturedWorldSceneBundle(
                 sceneReportMarkdown = sceneMd,
+                sceneReportJson = sceneJson,
                 sceneObjectCount = objCount,
                 sceneDrawnCount = drawnCount,
                 snapshot = capturedSnap,
@@ -5020,6 +5023,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     simTelemetry = simTelemetry,
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
+                                    circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
+                                    circuitPacketLossRatioProvider = { host.session.currentCircuit?.packetLossRatio },
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
@@ -8593,6 +8598,8 @@ internal fun WorldStatsAndPerformanceOverlay(
     simTelemetry: SimTelemetry = SimTelemetry(),
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
+    circuitPingRttMsProvider: () -> Long? = { null },
+    circuitPacketLossRatioProvider: () -> Float? = { null },
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
@@ -8606,6 +8613,8 @@ internal fun WorldStatsAndPerformanceOverlay(
             onDisableOverlay = onDisableLagMeter,
             modifier = modifier,
             maxOverlayWidth = maxOverlayWidth,
+            circuitPingRttMsProvider = circuitPingRttMsProvider,
+            circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
@@ -8732,6 +8741,8 @@ private fun WorldScopedLagMeterOverlay(
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    circuitPingRttMsProvider: () -> Long? = { null },
+    circuitPacketLossRatioProvider: () -> Float? = { null },
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
@@ -8742,6 +8753,8 @@ private fun WorldScopedLagMeterOverlay(
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
         maxWidth = maxOverlayWidth,
+        circuitPingRttMs = circuitPingRttMsProvider(),
+        circuitPacketLossRatio = circuitPacketLossRatioProvider(),
     )
 }
 

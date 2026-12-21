@@ -94,6 +94,8 @@ internal fun WorldLagMeterOverlay(
     maxWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
     initialExpanded: Boolean = false,
     nowMsOverride: Long? = null,
+    circuitPingRttMs: Long? = null,
+    circuitPacketLossRatio: Float? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -124,11 +126,15 @@ internal fun WorldLagMeterOverlay(
         simTelemetry,
         effectiveNowMs,
         regionName,
+        circuitPingRttMs,
+        circuitPacketLossRatio,
     ) {
         LagMeterEvaluator.evaluate(
             clientFps = worldStats.fps,
             simTelemetry = simTelemetry,
             nowMs = effectiveNowMs,
+            circuitPingRttMs = circuitPingRttMs,
+            circuitPacketLossRatio = circuitPacketLossRatio,
             texturesPending = worldStats.texturesPending,
             meshesPending = worldStats.meshesPending,
             vramUsedMb = trackedGpuMb,

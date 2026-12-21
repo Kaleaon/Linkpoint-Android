@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
@@ -1727,5 +1728,118 @@ class SceneDiagnosticsTest {
         assertFalse(nullMd.contains("## Asset Pipeline"))
         assertFalse(nullMd.contains("## Texture Streamer"))
         assertFalse(nullMd.contains("## Network & Simulator"))
+    }
+
+    @Test
+    fun `json and markdown include asset http fetch latency and all 6 sim subsystem times`() {
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Latency Test",
+            waterHeight = 20.0f,
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3(0f, 1f, 0f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 64.0f,
+            drawnCount = 10,
+            inSightTotalCount = 12,
+            regionObjectCount = 50,
+            avatarsCount = 2,
+            attachmentsCount = 1,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    httpFetchCount = 12,
+                    httpFetchAvgMs = 41.5f,
+                    httpFetchMaxMs = 95.2f,
+                    httpFetchLastMs = 28.4f,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    httpFetchCount = 4,
+                    httpFetchAvgMs = 22.0f,
+                    httpFetchMaxMs = 34.5f,
+                    httpFetchLastMs = 19.1f,
+                ),
+                materials = AssetFetcherTelemetry(
+                    httpFetchCount = 2,
+                    httpFetchAvgMs = 14.2f,
+                    httpFetchMaxMs = 18.0f,
+                    httpFetchLastMs = 10.4f,
+                ),
+            ),
+            simTelemetry = SimTelemetry(
+                timeDilation = 0.98f,
+                simFps = 44.5f,
+                physicsFps = 45.0f,
+                activeAgents = 14,
+                activeScripts = 210,
+                pingRttMs = 52L,
+                updatedAtMs = 1_735_000_000_000L,
+                frameTimeMs = 22.3f,
+                netTimeMs = 1.4f,
+                physicsTimeMs = 3.6f,
+                scriptsTimeMs = 9.8f,
+                agentTimeMs = 2.5f,
+                imageTimeMs = 1.1f,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val texJson = root["assetTelemetry"]!!.jsonObject["textures"]!!.jsonObject
+        assertEquals(12, texJson["httpFetchCount"]!!.jsonPrimitive.int)
+        assertEquals(41.5f, texJson["httpFetchAvgMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(95.2f, texJson["httpFetchMaxMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(28.4f, texJson["httpFetchLastMs"]!!.jsonPrimitive.float, 0.01f)
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(snap)
+        assertTrue(md.contains("tex=`avg 41.50 ms / max 95.20 ms / last 28.40 ms` (n=12)"))
+        assertTrue(md.contains("mesh=`avg 22.00 ms / max 34.50 ms / last 19.10 ms` (n=4)"))
+        assertTrue(md.contains("mat=`avg 14.20 ms / max 18.00 ms / last 10.40 ms` (n=2)"))
+        assertTrue(md.contains("Simulator Times"))
+        assertTrue(md.contains("frame=`22.30 ms`"))
+        assertTrue(md.contains("net=`1.40 ms`"))
+        assertTrue(md.contains("physics=`3.60 ms`"))
+        assertTrue(md.contains("scripts=`9.80 ms`"))
+        assertTrue(md.contains("agent=`2.50 ms`"))
+        assertTrue(md.contains("image=`1.10 ms`"))
+    }
+
+    @Test
+    fun `diagnostics trace section balances begin and end even when block throws`() {
+        val events = mutableListOf<String>()
+        val prevBegin = DiagnosticsTrace.beginSection
+        val prevEnd = DiagnosticsTrace.endSection
+        try {
+            DiagnosticsTrace.beginSection = { name -> events += "begin:$name" }
+            DiagnosticsTrace.endSection = { events += "end" }
+
+            val result = DiagnosticsTrace.section("Linkpoint.Test") { 42 }
+            assertEquals(42, result)
+            assertEquals(listOf("begin:Linkpoint.Test", "end"), events)
+
+            events.clear()
+            var threw = false
+            try {
+                val _ = DiagnosticsTrace.section("Linkpoint.Throw") {
+                    throw IllegalStateException("boom")
+                }
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue(threw)
+            assertEquals(listOf("begin:Linkpoint.Throw", "end"), events)
+        } finally {
+            DiagnosticsTrace.beginSection = prevBegin
+            DiagnosticsTrace.endSection = prevEnd
+        }
     }
 }

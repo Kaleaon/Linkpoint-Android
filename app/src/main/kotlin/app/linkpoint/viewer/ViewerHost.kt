@@ -11856,6 +11856,7 @@ class ViewerHost(
 
     data class CapturedWorldSceneBundle(
         val sceneReportMarkdown: String = "",
+        val sceneReportJson: String = "",
         val sceneObjectCount: Int = 0,
         val sceneDrawnCount: Int = 0,
         val snapshot: CapturedSnapshot? = null,
@@ -12097,6 +12098,7 @@ class ViewerHost(
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
+            sceneReportJson = SceneDiagnosticsFormatter.toJson(snapshotObj),
             sceneObjectCount = allObjects.size,
             sceneDrawnCount = 0,
             snapshot = fallbackSnap,
