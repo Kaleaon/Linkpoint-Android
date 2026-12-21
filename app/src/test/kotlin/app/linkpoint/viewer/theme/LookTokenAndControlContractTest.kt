@@ -17,6 +17,7 @@ import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
@@ -27,6 +28,10 @@ import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
+import app.linkpoint.viewer.ui.components.resolveXmbCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveXmbRadioColors
+import app.linkpoint.viewer.ui.components.resolveXmbSliderOrbColors
+import app.linkpoint.viewer.ui.components.resolveXmbSwitchColors
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
@@ -1755,6 +1760,7 @@ class LookTokenAndControlContractTest {
         assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(LayoutPacks.STARGATE))
         assertEquals(SliderTrackStyle.SHARP, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
         assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.PRESS))
+        assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.PSP_XMB))
 
         val palette = Palettes.ALL.first()
         for (pack in LayoutPacks.ALL) {
@@ -1763,6 +1769,59 @@ class LookTokenAndControlContractTest {
             val resolved = LookResolver.resolve(pack, scheme, extra)
             assertEquals(LookResolver.sliderTrackStyleFor(pack), resolved.sliderTrackStyle)
             assertEquals(resolved.sliderTrackStyle, resolved.controlProfile.sliderTrackStyle)
+        }
+    }
+
+    @Test
+    fun pspXmbControlsConsumeResolvedContrastTokensAndSlimRoundedTrackAcrossAll64Palettes() {
+        assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.PSP_XMB))
+        assertEquals(5.dp, resolveRoundedSliderTrackHeight(SliderThumbStyle.XMB_ORB))
+        assertEquals(8.dp, resolveRoundedSliderTrackHeight(SliderThumbStyle.AQUA_ORB))
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${LayoutPacks.PSP_XMB.key}"
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PSP_XMB)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.PSP_XMB)
+            val resolved = LookResolver.resolve(LayoutPacks.PSP_XMB, scheme, extra)
+
+            assertEquals("$tag sliderTrackStyle must be ROUNDED", SliderTrackStyle.ROUNDED, resolved.sliderTrackStyle)
+            assertEquals("$tag controlProfile.sliderTrackStyle must be ROUNDED", SliderTrackStyle.ROUNDED, resolved.controlProfile.sliderTrackStyle)
+
+            val switchOn = resolveXmbSwitchColors(resolved, checked = true)
+            val switchOff = resolveXmbSwitchColors(resolved, checked = false)
+            assertEquals("$tag XMB_LINE checked track must use controlTrackOn", resolved.controlTrackOn, switchOn.trackLine)
+            assertEquals("$tag XMB_LINE unchecked track must use controlBorder", resolved.controlBorder, switchOff.trackLine)
+            assertEquals("$tag XMB_LINE checked thumb fill must use controlTrackOn", resolved.controlTrackOn, switchOn.thumbFill)
+            assertEquals("$tag XMB_LINE unchecked thumb fill must use controlTrackOff", resolved.controlTrackOff, switchOff.thumbFill)
+            assertEquals("$tag XMB_LINE checked thumb border must use controlThumbOn", resolved.controlThumbOn, switchOn.thumbBorder)
+            assertEquals("$tag XMB_LINE unchecked thumb border must use controlBorder", resolved.controlBorder, switchOff.thumbBorder)
+
+            val checkboxOn = resolveXmbCheckboxColors(resolved, checked = true)
+            val checkboxOff = resolveXmbCheckboxColors(resolved, checked = false)
+            assertEquals("$tag XMB_GLOW checked fill must use controlTrackOn", resolved.controlTrackOn, checkboxOn.boxFill)
+            assertEquals("$tag XMB_GLOW unchecked fill must be Transparent", Color.Transparent, checkboxOff.boxFill)
+            assertEquals("$tag XMB_GLOW checked border must use controlTrackOn", resolved.controlTrackOn, checkboxOn.border)
+            assertEquals("$tag XMB_GLOW unchecked border must use controlBorder", resolved.controlBorder, checkboxOff.border)
+            assertEquals("$tag XMB_GLOW checkmark tint must use controlThumbOn", resolved.controlThumbOn, checkboxOn.checkTint)
+
+            val radioOn = resolveXmbRadioColors(resolved, selected = true)
+            val radioOff = resolveXmbRadioColors(resolved, selected = false)
+            assertEquals("$tag XMB_RING selected border must use controlTrackOn", resolved.controlTrackOn, radioOn.ringBorder)
+            assertEquals("$tag XMB_RING unselected border must use controlBorder", resolved.controlBorder, radioOff.ringBorder)
+            assertEquals("$tag XMB_RING inner dot must use controlTrackOn", resolved.controlTrackOn, radioOn.dotFill)
+
+            val orb = resolveXmbSliderOrbColors(resolved)
+            assertEquals("$tag XMB_ORB fill must use controlTrackOn", resolved.controlTrackOn, orb.fill)
+            assertEquals("$tag XMB_ORB border must use controlThumbOn", resolved.controlThumbOn, orb.border)
+
+            assertMinContrast("$tag XMB_LINE off track vs surface", switchOff.trackLine, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag XMB_LINE off thumb border vs surface", switchOff.thumbBorder, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag XMB_LINE on thumb border vs fill", switchOn.thumbBorder, switchOn.thumbFill, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("$tag XMB_GLOW off border vs surface", checkboxOff.border, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag XMB_GLOW checkmark vs box fill", checkboxOn.checkTint, checkboxOn.boxFill, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("$tag XMB_RING unselected ring vs surface", radioOff.ringBorder, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag XMB_ORB border vs orb fill", orb.border, orb.fill, ColorContrast.WCAG_AA_TEXT)
         }
     }
 
