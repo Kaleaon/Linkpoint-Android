@@ -54,8 +54,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -4794,6 +4796,9 @@ internal fun TranscriptList(
                     null
                 }
 
+                val messageActionLabel = stringResource(
+                    if (readOnly) R.string.chat_link_copy_message else R.string.social_chat_message_actions,
+                )
                 val highlightedSender = buildSearchHighlightedText(
                     text = effectiveSenderHeader,
                     searchQuery = searchQuery,
@@ -4868,7 +4873,9 @@ internal fun TranscriptList(
                             containerColor = bubbleBg,
                             borderColor = bubbleBorder,
                             keywordAlertStateA11y = keywordAlertStateA11y,
+                            messageActionLabel = messageActionLabel,
                             rowTestTag = "$rowTestTagPrefix${msg.id}",
+                            actionsRowTestTag = "${rowTestTagPrefix}actions_${msg.id}",
                             onOpenActions = openActions,
                             badges = {
                                 if (!isMuted && primarySet != null) {
@@ -4901,8 +4908,16 @@ internal fun TranscriptList(
                             horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioCombinedClickable(
+                                    role = Role.Button,
+                                    onClickLabel = messageActionLabel,
+                                    onLongClickLabel = messageActionLabel,
+                                    onClick = openActions,
+                                    onLongClick = openActions,
+                                )
                                 .padding(horizontal = 4.dp)
-                                .semantics(mergeDescendants = true) {},
+                                .testTag("${rowTestTagPrefix}actions_${msg.id}"),
                         ) {
                             Text(
                                 text = highlightedSender,
@@ -4954,11 +4969,13 @@ internal fun TranscriptList(
                                     if (isKeywordMatch) {
                                         stateDescription = keywordAlertStateA11y
                                     }
+                                    customActions = listOf(
+                                        CustomAccessibilityAction(label = messageActionLabel) {
+                                            openActions()
+                                            true
+                                        },
+                                    )
                                 }
-                                .audioCombinedClickable(
-                                    onClick = openActions,
-                                    onLongClick = openActions,
-                                )
                                 .testTag("$rowTestTagPrefix${msg.id}"),
                         ) {
                             Column(
@@ -4996,148 +5013,6 @@ internal fun TranscriptList(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 12.dp),
         )
-    }
-}
-
-@Composable
-private fun QueuedChatBubble(
-    queued: QueuedChatMessage,
-    onCancel: (() -> Unit)?,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val isFailed = queued.status == QueuedChatStatus.FAILED
-    val statusText = when (queued.status) {
-        QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
-        QueuedChatStatus.SENDING -> stringResource(R.string.chat_queued_sending)
-        QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
-    }
-    val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) cs.subtleContainerTint(ContainerTone.ERROR) else lp.warn.copy(alpha = 0.12f)
-    val bubbleBorder = accentColor.copy(alpha = 0.50f)
-    val locale = Locale.getDefault()
-    val time = remember(queued.enqueuedAtMs, locale) {
-        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("chat_queued_row_${queued.clientId}"),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp)
-                .semantics(mergeDescendants = true) {},
-        ) {
-            Icon(
-                imageVector = if (isFailed) Icons.Filled.SyncProblem else Icons.Filled.Schedule,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "· $time",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = bubbleBg,
-            borderColor = bubbleBorder,
-            modifier = Modifier.widthIn(max = 320.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = queued.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        ThemedButton(
-                            onClick = onCancel,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("chat_queued_cancel_${queued.clientId}"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_queued_cancel),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accentColor,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviousSessionDivider(
-    onOpenFullLog: (() -> Unit)?,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp)
-            .testTag("chat_previous_session_divider"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ThemedHorizontalDivider(
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(R.string.chat_previous_session_divider),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
-        ThemedHorizontalDivider(
-            modifier = Modifier.weight(1f),
-        )
-        if (onOpenFullLog != null) {
-            ThemedButton(
-                onClick = onOpenFullLog,
-                variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier.testTag("chat_history_full_log_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_previous_session_full_log),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                )
-            }
-        }
     }
 }
 

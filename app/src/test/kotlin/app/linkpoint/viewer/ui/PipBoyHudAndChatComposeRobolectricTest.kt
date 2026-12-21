@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -257,7 +256,8 @@ class PipBoyHudAndChatComposeRobolectricTest {
 
         val incomingRow = composeRule.onNodeWithTag("local_chat_row_101")
         val _ = incomingRow.assertIsDisplayed()
-        val _ = incomingRow.assertTextContains("water chip", substring = true)
+        val _ = composeRule.onNodeWithTag("local_chat_row_actions_101").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("water chip", substring = true).assertIsDisplayed()
         val _ = composeRule.onAllNodesWithText("[", substring = true).assertCountEquals(2)
         val _ = composeRule.onAllNodesWithText("]", substring = true).assertCountEquals(2)
         val _ = composeRule.onNodeWithText("Vault Dweller", substring = true).assertIsDisplayed()
@@ -266,7 +266,8 @@ class PipBoyHudAndChatComposeRobolectricTest {
 
         val outgoingRow = composeRule.onNodeWithTag("local_chat_row_102")
         val _ = outgoingRow.assertIsDisplayed()
-        val _ = outgoingRow.assertTextContains("Copy that, heading back.", substring = true)
+        val _ = composeRule.onNodeWithTag("local_chat_row_actions_102").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Copy that, heading back.", substring = true).assertIsDisplayed()
     }
 
     @Test

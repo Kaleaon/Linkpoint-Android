@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -462,7 +461,6 @@ private fun MediaErrorBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaSummaryCard(
     inspectedEntry: MediaEntry?,
@@ -588,7 +586,6 @@ private fun BuildStudioMediaSummaryCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaGeneralControls(
     host: ViewerHost,
@@ -777,7 +774,6 @@ private fun BuildStudioMediaGeneralControls(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaPermissionsAccordion(
     expanded: Boolean,
@@ -1087,7 +1083,6 @@ private fun BuildStudioMediaRemoveConfirmDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MediaPermissionBitmaskRow(
     mask: Int,

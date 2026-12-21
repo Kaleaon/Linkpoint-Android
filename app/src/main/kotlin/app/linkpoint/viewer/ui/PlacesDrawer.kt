@@ -65,7 +65,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +90,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -594,10 +594,10 @@ fun FavoritesBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val favorites by host.session.favoriteLandmarks.collectAsState()
-    val inv by host.session.inventory.collectAsState()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -759,17 +759,17 @@ fun PlacesDrawer(
     onDestinationsExpandedChanged: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val favorites by host.session.favoriteLandmarks.collectAsState()
-    val allLandmarks by host.session.allLandmarks.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val recentLocations by host.recentTeleportLocations.collectAsState()
-    val teleportHistory by host.session.teleportHistory.collectAsState()
-    val showFavoritesBar by host.showFavoritesBar.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
+    val showFavoritesBar by host.showFavoritesBar.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
@@ -781,12 +781,12 @@ fun PlacesDrawer(
         rlvaEnabled = rlvaEnabled,
         canTeleportLocation = locationTeleportAllowed,
     )
-    val activeGrid by host.activeGrid.collectAsState()
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
 
-    val requestedTab by host.placesDrawerTab.collectAsState()
+    val requestedTab by host.placesDrawerTab.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(requestedTab) }
     var destinationsExpanded by rememberSaveable { mutableStateOf(false) }
     var slurlInput by rememberSaveable { mutableStateOf("") }
@@ -816,12 +816,12 @@ fun PlacesDrawer(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     LocalRecompositionObserver.current?.invoke("PlacesDrawer")
-    val currentRegion by host.session.region.collectAsState()
-    val currentPosition by host.session.agentPosition.collectAsState()
-    val currentParcel by host.session.parcel.collectAsState()
-    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
-    val mapBlocks by host.session.mapBlocks.collectAsState()
-    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
+    val currentRegion by host.session.region.collectAsStateWithLifecycle()
+    val currentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val currentParcel by host.session.parcel.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
     val hasTrashFolder = remember(inv) { PlacesUiLogic.hasTrashFolder(inv) }
@@ -2498,7 +2498,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     R.string.shell_grid_destinations_webview_cd,
                     activeGrid.label,
                 ),
-                appLanguageTag = host.appLanguageTag.collectAsState().value,
+                appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                 onSlurlSelected = { dest ->
                     host.pendingTeleportPrompt.value = dest
                     onDismiss()

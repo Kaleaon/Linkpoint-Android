@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
@@ -311,7 +315,9 @@ internal fun PipBoyTerminalLogRow(
     containerColor: Color,
     borderColor: Color,
     keywordAlertStateA11y: String,
+    messageActionLabel: String,
     rowTestTag: String,
+    actionsRowTestTag: String,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
     badges: (@Composable RowScope.() -> Unit)? = null,
@@ -351,11 +357,13 @@ internal fun PipBoyTerminalLogRow(
                 if (isKeywordMatch) {
                     stateDescription = keywordAlertStateA11y
                 }
+                customActions = listOf(
+                    CustomAccessibilityAction(label = messageActionLabel) {
+                        onOpenActions()
+                        true
+                    },
+                )
             }
-            .audioCombinedClickable(
-                onClick = onOpenActions,
-                onLongClick = onOpenActions,
-            )
             .testTag(rowTestTag),
     ) {
         Box(
@@ -376,7 +384,15 @@ internal fun PipBoyTerminalLogRow(
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(6.dp)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics(mergeDescendants = true) {},
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioCombinedClickable(
+                            role = Role.Button,
+                            onClickLabel = messageActionLabel,
+                            onLongClickLabel = messageActionLabel,
+                            onClick = onOpenActions,
+                            onLongClick = onOpenActions,
+                        )
+                        .testTag(actionsRowTestTag),
                 ) {
                     Text(
                         text = "[$formattedTime]",
