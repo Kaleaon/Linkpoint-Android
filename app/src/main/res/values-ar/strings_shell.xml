@@ -1122,6 +1122,7 @@
         <item quantity="other">تم تصدير %1$d مجسم (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
         <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>

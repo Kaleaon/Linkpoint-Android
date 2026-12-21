@@ -12,8 +12,6 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -2037,32 +2035,35 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
     val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val cameraPassthroughPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        passthroughPermissionGranted = granted
-        if (granted) {
-            passthroughPermissionDenied = false
-            passthroughNoticeOverride = null
-            passthroughCameraError = null
-            host.updateCinematicLook(
-                CameraPassthroughPolicy.resolveBackdropSelection(
-                    current = this.cinematicLook,
-                    backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
-                    hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
-                ),
-            )
-        } else {
-            passthroughPermissionDenied = true
-            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
-            performHaptic(HapticEffect.REJECT)
-            if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
-                host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
-            }
-        }
-    }
+    val cameraPassthroughPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.CAMERA_PASSTHROUGH,
+    )
     requestCameraPassthroughPermission = {
-        cameraPassthroughPermissionLauncher.launch(Manifest.permission.CAMERA)
+        cameraPassthroughPermissionRequester.request(
+            onGranted = {
+                passthroughPermissionGranted = true
+                passthroughPermissionDenied = false
+                passthroughNoticeOverride = null
+                passthroughCameraError = null
+                host.updateCinematicLook(
+                    CameraPassthroughPolicy.resolveBackdropSelection(
+                        current = this.cinematicLook,
+                        backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                        hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
+                    ),
+                )
+            },
+            onDenied = {
+                passthroughPermissionGranted = false
+                passthroughPermissionDenied = true
+                passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+                performHaptic(HapticEffect.REJECT)
+                if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
+                    host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+                }
+            },
+        )
     }
     val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }

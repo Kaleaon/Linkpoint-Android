@@ -54,12 +54,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldMinimapAutopilotHudTest {
 
     @get:Rule
@@ -261,7 +259,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapCalloutRoutes3dTeleportAndSocialActionsWith48dpTargetsAndDismisses() {
         val mayaId = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val nearby = listOf(
@@ -384,7 +381,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapCalloutMasksNamesAndLocationUnderRlvaAndPreserves48dpTargetsInCompactMode() {
         val mayaId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
         val nearby = listOf(
@@ -466,7 +462,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapOverflowMenuTogglesRingsOverlaysAndTriggersShortcuts() {
         var state by mutableStateOf(MiniMapState(visible = true))
         var aboutLandClicked = 0
@@ -549,7 +544,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapDragPanningShows48dpRecenterChipAndResetsOffset() {
         var state by mutableStateOf(MiniMapState(visible = true, rotateWithCamera = false))
 
@@ -600,7 +594,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapStartAndStopTrackingSyncsCalloutMenuAndViewerHostBeacon() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -672,7 +665,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapOverflowMenuPanItemsStepRepeatedlyKeepMenuOpenAndMeet48dpTarget() {
         var state by mutableStateOf(MiniMapState(visible = true, rotateWithCamera = false))
 
@@ -746,7 +738,6 @@ class WorldMinimapAutopilotHudTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapCanvasSupportsTalkBackCustomPanActionsAndArrowKeyPanning() {
         var state by mutableStateOf(MiniMapState(visible = true, rotateWithCamera = true))
 
@@ -789,7 +780,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapCalloutMarkChipExpandsSwatchesSelectsClearsAndOverflowClearsAllMarks() {
         val friendId = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val otherId = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
@@ -893,7 +883,6 @@ class WorldMinimapAutopilotHudTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h844dp")
     fun minimapCalloutAllowsMarkingByUuidUnderRlvaShownamesRestrictionWithoutLeakingName() {
         val residentId = UUID.fromString("22222222-3333-4444-5555-666666666666")
         var markColors by mutableStateOf<Map<UUID, MiniMapMarkColor>>(emptyMap())

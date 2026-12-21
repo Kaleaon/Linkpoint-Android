@@ -1,4 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Camera access for live face puppeteering</string>
+    <string name="camera_permission_recovery_passthrough_body">Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.</string>
+    <string name="camera_permission_recovery_passthrough_title">Camera access for Camera Passthrough</string>
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_pose_title">Camera access for pose capture</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
