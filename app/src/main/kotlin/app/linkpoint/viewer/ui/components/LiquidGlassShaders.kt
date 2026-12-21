@@ -318,6 +318,32 @@ private fun DrawScope.drawLiquidGlassSurface(
 }
 
 /**
+ * Resolves the fill base color for Frutiger Aero gloss surfaces, forcing an opaque `alpha = 1f`
+ * fallback whenever [glassEnabled] is `false`.
+ */
+internal fun resolveFrutigerAeroGlossBase(
+    base: Color,
+    glassEnabled: Boolean,
+): Color = if (glassEnabled || base == Color.Transparent) {
+    base
+} else {
+    base.copy(alpha = 1f)
+}
+
+/**
+ * Resolves the single 1dp outer rim color for [drawFrutigerAeroGloss], clamped to meet
+ * WCAG 2.2 AA non-text UI contrast (`>= 3.0:1`) against the opaque surface [base].
+ */
+internal fun resolveFrutigerAeroOuterRimColor(
+    base: Color,
+    accent: Color,
+): Color = ColorContrast.ensureMinContrast(
+    fg = accent,
+    bg = base.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
+/**
  * Renders the iconic Frutiger Aero glossy "wet glass" horizon split (curved specular upper 48%
  * + luminous aurora bottom glow + crisp inner white glow border).
  */
@@ -329,6 +355,8 @@ fun Modifier.frutigerAeroGloss(
     glassEnabled: Boolean = true,
     bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = drawWithCache {
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
+    val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
@@ -362,9 +390,10 @@ fun Modifier.frutigerAeroGloss(
     onDrawBehind {
         drawFrutigerAeroGloss(
             agslShader = agslShader,
-            base = base,
+            base = effectiveBase,
             accent = accent,
             highlight = highlight,
+            outerRimColor = outerRimColor,
             topRadiusPx = topRadiusPx,
             topCorner = topCorner,
             insetPx = insetPx,
@@ -392,6 +421,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
     base: Color,
     accent: Color,
     highlight: Color,
+    outerRimColor: Color,
     topRadiusPx: Float,
     topCorner: CornerRadius,
     insetPx: Float,
@@ -420,7 +450,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
         drawRoundRect(color = base, cornerRadius = topCorner)
         drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
-    // Signature Aero inner glass highlight + subtle accent outer aura
+    // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
     if (outerPath != null && innerPath != null) {
         drawPath(
             path = innerPath,
@@ -429,7 +459,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
         )
         drawPath(
             path = outerPath,
-            color = accent.copy(alpha = 0.50f),
+            color = outerRimColor,
             style = rimStroke,
         )
     } else {
@@ -444,7 +474,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
             style = rimStroke,
         )
         drawRoundRect(
-            color = accent.copy(alpha = 0.50f),
+            color = outerRimColor,
             cornerRadius = topCorner,
             style = rimStroke,
         )
@@ -590,11 +620,14 @@ private class ThemedFrutigerAeroGlossNode(
             cachedUpperGloss!!
         }
 
+        val effectiveBase = resolveFrutigerAeroGlossBase(tint, glassEnabled)
+        val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
         drawFrutigerAeroGloss(
             agslShader = agslShader,
-            base = tint,
+            base = effectiveBase,
             accent = accent,
             highlight = highlight,
+            outerRimColor = outerRimColor,
             topRadiusPx = topRadiusPx,
             topCorner = topCorner,
             insetPx = insetPx,

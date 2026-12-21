@@ -263,7 +263,8 @@ internal fun panelChromeStyle(
     )
     val border: BorderStroke? = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
+            pack.navChrome == NavChrome.WIN95_CLASSIC ||
+            look.card == CardStyle.GLOSS -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
@@ -273,7 +274,7 @@ internal fun panelChromeStyle(
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
 
-        look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
+        look.card == CardStyle.BEVEL -> resolved.panelBorder
 
         else -> resolved.panelBorder
     }

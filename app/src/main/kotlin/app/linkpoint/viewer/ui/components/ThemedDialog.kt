@@ -155,7 +155,11 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val border: BorderStroke? = if (isBeveled) null else BorderStroke(borderWidth, borderColor)
+    val border: BorderStroke? = if (isBeveled || pack.look.card == CardStyle.GLOSS) {
+        null
+    } else {
+        BorderStroke(borderWidth, borderColor)
+    }
 
     val rawDragHandleColor = when (pack.look.card) {
         CardStyle.CAP, CardStyle.CHAMFER, CardStyle.CRT -> accentColor

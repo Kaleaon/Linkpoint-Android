@@ -1410,7 +1410,7 @@ internal typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
  * - zeroes [ThemedSurfaceBackdropPolicy.tonalElevation] and [ThemedSurfaceBackdropPolicy.shadowElevation]
  * - omits the default container border while preserving any explicit [callerBorder]
  *
- * When glass effects are disabled on a `FROSTED` surface, forces an opaque fallback surface color.
+ * When glass effects are disabled on a `FROSTED` or `GLOSS` surface, forces an opaque fallback surface color.
  * Always computes a WCAG 2.2 AA (`>= 3.0:1`) [ThemedSurfaceBackdropPolicy.frostedRimBorderColor].
  */
 internal fun resolveThemedSurfaceBackdropPolicy(
@@ -1434,7 +1434,9 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     val surfaceColor = when {
         useShaderBackdrop -> Color.Transparent
 
-        surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled && eligibleForBackdrop ->
+        (surfaceTreatment == SurfaceTreatment.FROSTED || surfaceTreatment == SurfaceTreatment.GLOSS) &&
+            !glassEnabled &&
+            eligibleForBackdrop ->
             resolvedContainerColor.copy(alpha = 1f)
 
         else -> resolvedContainerColor
