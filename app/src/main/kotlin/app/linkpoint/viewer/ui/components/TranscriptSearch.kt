@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -716,7 +715,7 @@ fun InlineTranscriptSearchBar(
                     }
                 }
 
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
         }
     }

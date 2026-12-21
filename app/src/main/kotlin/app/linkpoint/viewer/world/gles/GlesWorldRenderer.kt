@@ -1136,6 +1136,7 @@ class GlesWorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val tex = textures
         val env = envPasses
+        val pacingSnapshot = frameTelemetry.snapshot()
         return GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
@@ -1174,7 +1175,8 @@ class GlesWorldRenderer(
             includeAllRegionObjects = includeAllRegionObjects,
             pipelineTelemetry = run {
                 val effectivePost =
-                    glowOn &&
+                    softwareRendererCaps.allowOffscreenPostProcessing &&
+                        glowOn &&
                         isGlesOptionalPostAllowed(
                             batterySaverEnabled = effectiveBatterySaver,
                             deviceTier = deviceTier,
@@ -1206,6 +1208,10 @@ class GlesWorldRenderer(
                 fps = stats.fps,
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
+                snapshot = pacingSnapshot,
+            ),
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(
+                snapshot = pacingSnapshot,
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,
@@ -1445,6 +1451,7 @@ class GlesWorldRenderer(
             preferEs3 = glContext.isEs3,
             deviceTier = deviceTier,
             shadowDetail = effectiveShadowDetail,
+            useEs3TerrainShader = glContext.isEs3 && caps.allowTerrainPbrArrays,
         ).also { it.compileCore() }
         if (glContext.isEs3) {
             uniformBuffers.init()
@@ -1456,6 +1463,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
                 maxTerrainArrayDimension = caps.maxTerrainArrayDimension,
+                allowTerrainPbrArrays = caps.allowTerrainPbrArrays,
             ).also {
                 it.initGpuResources()
             }
@@ -2062,7 +2070,12 @@ class GlesWorldRenderer(
                 glowEnabled = glowOn,
             )
         if (region != null) {
-            val minTerrainStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+            val minTerrainStep =
+                if (glContext.isEs3 && softwareRendererCaps.allowTerrainPbrArrays) {
+                    TerrainLodPolicy.STEP_FULL
+                } else {
+                    TerrainLodPolicy.STEP_MEDIUM
+                }
             val maxTerrainChunksPerFrame =
                 GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
                     deviceTier = deviceTier,
@@ -2216,7 +2229,9 @@ class GlesWorldRenderer(
                 hudPass?.projectedHoverLabels(effectiveVisibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
             },
             avatarPoseProvider = { avatarTracker.poseFor(it) },
-            hideSelfAttachments = cameraRig.mode == CameraMode.MOUSELOOK && renderDebugFilter.hideSelfInMouselook,
+            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+            hideSelfHeadOnly = isMouselookNow &&
+                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
         )
         gizmoController.updateFrame(
             pose = pose,
@@ -4546,12 +4561,13 @@ class GlesWorldRenderer(
                 aurora,
                 directToneMap = directToneMap,
                 allowAurora =
-                isGlesOptionalPostAllowed(
-                    batterySaverEnabled = effectiveBatterySaver,
-                    deviceTier = deviceTier,
-                    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-                    gpuOverloaded = framePacing.isGpuOverloaded,
-                ) &&
+                softwareRendererCaps.allowOffscreenPostProcessing &&
+                    isGlesOptionalPostAllowed(
+                        batterySaverEnabled = effectiveBatterySaver,
+                        deviceTier = deviceTier,
+                        allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                        gpuOverloaded = framePacing.isGpuOverloaded,
+                    ) &&
                     !pictureInPictureMode,
             )
         }
@@ -4702,6 +4718,7 @@ class GlesWorldRenderer(
             !studioOverride &&
             effectsBudget.allowWeather &&
             weatherFrame.isPrecipitationVisible &&
+            softwareRendererCaps.allowOffscreenPostProcessing &&
             isGlesOptionalPostAllowed(
                 batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
@@ -4721,7 +4738,8 @@ class GlesWorldRenderer(
         }
 
         // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
-        if (shouldDrawGlesGodRays(
+        if (softwareRendererCaps.allowOffscreenPostProcessing &&
+            shouldDrawGlesGodRays(
                 allowScreenSpaceOverlays = allowScreenSpaceOverlays,
                 showSky = effectiveFilter.showSky,
                 studioOverride = studioOverride,
@@ -7402,6 +7420,7 @@ internal data class GlesSoftwareRendererCapabilities(
     val allowOffscreenPostProcessing: Boolean,
     val allowShaderWarmup: Boolean,
     val maxTerrainArrayDimension: Int,
+    val allowTerrainPbrArrays: Boolean = true,
 ) {
     companion object {
         val HARDWARE_DEFAULT: GlesSoftwareRendererCapabilities =
@@ -7411,6 +7430,7 @@ internal data class GlesSoftwareRendererCapabilities(
                 allowOffscreenPostProcessing = true,
                 allowShaderWarmup = true,
                 maxTerrainArrayDimension = Int.MAX_VALUE,
+                allowTerrainPbrArrays = true,
             )
     }
 }
@@ -7427,6 +7447,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
             allowOffscreenPostProcessing = true,
             allowShaderWarmup = true,
             maxTerrainArrayDimension = safeMaxTex,
+            allowTerrainPbrArrays = true,
         )
     }
     return GlesSoftwareRendererCapabilities(
@@ -7435,6 +7456,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         allowOffscreenPostProcessing = false,
         allowShaderWarmup = false,
         maxTerrainArrayDimension = minOf(safeMaxTex, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED),
+        allowTerrainPbrArrays = false,
     )
 }
 

@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -114,10 +113,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -1607,7 +1608,7 @@ private fun LslScriptEditorDialogContent(
 
             if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank()) {
                 val hasErrorStatus = statusIsError || compileErrors.isNotEmpty()
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1695,7 +1696,7 @@ private fun LslScriptEditorDialogContent(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -2028,7 +2029,7 @@ private fun LslSearchAndReplaceToolbar(
                     Text(stringResource(R.string.world_lsl_script_editor_goto_action))
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
     }
 }
@@ -2396,7 +2397,7 @@ private fun ScriptSymbolAccessoryBar(
     onInsertSymbol: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     val indentCd = stringResource(R.string.world_lsl_script_editor_indent)
     val outdentCd = stringResource(R.string.world_lsl_script_editor_outdent)
     LazyRow(
