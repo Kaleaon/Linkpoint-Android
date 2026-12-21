@@ -221,8 +221,7 @@ internal enum class MoreSection(
  * More hub opens on world/social destinations; every section header toggles.
  * Settings stays reachable via its quick tile either way.
  */
-internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean =
-    section != MoreSection.SYSTEM_AND_ACCOUNT
+internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean = section != MoreSection.SYSTEM_AND_ACCOUNT
 
 internal fun toggleMoreSectionCollapsed(
     collapsed: Set<MoreSection>,
@@ -915,39 +914,15 @@ fun MoreScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) {
-                                    collapsedSectionNames =
-                                        toggleMoreSectionCollapsed(collapsedSections, section)
-                                            .map { it.name }
-                                }
-                                .testTag("more_section_toggle_${section.name.lowercase()}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                ThemedSectionTitle(stringResource(section.titleRes))
-                            }
-                            Icon(
-                                imageVector = if (sectionExpanded) {
-                                    Icons.Filled.KeyboardArrowUp
-                                } else {
-                                    Icons.Filled.KeyboardArrowDown
-                                },
-                                contentDescription = stringResource(
-                                    if (sectionExpanded) {
-                                        R.string.settings_panel_collapse_cd
-                                    } else {
-                                        R.string.settings_panel_expand_cd
-                                    },
-                                    stringResource(section.titleRes),
-                                ),
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
+                        MoreSectionHeaderRow(
+                            section = section,
+                            expanded = sectionExpanded,
+                            onToggle = {
+                                collapsedSectionNames =
+                                    toggleMoreSectionCollapsed(collapsedSections, section)
+                                        .map { it.name }
+                            },
+                        )
                         Surface(
                             shape = sectionShape,
                             color = sectionSurfaceColor,
@@ -958,60 +933,62 @@ fun MoreScreen(
                                 if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
                                     PendingOutboxMoreRow(pendingOutbox.size, sectionExpanded && sectionItems.isNotEmpty()) { host.openOutboxReviewSheet() }
                                 }
-                                if (sectionExpanded) sectionItems.forEachIndexed { idx, m ->
-                                    Row(
-                                        modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 56.dp)
-                                            .audioClickable(role = Role.Button) { openItem(m) }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                                            .testTag("more_item_${m.name.lowercase()}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = m.icon,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(m.labelRes),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                if (sectionExpanded) {
+                                    sectionItems.forEachIndexed { idx, m ->
+                                        Row(
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 56.dp)
+                                                .audioClickable(role = Role.Button) { openItem(m) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .testTag("more_item_${m.name.lowercase()}"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = m.icon,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(22.dp),
                                             )
-                                            val sub = stringResource(m.subtitleRes)
-                                            if (sub.isNotBlank()) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = sub,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = cs.onSurfaceVariant,
+                                                    text = stringResource(m.labelRes),
+                                                    style = MaterialTheme.typography.bodyLarge,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
+                                                val sub = stringResource(m.subtitleRes)
+                                                if (sub.isNotBlank()) {
+                                                    Text(
+                                                        text = sub,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
                                             }
+                                            if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
+                                                MoreCountBadge(unreadNotifications, "more_item_notices_badge")
+                                            }
+                                            if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
+                                                MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
+                                            }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
                                         }
-                                        if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
-                                            MoreCountBadge(unreadNotifications, "more_item_notices_badge")
+                                        if (idx < sectionItems.lastIndex) {
+                                            HorizontalDivider(
+                                                color = cs.outlineVariant.copy(alpha = 0.55f),
+                                                modifier = Modifier.padding(start = 48.dp),
+                                            )
                                         }
-                                        if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
-                                            MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
-                                        }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = cs.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    if (idx < sectionItems.lastIndex) {
-                                        HorizontalDivider(
-                                            color = cs.outlineVariant.copy(alpha = 0.55f),
-                                            modifier = Modifier.padding(start = 48.dp),
-                                        )
                                     }
                                 }
                             }
@@ -1230,6 +1207,44 @@ private fun PendingOutboxMoreRow(
         HorizontalDivider(
             color = cs.outlineVariant.copy(alpha = 0.55f),
             modifier = Modifier.padding(start = 48.dp),
+        )
+    }
+}
+
+@Composable
+private fun MoreSectionHeaderRow(
+    section: MoreSection,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button, onClick = onToggle)
+            .testTag("more_section_toggle_${section.name.lowercase()}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            ThemedSectionTitle(stringResource(section.titleRes))
+        }
+        Icon(
+            imageVector = if (expanded) {
+                Icons.Filled.KeyboardArrowUp
+            } else {
+                Icons.Filled.KeyboardArrowDown
+            },
+            contentDescription = stringResource(
+                if (expanded) {
+                    R.string.settings_panel_collapse_cd
+                } else {
+                    R.string.settings_panel_expand_cd
+                },
+                stringResource(section.titleRes),
+            ),
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
         )
     }
 }
