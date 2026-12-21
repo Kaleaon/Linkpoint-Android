@@ -101,6 +101,46 @@ class AutoBugReporterIntentTest {
     }
 
     @Test
+    fun shareReportChooserAttachesSceneJsonUriAlongsideMarkdownAndSnapshot() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val mdUri = Uri.parse("content://app.linkpoint.viewer.files/shared/linkpoint-bug-abc.md")
+        val jsonUri = Uri.parse("content://app.linkpoint.viewer.files/shared/linkpoint-bug-abc-scene.json")
+        val snapUri = Uri.parse("content://app.linkpoint.viewer.files/shared/linkpoint-bug-abc-snapshot.jpg")
+
+        val chooserTwoFiles = AutoBugReporter.buildShareReportChooserIntent(
+            ctx = ctx,
+            title = "Scene diagnostics",
+            markdownPreview = "# Report",
+            mdUri = mdUri,
+            snapUri = null,
+            sceneJsonUri = jsonUri,
+            addNewTaskFlag = false,
+        )
+        val innerTwo = IntentCompat.getParcelableExtra(chooserTwoFiles, Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, innerTwo.action)
+        assertEquals("*/*", innerTwo.type)
+        assertEquals(2, innerTwo.clipData?.itemCount)
+        assertEquals(mdUri, innerTwo.clipData?.getItemAt(0)?.uri)
+        assertEquals(jsonUri, innerTwo.clipData?.getItemAt(1)?.uri)
+
+        val chooserThreeFiles = AutoBugReporter.buildShareReportChooserIntent(
+            ctx = ctx,
+            title = "Scene diagnostics",
+            markdownPreview = "# Report",
+            mdUri = mdUri,
+            snapUri = snapUri,
+            sceneJsonUri = jsonUri,
+            addNewTaskFlag = false,
+        )
+        val innerThree = IntentCompat.getParcelableExtra(chooserThreeFiles, Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, innerThree.action)
+        assertEquals(3, innerThree.clipData?.itemCount)
+        assertEquals(mdUri, innerThree.clipData?.getItemAt(0)?.uri)
+        assertEquals(snapUri, innerThree.clipData?.getItemAt(1)?.uri)
+        assertEquals(jsonUri, innerThree.clipData?.getItemAt(2)?.uri)
+    }
+
+    @Test
     fun findActivityUnwrapsContextWrapperAndReturnsNullForApplication() {
         val app = RuntimeEnvironment.getApplication()
         assertNull(app.findActivity())

@@ -1128,19 +1128,11 @@ fun DiagnosticsAndBugReportsContent(
                                                 ctx.getString(R.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(R.string.shell_bug_report_manual_general) })
                                             }
                                         }
-                                        val created = host.bugReporter.captureEvent(
-                                            severity = BugReportSeverity.USER_FEEDBACK,
+                                        val created = captureManualBugReportEvent(
+                                            host = host,
                                             title = cleanTitle,
-                                            message = notesSnap.ifBlank { cleanTitle },
-                                            userNotes = notesSnap,
-                                            sceneReportMarkdown = bundle.sceneReportMarkdown,
-                                            sceneObjectCount = bundle.sceneObjectCount,
-                                            sceneDrawnCount = bundle.sceneDrawnCount,
-                                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
-                                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
-                                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
-                                            snapshotMimeType = bundle.snapshot?.mimeType,
-                                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                                            notes = notesSnap,
+                                            bundle = bundle,
                                         )
                                         statusNotice = if (created != null) {
                                             host.bugReporter.uploadReportByIdNow(created.id).message
@@ -1192,6 +1184,7 @@ fun DiagnosticsAndBugReportsContent(
                                         summary = titleSnap,
                                         notes = notesSnap,
                                         sceneReportMarkdown = bundle.sceneReportMarkdown,
+                                        sceneReportJson = bundle.sceneReportJson,
                                         sceneObjectCount = bundle.sceneObjectCount,
                                         sceneDrawnCount = bundle.sceneDrawnCount,
                                         snapshotJpegBytes = bundle.snapshot?.jpegBytes,
@@ -1249,6 +1242,7 @@ fun DiagnosticsAndBugReportsContent(
                                             summary = titleSnap,
                                             notes = notesSnap,
                                             sceneReportMarkdown = bundle.sceneReportMarkdown,
+                                            sceneReportJson = bundle.sceneReportJson,
                                             sceneObjectCount = bundle.sceneObjectCount,
                                             sceneDrawnCount = bundle.sceneDrawnCount,
                                             snapshotJpegBytes = bundle.snapshot?.jpegBytes,
@@ -1302,19 +1296,11 @@ fun DiagnosticsAndBugReportsContent(
                                                 ctx.getString(R.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(R.string.shell_bug_report_saved_title_fallback) })
                                             }
                                         }
-                                        host.bugReporter.captureEvent(
-                                            severity = BugReportSeverity.USER_FEEDBACK,
+                                        val _ = captureManualBugReportEvent(
+                                            host = host,
                                             title = cleanTitle,
-                                            message = notesSnap.ifBlank { cleanTitle },
-                                            userNotes = notesSnap,
-                                            sceneReportMarkdown = bundle.sceneReportMarkdown,
-                                            sceneObjectCount = bundle.sceneObjectCount,
-                                            sceneDrawnCount = bundle.sceneDrawnCount,
-                                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
-                                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
-                                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
-                                            snapshotMimeType = bundle.snapshot?.mimeType,
-                                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                                            notes = notesSnap,
+                                            bundle = bundle,
                                         )
                                         manualTitle = ""
                                         manualNotes = ""
@@ -2581,3 +2567,24 @@ private fun TelemetryMetricTile(
         }
     }
 }
+
+private fun captureManualBugReportEvent(
+    host: ViewerHost,
+    title: String,
+    notes: String,
+    bundle: ViewerHost.CapturedWorldSceneBundle,
+): BugReport? = host.bugReporter.captureEvent(
+    severity = BugReportSeverity.USER_FEEDBACK,
+    title = title,
+    message = notes.ifBlank { title },
+    userNotes = notes,
+    sceneReportMarkdown = bundle.sceneReportMarkdown,
+    sceneReportJson = bundle.sceneReportJson,
+    sceneObjectCount = bundle.sceneObjectCount,
+    sceneDrawnCount = bundle.sceneDrawnCount,
+    snapshotJpegBytes = bundle.snapshot?.jpegBytes,
+    snapshotWidthPx = bundle.snapshot?.width ?: 0,
+    snapshotHeightPx = bundle.snapshot?.height ?: 0,
+    snapshotMimeType = bundle.snapshot?.mimeType,
+    snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+)

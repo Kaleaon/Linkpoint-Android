@@ -1,6 +1,11 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -35,6 +40,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -714,6 +720,7 @@ class McpSessionBridgeImpl(
             put("activeBackend", host.renderBackendStatus.value.activeBackend.shortLabel)
             if (includeScene) {
                 put("sceneMarkdown", bundle.sceneReportMarkdown.take(16_000))
+                put("sceneJson", bundle.sceneReportJson)
             }
         }.toString()
 
@@ -2040,7 +2047,95 @@ class McpSessionBridgeImpl(
     private fun buildRenderStatsJson(): String {
         val stats = host.latestWorldStats.value
         val backend = host.renderBackendStatus.value
+        val region = host.session.region.value
+        val sim = host.session.simTelemetry.value
+        val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
+        val frameTelemetry = FramePerformanceTelemetry(
+            fps = stats.fps,
+            targetFps = stats.targetFps,
+            meanFrameMs = stats.frameTimeMs,
+            cpuFrameMs = stats.cpuFrameMs,
+            gpuFrameMs = stats.gpuFrameMs,
+            p50FrameMs = stats.p50FrameMs,
+            p95FrameMs = stats.p95FrameMs,
+            p99FrameMs = stats.p99FrameMs,
+            jankFrames = stats.jankFrames,
+            sampleCount = stats.frameSampleCount,
+            jankPercent = stats.jankPercent,
+            uiToSwapMs = stats.uiToSwapMs,
+            source = if (stats.frameMetricsActive) {
+                FramePerformanceTelemetry.SOURCE_FRAME_METRICS
+            } else {
+                FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK
+            },
+            syncPhaseMs = stats.syncPhaseMs,
+            avatarSkinPhaseMs = stats.avatarSkinPhaseMs,
+            uiPhaseMs = stats.uiPhaseMs,
+            swapPhaseMs = stats.swapPhaseMs,
+            drawCalls = stats.drawCalls,
+            triangleCount = stats.triangleCount,
+            textureMemoryMb = stats.textureMemoryMb,
+            geometryMemoryMb = stats.geometryMemoryMb,
+            shadowBufferMemoryMb = stats.shadowBufferMemoryMb,
+            trackedGpuMemoryMb = trackedGpuMb,
+            nativePssMb = stats.nativePssMb,
+            graphicsPssMb = stats.graphicsPssMb,
+            totalPssMb = stats.totalPssMb,
+            gpuDurationMeanMs = stats.gpuDurationMeanMs,
+            gpuDurationP50Ms = stats.gpuDurationP50Ms,
+            gpuDurationP95Ms = stats.gpuDurationP95Ms,
+            gpuDurationSource = stats.gpuDurationSource,
+        )
+        val thermalGovernor = ThermalGovernorTelemetry(
+            budgetTier = stats.budgetTier ?: if (stats.batterySaverActive) "CONSERVE" else "FULL",
+            emaFrameTimeMs = if (stats.emaFrameTimeMs > 0f) stats.emaFrameTimeMs else stats.frameTimeMs,
+            targetFrameTimeMs = if (stats.targetFps > 0) 1000f / stats.targetFps else 16.67f,
+            thermalPressure = stats.thermalPressure ?: "NONE",
+            thermalHeadroom = stats.thermalHeadroom,
+            thermalHeadroomTier = stats.thermalHeadroomTier ?: "NORMAL",
+            effectiveBatterySaver = stats.batterySaverActive,
+            androidGameMode = stats.androidGameMode ?: "UNSUPPORTED",
+            preferPowerEfficiency = stats.preferPowerEfficiency || stats.batterySaverActive,
+            gpuOverloaded = stats.gpuOverloaded ?: false,
+        )
+        val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
+        val diagnosticsSnapshot = SceneDiagnosticsSnapshot(
+            regionName = region?.name ?: "Unknown Region",
+            cameraEye = cameraEye,
+            cameraLookAt = Vec3.ZERO,
+            cameraMode = stats.engineLabel,
+            fovDegrees = 60f,
+            drawDistanceMeters = host.drawDistanceMeters.value,
+            waterHeight = region?.waterHeight ?: 20f,
+            filter = RenderDebugFilter(mouselookSelfVisibility = host.mouselookSelfVisibility.value),
+            drawnCount = stats.drawn,
+            inSightTotalCount = stats.drawn,
+            regionObjectCount = stats.objectsInRegion,
+            avatarsCount = stats.avatars,
+            attachmentsCount = stats.attachments,
+            particlesCount = stats.particles,
+            lightsCount = stats.lights,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = true,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
+            objects = emptyList(),
+            frameTelemetry = frameTelemetry,
+            assetTelemetry = host.assetPipelineTelemetrySnapshot(),
+            networkTelemetry = host.networkTelemetrySnapshot(),
+            streamerStats = host.textureStreamerTelemetrySnapshot(),
+            simTelemetry = sim.takeIf { it.hasLiveSample },
+            thermalGovernor = thermalGovernor,
+        )
+        val diagnosticsRoot = Json.parseToJsonElement(
+            SceneDiagnosticsFormatter.toJson(diagnosticsSnapshot, prettyPrint = false),
+        ).jsonObject
         return buildJsonObject {
+            for ((k, v) in diagnosticsRoot) {
+                put(k, v)
+            }
             put("engineLabel", stats.engineLabel)
             put("activeBackend", backend.activeBackend.shortLabel)
             put("detectedGles", "${backend.detectedGlesMajor}.${backend.detectedGlesMinor}")
