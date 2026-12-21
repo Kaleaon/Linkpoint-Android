@@ -321,4 +321,54 @@ class McpRelayProtocolTest {
             (McpRelayProtocol.validateRelayUrl("") as McpUrlValidation.Invalid).reason,
         )
     }
+
+    @Test
+    fun `rejects relay frames exceeding 64 KiB before JSON parsing while accepting frames at the limit`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val token = McpLocalServer.generateBearerToken()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = token, port = 0).use { server ->
+            // Deeply nested malformed JSON > 64 KiB must fail with -32600 (size limit), not -32700 (parse error) or StackOverflowError
+            val oversizedMalformed = "{".repeat(McpRelayProtocol.MAX_RELAY_FRAME_BYTES + 1)
+            val rejectedAscii = McpRelayProtocol.handleIncomingRelayFrame(
+                rawText = oversizedMalformed,
+                server = server,
+                allowUnenvelopedOnAuthenticatedSocket = true,
+            )
+            assertTrue("Expected Rejected for oversized ASCII frame", rejectedAscii is McpRelayFrameOutcome.Rejected)
+            assertEquals(
+                McpRelayProtocol.FRAME_TOO_LARGE_ERROR_JSON,
+                (rejectedAscii as McpRelayFrameOutcome.Rejected).errorResponseText,
+            )
+
+            // Multi-byte UTF-8 frame whose char length is < 64 KiB but UTF-8 byte size is > 64 KiB
+            val oversizedUtf8 = """{"type":"ping","pad":"${"中".repeat(22_000)}"}"""
+            assertTrue(oversizedUtf8.length < McpRelayProtocol.MAX_RELAY_FRAME_BYTES)
+            assertTrue(oversizedUtf8.toByteArray(Charsets.UTF_8).size > McpRelayProtocol.MAX_RELAY_FRAME_BYTES)
+            val rejectedUtf8 = McpRelayProtocol.handleIncomingRelayFrame(
+                rawText = oversizedUtf8,
+                server = server,
+                allowUnenvelopedOnAuthenticatedSocket = true,
+            )
+            assertTrue("Expected Rejected for oversized multi-byte UTF-8 frame", rejectedUtf8 is McpRelayFrameOutcome.Rejected)
+            assertEquals(
+                McpRelayProtocol.FRAME_TOO_LARGE_ERROR_JSON,
+                (rejectedUtf8 as McpRelayFrameOutcome.Rejected).errorResponseText,
+            )
+
+            // Valid frame at exactly 64 KiB is accepted
+            val prefix = """{"type":"ping","pad":""""
+            val suffix = """"}"""
+            val exactLimitFrame = prefix + "a".repeat(McpRelayProtocol.MAX_RELAY_FRAME_BYTES - prefix.length - suffix.length) + suffix
+            assertEquals(McpRelayProtocol.MAX_RELAY_FRAME_BYTES, exactLimitFrame.toByteArray(Charsets.UTF_8).size)
+            val accepted = McpRelayProtocol.handleIncomingRelayFrame(
+                rawText = exactLimitFrame,
+                server = server,
+                allowUnenvelopedOnAuthenticatedSocket = true,
+            )
+            assertEquals(McpRelayFrameOutcome.ReplyText("""{"type":"pong"}"""), accepted)
+            assertEquals(0, bridge.executedTools.size)
+        }
+    }
 }

@@ -180,6 +180,63 @@ fun RlvaAuditSheet(
 }
 
 /**
+ * Compact modal-safe locked state shown inside bottom sheets or dialogs when an active RLVa
+ * restriction (such as `@showinv=n`) blocks access, keeping emergency release actions reachable
+ * without expanding to full-screen height.
+ */
+@Composable
+fun RlvaLockedModalPlaceholder(
+    title: String,
+    message: String,
+    onEmergencyClear: () -> Unit,
+    onDisableRlva: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedToolPanel(
+        title = title,
+        subtitle = stringResource(R.string.social_rlva_restriction_active_subtitle),
+        accentColor = cs.tertiary,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                tint = cs.tertiary,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+            )
+        }
+        ThemedHudChip(
+            label = stringResource(R.string.social_rlva_emergency_clear_all),
+            icon = Icons.Filled.LockOpen,
+            active = true,
+            accent = cs.error,
+            onClick = onEmergencyClear,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("rlva_locked_emergency_clear"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.social_rlva_disable),
+            icon = Icons.Filled.Shield,
+            onClick = onDisableRlva,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("rlva_locked_disable"),
+        )
+    }
+}
+
+/**
  * Full-screen locked state shown when an active RLVa restriction (such as `@showinv=n` or
  * `@showworldmap=n`) blocks a viewer screen, always keeping emergency release actions reachable.
  */
@@ -191,54 +248,18 @@ fun RlvaLockedScreenPlaceholder(
     onDisableRlva: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .fillMaxSize()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ThemedToolPanel(
+        RlvaLockedModalPlaceholder(
             title = title,
-            subtitle = stringResource(R.string.social_rlva_restriction_active_subtitle),
-            accentColor = cs.tertiary,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    tint = cs.tertiary,
-                    modifier = Modifier.size(24.dp),
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-            }
-            ThemedHudChip(
-                label = stringResource(R.string.social_rlva_emergency_clear_all),
-                icon = Icons.Filled.LockOpen,
-                active = true,
-                accent = cs.error,
-                onClick = onEmergencyClear,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("rlva_locked_emergency_clear"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rlva_disable),
-                icon = Icons.Filled.Shield,
-                onClick = onDisableRlva,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("rlva_locked_disable"),
-            )
-        }
+            message = message,
+            onEmergencyClear = onEmergencyClear,
+            onDisableRlva = onDisableRlva,
+        )
     }
 }
 
