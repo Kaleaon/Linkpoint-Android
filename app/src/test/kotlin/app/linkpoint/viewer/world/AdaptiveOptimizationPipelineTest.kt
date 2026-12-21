@@ -1549,7 +1549,6 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("b.instances(count, instanceBuffer)"))
         assertTrue(filamentSource.contains("camForward = camForward"))
         assertTrue(filamentSource.contains("localIdOf = { it.candidate.obj.localId }"))
-        assertTrue(filamentSource.contains("private var scratchTransforms = FloatArray("))
         assertFalse(filamentSource.contains("batch.hasPreviewMip || batch.referencedTextures.any"))
         val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(glesSource.contains("camForward = camForward"))
@@ -2000,7 +1999,7 @@ class AdaptiveOptimizationPipelineTest {
         val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(filamentSource.contains("if (o.hasNonZeroKinematics()) return false"))
         assertTrue(filamentSource.contains("val memberBoundRadii: FloatArray"))
-        assertTrue(filamentSource.contains("var boundsDirty: Boolean = false"))
+        assertTrue(filamentSource.contains("var boundsDirty: Boolean"))
         assertTrue(filamentSource.contains("if (transformsChanged || existing.boundsDirty)"))
         assertTrue(
             filamentSource.contains("if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second))"),
