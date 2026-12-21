@@ -16,6 +16,7 @@ import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.SimEvent
+import app.linkpoint.core.net.TrustedGridDomains
 import app.linkpoint.core.net.UrlConnectionHttp
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
@@ -636,5 +637,183 @@ class EndpointPolicyAndTransportSecurityTest {
         }
         assertEquals("redirect_blocked", blockedFailure.code)
         assertEquals(1, untrustedHttp.requests.size)
+    }
+
+    @Test
+    fun trustedGridDomainsRegistryAndIsTrustedGridHostMatchOfficialSuffixesOnly() {
+        assertEquals(
+            setOf("lindenlab.com", "secondlife.com", "secondlife.io", "secondlifegrid.net"),
+            TrustedGridDomains.DOMAINS,
+        )
+
+        val trustedHosts = listOf(
+            "lindenlab.com",
+            "login.agni.lindenlab.com",
+            "secondlife.com",
+            "viewer-splash.secondlife.com",
+            "secondlife.io",
+            "simhost-0a1b2c3d.agni.secondlife.io",
+            "simhost-99.aditi.secondlife.io",
+            "SIMHOST-1.AGNI.SECONDLIFE.IO.",
+            "secondlifegrid.net",
+            "status.secondlifegrid.net",
+        )
+        for (host in trustedHosts) {
+            assertTrue("Expected trusted host: $host", EndpointPolicy.isTrustedGridHost(host))
+        }
+
+        val untrustedHosts = listOf(
+            null,
+            "",
+            "   ",
+            ".secondlife.io",
+            "sim..secondlife.io",
+            "evilsecondlife.io",
+            "simhost.agni.secondlife.io.evil.example",
+            "notsecondlifegrid.net",
+            "status.secondlifegrid.net.evil.example",
+            "notlindenlab.com",
+            "secondlife.com.attacker.test",
+            "osgrid.org",
+        )
+        for (host in untrustedHosts) {
+            assertFalse("Expected untrusted host: $host", EndpointPolicy.isTrustedGridHost(host))
+        }
+    }
+
+    @Test
+    fun capsFetchWithFeaturesAcceptsSecondLifeIoOverPrivateProxyRangesUnderPublicOnly() = runBlocking {
+        val proxyAddresses = listOf(
+            InetAddress.getByAddress(byteArrayOf(10, 20, 13, 21)), // RFC 1918
+            InetAddress.getByAddress(byteArrayOf(100, 64, 1, 10)), // CGNAT
+            InetAddress.getByName("fd00::1"), // ULA IPv6
+        )
+
+        for (proxy in proxyAddresses) {
+            val policy = EndpointPolicy.withResolver(allowsLocal = false) { listOf(proxy) }
+            val seedCapabilities = mapOf(
+                "EventQueueGet" to "https://simhost-01.agni.secondlife.io:12043/cap/eq",
+                "GetTexture" to "https://simhost-01.agni.secondlife.io:12043/cap/tex",
+                "ViewerAsset" to "https://simhost-02.aditi.secondlife.io:12043/cap/asset",
+                "GetMesh2" to "https://simhost-02.aditi.secondlife.io:12043/cap/mesh2",
+                "GridStatus" to "https://status.secondlifegrid.net/api/v2/summary.json",
+                "CleartextCap" to "http://simhost-01.agni.secondlife.io:12043/cap/cleartext",
+                "SpoofedCap" to "https://simhost.agni.secondlife.io.evil.example/cap/evil",
+                "PrefixSpoofedCap" to "https://evilsecondlife.io/cap/evil",
+            )
+            val http = FakeHttp { _, _ ->
+                HttpResponse(200, Llsd.toXml(seedCapabilities).toByteArray(Charsets.UTF_8))
+            }
+
+            val result = Caps.fetchWithFeatures(
+                http = http,
+                seedUrl = "https://simhost-01.agni.secondlife.io:12043/cap/seed",
+                endpointPolicy = policy,
+            )
+
+            assertEquals(
+                "https://simhost-01.agni.secondlife.io:12043/cap/eq",
+                result.caps["EventQueueGet"],
+            )
+            assertEquals(
+                "https://simhost-01.agni.secondlife.io:12043/cap/tex",
+                result.caps["GetTexture"],
+            )
+            assertEquals(
+                "https://simhost-02.aditi.secondlife.io:12043/cap/asset",
+                result.caps["ViewerAsset"],
+            )
+            assertEquals(
+                "https://simhost-02.aditi.secondlife.io:12043/cap/mesh2",
+                result.caps["GetMesh2"],
+            )
+            assertEquals(
+                "https://status.secondlifegrid.net/api/v2/summary.json",
+                result.caps["GridStatus"],
+            )
+            assertNull("Cleartext HTTP cap must be dropped for $proxy", result.caps["CleartextCap"])
+            assertNull("Suffix-spoofed cap must be dropped for $proxy", result.caps["SpoofedCap"])
+            assertNull("Prefix-spoofed cap must be dropped for $proxy", result.caps["PrefixSpoofedCap"])
+        }
+    }
+
+    @Test
+    fun parcelMediaUrlBlocksCleartextHttpForAllTrustedLindenLabDomains() {
+        val blockedCleartextUrls = listOf(
+            "http://lindenlab.com/stream.mp3",
+            "http://login.agni.lindenlab.com/stream.mp3",
+            "http://secondlife.com/stream.mp3",
+            "http://media.secondlife.com/stream.mp3",
+            "http://secondlife.io/stream.mp3",
+            "http://simhost-123.agni.secondlife.io/media",
+            "http://secondlifegrid.net/stream.mp3",
+            "http://status.secondlifegrid.net/stream.mp3",
+        )
+        for (url in blockedCleartextUrls) {
+            assertFalse("Expected cleartext parcel media to be blocked for $url", EndpointPolicy.isParcelMediaUrlAllowed(url))
+        }
+
+        val allowedUrls = listOf(
+            "https://simhost-123.agni.secondlife.io/media",
+            "https://status.secondlifegrid.net/stream.mp3",
+            "http://stream.example.org/radio.mp3",
+            "http://evilsecondlife.io/radio.mp3",
+        )
+        for (url in allowedUrls) {
+            assertTrue("Expected parcel media URL to be allowed: $url", EndpointPolicy.isParcelMediaUrlAllowed(url))
+        }
+    }
+
+    @Test
+    fun strictHttpsOrLoopbackEnforcedAcrossSetupMetadataAndLogin() = runBlocking {
+        // Loopback hosts remain allowed over HTTP; remote and RFC 1918 LAN hosts require HTTPS.
+        for (allowed in listOf(
+            "https://grid.example.com/",
+            "https://192.168.1.42:9000/login",
+            "http://localhost:9000/login",
+            "http://127.0.0.1:9000/login",
+            "http://[::1]:9000/login",
+            "http://10.0.2.2:9000/login",
+        )) {
+            assertNotNull(EndpointPolicy.requireHttpsOrLoopback(allowed))
+        }
+
+        val noOpHttp = FakeHttp { _, _ -> error("No network call allowed for non-loopback cleartext HTTP") }
+        for (blocked in listOf(
+            "http://grid.example.com/",
+            "http://192.168.1.42:9000/login",
+            "http://10.0.0.5:8002/",
+            "http://172.16.0.10:8002/",
+        )) {
+            val policyErr = assertThrows("Expected requireHttpsOrLoopback to reject $blocked", IllegalArgumentException::class.java) {
+                val _ = EndpointPolicy.requireHttpsOrLoopback(blocked)
+            }
+            assertTrue(policyErr.message.orEmpty().contains("HTTPS", ignoreCase = true))
+            assertTrue(policyErr.message.orEmpty().contains("tunnel", ignoreCase = true))
+
+            assertThrows("Expected resolveCustomGrid to reject $blocked", IllegalArgumentException::class.java) {
+                runBlocking { LoginClient.resolveCustomGrid(noOpHttp, blocked) }
+            }
+
+            val cleartextGrid = Grid(
+                key = "custom-lan-cleartext",
+                label = "LAN Cleartext",
+                loginUrl = blocked,
+                gridInfoUrl = blocked,
+            )
+            val liveInfo = GridInfoClient.fetchLiveInfo(noOpHttp, cleartextGrid)
+            assertNotNull("Expected GridInfoClient.fetchLiveInfo to return error for $blocked", liveInfo.error)
+            assertTrue(liveInfo.error.orEmpty().contains("HTTPS", ignoreCase = true))
+
+            assertThrows("Expected LoginClient.login to reject $blocked", IllegalArgumentException::class.java) {
+                runBlocking {
+                    LoginClient.login(
+                        http = noOpHttp,
+                        req = LoginRequest(cleartextGrid, "Test Resident", "secret", deviceId = "dev-strict"),
+                    )
+                }
+            }
+        }
+        assertTrue("Zero HTTP requests may leave device for non-loopback cleartext URLs", noOpHttp.requests.isEmpty())
     }
 }

@@ -72,7 +72,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -173,8 +172,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -999,9 +1000,9 @@ fun MoreScreen(
                                             )
                                         }
                                         if (idx < sectionItems.lastIndex) {
-                                            HorizontalDivider(
-                                                color = cs.outlineVariant.copy(alpha = 0.55f),
+                                            ThemedHorizontalDivider(
                                                 modifier = Modifier.padding(start = 48.dp),
+                                                style = ThemedDividerStyle.SUBTLE,
                                             )
                                         }
                                     }
@@ -1045,7 +1046,7 @@ fun MoreScreen(
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedHorizontalDivider()
             MoreSubscreenContent(
                 host = host,
                 screen = s,
@@ -1234,9 +1235,9 @@ private fun PendingOutboxMoreRow(
         )
     }
     if (showDivider) {
-        HorizontalDivider(
-            color = cs.outlineVariant.copy(alpha = 0.55f),
+        ThemedHorizontalDivider(
             modifier = Modifier.padding(start = 48.dp),
+            style = ThemedDividerStyle.SUBTLE,
         )
     }
 }
@@ -1306,7 +1307,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
 }
 
 @Composable
-private fun DiagnosticsScreen(host: ViewerHost) {
+internal fun DiagnosticsScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeGridProfile = subViewSelections[ScreenSubViewRegistry.SCREEN_DIAGNOSTICS] ?: "agni"
     DiagnosticsAndBugReportsContent(host = host, gridProfileFilter = activeGridProfile)

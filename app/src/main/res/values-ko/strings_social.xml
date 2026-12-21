@@ -348,6 +348,8 @@
     <string name="outfits_worn_attachment_touch_desc">부착물 스크립트 또는 크기 조절 메뉴를 실행합니다</string>
     <string name="outfits_worn_attachment_touch_failed">%1$s을(를) 터치할 수 없습니다.</string>
     <string name="outfits_worn_attachment_touched">%1$s을(를) 터치했습니다.</string>
+    <string name="outfits_worn_layer">%1$s · 레이어 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 필수 신체 부위</string>
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
