@@ -19,13 +19,15 @@ name: OpenSim Live Tests
 #   when relevant paths changed (protocol/audio/terrain/live-session `core/`
 #   paths, `mockgrid/`, `tools/opensim/`, `tools/ci/report_junit.py`,
 #   `tools/ci/detect_ci_changes.py`, Gradle build configs, or this workflow file).
+# - Qualifying non-draft pull requests (when `run_opensim` is `true` or the
+#   `run-opensim-benchmarks` label is applied) and `merge_group` runs execute
+#   the lightweight `sparse-baseline` and `teleport-churn` OAR workload profiles
+#   via `opensim-workload-benchmarks`.
 # - Pull requests carrying the opt-in `run-opensim-workload` label (when ready
 #   for review and not closed) also run `opensim-workload-pr` with the
 #   deterministic `sparse-baseline` OAR workload profile and compare results
-#   against `tools/ci/opensim_workload_baseline.json`. Unlabeled and draft PRs
-#   skip this job so they consume at most one runner (`opensim-live-gate`) or
-#   zero runners (draft).
-# - Nightly schedules and manual dispatches run the four deterministic self-contained
+#   against `tools/ci/opensim_workload_baseline.json`.
+# - Nightly schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
 #   publishing machine-readable JSON benchmark reports as workflow artifacts.
@@ -72,6 +74,8 @@ jobs:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
+    outputs:
+      run_opensim: ${{ steps.decision.outputs.run_opensim }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -276,7 +280,12 @@ jobs:
 
   opensim-workload-benchmarks:
     name: OpenSim Workload (${{ matrix.profile }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none')
+    needs: [opensim-live-gate]
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none') ||
+      (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -295,7 +304,17 @@ jobs:
           INPUT_PROFILE: ${{ inputs.workload_profile }}
           MATRIX_PROFILE: ${{ matrix.profile }}
         run: |
-          if [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+            case "$MATRIX_PROFILE" in
+              sparse-baseline|teleport-churn)
+                echo "run_profile=true" >> "$GITHUB_OUTPUT"
+                ;;
+              *)
+                echo "Skipping profile ${MATRIX_PROFILE} on ${EVENT_NAME} (PR/merge_group gate runs sparse-baseline and teleport-churn only)."
+                echo "run_profile=false" >> "$GITHUB_OUTPUT"
+                ;;
+            esac
+          elif [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
             echo "run_profile=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping profile ${MATRIX_PROFILE} (requested ${INPUT_PROFILE})."
@@ -327,7 +346,7 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Cache OpenSim 0.9.3.0 distribution
         if: steps.select.outputs.run_profile == 'true'
