@@ -4216,9 +4216,18 @@
     <string name="settings_chat_ai_title">Chat-KI auf dem Gerät</string>
     <string name="settings_chat_ai_wifi_only_summary">Vor dem Herunterladen optionaler Geräte-KI-Modelle auf ungetaktetes WLAN warten</string>
     <string name="settings_chat_ai_wifi_only_title">Nur WLAN für KI-Modelle</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Text mit führendem : unverändert senden, ohne ihn in /me-Emotes umzuwandeln</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Führende :- und :\'-Posen in Kanal 0, IM und Gruppenchat in /me-Emotes umwandeln</string>
+    <string name="settings_chat_allow_mu_pose_title">MU*-Posen erlauben</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">OOC-Bemerkungen mit (( und [[ ohne automatische Schlusszeichen senden</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Nicht geschlossene OOC-Bemerkungen automatisch mit )) oder ]] schließen</string>
+    <string name="settings_chat_auto_close_ooc_title">OOC-Trennzeichen automatisch schließen</string>
     <string name="settings_chat_auto_replace_summary_off">Aus — Chat-Abkürzungen und Rechtschreibkorrekturen werden wie getippt gesendet</string>
     <string name="settings_chat_auto_replace_summary_on">Aktiv — konfigurierte Chat-Schlüsselwörter im lokalen Chat, in IMs und Gruppen automatisch erweitern</string>
     <string name="settings_chat_auto_replace_title">Chat-Schlüsselwörter automatisch ersetzen</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Nachrichten in einem Paket senden, ohne bei 1.023 Bytes zu teilen</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Nachrichten über 1.023 Bytes an Wortgrenzen in geordnete Pakete aufteilen</string>
+    <string name="settings_chat_auto_split_long_messages_title">Lange Nachrichten automatisch aufteilen</string>
     <string name="settings_chat_bar_command_line_summary_off">Führenden Schrägstrich für Chatbefehle verlangen; normale Wörter gehen in den lokalen Chat</string>
     <string name="settings_chat_bar_command_line_summary_on">Firestorm-Befehle (gth, gtp, flr, tp2cam, dd, cao, calc) ohne führenden Schrägstrich ausführen</string>
     <string name="settings_chat_bar_command_line_title">Chatzeilen-Befehlszeile</string>
@@ -6309,6 +6318,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Überprüfen Sie auf Updates</string>
     <string name="shell_update_checking">Nach Updates suchen…</string>
     <string name="shell_update_dismiss">Entlassung</string>
+    <string name="shell_update_download_detail_checksum">Der Download hat die SHA-256-Prüfsummenprüfung nicht bestanden</string>
+    <string name="shell_update_download_detail_exceeded">Der Download hat die maximal zulässige Größe von %1$d Bytes überschritten</string>
+    <string name="shell_update_download_detail_exceeds">Der Download überschreitet die maximal zulässige Größe von %1$d Bytes</string>
+    <string name="shell_update_download_detail_http">Download fehlgeschlagen (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download unvollständig: %1$d von %2$d Bytes erhalten</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$s herunterladen…</string>
     <string name="shell_update_downloading_progress">%1$d%% von Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download Update</string>
@@ -6615,6 +6629,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="social_contact_sets_teleport_set">Set teleportieren</string>
     <string name="social_contact_sets_title">Kontakt-Sets</string>
+    <string name="social_contacts_delete_cd">Kontakt %1$s löschen</string>
     <string name="social_contacts_empty_hint">Speichere Freunde aus dem Tab Personen, um sie hier zu behalten.</string>
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>

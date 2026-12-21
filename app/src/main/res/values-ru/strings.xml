@@ -4470,9 +4470,18 @@
     <string name="settings_chat_ai_title">ИИ чата на устройстве</string>
     <string name="settings_chat_ai_wifi_only_summary">Ждать безлимитный Wi-Fi перед загрузкой дополнительных моделей ИИ</string>
     <string name="settings_chat_ai_wifi_only_title">Только Wi-Fi для моделей ИИ</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Отправлять текст с начальным : как есть, без преобразования в эмоции /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Преобразовывать начальные позы : и :\' в эмоции /me в канале 0, ЛС и групповом чате</string>
+    <string name="settings_chat_allow_mu_pose_title">Разрешить MU*-позы</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Отправлять OOC-реплики (( и [[ без добавления закрывающих символов</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Автоматически добавлять )) или ]] к незакрытым OOC-репликам</string>
+    <string name="settings_chat_auto_close_ooc_title">Автозакрытие OOC-разделителей</string>
     <string name="settings_chat_auto_replace_summary_off">Выкл — сокращения и исправления в чате отправляются как введены</string>
     <string name="settings_chat_auto_replace_summary_on">Вкл — автоматически раскрывать ключевые слова в локальном чате, ЛС и группах</string>
     <string name="settings_chat_auto_replace_title">Автозамена ключевых слов в чате</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Отправлять сообщения одним пакетом без разбиения по 1 023 байта</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Разбивать сообщения длиннее 1 023 байт по границам слов на упорядоченные пакеты</string>
+    <string name="settings_chat_auto_split_long_messages_title">Авторазбиение длинных сообщений</string>
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
     <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
@@ -6673,6 +6682,11 @@
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
+    <string name="shell_update_download_detail_checksum">Загрузка не прошла проверку контрольной суммы SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Загрузка превысила максимально допустимый размер %1$d байт</string>
+    <string name="shell_update_download_detail_exceeds">Загрузка превышает максимально допустимый размер %1$d байт</string>
+    <string name="shell_update_download_detail_http">Ошибка загрузки (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Загрузка неполная: получено %1$d из %2$d байт</string>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
@@ -7001,6 +7015,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
+    <string name="social_contacts_delete_cd">Удалить контакт %1$s</string>
     <string name="social_contacts_empty_hint">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>

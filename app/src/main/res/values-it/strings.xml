@@ -4343,9 +4343,18 @@
     <string name="settings_chat_ai_title">IA chat sul dispositivo</string>
     <string name="settings_chat_ai_wifi_only_summary">Attendi una rete Wi-Fi senza consumo prima di scaricare modelli IA opzionali</string>
     <string name="settings_chat_ai_wifi_only_title">Solo Wi-Fi per modelli IA</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Invia il testo che inizia con : così com\'è senza convertirlo in emote /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Converti le pose iniziali : e :\' in emote /me su canale 0, IM e chat di gruppo</string>
+    <string name="settings_chat_allow_mu_pose_title">Consenti pose MU*</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Invia commenti fuori personaggio (( e [[ senza aggiungere delimitatori di chiusura</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Aggiungi automaticamente )) o ]] ai commenti fuori personaggio non chiusi</string>
+    <string name="settings_chat_auto_close_ooc_title">Chiudi automaticamente i delimitatori OOC</string>
     <string name="settings_chat_auto_replace_summary_off">Disattivato — abbreviazioni e correzioni della chat vengono inviate come digitate</string>
     <string name="settings_chat_auto_replace_summary_on">Attivo — espandi automaticamente le parole chiave in chat locale, IM e gruppi</string>
     <string name="settings_chat_auto_replace_title">Sostituzione automatica parole chiave chat</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Invia i messaggi in un unico pacchetto senza suddividerli a 1.023 byte</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Suddividi i messaggi oltre 1.023 byte ai confini delle parole in pacchetti ordinati</string>
+    <string name="settings_chat_auto_split_long_messages_title">Suddividi automaticamente i messaggi lunghi</string>
     <string name="settings_chat_bar_command_line_summary_off">Richiedi una barra iniziale per i comandi chat; le parole semplici vanno nella chat locale</string>
     <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) senza barra iniziale</string>
     <string name="settings_chat_bar_command_line_title">Riga di comando della barra chat</string>
@@ -6491,6 +6500,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Controlla aggiornamenti</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
+    <string name="shell_update_download_detail_checksum">Il download non ha superato il controllo del checksum SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Il download ha superato la dimensione massima consentita di %1$d byte</string>
+    <string name="shell_update_download_detail_exceeds">Il download supera la dimensione massima consentita di %1$d byte</string>
+    <string name="shell_update_download_detail_http">Download non riuscito (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incompleto: ricevuti %1$d di %2$d byte</string>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>
@@ -6808,6 +6822,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletrasporta set</string>
     <string name="social_contact_sets_title">Set di contatti</string>
+    <string name="social_contacts_delete_cd">Elimina contatto %1$s</string>
     <string name="social_contacts_empty_hint">Salva amici dalla scheda Persone per tenerli qui.</string>
     <string name="social_contacts_no_note_or_links">Nessuna nota o link</string>
     <string name="social_contacts_open_profile_cd">Apri profilo di %1$s</string>

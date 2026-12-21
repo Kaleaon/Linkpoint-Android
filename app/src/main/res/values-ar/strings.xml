@@ -4724,9 +4724,18 @@
     <string name="settings_chat_ai_title">ذكاء الدردشة على الجهاز</string>
     <string name="settings_chat_ai_wifi_only_summary">انتظار شبكة Wi-Fi غير محدودة قبل تنزيل النماذج الاختيارية</string>
     <string name="settings_chat_ai_wifi_only_title">Wi-Fi فقط لنماذج الذكاء الاصطناعي</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">إرسال النص الذي يبدأ بـ : كما كُتب دون تحويله إلى تعبيرات /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">تحويل تعبيرات : و :\' في البداية إلى /me في القناة 0 والرسائل الخاصة ودردشة المجموعات</string>
+    <string name="settings_chat_allow_mu_pose_title">السماح بتعبيرات MU*</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">إرسال ملاحظات (( و [[ خارج الشخصية دون إضافة رموز إغلاق</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">إضافة )) أو ]] تلقائيًا إلى ملاحظات خارج الشخصية غير المغلقة</string>
+    <string name="settings_chat_auto_close_ooc_title">إغلاق فواصل OOC تلقائيًا</string>
     <string name="settings_chat_auto_replace_summary_off">متوقف — يتم إرسال اختصارات الدردشة والتصحيحات الإملائية كما كُتبت</string>
     <string name="settings_chat_auto_replace_summary_on">مفعّل — توسيع كلمات الدردشة المكونة تلقائيًا في الدردشة المحلية والرسائل والمجموعات</string>
     <string name="settings_chat_auto_replace_title">استبدال كلمات الدردشة تلقائيًا</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">إرسال الرسائل في حزمة واحدة دون تقسيم عند 1,023 بايت</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">تقسيم الرسائل التي تتجاوز 1,023 بايت عند حدود الكلمات إلى حزم مرتبة</string>
+    <string name="settings_chat_auto_split_long_messages_title">تقسيم الرسائل الطويلة تلقائيًا</string>
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
     <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
@@ -7037,6 +7046,11 @@
     <string name="shell_update_check_for_updates">التحقق من المستجدات</string>
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
+    <string name="shell_update_download_detail_checksum">فشل التنزيل في التحقق من المجموع الاختباري SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_exceeds">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_http">فشل التنزيل (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
@@ -7387,6 +7401,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">نقل فوري للمجموعة</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
+    <string name="social_contacts_delete_cd">حذف جهة الاتصال %1$s</string>
     <string name="social_contacts_empty_hint">احفظ الأصدقاء من تبويب الأشخاص للاحتفاظ بهم هنا.</string>
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>

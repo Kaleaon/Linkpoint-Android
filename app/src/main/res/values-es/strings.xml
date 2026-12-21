@@ -4343,9 +4343,18 @@
     <string name="settings_chat_ai_title">IA de chat en el dispositivo</string>
     <string name="settings_chat_ai_wifi_only_summary">Esperar Wi-Fi sin medición antes de descargar modelos opcionales</string>
     <string name="settings_chat_ai_wifi_only_title">Solo Wi-Fi para modelos de IA</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Enviar el texto que empieza por : tal cual sin convertirlo en gestos /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Convertir poses iniciales : y :\' en gestos /me en el canal 0, MI y chat de grupo</string>
+    <string name="settings_chat_allow_mu_pose_title">Permitir poses MU*</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Enviar comentarios fuera de personaje (( y [[ sin añadir delimitadores de cierre</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Añadir automáticamente )) o ]] a comentarios fuera de personaje sin cerrar</string>
+    <string name="settings_chat_auto_close_ooc_title">Cerrar delimitadores OOC automáticamente</string>
     <string name="settings_chat_auto_replace_summary_off">Desactivado — las abreviaturas y correcciones del chat se envían tal como se escriben</string>
     <string name="settings_chat_auto_replace_summary_on">Activado — expande palabras clave configuradas en el chat local, MI y grupos</string>
     <string name="settings_chat_auto_replace_title">Autorreemplazar palabras clave del chat</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Enviar mensajes en un solo paquete sin dividir a los 1.023 bytes</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Dividir mensajes de más de 1.023 bytes en límites de palabras en paquetes ordenados</string>
+    <string name="settings_chat_auto_split_long_messages_title">Dividir mensajes largos automáticamente</string>
     <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
     <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
     <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
@@ -6491,6 +6500,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Comprobación de actualizaciones</string>
     <string name="shell_update_checking">Comprobando actualizaciones…</string>
     <string name="shell_update_dismiss">Sueldo</string>
+    <string name="shell_update_download_detail_checksum">La descarga no superó la comprobación de suma de verificación SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">La descarga superó el tamaño máximo permitido de %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds">La descarga supera el tamaño máximo permitido de %1$d bytes</string>
+    <string name="shell_update_download_detail_http">La descarga falló (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Descarga incompleta: se obtuvieron %1$d de %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Descargar Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Actualización de descarga</string>
@@ -6808,6 +6822,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contactos</string>
+    <string name="social_contacts_delete_cd">Eliminar contacto %1$s</string>
     <string name="social_contacts_empty_hint">Guarda amigos desde la pestaña Personas para mantenerlos aquí.</string>
     <string name="social_contacts_no_note_or_links">Sin nota ni enlaces</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>

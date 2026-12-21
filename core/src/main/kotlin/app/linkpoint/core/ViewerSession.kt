@@ -7,6 +7,8 @@ import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
+import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.chat.ChatOutboundPipeline
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.TypingPeerTracker
 import app.linkpoint.core.diagnostics.NetworkTelemetry
@@ -37,6 +39,7 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
+import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
@@ -471,7 +474,20 @@ class ViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
     private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
+    initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
 ) {
+    @Volatile
+    private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
+
+    /** Current Firestorm-compatible outbound chat pipeline toggles (MU* poses, OOC auto-close, 1,023-byte splitting). */
+    val chatOutboundOptions: ChatOutboundOptions
+        get() = chatOutboundOptionsBacking
+
+    /** Updates the live outbound chat pipeline toggles used by [sendChat], [sendInstantMessage], [sendGroupChat], and [sendConferenceChat]. */
+    fun updateChatOutboundOptions(options: ChatOutboundOptions) {
+        chatOutboundOptionsBacking = options
+    }
+
     @Volatile
     var deviceTier: DeviceTier = deviceTier
         private set
@@ -5827,6 +5843,9 @@ class ViewerSession(
             emptyList()
         }
         replaceCircuitJobs(restoredJobs).forEach { it.cancel() }
+        if (previous != null && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+        }
     }
 
     /**
@@ -10324,10 +10343,12 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa", typedReason = SessionNoticeReason.RlvaPublicChatRestricted))
             return
         }
+        val outboundOptions = chatOutboundOptionsBacking
+        val transformed = ChatOutboundPipeline.transformText(t, channel = channel, options = outboundOptions)
         if (channel == 0) {
             setLocalChatTyping(false)
             val matched = if (gesturesEnabled()) {
-                GestureEngine.matchChatTriggers(t, _activeGestures.value)
+                GestureEngine.matchChatTriggers(transformed, _activeGestures.value)
             } else {
                 null
             }
@@ -10338,13 +10359,17 @@ class ViewerSession(
                 if (matched.revisedText.isNotBlank()) {
                     val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
                     if (parsed != null && rlva.canSendChat(parsed.channel)) {
-                        circuit!!.send(Messages.chatFromViewer(agentId, sessionId, parsed.message, parsed.chatType, parsed.channel))
+                        for (chunk in ChatOutboundPipeline.splitForTransmission(parsed.message, outboundOptions)) {
+                            circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, parsed.chatType, parsed.channel))
+                        }
                     }
                 }
                 return
             }
         }
-        circuit!!.send(Messages.chatFromViewer(agentId, sessionId, t, chatType, channel))
+        for (chunk in ChatOutboundPipeline.splitForTransmission(transformed, outboundOptions)) {
+            circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, chatType, channel))
+        }
     }
 
     /**
@@ -18471,16 +18496,7 @@ class ViewerSession(
 
     private suspend fun syncStackableLayerOrders(
         stackableOrderBySlot: Map<WearableType, List<UUID>>,
-    ): Boolean {
-        var allSucceeded = true
-        for ((slot, orderedTargetIds) in stackableOrderBySlot) {
-            if (!slot.allowsMultipleLayers || orderedTargetIds.isEmpty()) continue
-            if (!cofCoordinator.syncWearableLayerOrder(slot, orderedTargetIds)) {
-                allSucceeded = false
-            }
-        }
-        return allSucceeded
-    }
+    ): Boolean = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
 
     private fun enqueueGuardedWearableLayerOrderMutation(
         stackableOrderBySlot: Map<WearableType, List<UUID>> = emptyMap(),
@@ -27766,9 +27782,23 @@ class ViewerSession(
 
     // ---- Build Studio, Prim Shape, TextureEntry, Task Inventory, & LSL Script Editor -----------
 
-    /** Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters. */
-    fun rezPrim(preset: PrimPreset) {
+    /**
+     * Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters.
+     *
+     * Respects RLVa `@rez=n` restrictions; emits [SessionNoticeReason.RlvaRezRestricted] and
+     * returns `false` without transmitting a packet when restricted.
+     */
+    fun rezPrim(preset: PrimPreset): Boolean {
         requireConnected()
+        if (!rlva.canRez()) {
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Rezzing objects is blocked by RLVa restrictions.",
+                    typedReason = SessionNoticeReason.RlvaRezRestricted,
+                ),
+            )
+            return false
+        }
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
@@ -27795,13 +27825,24 @@ class ViewerSession(
             ),
         )
         system("Rezzed ${preset.label}")
+        return true
     }
 
-    fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)) {
+    fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean {
         requireConnected()
+        if (!rlva.canRez()) {
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Rezzing objects is blocked by RLVa restrictions.",
+                    typedReason = SessionNoticeReason.RlvaRezRestricted,
+                ),
+            )
+            return false
+        }
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(Messages.objectDuplicate(agentId, sessionId, listOf(localId), offset, groupId = activeGroup))
         system("Duplicated object #$localId")
+        return true
     }
 
     /** Link two or more prims into a single linkset (`ObjectLink`, Low 115). The first ID becomes the root prim. */
@@ -29450,23 +29491,33 @@ class ViewerSession(
         }
 
         if (diff.descriptionUpdates.isNotEmpty()) {
-            for (descUpdate in diff.descriptionUpdates) {
-                val updatedItem = descUpdate.existingItem.copy(description = descUpdate.newDescription)
-                val update = InventoryItemPropertiesUpdate(description = descUpdate.newDescription)
-                val patchResult =
-                    try {
-                        repo.updateItemPropertiesWithVersions(updatedItem, update)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                        val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update wearable layer order in outfit."
-                        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(e.message?.takeIf { it.isNotBlank() })))
-                        return OutfitActionResult.Failed(msg)
+            val batchUpdates = diff.descriptionUpdates.map { descUpdate ->
+                descUpdate.existingItem.copy(description = descUpdate.newDescription) to
+                    InventoryItemPropertiesUpdate(description = descUpdate.newDescription)
+            }
+            val patchResult =
+                try {
+                    repo.updateItemsPropertiesWithVersions(batchUpdates)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: PartialBatchUpdateItemPropertiesException) {
+                    if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
+                        applyCategoryVersions(parseCategoryVersionUuids(e.partialResult.updatedCategoryVersions))
                     }
-                if (patchResult.updatedCategoryVersions.isNotEmpty()) {
-                    applyCategoryVersions(parseCategoryVersionUuids(patchResult.updatedCategoryVersions))
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val detail = e.firstError.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not update wearable layer order in outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(detail)))
+                    return OutfitActionResult.Failed(msg)
+                } catch (e: Exception) {
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val detail = e.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not update wearable layer order in outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(detail)))
+                    return OutfitActionResult.Failed(msg)
                 }
+            if (patchResult.updatedCategoryVersions.isNotEmpty()) {
+                applyCategoryVersions(parseCategoryVersionUuids(patchResult.updatedCategoryVersions))
             }
         }
 
@@ -31128,22 +31179,29 @@ class ViewerSession(
         val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
             ?: names[toId]?.takeIf { it.isNotBlank() }
             ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-        circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, t))
-        val entryId = nextId()
-        addChat(
-            ChatEntry(
-                id = entryId,
-                kind = ChatKind.IM,
-                fromId = toId,
-                fromName = login!!.fullName,
-                text = t,
-                chatType = 1,
-                sessionId = sid,
-                outgoing = true,
-                timestampMs = clock(),
-                peerName = resolvedPeer,
-            ),
-        )
+        val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+        if (chunks.isEmpty()) return
+        val emittedEntryIds = HashSet<Long>(chunks.size)
+        val selfFullName = login!!.fullName
+        for (chunk in chunks) {
+            circuit!!.send(Messages.instantMessage(agentId, sessionId, selfFullName, toId, chunk))
+            val entryId = nextId()
+            val _ = emittedEntryIds.add(entryId)
+            addChat(
+                ChatEntry(
+                    id = entryId,
+                    kind = ChatKind.IM,
+                    fromId = toId,
+                    fromName = selfFullName,
+                    text = chunk,
+                    chatType = 1,
+                    sessionId = sid,
+                    outgoing = true,
+                    timestampMs = clock(),
+                    peerName = resolvedPeer,
+                ),
+            )
+        }
         if (resolvedPeer == null && toId != Messages.NULL_UUID) {
             // Request only after the entry exists: a reply processed before
             // addChat would backfill nothing and leave peerName blank for good
@@ -31155,7 +31213,7 @@ class ViewerSession(
             if (learned != null) {
                 _chat.update { list ->
                     list.map { e ->
-                        if (e.id == entryId && e.peerName.isNullOrBlank()) e.copy(peerName = learned) else e
+                        if (e.id in emittedEntryIds && e.peerName.isNullOrBlank()) e.copy(peerName = learned) else e
                     }
                 }
             } else {
@@ -31720,18 +31778,23 @@ class ViewerSession(
         if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
             startGroupSession(groupId)
         }
-        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
-        circuit!!.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login!!.fullName,
-                toId = groupId,
-                text = t,
-                dialog = ImDialog.SESSION_SEND,
-                sessionIdForIm = groupId,
-            ),
-        )
+        val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+        if (chunks.isEmpty()) return
+        val selfFullName = login!!.fullName
+        for (chunk in chunks) {
+            appendGroupChatEntry(groupId, agentId, selfFullName, chunk, outgoing = true, fromLocalSend = true)
+            circuit!!.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = selfFullName,
+                    toId = groupId,
+                    text = chunk,
+                    dialog = ImDialog.SESSION_SEND,
+                    sessionIdForIm = groupId,
+                ),
+            )
+        }
     }
 
     /** Explicitly leave an active group chat session (`IM_SESSION_LEAVE`, dialog = 18). */
@@ -31848,26 +31911,30 @@ class ViewerSession(
         if (t.isEmpty()) return
         if (conferenceSessionId !in _conferenceSessions.value) return
         recordUserActivity()
+        val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+        if (chunks.isEmpty()) return
         val selfFullName = login!!.fullName
-        appendConferenceChatEntry(
-            confSessionId = conferenceSessionId,
-            fromId = agentId,
-            fromName = selfFullName,
-            text = t,
-            outgoing = true,
-            fromLocalSend = true,
-        )
-        circuit!!.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
+        for (chunk in chunks) {
+            appendConferenceChatEntry(
+                confSessionId = conferenceSessionId,
+                fromId = agentId,
                 fromName = selfFullName,
-                toId = conferenceSessionId,
-                text = t,
-                dialog = ImDialog.SESSION_SEND,
-                sessionIdForIm = conferenceSessionId,
-            ),
-        )
+                text = chunk,
+                outgoing = true,
+                fromLocalSend = true,
+            )
+            circuit!!.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = selfFullName,
+                    toId = conferenceSessionId,
+                    text = chunk,
+                    dialog = ImDialog.SESSION_SEND,
+                    sessionIdForIm = conferenceSessionId,
+                ),
+            )
+        }
     }
 
     /**
@@ -36102,6 +36169,8 @@ class ViewerSession(
                 presenceInactivityJob = null
                 drainPresenceInactivityWake()
             }
+        } else if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+            syncPresenceInactivityMonitor()
         }
         return cancelledJob
     }

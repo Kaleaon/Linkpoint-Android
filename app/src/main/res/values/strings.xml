@@ -4237,9 +4237,18 @@
     <string name="settings_chat_ai_title">On-Device Chat AI</string>
     <string name="settings_chat_ai_wifi_only_summary">Wait for unmetered Wi-Fi before downloading optional on-device AI models</string>
     <string name="settings_chat_ai_wifi_only_title">Wi-Fi only for AI models</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Send leading : text as typed without converting to /me emotes</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Convert leading : and :\' poses into /me emotes on channel 0, IM, and group chat</string>
+    <string name="settings_chat_allow_mu_pose_title">Allow MU* poses</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Send out-of-character (( and [[ remarks without appending closing delimiters</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Automatically append )) or ]] to unclosed out-of-character remarks</string>
+    <string name="settings_chat_auto_close_ooc_title">Auto-close OOC delimiters</string>
     <string name="settings_chat_auto_replace_summary_off">Off — chat abbreviations and spelling corrections are sent as typed</string>
     <string name="settings_chat_auto_replace_summary_on">Enabled — expand configured chat keywords automatically across local chat, IMs, and groups</string>
     <string name="settings_chat_auto_replace_title">Auto-Replace chat keywords</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Send messages in a single packet without splitting at 1,023 bytes</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Split messages over 1,023 bytes on word boundaries into ordered packets</string>
+    <string name="settings_chat_auto_split_long_messages_title">Auto-split long messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
     <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
     <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
@@ -6335,6 +6344,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
+    <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
+    <string name="shell_update_download_detail_exceeded">Download exceeded maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds">Download exceeds maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incomplete: got %1$d of %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>
@@ -6641,6 +6655,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="social_contact_sets_teleport_set">Teleport Set</string>
     <string name="social_contact_sets_title">Contact Sets</string>
+    <string name="social_contacts_delete_cd">Delete contact %1$s</string>
     <string name="social_contacts_empty_hint">Save friends from the People tab to keep them here.</string>
     <string name="social_contacts_no_note_or_links">No note or links</string>
     <string name="social_contacts_open_profile_cd">Open profile for %1$s</string>

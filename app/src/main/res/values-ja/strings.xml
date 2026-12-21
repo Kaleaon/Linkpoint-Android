@@ -4089,9 +4089,18 @@
     <string name="settings_chat_ai_title">端末内チャットAI</string>
     <string name="settings_chat_ai_wifi_only_summary">オプションの端末内AIモデルは従量制でないWi-Fi接続時のみダウンロードします</string>
     <string name="settings_chat_ai_wifi_only_title">AIモデルはWi-Fiのみ</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">先頭の : を /me エモートに変換せず入力どおり送信します</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">チャンネル 0、IM、グループチャットで先頭の : と :\' ポーズを /me エモートに変換します</string>
+    <string name="settings_chat_allow_mu_pose_title">MU* ポーズを許可</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">閉じ記号を追加せずに (( や [[ の OOC 発言を送信します</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">閉じられていない OOC 発言に )) または ]] を自動で補完します</string>
+    <string name="settings_chat_auto_close_ooc_title">OOC 区切り記号を自動で閉じる</string>
     <string name="settings_chat_auto_replace_summary_off">オフ — チャットの略語や誤字修正は入力のまま送信されます</string>
     <string name="settings_chat_auto_replace_summary_on">オン — ローカルチャット、IM、グループでキーワードを自動的に展開します</string>
     <string name="settings_chat_auto_replace_title">チャットキーワードの自動置換</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">1,023 バイトで分割せず 1 つのパケットで送信します</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">1,023 バイトを超えるメッセージを単語境界で順序付きパケットに分割します</string>
+    <string name="settings_chat_auto_split_long_messages_title">長いメッセージを自動分割</string>
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
     <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
@@ -6127,6 +6136,11 @@
     <string name="shell_update_check_for_updates">アップデートをチェックする</string>
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
+    <string name="shell_update_download_detail_checksum">ダウンロードは SHA-256 チェックサム確認に失敗しました</string>
+    <string name="shell_update_download_detail_exceeded">ダウンロードが最大許容サイズ %1$d バイトを超えました</string>
+    <string name="shell_update_download_detail_exceeds">ダウンロードが最大許容サイズ %1$d バイトを超えています</string>
+    <string name="shell_update_download_detail_http">ダウンロードに失敗しました (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>
@@ -6422,6 +6436,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">セットをテレポート</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
+    <string name="social_contacts_delete_cd">連絡先 %1$s を削除</string>
     <string name="social_contacts_empty_hint">「人々」タブからフレンドを保存するとここに表示されます。</string>
     <string name="social_contacts_no_note_or_links">メモやリンクはありません</string>
     <string name="social_contacts_open_profile_cd">%1$s のプロフィールを開く</string>
