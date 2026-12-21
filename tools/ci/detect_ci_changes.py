@@ -184,7 +184,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/(AutoBugReporter|TeleportPssSoakReport)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(Root|LoginScreen|LoginScreenLogic|WorldScreen|WorldHudCoordinator|WorldTouchCockpit|WorldPerformanceOverlay|WorldMinimapOverlay|ProjectedWorldLabelOverlay|ViewportHoverTooltipOverlay|AssetUploadLogic)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
