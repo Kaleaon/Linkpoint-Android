@@ -4064,6 +4064,14 @@ class ViewerHost(
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
+
+    // Declared before mcpApprovalNotifications and init {} because mcpApprovalNotifications.start()
+    // runs inside init {} and synchronously reads toneRotationDispatcher via channelRegistrationContextProvider.
+    internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
+    private val toneRotationLock = Any()
+    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
+    private val toneRequestSeq = HashMap<String, Long>()
+
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     internal val mcpApprovalNotifications = McpApprovalNotificationController(
         scope = scope,
@@ -9964,11 +9972,6 @@ class ViewerHost(
         }
         setChatAutoReplaceLists(merged)
     }
-
-    internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
-    private val toneRotationLock = Any()
-    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
-    private val toneRequestSeq = HashMap<String, Long>()
 
     internal fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
         val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
