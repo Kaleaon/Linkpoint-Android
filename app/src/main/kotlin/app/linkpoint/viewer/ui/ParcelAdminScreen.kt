@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -112,6 +111,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -136,6 +136,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -696,7 +697,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+        val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
+        val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -1820,20 +1822,20 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
         listOf(
-            ParcelFlags.ALLOW_FLY to "Allow Flying",
-            ParcelFlags.ALLOW_TERRAFORM to "Allow Edit Terrain",
-            ParcelFlags.CREATE_OBJECTS to "Allow Anyone to Build",
-            ParcelFlags.CREATE_GROUP_OBJECTS to "Allow Group to Build",
-            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to "Allow Object Entry",
-            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to "Allow Group Object Entry",
-            ParcelFlags.ALLOW_OTHER_SCRIPTS to "Allow Scripts (Everyone)",
-            ParcelFlags.ALLOW_GROUP_SCRIPTS to "Allow Group Scripts",
-            ParcelFlags.ALLOW_LANDMARK to "Allow Creating Landmarks",
-            ParcelFlags.ALLOW_VOICE_CHAT to "Enable Parcel Voice",
-            ParcelFlags.RESTRICT_PUSHOBJECT to "Restrict Push",
-            ParcelFlags.ALLOW_DAMAGE to "Allow Damage (Combat)",
-            ParcelFlags.USE_ACCESS_LIST to "Restrict Access to Allowed List",
-            ParcelFlags.USE_BAN_LIST to "Enforce Ban List",
+            ParcelFlags.ALLOW_FLY to stringResource(R.string.world_parcel_flag_allow_fly),
+            ParcelFlags.ALLOW_TERRAFORM to stringResource(R.string.world_parcel_flag_allow_terraform),
+            ParcelFlags.CREATE_OBJECTS to stringResource(R.string.world_parcel_flag_create_objects),
+            ParcelFlags.CREATE_GROUP_OBJECTS to stringResource(R.string.world_parcel_flag_create_group_objects),
+            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_all_object_entry),
+            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_group_object_entry),
+            ParcelFlags.ALLOW_OTHER_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_other_scripts),
+            ParcelFlags.ALLOW_GROUP_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_group_scripts),
+            ParcelFlags.ALLOW_LANDMARK to stringResource(R.string.world_parcel_flag_allow_landmark),
+            ParcelFlags.ALLOW_VOICE_CHAT to stringResource(R.string.world_parcel_flag_allow_voice_chat),
+            ParcelFlags.RESTRICT_PUSHOBJECT to stringResource(R.string.world_parcel_flag_restrict_pushobject),
+            ParcelFlags.ALLOW_DAMAGE to stringResource(R.string.world_parcel_flag_allow_damage),
+            ParcelFlags.USE_ACCESS_LIST to stringResource(R.string.world_parcel_flag_use_access_list),
+            ParcelFlags.USE_BAN_LIST to stringResource(R.string.world_parcel_flag_use_ban_list),
         )
     for ((bit, label) in flagDefs) {
         val checked = (activeDraft.flags and bit) != 0L
@@ -2510,9 +2512,9 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                     actionFeedback =
                         AsyncActionFeedback.Success(
                             if (banTargetToConfirm.clearManualInputs) {
-                                "Requested adding resident to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested)
                             } else {
-                                "Requested adding ${banTargetToConfirm.displayName} to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested_named, banTargetToConfirm.displayName)
                             },
                         )
                 } else {
@@ -2810,7 +2812,7 @@ private fun ParcelObjectsSection(
         Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
     }
 
-    HorizontalDivider(color = cs.outlineVariant)
+    ThemedHorizontalDivider()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedButton(
             onClick = onRequestReturnOthers,
@@ -3953,7 +3955,7 @@ private fun ParcelAccessResidentSuggestions(
                                 ).distinctBy { it.agentId },
                         )
                     ) {
-                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Allowed list.")
+                        onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
                     } else {
                         onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
                     }
@@ -4281,7 +4283,7 @@ private fun ParcelMediaConfigCard(
                     enabled = canManage,
                     modifier = Modifier.testTag("parcel_media_auto_scale_switch"),
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_parcel_admin_media_loop),
                     checked = draft.mediaLoop,

@@ -1172,6 +1172,7 @@
     <string name="social_profile_no_description">(Keine Beschreibung)</string>
     <string name="social_profile_notes_private_hint">Private Notizen im Grid gespeichert (nur für dich sichtbar)</string>
     <string name="social_profile_notes_unsaved">Ungespeicherte Änderungen · nur für dich sichtbar</string>
+    <string name="social_profile_pick_default_name">Meine Wahl</string>
     <string name="social_profile_pick_detail_failed">Details für %1$s konnten nicht geladen werden.</string>
     <string name="social_profile_pick_details">Favoritendetails</string>
     <string name="social_profile_pick_fallback_name">Empfehlung</string>

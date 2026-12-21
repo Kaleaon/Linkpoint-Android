@@ -761,6 +761,10 @@
     <string name="inventory_action_share_disabled_no_transfer">Não transferível, não pode ser compartilhado.</string>
     <string name="inventory_action_share_disabled_trash">Saia do Lixo antes de compartilhar.</string>
     <string name="inventory_action_share_subtitle">Envie a um amigo ou residente próximo.</string>
+    <string name="inventory_asset_type_folder_link">Link de pasta</string>
+    <string name="inventory_asset_type_item_with_code">Item (%1$d)</string>
+    <string name="inventory_asset_type_link">Link</string>
+    <string name="inventory_asset_type_link_suffix">Link: %1$s</string>
     <string name="inventory_attach_failed">Não foi possível anexar %1$s. Tente novamente.</string>
     <string name="inventory_bulk_delete">Excluir</string>
     <plurals name="inventory_bulk_delete_body">

@@ -131,7 +131,6 @@ import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -308,10 +307,12 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -781,6 +782,74 @@ fun WorldScreen(
         onOpenDockedPane = onOpenDockedPane,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
     )
+}
+
+/**
+ * Testable HUD and chrome host for [WorldScreen] that bypasses native Filament/GLES engine
+ * probing and mounts [WorldScreenActiveContent] directly with an injected [WorldRenderEngine]
+ * (such as `FakeWorldRenderEngine` under Robolectric).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorldScreenHudTestHost(
+    host: ViewerHost,
+    selection: Pair<WorldRenderEngine, RenderBackendStatus>,
+    isActive: Boolean = true,
+    zenMode: Boolean = false,
+    onToggleZen: () -> Unit = {},
+    onFocusChat: () -> Unit = {},
+    onOpenGraphicsSettings: () -> Unit = {},
+    onOpenMoreDestination: (String) -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
+    isSplitCockpitDocked: Boolean = false,
+    onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
+    onFirstViewportFrameReady: () -> Unit = {},
+) {
+    val ctx = LocalContext.current.applicationContext
+    val focusManager = LocalFocusManager.current
+    val hostWindowView = LocalView.current
+    val scope = rememberCoroutineScope()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
+    val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
+    val isActiveFlow = remember { MutableStateFlow(isActive) }
+    SideEffect {
+        isActiveFlow.value = isActive
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("world_screen_hud_root"),
+    ) {
+        WorldScreenActiveContent(
+            host = host,
+            selection = selection,
+            engineHolder = engineHolder,
+            composedRendererHolder = composedRendererHolder,
+            ctx = ctx,
+            focusManager = focusManager,
+            hostWindowView = hostWindowView,
+            scope = scope,
+            isActiveFlow = isActiveFlow,
+            audioSettings = audioSettings,
+            renderEngineBackend = renderEngineBackend,
+            filamentGraphicsApi = filamentGraphicsApi,
+            renderBackendStatus = renderBackendStatus,
+            isActive = isActive,
+            zenMode = zenMode,
+            onToggleZen = onToggleZen,
+            onFocusChat = onFocusChat,
+            onOpenGraphicsSettings = onOpenGraphicsSettings,
+            onOpenMoreDestination = onOpenMoreDestination,
+            onOpenWorldMap = onOpenWorldMap,
+            isSplitCockpitDocked = isSplitCockpitDocked,
+            onOpenDockedPane = onOpenDockedPane,
+            onFirstViewportFrameReady = onFirstViewportFrameReady,
+        )
+    }
 }
 
 private data class WorldHudLayoutMetrics(
@@ -3054,9 +3123,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                             if (parcelMediaUrl != null) {
                                 val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
                                 host.parcelAudio.toggleMediaPlayback()
-                                if (wasPlaying) "Stopped parcel media" else "Playing parcel media"
+                                if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
                             } else {
-                                "No parcel media available"
+                                ctx.getString(R.string.world_screen_parcel_media_none_available)
                             }
                         },
                         onOpenMedia = {
@@ -3078,9 +3147,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                         )
                                     }.isSuccess
-                                    if (opened) "Opening parcel media" else "Unable to open parcel media"
+                                    if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                                 } else {
-                                    "No media available on $label"
+                                    ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
                                 }
                             }
                         },
@@ -3247,7 +3316,7 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                     val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
                     val resolvedTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId
                     if (resolvedTargetId == null) {
-                        quickTouchBanner = resolvedHit to "Unable to buy $label"
+                        quickTouchBanner = resolvedHit to ctx.getString(R.string.world_screen_banner_unable_to_buy, label)
                     } else {
                         if (resolvedHit.obj.localId != liveObj.localId) {
                             host.session.requestObjectProperties(resolvedHit.obj.localId, resolvedTargetId)
@@ -3290,9 +3359,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                     val message = if (parcelMediaUrl != null) {
                         val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
                         host.parcelAudio.toggleMediaPlayback()
-                        if (wasPlaying) "Stopped parcel media" else "Playing parcel media"
+                        if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
                     } else {
-                        "No parcel media available"
+                        ctx.getString(R.string.world_screen_parcel_media_none_available)
                     }
                     quickTouchBanner = hit to message
                 }
@@ -3322,9 +3391,9 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }.isSuccess
-                            if (opened) "Opening parcel media" else "Unable to open parcel media"
+                            if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                         } else {
-                            "No media available on $label"
+                            ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
                         }
                         quickTouchBanner = hit to message
                     }
@@ -8256,7 +8325,7 @@ private fun WorldCameraControlsSheetContent(
         }
     }
 
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
     // Single-pointer Pitch & Zoom controls (all >= 48dp)
     Text(
@@ -8322,7 +8391,7 @@ private fun WorldCameraControlsSheetContent(
         }
     }
 
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
     // Integrated Hover Height controls (single canonical location)
     Row(
@@ -8885,6 +8954,7 @@ internal fun BoxScope.WorldMinimapHud(
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
         mapServerUrl = mapServerUrl,
+        mapTileLoader = host.mapTileLoader,
         terrainTileBitmapFlow = host.terrainTileBitmap,
         parcelOverlaySnapshot = parcelOverlaySnapshot,
         showPropertyLines = showPropertyLines,

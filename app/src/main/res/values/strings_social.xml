@@ -1175,6 +1175,7 @@
     <string name="social_profile_no_description">(No description)</string>
     <string name="social_profile_notes_private_hint">Private notes stored on the grid (visible only to you)</string>
     <string name="social_profile_notes_unsaved">Unsaved changes · visible only to you</string>
+    <string name="social_profile_pick_default_name">My Pick</string>
     <string name="social_profile_pick_detail_failed">Could not load details for %1$s.</string>
     <string name="social_profile_pick_details">Pick Details</string>
     <string name="social_profile_pick_fallback_name">Pick</string>

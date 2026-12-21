@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -396,9 +397,10 @@ internal fun ItemGridCard(
     val isWorn = wornWearable != null || isAttached
     val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
     val fallbackIcon = remember(effectiveType) { inventoryItemFallbackIcon(effectiveType) }
-    val metadata = remember(item, inv, showLocation, relativeAge) {
+    val context = LocalContext.current
+    val metadata = remember(item, inv, showLocation, relativeAge, context) {
         buildString {
-            append(InventoryActionLogic.assetTypeLabel(inv, item))
+            append(InventoryActionLogic.assetTypeLabel(inv, item, context))
             if (showLocation) {
                 append(" · ")
                 append(inv.folderBreadcrumb(item.parentId))

@@ -664,6 +664,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">%1$d 条未读</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">无法启动生物识别提示。</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
     <string name="shell_bug_report_all_count">全部 (%1$d)</string>
@@ -889,6 +890,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">已发送 %1$d 份报告；%2$d 份仍在队列中。</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">测试环境中已禁用远程错误报告上传。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
     <string name="shell_cancel_action">取消</string>
@@ -949,6 +951,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">世界视图已启用实时渲染与内存 HUD</string>
     <string name="shell_dev_perf_overlay_enabled_summary">已开启 — 在世界视图叠加显示实时 FPS、帧耗时 (ms)、绘制/剔除物体数、VRAM 占用、GPU 蒙皮与 Mipmap 预加载。</string>
     <string name="shell_dev_perf_overlay_title">性能监控浮层</string>
+    <string name="shell_dialog_pane_title">对话框</string>
     <string name="shell_error_recovery_connection_recovery">连接恢复</string>
     <string name="shell_error_recovery_issue">问题:%1$s(%2$s)</string>
     <string name="shell_error_recovery_retry">重试</string>
@@ -959,6 +962,7 @@
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_console_logs_clipboard_label">网格控制台日志</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
+    <string name="shell_grid_splash_checking">正在检查…</string>
     <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_login_uri">登录 URI</string>
@@ -966,6 +970,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
     <string name="shell_grid_splash_endpoint_splash_url">欢迎页 URL</string>
     <string name="shell_grid_splash_endpoints">端点</string>
+    <string name="shell_grid_splash_error_info_http">网格信息返回 HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">无法访问网格信息</string>
+    <string name="shell_grid_splash_error_status_http">网格状态返回 HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">无法访问网格状态</string>
     <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
     <string name="shell_grid_splash_live_status_load_failed">无法加载实时网格状态。</string>
     <string name="shell_grid_splash_live_status_unavailable">实时状态不可用</string>
@@ -981,10 +989,14 @@
     <string name="shell_grid_splash_reload">重新装入</string>
     <string name="shell_grid_splash_start_destination_selected">开始选中的目的地</string>
     <string name="shell_grid_splash_status">现况:%1$s</string>
+    <string name="shell_grid_splash_status_custom_local">自定义／本地开发网格</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim 网格信息可达</string>
+    <string name="shell_grid_splash_status_received">已收到状态</string>
     <string name="shell_grid_splash_subtitle">网格实时主页与热门目的地</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">轻触 \"访问此位置\" 或任意 secondlife:// / hop:// 链接即可在登录时直接前往。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
+    <string name="shell_grid_splash_unavailable">不可用</string>
     <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
     <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
     <string name="shell_help_about_system_info_title">关于与系统信息</string>
@@ -1298,6 +1310,7 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
     <string name="shell_side_pane_hide">隐藏侧边面板</string>
     <string name="shell_side_pane_show">显示侧边面板</string>
@@ -1379,6 +1392,8 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="shell_wear_snapshot_save_failed">无法在手机上保存快照</string>
+    <string name="shell_wear_snapshot_viewport_inactive">在手机上打开 3D 视图以拍摄快照</string>
     <string name="state_block_loading_progress_cd">加载进度</string>
     <string name="system_dialog_experience_allow">允许</string>
     <string name="system_dialog_experience_allow_cd">允许体验 %1$s（所有者：%2$s）</string>

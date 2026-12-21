@@ -10298,20 +10298,28 @@ class ViewerSession(
 
     /**
      * Activate multiple gestures in batched `ActivateGestures` packets (chunked at 255 entries),
-     * skipping trashed or unresolved targets, updating [_activeGestures], and loading their assets
-     * asynchronously. Returns the subset of [items] that were activated.
+     * skipping trashed or unresolved targets, updating [_activeGestures], loading their assets
+     * asynchronously, and optionally syncing non-library items to the Current Outfit Folder when
+     * [syncCof] is `true`. Returns the subset of [items] that were activated.
      */
-    fun activateGesturesBatch(items: Collection<InventoryItem>): List<InventoryItem> = gestureHandler.activateGesturesBatch(items)
+    fun activateGesturesBatch(
+        items: Collection<InventoryItem>,
+        syncCof: Boolean = true,
+    ): List<InventoryItem> = gestureHandler.activateGesturesBatch(items, syncCof = syncCof)
 
     private fun cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
 
     fun deactivateGesture(itemId: UUID) = gestureHandler.deactivateGesture(itemId)
 
     /**
-     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries)
-     * and remove them from [_activeGestures].
+     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries),
+     * resolving inventory link targets, removing them from [_activeGestures], and optionally
+     * removing matching Current Outfit Folder links when [syncCof] is `true`.
      */
-    fun deactivateGesturesBatch(itemIds: Collection<UUID>) = gestureHandler.deactivateGesturesBatch(itemIds)
+    fun deactivateGesturesBatch(
+        itemIds: Collection<UUID>,
+        syncCof: Boolean = true,
+    ) = gestureHandler.deactivateGesturesBatch(itemIds, syncCof = syncCof)
 
     fun playGesture(gesture: ActiveGesture) = gestureHandler.playGesture(gesture)
 
@@ -15249,9 +15257,23 @@ class ViewerSession(
         if (validation !is PaymentValidationResult.Valid) {
             return PaymentSubmissionResult.Rejected(validation)
         }
-        val cleanDescription = if (isResident) PaymentValidator.sanitizeDescription(description) else ""
         val txType = if (isResident) PaymentValidator.TRANS_GIFT else PaymentValidator.TRANS_PAY_OBJECT
         val resolvedName = names[targetId]?.takeIf { it.isNotBlank() } ?: targetName.ifBlank { "—" }
+        val resolvedObjectName = names[targetId]?.takeIf { it.isNotBlank() }
+            ?: targetName.takeIf { it.isNotBlank() && it != "—" }
+            ?: objectPropertiesBacking[targetId]?.name?.takeIf { it.isNotBlank() }
+        val cleanDescription = if (isResident) {
+            PaymentValidator.sanitizeDescription(description)
+        } else {
+            PaymentValidator.sanitizeDescription(
+                description.takeIf { it.isNotBlank() } ?: resolvedObjectName.orEmpty(),
+            )
+        }
+        val isGroupOwned = !isResident && (
+            targetId in _groupOwnedObjects.value ||
+                ObjectPermissionsLogic.isGroupOwned(objectPropertiesBacking[targetId])
+            )
+        val flags = if (isGroupOwned) Messages.TRANSACTION_FLAG_DEST_GROUP else 0
         val resolvedOwner = if (isResident) null else (knownObjectOwnerName(targetId) ?: ownerName?.takeIf { it.isNotBlank() })
         val notice = PaymentNotice(
             id = nextId(),
@@ -15266,7 +15288,17 @@ class ViewerSession(
             timestampMs = clock(),
         )
         _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
-        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, validation.amount, txType, cleanDescription))
+        circuit!!.send(
+            Messages.moneyTransferRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                destId = targetId,
+                amount = validation.amount,
+                transactionType = txType,
+                description = cleanDescription,
+                flags = flags,
+            ),
+        )
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         val noteSuffix = if (cleanDescription.isNotBlank()) " ($cleanDescription)" else ""
         system("Paid L$ ${validation.amount} to $resolvedName$noteSuffix")
@@ -19746,7 +19778,7 @@ class ViewerSession(
                 }
             }
             if (gesturesToDeactivate.isNotEmpty()) {
-                deactivateGesturesBatch(gesturesToDeactivate)
+                deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
             }
         }
 
@@ -19798,7 +19830,7 @@ class ViewerSession(
                     }
 
                     appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
-                        activateGesturesBatch(effectiveGestureItems)
+                        activateGesturesBatch(effectiveGestureItems, syncCof = false)
                     } else {
                         emptyList()
                     }
@@ -20261,7 +20293,7 @@ class ViewerSession(
                 }
 
                 if (gesturesToDeactivate.isNotEmpty()) {
-                    deactivateGesturesBatch(gesturesToDeactivate)
+                    deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
                 }
             },
             shouldRunCofSync = { cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty()) },
@@ -26342,6 +26374,7 @@ class ViewerSession(
             hasAttachment = notice.hasAttachment,
             attachmentName = notice.attachmentName,
             attachmentTypeLabel = notice.attachmentTypeLabel,
+            attachmentAssetType = notice.attachmentAssetType,
         )
         addNotification(record)
         _liveNotifications.tryEmit(record)
@@ -33890,17 +33923,18 @@ class ViewerSession(
             ?: "Resident"
         val wasActive = synchronized(autoPilotLock) {
             val previouslyActive = hasActiveAgentUpdateInput()
-            autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
             lastAutoPilotEmittedYaw = Float.NaN
-            val dist = computeDistanceToAvatar(targetId) ?: 0f
-            _autoPilot.value = AutoPilotState.Following(
+            previouslyActive
+        }
+        val dist = computeDistanceToAvatar(targetId) ?: 0f
+        stepAutoPilot(
+            initialState = AutoPilotState.Following(
                 targetId = targetId,
                 targetName = resolvedName,
                 distanceMeters = dist,
-            )
-            previouslyActive
-        }
-        stepAutoPilot()
+            ),
+            initialStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f),
+        )
         wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         system("Following $resolvedName")
         return true
@@ -33930,18 +33964,19 @@ class ViewerSession(
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
         val wasActive = synchronized(autoPilotLock) {
             val previouslyActive = hasActiveAgentUpdateInput()
-            autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
             lastAutoPilotEmittedYaw = Float.NaN
-            _autoPilot.value = AutoPilotState.WalkingTo(
+            previouslyActive
+        }
+        stepAutoPilot(
+            initialState = AutoPilotState.WalkingTo(
                 label = destLabel,
                 targetX = tx,
                 targetY = ty,
                 targetZ = tz,
                 distanceMeters = dist,
-            )
-            previouslyActive
-        }
-        stepAutoPilot()
+            ),
+            initialStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f),
+        )
         wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         if (announce && _autoPilot.value !is AutoPilotState.Idle) {
             system("Auto-Pilot walking to $destLabel")
@@ -34001,12 +34036,21 @@ class ViewerSession(
         _agentPosition.value = pos
     }
 
-    internal fun stepAutoPilot() {
+    internal fun stepAutoPilot(
+        initialState: AutoPilotState? = null,
+        initialStopDistance: Float? = null,
+    ) {
         var systemMessage: String? = null
         var sitToConfirm: Incoming.AvatarSitResponse? = null
         synchronized(autoPilotLock) {
-            val ap = _autoPilot.value
-            if (ap is AutoPilotState.Idle) return@synchronized
+            if (initialStopDistance != null) {
+                autoPilotStopDistance = initialStopDistance
+            }
+            val ap = initialState ?: _autoPilot.value
+            if (ap is AutoPilotState.Idle) {
+                if (initialState != null) _autoPilot.value = AutoPilotState.Idle
+                return@synchronized
+            }
             if (_state.value != ConnectionState.CONNECTED) {
                 pendingSitRequest = null
                 lastAutoPilotEmittedYaw = Float.NaN
@@ -34014,16 +34058,21 @@ class ViewerSession(
                 return@synchronized
             }
             if (_isSeated.value) {
+                if (initialState != null) _autoPilot.value = initialState
                 stopAutoPilot()
                 return@synchronized
             }
             val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
             if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
                 pendingSitRequest = null
+                if (initialState != null) _autoPilot.value = initialState
                 stopAutoPilot()
                 return@synchronized
             }
-            val myPos = _agentPosition.value ?: return@synchronized
+            val myPos = _agentPosition.value ?: run {
+                if (initialState != null) _autoPilot.value = initialState
+                return@synchronized
+            }
             val mx = myPos.x
             val my = myPos.y
             val mz = myPos.z
@@ -34041,6 +34090,7 @@ class ViewerSession(
                 is AutoPilotState.Following -> {
                     val targetPos = resolveAvatarWorldPosition(ap.targetId)
                     if (targetPos == null) {
+                        if (initialState != null) _autoPilot.value = initialState
                         stopAutoPilot()
                         systemMessage = "${ap.targetName} is no longer nearby"
                         return@synchronized
@@ -34067,34 +34117,40 @@ class ViewerSession(
             val canFly = rlvaCanFly && (_parcelAllowsFly.value || wasFlying)
             val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
-            when (ap) {
-                is AutoPilotState.WalkingTo -> {
-                    _autoPilot.value = ap.copy(distanceMeters = totalDist)
-                    if (horizDist <= autoPilotStopDistance && verticalArrived) {
-                        val sitResp = activeSitWalk?.response
-                        if (sitResp != null) {
-                            pendingSitRequest = null
-                            stopAutoPilot()
-                            sitToConfirm = sitResp
-                        } else {
-                            stopAutoPilot()
-                            systemMessage = "Arrived at ${ap.label}"
+            val nextAp: AutoPilotState =
+                when (ap) {
+                    is AutoPilotState.WalkingTo -> {
+                        if (horizDist <= autoPilotStopDistance && verticalArrived) {
+                            if (initialState != null) _autoPilot.value = initialState
+                            val sitResp = activeSitWalk?.response
+                            if (sitResp != null) {
+                                pendingSitRequest = null
+                                stopAutoPilot()
+                                sitToConfirm = sitResp
+                            } else {
+                                stopAutoPilot()
+                                systemMessage = "Arrived at ${ap.label}"
+                            }
+                            return@synchronized
                         }
-                        return@synchronized
+                        ap.copy(distanceMeters = totalDist)
                     }
-                }
 
-                is AutoPilotState.Following -> {
-                    val latestName = names[ap.targetId] ?: ap.targetName
-                    _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
-                    if (horizDist <= autoPilotStopDistance && verticalArrived) {
-                        // Within follow distance: face the target and pause walking until they move again.
-                        setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
-                        emitAutoPilotYawIfChanged(yaw)
-                        return@synchronized
+                    is AutoPilotState.Following -> {
+                        val latestName = names[ap.targetId] ?: ap.targetName
+                        val updated = ap.copy(targetName = latestName, distanceMeters = totalDist)
+                        if (horizDist <= autoPilotStopDistance && verticalArrived) {
+                            // Within follow distance: face the target and pause walking until they move again.
+                            // Apply movement before publishing AutoPilot state so StateFlow
+                            // observers never read pre-step locomotion.
+                            setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
+                            emitAutoPilotYawIfChanged(yaw)
+                            _autoPilot.value = updated
+                            return@synchronized
+                        }
+                        updated
                     }
                 }
-            }
 
             val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
             val up = when {
@@ -34113,6 +34169,7 @@ class ViewerSession(
                 fromAutoPilot = true,
             )
             emitAutoPilotYawIfChanged(yaw)
+            _autoPilot.value = nextAp
         }
         sitToConfirm?.let { confirmSit(it) }
         systemMessage?.let { system(it) }

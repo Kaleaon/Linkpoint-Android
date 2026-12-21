@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -85,7 +85,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -128,6 +130,52 @@ internal object ControllerMappingLabels {
         WorldAction.TOGGLE_MASTER_MUTE -> "Mute Audio"
     }
 
+    /** Localized badge label; UI renders this, [shortActionLabel] stays the English form. */
+    @StringRes
+    fun shortActionLabelRes(action: WorldAction?): Int = when (action) {
+        null -> R.string.settings_controller_mapping_unbound
+        WorldAction.MOVE_FORWARD -> R.string.settings_controller_action_short_move_forward
+        WorldAction.MOVE_BACKWARD -> R.string.settings_controller_action_short_move_backward
+        WorldAction.TURN_LEFT -> R.string.settings_controller_action_short_turn_left
+        WorldAction.TURN_RIGHT -> R.string.settings_controller_action_short_turn_right
+        WorldAction.STRAFE_LEFT -> R.string.settings_controller_action_short_strafe_left
+        WorldAction.STRAFE_RIGHT -> R.string.settings_controller_action_short_strafe_right
+        WorldAction.JUMP_FLY_UP -> R.string.settings_controller_action_short_jump_fly_up
+        WorldAction.CROUCH_FLY_DOWN -> R.string.settings_controller_action_short_crouch_fly_down
+        WorldAction.TOGGLE_FLY -> R.string.settings_controller_action_short_toggle_fly
+        WorldAction.TOGGLE_RUN -> R.string.settings_controller_action_short_toggle_run
+        WorldAction.TOGGLE_MOUSELOOK -> R.string.settings_controller_action_short_toggle_mouselook
+        WorldAction.RESET_CAMERA -> R.string.settings_controller_action_short_reset_camera
+        WorldAction.ZOOM_IN -> R.string.settings_controller_action_short_zoom_in
+        WorldAction.ZOOM_OUT -> R.string.settings_controller_action_short_zoom_out
+        WorldAction.ORBIT_UP -> R.string.settings_controller_action_short_orbit_up
+        WorldAction.ORBIT_DOWN -> R.string.settings_controller_action_short_orbit_down
+        WorldAction.ORBIT_LEFT -> R.string.settings_controller_action_short_orbit_left
+        WorldAction.ORBIT_RIGHT -> R.string.settings_controller_action_short_orbit_right
+        WorldAction.INTERACT_RETICLE -> R.string.settings_controller_action_short_interact_reticle
+        WorldAction.PRIMARY_FIRE -> R.string.settings_controller_action_short_primary_fire
+        WorldAction.RELEASE_CONTROLS -> R.string.settings_controller_action_short_release_controls
+        WorldAction.SIT_OR_STAND -> R.string.settings_controller_action_short_sit_or_stand
+        WorldAction.SIT_ON_GROUND -> R.string.settings_controller_action_short_sit_on_ground
+        WorldAction.TOGGLE_VOICE_MUTE -> R.string.settings_controller_action_short_toggle_voice_mute
+        WorldAction.FOCUS_CHAT -> R.string.settings_controller_action_short_focus_chat
+        WorldAction.TOGGLE_ZEN_HUD -> R.string.settings_controller_action_short_toggle_zen_hud
+        WorldAction.OPEN_QUICK_MENU -> R.string.settings_controller_action_short_open_quick_menu
+        WorldAction.TOGGLE_MASTER_MUTE -> R.string.settings_controller_action_short_toggle_master_mute
+    }
+
+    @StringRes
+    fun leftStickSummaryRes(mode: LeftStickMode): Int = when (mode) {
+        LeftStickMode.SL_STRAFE -> R.string.settings_controller_left_stick_move_strafe
+        LeftStickMode.SL_TURN -> R.string.settings_controller_left_stick_move_turn
+    }
+
+    /** Inverted axis letters for the right-stick summary, or null when neither axis inverts. */
+    fun rightStickInvertedAxes(config: InputConfig): String? = buildList {
+        if (config.invertLookX) add("X")
+        if (config.invertLookY) add("Y")
+    }.takeIf { it.isNotEmpty() }?.joinToString(" ")
+
     fun leftStickSummary(mode: LeftStickMode): String = when (mode) {
         LeftStickMode.SL_STRAFE -> "Move & Strafe"
         LeftStickMode.SL_TURN -> "Move & Turn"
@@ -167,18 +215,22 @@ internal object ControllerMappingAccessibility {
     fun hotspotVisibleLabel(
         spec: GamepadButtonSpec,
         boundAction: WorldAction?,
-    ): String = "${spec.shortGlyph} ${ControllerMappingLabels.shortActionLabel(boundAction)}"
+        localizedShortAction: String = ControllerMappingLabels.shortActionLabel(boundAction),
+    ): String = "${spec.shortGlyph} $localizedShortAction"
 
     fun hotspotContentDescription(
         spec: GamepadButtonSpec,
         boundAction: WorldAction?,
+        localizedFullName: String = spec.fullName,
+        localizedShortAction: String = ControllerMappingLabels.shortActionLabel(boundAction),
+        localizedFullAction: String? = boundAction?.label,
     ): String {
-        val shortAction = ControllerMappingLabels.shortActionLabel(boundAction)
+        val shortAction = localizedShortAction
         val visibleLabel = "${spec.shortGlyph} $shortAction"
-        val fullAction = boundAction?.label
+        val fullAction = localizedFullAction
         val details = buildList {
-            if (!spec.fullName.equals(spec.shortGlyph, ignoreCase = true)) {
-                add(spec.fullName)
+            if (!localizedFullName.equals(spec.shortGlyph, ignoreCase = true)) {
+                add(localizedFullName)
             }
             if (fullAction != null && !fullAction.equals(shortAction, ignoreCase = true)) {
                 add(fullAction)
@@ -192,25 +244,33 @@ internal object ControllerMappingAccessibility {
         selected: Boolean,
         isBound: Boolean,
         analogPull: Float = 0f,
+        localizedSelected: String = "Selected",
+        localizedPressed: String = "Pressed",
+        localizedPulled: String? = null,
+        localizedBound: String = "Bound",
+        localizedUnbound: String = "Unbound",
+        localizedPulledFormat: (Int) -> String = { percent -> "Pulled $percent%" },
     ): String = buildList {
-        if (selected) add("Selected")
-        if (pressed) add("Pressed")
+        if (selected) add(localizedSelected)
+        if (pressed) add(localizedPressed)
         val pullPercent = quantizePercent10(analogPull)
-        if (pullPercent > 0) add("Pulled $pullPercent%")
-        add(if (isBound) "Bound" else "Unbound")
+        if (pullPercent > 0) add(localizedPulled ?: localizedPulledFormat(pullPercent))
+        add(if (isBound) localizedBound else localizedUnbound)
     }.joinToString(", ")
 
     fun pickerChipContentDescription(
         spec: GamepadButtonSpec,
         owner: WorldAction?,
+        localizedFullName: String = spec.fullName,
+        localizedCurrentlyOwner: String? = owner?.let { "(currently ${it.label})" },
     ): String {
-        val prefix = if (spec.fullName.equals(spec.shortGlyph, ignoreCase = true)) {
+        val prefix = if (localizedFullName.equals(spec.shortGlyph, ignoreCase = true)) {
             spec.shortGlyph
         } else {
-            "${spec.shortGlyph}, ${spec.fullName}"
+            "${spec.shortGlyph}, $localizedFullName"
         }
-        return if (owner != null) {
-            "$prefix (currently ${owner.label})"
+        return if (owner != null && localizedCurrentlyOwner != null) {
+            "$prefix $localizedCurrentlyOwner"
         } else {
             prefix
         }
@@ -221,13 +281,15 @@ internal object ControllerMappingAccessibility {
         roleLabel: String,
         axisX: Float,
         axisY: Float,
+        localizedCentered: String = "centered",
+        localizedDeflection: String? = null,
     ): String {
         val qx = quantizeSignedPercent10(axisX)
         val qy = quantizeSignedPercent10(axisY)
         if (qx == 0 && qy == 0) {
-            return "$stickTitle, $roleLabel, centered"
+            return "$stickTitle, $roleLabel, $localizedCentered"
         }
-        val deflection = buildList {
+        val deflection = localizedDeflection ?: buildList {
             if (qx < 0) {
                 add("left ${-qx}%")
             } else if (qx > 0) {
@@ -247,8 +309,17 @@ internal object ControllerMappingAccessibility {
         roleLabel: String,
         axisX: Float,
         axisY: Float,
+        localizedCentered: String = "centered",
+        localizedDeflection: String? = null,
     ): SemanticsPropertyReceiver.() -> Unit {
-        val description = analogStickContentDescription(stickTitle, roleLabel, axisX, axisY)
+        val description = analogStickContentDescription(
+            stickTitle,
+            roleLabel,
+            axisX,
+            axisY,
+            localizedCentered,
+            localizedDeflection,
+        )
         return {
             role = Role.Image
             contentDescription = description
@@ -277,14 +348,16 @@ fun VisualGameControllerPanel(
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
     val subtitleText = when {
-        connectedGamepads.isNotEmpty() ->
-            "Connected: ${connectedGamepads.joinToString(", ")} · Tap any button to bind"
+        connectedGamepads.isNotEmpty() -> stringResource(
+            R.string.settings_controller_mapping_subtitle_connected,
+            connectedGamepads.joinToString(", "),
+        )
 
         !config.gamepadEnabled ->
-            "Controller disabled above · Tap any button to pre-configure SL bindings"
+            stringResource(R.string.settings_controller_mapping_subtitle_disabled)
 
         else ->
-            "Tap any physical button below to assign jumping, camera, or movement"
+            stringResource(R.string.settings_controller_mapping_subtitle_tap)
     }
 
     ThemedToolPanel(
@@ -479,7 +552,7 @@ fun VisualGameControllerPanel(
                             }
                         }
 
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                         // Lower Deck: Twin Analog Sticks + L3/R3 Click Hotspots
                         Row(
@@ -489,7 +562,7 @@ fun VisualGameControllerPanel(
                         ) {
                             AnalogStickCard(
                                 stickTitle = stringResource(R.string.settings_controller_left_stick),
-                                roleLabel = ControllerMappingLabels.leftStickSummary(config.leftStickMode),
+                                roleLabel = stringResource(ControllerMappingLabels.leftStickSummaryRes(config.leftStickMode)),
                                 axisX = liveState.leftStickX,
                                 axisY = liveState.leftStickY,
                                 clickSpec = GamepadButtonCatalog.byKeyCode(KeyEvent.KEYCODE_BUTTON_THUMBL)!!,
@@ -502,7 +575,12 @@ fun VisualGameControllerPanel(
 
                             AnalogStickCard(
                                 stickTitle = stringResource(R.string.settings_controller_right_stick),
-                                roleLabel = ControllerMappingLabels.rightStickSummary(config),
+                                roleLabel = ControllerMappingLabels.rightStickInvertedAxes(config)?.let { axes ->
+                                    stringResource(
+                                        R.string.settings_controller_right_stick_camera_rotate_inverted,
+                                        axes,
+                                    )
+                                } ?: stringResource(R.string.settings_controller_right_stick_camera_rotate),
                                 axisX = liveState.rightStickX,
                                 axisY = liveState.rightStickY,
                                 clickSpec = GamepadButtonCatalog.byKeyCode(KeyEvent.KEYCODE_BUTTON_THUMBR)!!,
@@ -547,10 +625,24 @@ fun VisualGameControllerPanel(
             val activeNames = liveState.pressedButtons.map { KeyChord.gamepadButtonLabel(it) }
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
-                val actionSuffix = if (action != null) " ${LocaleFormatters.directionalArrow()} ${stringResource(action.labelRes)}" else " (Unbound)"
-                "Pressed: ${activeNames.joinToString(" + ")}$actionSuffix"
+                if (action != null) {
+                    stringResource(
+                        R.string.settings_controller_mapping_pressed_action,
+                        activeNames.joinToString(" + "),
+                        LocaleFormatters.directionalArrow(),
+                        stringResource(action.labelRes),
+                    )
+                } else {
+                    stringResource(
+                        R.string.settings_controller_mapping_pressed_unbound,
+                        activeNames.joinToString(" + "),
+                    )
+                }
             } else {
-                "Last button pressed: ${KeyChord.gamepadButtonLabel(lastCode ?: 0)}"
+                stringResource(
+                    R.string.settings_controller_mapping_last_pressed,
+                    KeyChord.gamepadButtonLabel(lastCode ?: 0),
+                )
             }
             val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             Surface(
@@ -621,7 +713,10 @@ private fun ShoulderButtonHotspot(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val boundLabel = ControllerMappingLabels.shortActionLabel(boundAction)
+    val boundLabel = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
+    val localizedStatePulled = ControllerMappingAccessibility.quantizePercent10(analogPull)
+        .takeIf { it > 0 }
+        ?.let { stringResource(R.string.settings_controller_mapping_state_pulled, it) }
     val isBound = boundAction != null
 
     val targetContainer = when {
@@ -656,15 +751,33 @@ private fun ShoulderButtonHotspot(
                 onClick()
             }
             .let { mod ->
-                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                val localizedFullName = stringResource(spec.fullNameRes)
+                val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
+                val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
+                val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
+                val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
+                val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
+                val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
                 mod.clearAndSetSemantics {
                     role = Role.Button
-                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
+                        spec,
+                        boundAction,
+                        localizedFullName,
+                        localizedShortAction,
+                        localizedFullAction,
+                    )
                     stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
                         pressed = pressed,
                         selected = selected,
                         isBound = isBound,
                         analogPull = analogPull,
+                        localizedSelected = localizedStateSelected,
+                        localizedPressed = localizedStatePressed,
+                        localizedPulled = localizedStatePulled,
+                        localizedBound = localizedStateBound,
+                        localizedUnbound = localizedStateUnbound,
                     )
                     onClick(label = mapActionLabel) {
                         onClick()
@@ -872,7 +985,7 @@ private fun PadNodeButton(
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
     val isBound = boundAction != null
-    val shortAction = ControllerMappingLabels.shortActionLabel(boundAction)
+    val shortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
 
     val bgColor by animateColorAsState(
         targetValue = when {
@@ -915,14 +1028,31 @@ private fun PadNodeButton(
                 onClick()
             }
             .let { mod ->
-                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                val localizedFullName = stringResource(spec.fullNameRes)
+                val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
+                val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
+                val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
+                val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
+                val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
+                val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
                 mod.clearAndSetSemantics {
                     role = Role.Button
-                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
+                        spec,
+                        boundAction,
+                        localizedFullName,
+                        localizedShortAction,
+                        localizedFullAction,
+                    )
                     stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
                         pressed = pressed,
                         selected = selected,
                         isBound = isBound,
+                        localizedSelected = localizedStateSelected,
+                        localizedPressed = localizedStatePressed,
+                        localizedBound = localizedStateBound,
+                        localizedUnbound = localizedStateUnbound,
                     )
                     onClick(label = mapActionLabel) {
                         onClick()
@@ -990,6 +1120,21 @@ private fun AnalogStickCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val quantizedX = ControllerMappingAccessibility.quantizeSignedPercent10(axisX)
+            val quantizedY = ControllerMappingAccessibility.quantizeSignedPercent10(axisY)
+            val localizedCentered = stringResource(R.string.settings_controller_stick_centered)
+            val localizedDeflection = buildList {
+                if (quantizedX < 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_left, -quantizedX))
+                } else if (quantizedX > 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_right, quantizedX))
+                }
+                if (quantizedY < 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_up, -quantizedY))
+                } else if (quantizedY > 0) {
+                    add(stringResource(R.string.settings_controller_stick_deflection_down, quantizedY))
+                }
+            }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             val socketBg = cs.surfaceContainerHighest
             val ringStroke = if (stickActive) cs.primary else cs.outline
             val puckColor = if (stickActive || clickPressed) cs.primary else cs.secondary
@@ -1002,6 +1147,8 @@ private fun AnalogStickCard(
                             roleLabel = roleLabel,
                             axisX = axisX,
                             axisY = axisY,
+                            localizedCentered = localizedCentered,
+                            localizedDeflection = localizedDeflection,
                         ),
                     ),
             ) {
@@ -1069,10 +1216,10 @@ fun AssignGamepadButtonDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.settings_controller_mapping_dia_bind, buttonSpec.fullName),
+        title = stringResource(R.string.settings_controller_mapping_dia_bind, stringResource(buttonSpec.fullNameRes)),
         subtitle = stringResource(
             R.string.settings_controller_mapping_dia_sl_default_current,
-            buttonSpec.secondLifeHint,
+            stringResource(buttonSpec.secondLifeHintRes),
             currentAction?.let { stringResource(it.labelRes) }
                 ?: stringResource(R.string.settings_controller_mapping_unbound),
         ),
@@ -1148,9 +1295,21 @@ fun AssignGamepadButtonDialog(
                     val existingButton = config.gamepadBindings[action] ?: 0
                     val catLabel = stringResource(action.category.labelRes)
                     val existingNote = when {
-                        action == currentAction -> "Currently bound to ${buttonSpec.shortGlyph}"
-                        existingButton != 0 -> "$catLabel · Currently on ${KeyChord.gamepadButtonLabel(existingButton)} (will reassign)"
-                        else -> "$catLabel · Unbound"
+                        action == currentAction -> stringResource(
+                            R.string.settings_controller_mapping_currently_bound,
+                            buttonSpec.shortGlyph,
+                        )
+
+                        existingButton != 0 -> stringResource(
+                            R.string.settings_controller_mapping_currently_on_reassign,
+                            catLabel,
+                            KeyChord.gamepadButtonLabel(existingButton),
+                        )
+
+                        else -> stringResource(
+                            R.string.settings_controller_mapping_category_unbound,
+                            catLabel,
+                        )
                     }
                     ThemedRadioRow(
                         title = stringResource(action.labelRes),
@@ -1230,6 +1389,10 @@ fun VisualGamepadButtonPickerGrid(
                 for (code in rowCodes) {
                     val spec = GamepadButtonCatalog.byKeyCode(code) ?: continue
                     val owner = config.actionForGamepadButton(code)
+                    val localizedFullName = stringResource(spec.fullNameRes)
+                    val localizedCurrentlyOwner = owner?.let {
+                        stringResource(R.string.settings_controller_mapping_currently_owner, stringResource(it.labelRes))
+                    }
                     val isCurrent = currentCode == code
                     val isPressed = code in pressedButtons
                     ThemedHudChip(
@@ -1249,7 +1412,12 @@ fun VisualGamepadButtonPickerGrid(
                             .defaultMinSize(minHeight = 48.dp)
                             .onFocusChanged { onButtonFocusChanged?.invoke(code, it.isFocused) }
                             .semantics {
-                                contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)
+                                contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(
+                                    spec,
+                                    owner,
+                                    localizedFullName,
+                                    localizedCurrentlyOwner,
+                                )
                             }
                             .testTag("visual_pick_pad_$code"),
                     )

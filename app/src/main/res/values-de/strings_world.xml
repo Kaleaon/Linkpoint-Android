@@ -626,6 +626,14 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d Anhang</item>
+        <item quantity="other">ARC %1$d · %2$d Anhänge</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -638,6 +646,9 @@
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
+    <string name="world_action_render_override_always_render">Immer rendern</string>
+    <string name="world_action_render_override_auto">Auto</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">Bewohner gesperrt</string>
     <string name="world_action_resident_unblocked">Bewohner entsperrt</string>
     <string name="world_action_scan_sign">Schild scannen</string>
@@ -2162,10 +2173,26 @@
     <string name="world_map_set_home">Zuhause setzen</string>
     <string name="world_map_sim_clear_beacon">Bake entfernen</string>
     <string name="world_map_sim_copy_slurl">SLurl kopieren</string>
+    <string name="world_map_sim_flag_allow_landmark">Landmarken erlaubt</string>
+    <string name="world_map_sim_flag_allow_set_home">Zuhause setzen erlaubt</string>
+    <string name="world_map_sim_flag_damage">Schaden</string>
+    <string name="world_map_sim_flag_direct_tp">Direkt-TP</string>
+    <string name="world_map_sim_flag_fixed_sun">Feste Sonne</string>
+    <string name="world_map_sim_flag_no_collisions">Keine Kollisionen</string>
+    <string name="world_map_sim_flag_no_fly">Kein Fliegen</string>
+    <string name="world_map_sim_flag_no_physics">Keine Physik</string>
+    <string name="world_map_sim_flag_no_push">Kein Schubsen</string>
+    <string name="world_map_sim_flag_no_scripts">Keine Skripte</string>
+    <string name="world_map_sim_flag_sandbox">Sandbox</string>
+    <string name="world_map_sim_flag_voice">Sprache</string>
     <string name="world_map_sim_flags_heading">Regionsflags</string>
     <string name="world_map_sim_grid_coords">Grid %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">Keine Telehubs, Infohubs, Events oder Einträge für diese Region gemeldet.</string>
     <string name="world_map_sim_items_heading">Kartenelemente</string>
+    <string name="world_map_sim_rating_adult">Erwachsene</string>
+    <string name="world_map_sim_rating_general">Allgemein</string>
+    <string name="world_map_sim_rating_moderate">Moderat</string>
+    <string name="world_map_sim_rating_unknown">Unbekannt</string>
     <string name="world_map_sim_refresh_info">Aktualisieren</string>
     <string name="world_map_sim_set_beacon">Bake setzen</string>
     <string name="world_map_sim_status_offline">Offline</string>
@@ -2263,6 +2290,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Inhalt (wird geladen…)</string>
     <string name="world_object_buy_contents_unavailable">Inhalt (nicht verfügbar)</string>
+    <string name="world_object_buy_delivery_contents_default">Liefert live in den Ordner \"Gekaufte Inhalte\"</string>
+    <string name="world_object_buy_delivery_contents_named">Liefert live in den Ordner \"%1$s\"</string>
+    <string name="world_object_buy_delivery_original">Überträgt das Originalobjekt in der Welt</string>
+    <string name="world_object_buy_delivery_received_items">Liefert live in den Ordner \"Empfangene Objekte\"</string>
     <string name="world_object_buy_error_balance_timeout">L$-Guthaben konnte nicht überprüft werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_contents_timeout">Objektinhalt konnte nicht geladen werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_missing_id">Objektinhalt konnte nicht geladen werden. Objektkennung fehlt.</string>
@@ -2324,6 +2355,20 @@
     <string name="world_outfit_lookbook_wear">Anziehen</string>
     <string name="world_outfit_replace_chip">Ersetzen</string>
     <string name="world_outfits_refresh_cd">Outfits aktualisieren</string>
+    <string name="world_parcel_flag_allow_all_object_entry">Objekteintritt erlauben</string>
+    <string name="world_parcel_flag_allow_damage">Schaden erlauben (Kampf)</string>
+    <string name="world_parcel_flag_allow_fly">Fliegen erlauben</string>
+    <string name="world_parcel_flag_allow_group_object_entry">Gruppen-Objekteintritt erlauben</string>
+    <string name="world_parcel_flag_allow_group_scripts">Gruppen-Skripte erlauben</string>
+    <string name="world_parcel_flag_allow_landmark">Landmarken erstellen erlauben</string>
+    <string name="world_parcel_flag_allow_other_scripts">Skripte erlauben (alle)</string>
+    <string name="world_parcel_flag_allow_terraform">Gelände bearbeiten erlauben</string>
+    <string name="world_parcel_flag_allow_voice_chat">Parzellen-Sprachchat aktivieren</string>
+    <string name="world_parcel_flag_create_group_objects">Gruppe bauen lassen</string>
+    <string name="world_parcel_flag_create_objects">Jeden bauen lassen</string>
+    <string name="world_parcel_flag_restrict_pushobject">Schieben einschränken</string>
+    <string name="world_parcel_flag_use_access_list">Zugriff auf Erlaubnisliste beschränken</string>
+    <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
     <string name="world_parcel_section_allowed_banned">Erlaubte &amp; gebannte Bewohner</string>
     <string name="world_parcel_section_rights_flags">Parzellenrechte &amp; Optionen</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>
@@ -2709,6 +2754,12 @@
     <string name="world_screen_banner_unable_to_pay">Zahlung an %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_sit_on">Sitzen auf %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_touch">Berühren von %1$s nicht möglich</string>
+    <string name="world_screen_parcel_media_no_media_on">Keine Medien verfügbar auf %1$s</string>
+    <string name="world_screen_parcel_media_none_available">Keine Parcel-Medien verfügbar</string>
+    <string name="world_screen_parcel_media_opening">Parcel-Medien werden geöffnet</string>
+    <string name="world_screen_parcel_media_playing">Parcel-Medien werden abgespielt</string>
+    <string name="world_screen_parcel_media_stopped">Parcel-Medien gestoppt</string>
+    <string name="world_screen_parcel_media_unable_open">Parcel-Medien konnten nicht geöffnet werden</string>
     <string name="world_script_debug_action_clear_all_cd">Alle Skript-Debug-Protokolle löschen</string>
     <string name="world_script_debug_action_clear_tab">Tab leeren</string>
     <string name="world_script_debug_action_copy">Kopieren</string>
@@ -2884,6 +2935,14 @@
     <string name="world_sound_state_stopped">Halt</string>
     <string name="world_sound_stereo_test">Stereo-Test L→R</string>
     <string name="world_sound_stop_media">Medien stoppen</string>
+    <string name="world_sound_stream_access_denied_http">Zugriff auf Stream verweigert (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">Nicht öffentliche Stream-URL blockiert</string>
+    <string name="world_sound_stream_blocked_policy">Stream durch Netzwerksicherheitsrichtlinie blockiert</string>
+    <string name="world_sound_stream_error_detail">Stream-Fehler: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">Keine abspielbare Stream-URL gefunden</string>
+    <string name="world_sound_stream_offline_http">Stream nicht erreichbar (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">Verbindung wird wiederhergestellt (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">Stream wird aufgelöst…</string>
     <string name="world_sound_stream_status">Stream-Status: %1$s</string>
     <string name="world_sound_stream_status_connecting">Verbinden…</string>
     <string name="world_sound_stream_status_could_not_play">Wiedergabe nicht möglich</string>
@@ -2891,6 +2950,8 @@
     <string name="world_sound_stream_status_off_muted">Aus / Stumm</string>
     <string name="world_sound_stream_status_paused">Pausiert</string>
     <string name="world_sound_stream_status_playing">Wird abgespielt</string>
+    <string name="world_sound_stream_unavailable_http">Stream nicht verfügbar (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">Nicht unterstützte Stream-URL (muss http:// oder https:// sein)</string>
     <string name="world_sound_streaming_media">Streaming-Medien: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Dieses Paket hat keinen Media Stream.</string>
@@ -3137,7 +3198,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tippen: Gehen · Halten: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatare: %1$s · Att: %2$s · GPU-Skin: %3$s · Gelee: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s Aufrufe · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3145,8 +3206,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phasen: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Warteschlange: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Szene: %1$s/%2$s gezeichnet (%3$s gekeult) · %4$s Lichter · %5$s Wasser</string>
-    <string name="world_world_performance_source_fallback">Ersatz</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Render-Schleife</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchr.: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sitz</string>
     <string name="world_world_tap_any_3d_object_or">Tippen Sie auf ein beliebiges 3D-Objekt oder Attachment zur Inspektion</string>

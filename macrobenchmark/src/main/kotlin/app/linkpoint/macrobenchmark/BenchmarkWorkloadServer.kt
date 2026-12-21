@@ -2,6 +2,7 @@ package app.linkpoint.macrobenchmark
 
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -9,11 +10,16 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.renderMaterialPayload
 import java.io.BufferedInputStream
@@ -34,6 +40,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.Deflater
+import java.util.zip.Inflater
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -49,7 +57,8 @@ import kotlin.math.sin
  */
 internal class BenchmarkWorkloadServer(
     val workload: BenchmarkWorkload,
-    private val textureDimension: Int = 64,
+    private val textureDimension: Int = DEFAULT_TEXTURE_DIMENSION,
+    private val highResTextureDimension: Int = maxOf(textureDimension * 2, HIGH_RES_TEXTURE_DIMENSION),
     private val advertisedHost: String = "127.0.0.1",
 ) : AutoCloseable {
 
@@ -62,10 +71,16 @@ internal class BenchmarkWorkloadServer(
         val terrainTextureIds: List<UUID>,
         val meshAssetId: UUID,
         val pbrMaterialIds: List<UUID>,
+        val legacyMaterialIds: List<UUID>,
     ) {
         val regionHandle: Long
             get() = ((gridX.toLong() * 256L) shl 32) or (gridY.toLong() * 256L)
     }
+
+    private data class TextureSpec(
+        val seed: Int,
+        val dimension: Int,
+    )
 
     private data class SceneSpec(
         val primCount: Int,
@@ -136,24 +151,94 @@ internal class BenchmarkWorkloadServer(
             pbrMaterialIds = List(4) { slot ->
                 regionUuid(0xB2B2B2B2L, idx, slot + 1)
             },
+            legacyMaterialIds = List(4) { slot ->
+                regionUuid(0xB3B3B3B3L, idx, slot + 1)
+            },
         )
     }
 
     private val regionByHandle: Map<Long, WorkloadRegion> = regions.associateBy { it.regionHandle }
     private val regionByLowerName: Map<String, WorkloadRegion> = regions.associateBy { it.name.lowercase() }
-    private val textureSeedById: Map<UUID, Int> = buildMap {
+    private val textureSpecById: Map<UUID, TextureSpec> = buildMap {
         for (region in regions) {
             region.primTextureIds.forEachIndexed { slot, id ->
-                put(id, region.index * 37 + slot + 1)
+                val dim = if (slot % 2 == 0) textureDimension else highResTextureDimension
+                put(id, TextureSpec(seed = region.index * 37 + slot + 1, dimension = dim))
             }
             region.terrainTextureIds.forEachIndexed { slot, id ->
-                put(id, region.index * 37 + slot + 19)
+                put(id, TextureSpec(seed = region.index * 37 + slot + 19, dimension = textureDimension))
             }
         }
     }
     private val meshIds: Set<UUID> = regions.mapTo(HashSet()) { it.meshAssetId }
-    private val encodedTextureCache = ConcurrentHashMap<UUID, ByteArray>()
-    private val pyramidMeshPayload: ByteArray = buildPyramidLlMesh()
+    private val pbrMaterialPayloads: Map<UUID, ByteArray> = buildMap {
+        for (region in regions) {
+            val tex = region.primTextureIds
+            region.pbrMaterialIds.forEachIndexed { slot, matId ->
+                val baseTex = tex[slot % tex.size]
+                val normalTex = tex[(slot + 1) % tex.size]
+                val mrTex = tex[(slot + 2) % tex.size]
+                val emissiveTex = if (slot == 3) tex[(slot + 3) % tex.size] else null
+                val textures = buildMap {
+                    put(TextureSlot.BASE_COLOR, baseTex)
+                    put(TextureSlot.NORMAL, normalTex)
+                    put(TextureSlot.METALLIC_ROUGHNESS, mrTex)
+                    if (emissiveTex != null) {
+                        put(TextureSlot.EMISSIVE, emissiveTex)
+                    }
+                }
+                val gltf = GltfMaterial(
+                    baseColor = floatArrayOf(
+                        0.75f + (slot % 2) * 0.2f,
+                        0.68f + ((slot + 1) % 3) * 0.1f,
+                        0.62f + (slot % 3) * 0.12f,
+                        1.0f,
+                    ),
+                    metallicFactor = if (slot % 2 == 0) 0.15f else 0.85f,
+                    roughnessFactor = 0.25f + slot * 0.18f,
+                    emissive = if (emissiveTex != null) floatArrayOf(0.25f, 0.35f, 0.55f) else floatArrayOf(0f, 0f, 0f),
+                    alphaMode = if (slot == 2) AlphaMode.MASK else AlphaMode.OPAQUE,
+                    alphaCutoff = 0.5f,
+                    doubleSided = slot == 2,
+                    textures = textures,
+                    normalScale = 1.0f,
+                )
+                val envelope = mapOf(
+                    "version" to "1.1",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to gltf.toGltfJson(),
+                )
+                put(matId, LlsdBinary.encode(envelope))
+            }
+        }
+    }
+    private val legacyMaterialMaps: Map<UUID, Map<String, Any>> = buildMap {
+        for (region in regions) {
+            val tex = region.primTextureIds
+            region.legacyMaterialIds.forEachIndexed { slot, matId ->
+                val normTex = tex[(slot + 1) % tex.size]
+                val specTex = tex[(slot + 2) % tex.size]
+                val alphaMode = when (slot) {
+                    1 -> LegacyAlphaMode.MASK
+                    2 -> LegacyAlphaMode.BLEND
+                    else -> LegacyAlphaMode.NONE
+                }
+                put(
+                    matId,
+                    mapOf(
+                        "DiffuseAlphaMode" to alphaMode.wireValue,
+                        "AlphaMaskCutoff" to if (alphaMode == LegacyAlphaMode.MASK) 128 else 0,
+                        "NormMap" to normTex,
+                        "SpecMap" to specTex,
+                        "SpecColor" to listOf(220, 230, 255, 255),
+                        "SpecExp" to (64 + slot * 32).coerceAtMost(255),
+                        "EnvIntensity" to (24 + slot * 20).coerceAtMost(255),
+                    ),
+                )
+            }
+        }
+    }
+    private val riggedMultiLodMeshPayload: ByteArray = SHARED_RIGGED_MULTI_LOD_MESH
 
     private lateinit var httpServer: ServerSocket
     private lateinit var udpSocket: DatagramSocket
@@ -169,13 +254,36 @@ internal class BenchmarkWorkloadServer(
     private val eqPollsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val loginRequestCount = AtomicInteger(0)
     private val seedRequestCount = AtomicInteger(0)
+    private val textureRequestCount = AtomicInteger(0)
+    private val meshRequestCount = AtomicInteger(0)
+    private val viewerAssetRequestCount = AtomicInteger(0)
+    private val renderMaterialsRequestCount = AtomicInteger(0)
     private val udpPacketsReceived = AtomicInteger(0)
 
     val loginUrl: String
         get() = "http://$advertisedHost:${httpServer.localPort}/login"
 
+    val baseUrl: String
+        get() = "http://$advertisedHost:${httpServer.localPort}"
+
+    val viewerAssetHits: Int
+        get() = viewerAssetRequestCount.get()
+
+    val renderMaterialsHits: Int
+        get() = renderMaterialsRequestCount.get()
+
+    val textureHits: Int
+        get() = textureRequestCount.get()
+
+    val meshHits: Int
+        get() = meshRequestCount.get()
+
+    fun textureDimensionFor(id: UUID): Int? = textureSpecById[id]?.dimension
+
     fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
         "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCount.get()}, " +
+        "tex=${textureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
+        "viewerAsset=${viewerAssetRequestCount.get()}, renderMaterials=${renderMaterialsRequestCount.get()}, " +
         "udpRx=${udpPacketsReceived.get()})"
 
     val activeRegion: WorkloadRegion
@@ -231,18 +339,36 @@ internal class BenchmarkWorkloadServer(
                     contentLength = header.substring(colon + 1).trim().toIntOrNull() ?: 0
                 }
             }
-            if (contentLength > 0) {
-                val discard = ByteArray(contentLength.coerceAtMost(65_536))
-                var remaining = contentLength
-                while (remaining > 0) {
-                    val read = input.read(discard, 0, remaining.coerceAtMost(discard.size))
-                    if (read <= 0) break
-                    remaining -= read
-                }
-            }
-
             val path = fullTarget.substringBefore('?')
             val query = fullTarget.substringAfter('?', "")
+            val requestBody = if (contentLength > 0) {
+                if (path == "/materials") {
+                    val captured = ByteArrayOutputStream(contentLength.coerceAtMost(MAX_CAPTURED_REQUEST_BYTES))
+                    val chunk = ByteArray(contentLength.coerceAtMost(8_192))
+                    var remaining = contentLength
+                    while (remaining > 0) {
+                        val read = input.read(chunk, 0, remaining.coerceAtMost(chunk.size))
+                        if (read <= 0) break
+                        if (captured.size() < MAX_CAPTURED_REQUEST_BYTES) {
+                            val keep = minOf(read, MAX_CAPTURED_REQUEST_BYTES - captured.size())
+                            captured.write(chunk, 0, keep)
+                        }
+                        remaining -= read
+                    }
+                    captured.toByteArray()
+                } else {
+                    val discard = ByteArray(contentLength.coerceAtMost(65_536))
+                    var remaining = contentLength
+                    while (remaining > 0) {
+                        val read = input.read(discard, 0, remaining.coerceAtMost(discard.size))
+                        if (read <= 0) break
+                        remaining -= read
+                    }
+                    ByteArray(0)
+                }
+            } else {
+                ByteArray(0)
+            }
             when (path) {
                 "/login" -> {
                     val _ = loginRequestCount.incrementAndGet()
@@ -258,6 +384,8 @@ internal class BenchmarkWorkloadServer(
                         "EventQueueGet" to "$base/eq$eqSuffix",
                         "GetTexture" to "$base/tex",
                         "GetMesh2" to "$base/mesh",
+                        "ViewerAsset" to "$base/asset",
+                        "RenderMaterials" to "$base/materials",
                         "ExtEnvironment" to "$base/env",
                     )
                     writeHttpResponse(s, 200, "application/llsd+xml", Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
@@ -306,11 +434,12 @@ internal class BenchmarkWorkloadServer(
                 "/tex" -> {
                     val idStr = query.substringAfter("texture_id=", "").substringBefore('&')
                     val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
-                    val seed = uuid?.let { textureSeedById[it] }
-                    if (uuid == null || seed == null) {
+                    val texSpec = uuid?.let { textureSpecById[it] }
+                    if (uuid == null || texSpec == null) {
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     } else {
-                        val payload = encodedTextureCache.computeIfAbsent(uuid) { encodeSyntheticJ2k(seed) }
+                        val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
+                        val _ = textureRequestCount.incrementAndGet()
                         writeHttpResponse(s, 200, "image/x-j2c", payload)
                     }
                 }
@@ -319,10 +448,29 @@ internal class BenchmarkWorkloadServer(
                     val idStr = query.substringAfter("mesh_id=", "").substringBefore('&')
                     val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
                     if (uuid != null && uuid in meshIds) {
-                        writeHttpResponse(s, 200, "application/vnd.ll.mesh", pyramidMeshPayload)
+                        val _ = meshRequestCount.incrementAndGet()
+                        writeHttpResponse(s, 200, "application/vnd.ll.mesh", riggedMultiLodMeshPayload)
                     } else {
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     }
+                }
+
+                "/asset" -> {
+                    val idStr = query.substringAfter("material_id=", "").substringBefore('&')
+                    val uuid = runCatching { UUID.fromString(idStr) }.getOrNull()
+                    val payload = uuid?.let { pbrMaterialPayloads[it] }
+                    if (payload != null) {
+                        val _ = viewerAssetRequestCount.incrementAndGet()
+                        writeHttpResponse(s, 200, "application/llsd+binary", payload)
+                    } else {
+                        writeHttpResponse(s, 404, "text/plain", ByteArray(0))
+                    }
+                }
+
+                "/materials" -> {
+                    val responseBody = buildRenderMaterialsResponse(requestBody)
+                    val _ = renderMaterialsRequestCount.incrementAndGet()
+                    writeHttpResponse(s, 200, "application/llsd+xml", responseBody)
                 }
 
                 else -> writeHttpResponse(s, 404, "text/plain", ByteArray(0))
@@ -563,10 +711,16 @@ internal class BenchmarkWorkloadServer(
             val x = 125f + col * 3.2f
             val y = 124f + row * 3.2f
             val z = 25f + (idx % 3) * 1.1f
-            val pbrMaterialId = if (spec.usePbrMaterials) {
+            val useLegacyOnThisPrim = spec.usePbrMaterials && (idx % 4 == 3)
+            val pbrMaterialId = if (spec.usePbrMaterials && !useLegacyOnThisPrim) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
             } else {
                 null
+            }
+            val legacyMaterialId = if (useLegacyOnThisPrim) {
+                region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
+            } else {
+                FaceAppearance.NULL_ID
             }
             send(
                 Outgoing(
@@ -577,7 +731,7 @@ internal class BenchmarkWorkloadServer(
                         pcode = PCode.PRIM,
                         position = Vec3(x, y, z),
                         scale = Vec3(2.0f, 2.0f, 2.0f + (idx % 3) * 0.5f),
-                        textureEntry = encodeSingleTextureEntry(texId),
+                        textureEntry = encodeSingleTextureEntry(texId, legacyMaterialId),
                         meshAssetId = null,
                         pbrMaterialId = pbrMaterialId,
                     ),
@@ -598,6 +752,11 @@ internal class BenchmarkWorkloadServer(
             } else {
                 null
             }
+            val legacyMaterialId = if (!spec.usePbrMaterials) {
+                region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
+            } else {
+                FaceAppearance.NULL_ID
+            }
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
@@ -607,7 +766,7 @@ internal class BenchmarkWorkloadServer(
                         pcode = PCode.PRIM,
                         position = Vec3(x, y, 26f),
                         scale = Vec3(2.8f, 2.8f, 2.8f),
-                        textureEntry = encodeSingleTextureEntry(texId),
+                        textureEntry = encodeSingleTextureEntry(texId, legacyMaterialId),
                         meshAssetId = region.meshAssetId,
                         pbrMaterialId = pbrMaterialId,
                     ),
@@ -623,18 +782,44 @@ internal class BenchmarkWorkloadServer(
             val angle = ((idx % 8).toDouble() / 8.0) * (2.0 * Math.PI)
             val x = 128f + (cos(angle) * (4.0 * ring)).toFloat()
             val y = 128f + (sin(angle) * (4.0 * ring)).toFloat()
+            val avatarLocalId = 5000L + region.index * 100L + idx
+            val avatarTexId = region.primTextureIds[idx % region.primTextureIds.size]
+            val avatarLegacyMatId = region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
+            val avatarPbrMatId = region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
+            val avatarTextureEntry = encodeSingleTextureEntry(avatarTexId, avatarLegacyMatId)
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
                     encodeFullObjectUpdate(
-                        localId = 5000L + region.index * 100L + idx,
+                        localId = avatarLocalId,
                         fullId = regionUuid(0x12340002L, region.index, idx + 1),
                         pcode = PCode.AVATAR,
                         position = Vec3(x, y, 26f),
                         scale = Vec3(0.45f, 0.6f, 1.85f),
-                        textureEntry = ByteArray(0),
-                        meshAssetId = null,
-                        pbrMaterialId = null,
+                        textureEntry = avatarTextureEntry,
+                        meshAssetId = region.meshAssetId,
+                        pbrMaterialId = avatarPbrMatId,
+                    ),
+                    false,
+                ),
+                target,
+            )
+            // Attach a textured rigged mesh garment/body to each avatar so AvatarRenderer and
+            // MeshSkinner exercise rigged mesh skinning and texture binding in CROWDED_AVATARS.
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = 6000L + region.index * 100L + idx,
+                        fullId = regionUuid(0x12340003L, region.index, idx + 1),
+                        pcode = PCode.PRIM,
+                        position = Vec3(0f, 0f, 0f),
+                        scale = Vec3(0.55f, 0.55f, 1.65f),
+                        textureEntry = avatarTextureEntry,
+                        meshAssetId = region.meshAssetId,
+                        pbrMaterialId = avatarPbrMatId,
+                        state = ATTACHMENT_POINT_CHEST,
+                        parentId = avatarLocalId,
                     ),
                     false,
                 ),
@@ -661,26 +846,38 @@ internal class BenchmarkWorkloadServer(
         )
     }
 
-    private fun encodeSyntheticJ2k(seed: Int): ByteArray {
-        val w = textureDimension
-        val h = textureDimension
-        val pixels = ByteArray(w * h * 4) { index ->
-            val px = index / 4
-            val x = px % w
-            val y = px / w
-            when (index % 4) {
-                0 -> (((x * 4 + seed * 37) xor (y * 3)) and 0xFF).toByte()
-                1 -> (((y * 4 + seed * 53) xor (x * 5)) and 0xFF).toByte()
-                2 -> ((((x + y) * 3 + seed * 71)) and 0xFF).toByte()
-                else -> 0xFF.toByte()
+    private fun buildRenderMaterialsResponse(requestBody: ByteArray): ByteArray {
+        val requestedIds = parseRequestedLegacyMaterialIds(requestBody)
+        val idsToServe = if (requestedIds.isNotEmpty()) {
+            requestedIds.filter { it in legacyMaterialMaps }
+        } else {
+            legacyMaterialMaps.keys.toList()
+        }
+        val entries = idsToServe.mapNotNull { id ->
+            val mat = legacyMaterialMaps[id] ?: return@mapNotNull null
+            mapOf(
+                "ID" to LegacyMaterialCodec.uuidToBytes(id),
+                "Material" to mat,
+            )
+        }
+        val zipped = zlibCompress(LlsdBinary.encode(entries))
+        return Llsd.toXml(mapOf("Zipped" to zipped)).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun parseRequestedLegacyMaterialIds(requestBody: ByteArray): List<UUID> {
+        if (requestBody.isEmpty()) return emptyList()
+        val parsed = runCatching { Llsd.parseXml(requestBody) }.getOrNull() as? Map<*, *> ?: return emptyList()
+        val zipped = parsed["Zipped"] as? ByteArray ?: return emptyList()
+        val inflated = runCatching { zlibDecompress(zipped) }.getOrNull() ?: return emptyList()
+        val idList = runCatching { LlsdBinary.parse(inflated).value }.getOrNull() as? List<*> ?: return emptyList()
+        return idList.mapNotNull { raw ->
+            when (raw) {
+                is ByteArray -> LegacyMaterialCodec.bytesToUuid(raw)
+                is UUID -> raw
+                is String -> runCatching { UUID.fromString(raw) }.getOrNull()
+                else -> null
             }
         }
-        return J2kEncoder.encodeCodestream(
-            pixels = pixels,
-            width = w,
-            height = h,
-            components = 4,
-        )
     }
 
     override fun close() {
@@ -691,14 +888,61 @@ internal class BenchmarkWorkloadServer(
     }
 
     companion object {
+        internal const val DEFAULT_TEXTURE_DIMENSION: Int = 256
+        internal const val HIGH_RES_TEXTURE_DIMENSION: Int = 512
+        private const val MAX_CAPTURED_REQUEST_BYTES: Int = 256 * 1024
+        private const val ATTACHMENT_POINT_CHEST: Int = 1
+        private val RIGGED_JOINT_NAMES: List<String> = listOf("mPelvis", "mTorso", "mChest", "mHead")
+        private val IDENTITY_MATRIX_16: List<Double> = listOf(
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        )
+
+        private val globalTextureCache = ConcurrentHashMap<Long, ByteArray>()
+        internal val SHARED_RIGGED_MULTI_LOD_MESH: ByteArray = buildMultiLodRiggedLlMesh()
+
+        private fun getOrEncodeSyntheticJ2k(seed: Int, dimension: Int): ByteArray {
+            val cacheKey = (dimension.toLong() shl 32) or (seed.toLong() and 0xFFFFFFFFL)
+            return globalTextureCache.computeIfAbsent(cacheKey) {
+                encodeSyntheticJ2k(seed = seed, dimension = dimension)
+            }
+        }
+
+        private fun encodeSyntheticJ2k(seed: Int, dimension: Int): ByteArray {
+            val w = dimension
+            val h = dimension
+            val pixels = ByteArray(w * h * 4) { index ->
+                val px = index / 4
+                val x = px % w
+                val y = px / w
+                when (index % 4) {
+                    0 -> (((x * 4 + seed * 37) xor (y * 3)) and 0xFF).toByte()
+                    1 -> (((y * 4 + seed * 53) xor (x * 5)) and 0xFF).toByte()
+                    2 -> ((((x + y) * 3 + seed * 71)) and 0xFF).toByte()
+                    else -> 0xFF.toByte()
+                }
+            }
+            return J2kEncoder.encodeCodestream(
+                pixels = pixels,
+                width = w,
+                height = h,
+                components = 4,
+            )
+        }
+
         private fun regionUuid(prefix: Long, regionIndex: Int, slot: Int): UUID {
             val hi = ((prefix and 0xFFFFFFFFL) shl 32) or ((regionIndex.toLong() and 0xFFFFL) shl 16) or 0x4000L
             val lo = (0x8000L shl 48) or (slot.toLong() and 0xFFFFFFFFFFFFL)
             return UUID(hi, lo)
         }
 
-        private fun encodeSingleTextureEntry(textureId: UUID): ByteArray {
-            val out = ByteArrayOutputStream(64)
+        internal fun encodeSingleTextureEntry(
+            textureId: UUID,
+            legacyMaterialId: UUID = FaceAppearance.NULL_ID,
+        ): ByteArray {
+            val out = ByteArrayOutputStream(80)
             fun section(defaultBytes: ByteArray) {
                 out.write(defaultBytes)
                 out.write(0)
@@ -715,10 +959,13 @@ internal class BenchmarkWorkloadServer(
             section(byteArrayOf(0))
             section(byteArrayOf(0))
             section(byteArrayOf(0))
+            if (legacyMaterialId != FaceAppearance.NULL_ID) {
+                section(WireWriter().uuid(legacyMaterialId).toByteArray())
+            }
             return out.toByteArray()
         }
 
-        private fun encodeFullObjectUpdate(
+        internal fun encodeFullObjectUpdate(
             localId: Long,
             fullId: UUID,
             pcode: Int,
@@ -727,6 +974,8 @@ internal class BenchmarkWorkloadServer(
             textureEntry: ByteArray,
             meshAssetId: UUID?,
             pbrMaterialId: UUID?,
+            state: Int = 0,
+            parentId: Long = 0L,
         ): ByteArray {
             val params = PrimParams()
             val motion = if (pcode == PCode.AVATAR) {
@@ -770,9 +1019,9 @@ internal class BenchmarkWorkloadServer(
                 (params.profileHollow / 0.00002f).roundToInt(),
             )
             val w = WireWriter().u64(0).u16(0).u8(1)
-            val _ = w.u32(localId).u8(0).uuid(fullId).u32(0).u8(pcode).u8(0).u8(ClickAction.TOUCH)
+            val _ = w.u32(localId).u8(state).uuid(fullId).u32(0).u8(pcode).u8(0).u8(ClickAction.TOUCH)
                 .vec3(scale.x, scale.y, scale.z).bin1(motion)
-            val _ = w.u32(0L).u32(0L)
+            val _ = w.u32(parentId).u32(0L)
             val _ = w.u8(params.pathCurve).u8(params.profileCurve).u16(q[0]).u16(q[1]).u8(q[2]).u8(q[3])
             for (i in 4..12) {
                 val _ = w.u8(q[i] and 0xFF)
@@ -786,54 +1035,171 @@ internal class BenchmarkWorkloadServer(
             return w.toByteArray()
         }
 
-        private fun buildPyramidLlMesh(): ByteArray {
-            val corners = listOf(-0.5f to -0.5f, 0.5f to -0.5f, 0.5f to 0.5f, -0.5f to 0.5f)
-            val verts = ArrayList<Triple<Float, Float, Float>>()
-            val tris = ArrayList<Int>()
-            for (i in 0 until 4) {
-                val a = corners[i]
-                val b = corners[(i + 1) % 4]
-                val base = verts.size
-                verts += Triple(a.first, a.second, -0.5f)
-                verts += Triple(b.first, b.second, -0.5f)
-                verts += Triple(0f, 0f, 0.5f)
-                tris += listOf(base, base + 1, base + 2)
-            }
-            val base = verts.size
-            for (c in corners) verts += Triple(c.first, c.second, -0.5f)
-            tris += listOf(base, base + 2, base + 1, base, base + 3, base + 2)
-            fun q(v: Float) = ((v + 0.5f) * 65535f).roundToInt().coerceIn(0, 65535)
-            val pos = ArrayList<Int>(verts.size * 3)
-            for ((x, y, z) in verts) {
-                pos += q(x)
-                pos += q(y)
-                pos += q(z)
-            }
-            val sub = BinaryLlsdBuilder()
-                .arr(1).map(3)
-                .key("Position").bin(u16LeBytes(pos))
-                .key("TriangleList").bin(u16LeBytes(tris))
-                .key("PositionDomain").map(2)
-                .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
-                .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
-                .endMap().endMap().endArr().bytes()
+        private fun zlibCompress(input: ByteArray): ByteArray {
             val deflater = Deflater()
-            deflater.setInput(sub)
-            deflater.finish()
-            val comp = ByteArrayOutputStream()
-            val buf = ByteArray(1024)
-            while (!deflater.finished()) {
-                comp.write(buf, 0, deflater.deflate(buf))
+            return try {
+                deflater.setInput(input)
+                deflater.finish()
+                val out = ByteArrayOutputStream(maxOf(64, input.size))
+                val buf = ByteArray(1024)
+                while (!deflater.finished()) {
+                    val n = deflater.deflate(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            } finally {
+                deflater.end()
             }
-            deflater.end()
-            val block = comp.toByteArray()
-            val header = BinaryLlsdBuilder()
-                .map(1)
-                .key("high_lod").map(2)
-                .key("offset").int(0)
-                .key("size").int(block.size)
-                .endMap().endMap().bytes()
-            return header + block
+        }
+
+        private fun zlibDecompress(input: ByteArray): ByteArray {
+            val inflater = Inflater()
+            return try {
+                inflater.setInput(input)
+                val out = ByteArrayOutputStream(maxOf(64, input.size * 2))
+                val buf = ByteArray(2048)
+                while (!inflater.finished()) {
+                    val n = inflater.inflate(buf)
+                    if (n > 0) {
+                        out.write(buf, 0, n)
+                    } else if (inflater.needsInput() || inflater.needsDictionary()) {
+                        break
+                    }
+                }
+                out.toByteArray()
+            } finally {
+                inflater.end()
+            }
+        }
+
+        /**
+         * Builds a deterministic multi-LOD rigged LLMesh containing `high_lod`, `medium_lod`,
+         * `low_lod`, `lowest_lod`, and `skin` blocks. Every LOD includes quantized `Position`,
+         * `Normal`, `TexCoord0`, `TriangleList`, and per-vertex `Weights` referencing canonical
+         * Second Life skeleton bones (`mPelvis`, `mTorso`, `mChest`, `mHead`).
+         */
+        internal fun buildMultiLodRiggedLlMesh(): ByteArray {
+            val lodSpecs = listOf(
+                Triple("high_lod", 16, 12),
+                Triple("medium_lod", 12, 8),
+                Triple("low_lod", 8, 6),
+                Triple("lowest_lod", 6, 4),
+            )
+            val blocks = LinkedHashMap<String, ByteArray>(lodSpecs.size + 1)
+            for ((lodName, lonSegments, latSegments) in lodSpecs) {
+                blocks[lodName] = zlibCompress(buildRiggedSphereLodBlock(lonSegments, latSegments))
+            }
+            val skinMap = mapOf(
+                "joint_names" to RIGGED_JOINT_NAMES,
+                "bind_shape_matrix" to IDENTITY_MATRIX_16,
+                "inverse_bind_matrix" to List(RIGGED_JOINT_NAMES.size) { IDENTITY_MATRIX_16 },
+            )
+            blocks["skin"] = zlibCompress(LlsdBinary.encode(skinMap))
+
+            val headerMap = LinkedHashMap<String, Map<String, Int>>(blocks.size)
+            val body = ByteArrayOutputStream()
+            var offset = 0
+            for ((name, block) in blocks) {
+                headerMap[name] = mapOf("offset" to offset, "size" to block.size)
+                body.write(block)
+                offset += block.size
+            }
+            return LlsdBinary.encode(headerMap) + body.toByteArray()
+        }
+
+        private fun buildRiggedSphereLodBlock(lonSegments: Int, latSegments: Int): ByteArray {
+            val rows = latSegments + 1
+            val cols = lonSegments + 1
+            val vertexCount = rows * cols
+            val positions = ArrayList<Int>(vertexCount * 3)
+            val normals = ArrayList<Int>(vertexCount * 3)
+            val uvs = ArrayList<Int>(vertexCount * 2)
+            val weightsOut = ByteArrayOutputStream(vertexCount * 7)
+
+            fun qPos(v: Float): Int = ((v + 0.5f) * 65535f).roundToInt().coerceIn(0, 65535)
+            fun qNorm(v: Float): Int = (((v + 1f) * 0.5f) * 65535f).roundToInt().coerceIn(0, 65535)
+            fun qUv(v: Float): Int = (v * 65535f).roundToInt().coerceIn(0, 65535)
+
+            for (lat in 0..latSegments) {
+                val v = lat.toFloat() / latSegments.toFloat()
+                val phi = v * PI
+                val sinPhi = sin(phi).toFloat()
+                val cosPhi = cos(phi).toFloat()
+                // Blend smoothly across the 4 vertical skeleton bones from pelvis (z=-0.5) to head (z=+0.5).
+                val zNorm = (0.5f * cosPhi + 0.5f).coerceIn(0f, 1f)
+                val scaledBone = zNorm * (RIGGED_JOINT_NAMES.size - 1)
+                val boneA = scaledBone.toInt().coerceIn(0, RIGGED_JOINT_NAMES.size - 1)
+                val boneB = (boneA + 1).coerceAtMost(RIGGED_JOINT_NAMES.size - 1)
+                val fracB = (scaledBone - boneA).coerceIn(0f, 1f)
+                val wA = ((1f - fracB) * 65535f).roundToInt().coerceIn(1, 65535)
+                val wB = (65535 - wA).coerceIn(0, 65535)
+
+                for (lon in 0..lonSegments) {
+                    val u = lon.toFloat() / lonSegments.toFloat()
+                    val theta = u * (2.0 * PI)
+                    val nx = sinPhi * cos(theta).toFloat()
+                    val ny = sinPhi * sin(theta).toFloat()
+                    val nz = cosPhi
+                    val px = nx * 0.48f
+                    val py = ny * 0.48f
+                    val pz = nz * 0.48f
+
+                    val _ = positions.add(qPos(px))
+                    val _ = positions.add(qPos(py))
+                    val _ = positions.add(qPos(pz))
+
+                    val _ = normals.add(qNorm(nx))
+                    val _ = normals.add(qNorm(ny))
+                    val _ = normals.add(qNorm(nz))
+
+                    val _ = uvs.add(qUv(u))
+                    val _ = uvs.add(qUv(v))
+
+                    weightsOut.write(boneA and 0xFF)
+                    weightsOut.write(wA and 0xFF)
+                    weightsOut.write((wA ushr 8) and 0xFF)
+                    if (boneB != boneA && wB > 0) {
+                        weightsOut.write(boneB and 0xFF)
+                        weightsOut.write(wB and 0xFF)
+                        weightsOut.write((wB ushr 8) and 0xFF)
+                    }
+                    weightsOut.write(0xFF)
+                }
+            }
+
+            val tris = ArrayList<Int>(latSegments * lonSegments * 6)
+            for (lat in 0 until latSegments) {
+                for (lon in 0 until lonSegments) {
+                    val a = lat * cols + lon
+                    val b = a + 1
+                    val c = (lat + 1) * cols + lon
+                    val d = c + 1
+                    val _ = tris.add(a)
+                    val _ = tris.add(c)
+                    val _ = tris.add(b)
+                    val _ = tris.add(b)
+                    val _ = tris.add(c)
+                    val _ = tris.add(d)
+                }
+            }
+
+            val submesh = mapOf(
+                "Position" to u16LeBytes(positions),
+                "Normal" to u16LeBytes(normals),
+                "TexCoord0" to u16LeBytes(uvs),
+                "TriangleList" to u16LeBytes(tris),
+                "Weights" to weightsOut.toByteArray(),
+                "PositionDomain" to mapOf(
+                    "Min" to listOf(-0.5, -0.5, -0.5),
+                    "Max" to listOf(0.5, 0.5, 0.5),
+                ),
+                "TexCoord0Domain" to mapOf(
+                    "Min" to listOf(0.0, 0.0),
+                    "Max" to listOf(1.0, 1.0),
+                ),
+            )
+            return LlsdBinary.encode(listOf(submesh))
         }
 
         private fun u16LeBytes(values: List<Int>): ByteArray {
@@ -843,54 +1209,6 @@ internal class BenchmarkWorkloadServer(
                 out[idx * 2 + 1] = ((v ushr 8) and 0xFF).toByte()
             }
             return out
-        }
-
-        private class BinaryLlsdBuilder {
-            private val out = ByteArrayOutputStream()
-            private fun be32(v: Int) {
-                out.write(byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte()))
-            }
-
-            fun map(n: Int) = apply {
-                out.write('{'.code)
-                be32(n)
-            }
-
-            fun endMap() = apply { out.write('}'.code) }
-
-            fun arr(n: Int) = apply {
-                out.write('['.code)
-                be32(n)
-            }
-
-            fun endArr() = apply { out.write(']'.code) }
-
-            fun key(k: String) = apply {
-                val b = k.toByteArray(Charsets.UTF_8)
-                out.write('k'.code)
-                be32(b.size)
-                out.write(b)
-            }
-
-            fun int(v: Int) = apply {
-                out.write('i'.code)
-                be32(v)
-            }
-
-            fun real(v: Double) = apply {
-                out.write('r'.code)
-                val bits = java.lang.Double.doubleToRawLongBits(v)
-                be32((bits ushr 32).toInt())
-                be32(bits.toInt())
-            }
-
-            fun bin(b: ByteArray) = apply {
-                out.write('b'.code)
-                be32(b.size)
-                out.write(b)
-            }
-
-            fun bytes(): ByteArray = out.toByteArray()
         }
     }
 }

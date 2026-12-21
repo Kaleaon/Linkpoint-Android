@@ -824,6 +824,10 @@
     <string name="inventory_action_share_disabled_no_transfer">لا يمكن نقله - لا يمكن تقاسمه</string>
     <string name="inventory_action_share_disabled_trash">ابتعدوا عن تراش قبل أن نتشارك</string>
     <string name="inventory_action_share_subtitle">إرسال إلى صديق أو مقيم قريب</string>
+    <string name="inventory_asset_type_folder_link">رابط مجلد</string>
+    <string name="inventory_asset_type_item_with_code">عنصر (%1$d)</string>
+    <string name="inventory_asset_type_link">رابط</string>
+    <string name="inventory_asset_type_link_suffix">%1$s رابط</string>
     <string name="inventory_attach_failed">تعذر إرفاق %1$s. يرجى المحاولة مرة أخرى.</string>
     <string name="inventory_bulk_delete">حذف</string>
     <plurals name="inventory_bulk_delete_body">

@@ -43,6 +43,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -122,11 +123,7 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         "—"
     }
-    val sourceBadge = if (stats.frameMetricsActive) {
-        stringResource(R.string.world_world_performance_source_frame_metrics)
-    } else {
-        stringResource(R.string.world_world_performance_source_fallback)
-    }
+    val sourceBadge = stringResource(R.string.world_world_performance_source_render_loop)
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
         stats.avatarSkinPhaseMs > 0f ||
@@ -205,7 +202,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             Text(
                 text = stringResource(
@@ -324,7 +321,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 color = cs.onSurfaceVariant,
             )
 
-            ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             PerfOverlaySectionToggle(
                 title = stringResource(R.string.world_perf_overlay_section_asset_pipeline),
@@ -339,7 +336,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 )
             }
 
-            ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             PerfOverlaySectionToggle(
                 title = stringResource(R.string.world_perf_overlay_section_network_sim),

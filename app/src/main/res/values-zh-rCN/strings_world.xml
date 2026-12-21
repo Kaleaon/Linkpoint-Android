@@ -614,6 +614,12 @@
     <string name="world_a11y_target_label">%1$s，%2$s，%3$s</string>
     <string name="world_action_accordion_collapsed">已折叠</string>
     <string name="world_action_accordion_expanded">已展开</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="other">ARC %1$d · %2$d 个附件</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="other">ARC %1$d · %2$d 个附件 (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_build_chip">建造</string>
@@ -626,6 +632,9 @@
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_render_override_always_render">始终渲染</string>
+    <string name="world_action_render_override_auto">自动</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">已屏蔽该居民</string>
     <string name="world_action_resident_unblocked">已取消屏蔽该居民</string>
     <string name="world_action_scan_sign">扫描标牌</string>
@@ -2095,10 +2104,26 @@
     <string name="world_map_set_home">设定主机</string>
     <string name="world_map_sim_clear_beacon">清除信标</string>
     <string name="world_map_sim_copy_slurl">复制 SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">允许地标</string>
+    <string name="world_map_sim_flag_allow_set_home">允许设置家园</string>
+    <string name="world_map_sim_flag_damage">伤害</string>
+    <string name="world_map_sim_flag_direct_tp">直接传送</string>
+    <string name="world_map_sim_flag_fixed_sun">固定太阳</string>
+    <string name="world_map_sim_flag_no_collisions">无碰撞</string>
+    <string name="world_map_sim_flag_no_fly">禁止飞行</string>
+    <string name="world_map_sim_flag_no_physics">无物理</string>
+    <string name="world_map_sim_flag_no_push">禁止推挤</string>
+    <string name="world_map_sim_flag_no_scripts">禁止脚本</string>
+    <string name="world_map_sim_flag_sandbox">沙盒</string>
+    <string name="world_map_sim_flag_voice">语音</string>
     <string name="world_map_sim_flags_heading">区域标记</string>
     <string name="world_map_sim_grid_coords">网格 %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">此区域未报告任何传送枢纽、信息中心、活动或列表。</string>
     <string name="world_map_sim_items_heading">地图项目</string>
+    <string name="world_map_sim_rating_adult">成人</string>
+    <string name="world_map_sim_rating_general">一般</string>
+    <string name="world_map_sim_rating_moderate">中等</string>
+    <string name="world_map_sim_rating_unknown">未知</string>
     <string name="world_map_sim_refresh_info">刷新</string>
     <string name="world_map_sim_set_beacon">设置信标</string>
     <string name="world_map_sim_status_offline">离线</string>
@@ -2192,6 +2217,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">内容物（加载中…）</string>
     <string name="world_object_buy_contents_unavailable">内容物（不可用）</string>
+    <string name="world_object_buy_delivery_contents_default">直接送达“已购内容”文件夹</string>
+    <string name="world_object_buy_delivery_contents_named">直接送达“%1$s”文件夹</string>
+    <string name="world_object_buy_delivery_original">在世界内转让原始物体</string>
+    <string name="world_object_buy_delivery_received_items">直接送达已接收物品文件夹</string>
     <string name="world_object_buy_error_balance_timeout">无法验证 L$ 余额。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_contents_timeout">无法加载物体内容。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_missing_id">无法加载物体内容。缺少物体标识符。</string>
@@ -2252,6 +2281,20 @@
     <string name="world_outfit_lookbook_wear">穿戴</string>
     <string name="world_outfit_replace_chip">替换</string>
     <string name="world_outfits_refresh_cd">刷新装扮</string>
+    <string name="world_parcel_flag_allow_all_object_entry">允许物体进入</string>
+    <string name="world_parcel_flag_allow_damage">允许伤害（战斗）</string>
+    <string name="world_parcel_flag_allow_fly">允许飞行</string>
+    <string name="world_parcel_flag_allow_group_object_entry">允许群组物体进入</string>
+    <string name="world_parcel_flag_allow_group_scripts">允许群组脚本</string>
+    <string name="world_parcel_flag_allow_landmark">允许创建地标</string>
+    <string name="world_parcel_flag_allow_other_scripts">允许脚本（所有人）</string>
+    <string name="world_parcel_flag_allow_terraform">允许编辑地形</string>
+    <string name="world_parcel_flag_allow_voice_chat">启用地块语音</string>
+    <string name="world_parcel_flag_create_group_objects">允许群组建造</string>
+    <string name="world_parcel_flag_create_objects">允许任何人建造</string>
+    <string name="world_parcel_flag_restrict_pushobject">限制推挤</string>
+    <string name="world_parcel_flag_use_access_list">将访问限制为允许列表</string>
+    <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>
@@ -2630,6 +2673,12 @@
     <string name="world_screen_banner_unable_to_pay">无法向 %1$s 付款</string>
     <string name="world_screen_banner_unable_to_sit_on">无法坐于 %1$s</string>
     <string name="world_screen_banner_unable_to_touch">无法触碰 %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">%1$s 上没有可用媒体</string>
+    <string name="world_screen_parcel_media_none_available">没有可用的地块媒体</string>
+    <string name="world_screen_parcel_media_opening">正在打开地块媒体</string>
+    <string name="world_screen_parcel_media_playing">正在播放地块媒体</string>
+    <string name="world_screen_parcel_media_stopped">已停止地块媒体</string>
+    <string name="world_screen_parcel_media_unable_open">无法打开地块媒体</string>
     <string name="world_script_debug_action_clear_all_cd">清除所有脚本调试日志</string>
     <string name="world_script_debug_action_clear_tab">清除标签页</string>
     <string name="world_script_debug_action_copy">复制</string>
@@ -2802,6 +2851,14 @@
     <string name="world_sound_state_stopped">停止( E)</string>
     <string name="world_sound_stereo_test">立体声 左→右 测试</string>
     <string name="world_sound_stop_media">停止媒体</string>
+    <string name="world_sound_stream_access_denied_http">流访问被拒绝 (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">已阻止非公开流 URL</string>
+    <string name="world_sound_stream_blocked_policy">流被网络安全策略阻止</string>
+    <string name="world_sound_stream_error_detail">流错误：%1$s</string>
+    <string name="world_sound_stream_no_playable_url">未找到可播放的流 URL</string>
+    <string name="world_sound_stream_offline_http">流离线 (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">正在重新连接 (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">正在解析流…</string>
     <string name="world_sound_stream_status">流状态: %1$s</string>
     <string name="world_sound_stream_status_connecting">正在连接…</string>
     <string name="world_sound_stream_status_could_not_play">无法播放</string>
@@ -2809,6 +2866,8 @@
     <string name="world_sound_stream_status_off_muted">关闭 / 静音</string>
     <string name="world_sound_stream_status_paused">已暂停</string>
     <string name="world_sound_stream_status_playing">正在播放</string>
+    <string name="world_sound_stream_unavailable_http">流不可用 (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">不支持的流 URL（必须为 http:// 或 https://）</string>
     <string name="world_sound_streaming_media">流媒体:%1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
     <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>
@@ -3051,7 +3110,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">绘制: %1$s 调用 · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>
@@ -3059,8 +3118,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">阶段: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
-    <string name="world_world_performance_source_fallback">回退</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">渲染循环</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">请坐</string>
     <string name="world_world_tap_any_3d_object_or">将任何三维对象或附件相接以检查</string>

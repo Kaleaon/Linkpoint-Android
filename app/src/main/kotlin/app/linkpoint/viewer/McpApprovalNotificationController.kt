@@ -379,7 +379,7 @@ internal class McpApprovalNotificationController(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val doNotDisturb: StateFlow<Boolean> = MutableStateFlow(false),
     private val notifyMcpApprovals: StateFlow<Boolean> = MutableStateFlow(true),
-    private val channelRegistrationContextProvider: () -> CoroutineContext = { EmptyCoroutineContext },
+    private val channelRegistrationContextProvider: () -> CoroutineContext? = { EmptyCoroutineContext },
 ) {
     private data class NotificationGateState(
         val pending: List<McpPendingApproval>,
@@ -396,7 +396,16 @@ internal class McpApprovalNotificationController(
 
     fun start() {
         if (observerJob != null) return
-        val _ = scope.launch(channelRegistrationContextProvider()) {
+        // Defense in depth for the 2.0.594 cold-start NPE (#2456/#2458): the
+        // provider reads a ViewerHost field, and a field declared after the
+        // init block that calls start() reads as null despite its non-null
+        // type, which crashed scope.launch in CoroutineContext.fold and left
+        // approval heads-ups dead for the session. The declaration order is
+        // fixed in ViewerHost; here a null or throwing provider must still
+        // never prevent the observer below from starting.
+        val registrationContext = runCatching { channelRegistrationContextProvider() }
+            .getOrNull() ?: EmptyCoroutineContext
+        val _ = scope.launch(registrationContext) {
             poster.ensureChannelRegistered()
         }
         observerJob = scope.launch {

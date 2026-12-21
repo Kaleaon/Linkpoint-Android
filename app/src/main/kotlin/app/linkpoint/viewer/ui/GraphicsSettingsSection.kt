@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,7 +53,9 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -500,12 +502,23 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
             }
+            val hzDisplayLabel = stringResource(
+                R.string.settings_graphics_power_hz_display,
+                displayTelemetry.refreshRateHz.roundToInt(),
+            )
+            val chargingLabel = stringResource(R.string.settings_graphics_power_charging)
+            val batteryPercentLabel = stringResource(
+                R.string.settings_graphics_power_battery_percent,
+                displayTelemetry.powerState.batteryPercent,
+            )
+            val osPowerSaverLabel = stringResource(R.string.settings_graphics_power_os_saver)
+            val thermalLimitLabel = stringResource(R.string.settings_graphics_power_thermal_limit)
             val powerLabel = buildString {
-                append("${displayTelemetry.refreshRateHz.roundToInt()} Hz display")
+                append(hzDisplayLabel)
                 append(" · ")
-                append(if (displayTelemetry.powerState.isCharging) "Charging" else "${displayTelemetry.powerState.batteryPercent}% battery")
-                if (displayTelemetry.powerState.osPowerSaveMode) append(" · OS Power Saver")
-                if (displayTelemetry.powerState.thermalThrottling) append(" · Thermal limit")
+                append(if (displayTelemetry.powerState.isCharging) chargingLabel else batteryPercentLabel)
+                if (displayTelemetry.powerState.osPowerSaveMode) append(" · ").append(osPowerSaverLabel)
+                if (displayTelemetry.powerState.thermalThrottling) append(" · ").append(thermalLimitLabel)
             }
             val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
                 AndroidGameMode.STANDARD -> R.string.settings_graphics_game_mode_standard
@@ -540,8 +553,24 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
             }
+            val vsyncBadgeKindLabel = stringResource(previewVSyncDecision.statusBadgeKind.labelRes)
+            val vsyncBadgeSuffixRes = previewVSyncDecision.statusBadgeSuffix.labelRes
+            val vsyncBadgeLabel = if (vsyncBadgeSuffixRes == null) {
+                stringResource(
+                    R.string.settings_graphics_vsync_badge,
+                    vsyncBadgeKindLabel,
+                    previewVSyncDecision.statusBadgeHz,
+                )
+            } else {
+                stringResource(
+                    R.string.settings_graphics_vsync_badge_suffixed,
+                    vsyncBadgeKindLabel,
+                    previewVSyncDecision.statusBadgeHz,
+                    stringResource(vsyncBadgeSuffixRes),
+                )
+            }
             Text(
-                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), previewVSyncDecision.statusBadge, powerLabel),
+                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), vsyncBadgeLabel, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
@@ -573,7 +602,7 @@ internal fun GraphicsSettingsPanel(
             )
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
         ThemedSectionTitle(stringResource(R.string.settings_graphics_section_quality_speed))
@@ -611,7 +640,7 @@ internal fun GraphicsSettingsPanel(
         }
 
         // ---- 2. Saved Custom Graphics Presets (SL / Firestorm parity) ----
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -690,7 +719,7 @@ internal fun GraphicsSettingsPanel(
         }
 
         // ---- 3. Categorized Custom Graphics Tuning Tabs ----
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.settings_graphics_section_custom))
 
         ThemedFlowActionRow(
@@ -790,7 +819,7 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_pbr_materials_toggle"),
                 )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_draw_distance_label),
                     summary = stringResource(R.string.settings_graphics_draw_distance_summary),
@@ -976,7 +1005,7 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_glow_toggle"),
                 )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1080,7 +1109,7 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_ssr_toggle"),
                 )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.settings_graphics_section_aurora_shaders))
                 val godRaysChecked = controlCap.effectiveGodRaysChecked(auroraSettings.godRaysEnabled)
                 val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
@@ -1205,18 +1234,26 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
+                val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
+                    stringResource(
+                        xrStatus.runtimeKind.labelRes,
+                        xrStatus.runtimePackage ?: xrStatus.runtimeName,
+                    )
+                } else {
+                    stringResource(xrStatus.runtimeKind.labelRes)
+                }
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_openxr_stereo),
                     summary = if (stereoPreview) {
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_active,
-                            xrStatus.runtimeName,
+                            xrRuntimeLabel,
                             LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
                         )
                     } else {
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_off,
-                            xrStatus.runtimeName,
+                            xrRuntimeLabel,
                         )
                     },
                     checked = stereoPreview,
