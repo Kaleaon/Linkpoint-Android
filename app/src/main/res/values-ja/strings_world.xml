@@ -405,6 +405,14 @@
     <string name="planet_viewport_content_description_named">3D惑星ビューポート: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">プライバシー保護の有効中はメッセージが非表示です</string>
     <string name="privacy_shield_redacted_chat_sender">非公開チャット</string>
+    <string name="quick_routine_status_blocked_tool">ブロック済み: クイックルーチンはワールド構築ツールまたは制限付きツール「%1$s」を実行できません。</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 完了（%2$d ステップ）</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">緊急キルスイッチにより停止しました</string>
+    <string name="quick_routine_status_stopped_by_user">ユーザーにより停止されました</string>
+    <string name="quick_routine_trigger_source_nfc">NFCタグ</string>
+    <string name="quick_routine_trigger_source_uri">URIリンク</string>
     <string name="quick_routines_cancelled_banner">%1$s を停止しました (%2$s)</string>
     <string name="quick_routines_dismiss_button">閉じる</string>
     <string name="quick_routines_failed_banner">%1$s がステップ %2$d (%3$s) で失敗しました: %4$s</string>
@@ -1807,6 +1815,22 @@
     <string name="world_grief_guard_action_restore">復元</string>
     <string name="world_grief_guard_action_turn_off">オフにする</string>
     <string name="world_grief_guard_action_undo">元に戻す</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">アタッチメント %1$s 件</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s（アタッチメント %2$s 件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">スプライト %1$s 個</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">スプライト %1$s 個（上限の %2$s%%）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">再生 %1$s 回/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
     <string name="world_grief_guard_incidents_header">検出されたインシデント (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">パーティクル停止・3D音声ミュート・周囲アバター簡易表示</string>

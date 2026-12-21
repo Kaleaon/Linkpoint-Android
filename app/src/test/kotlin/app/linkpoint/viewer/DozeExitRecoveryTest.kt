@@ -316,19 +316,21 @@ class DozeExitRecoveryTest {
     }
 
     @Test
-    fun dozeExitCoordinatorSkipsVoiceAndParcelAudioWhenDisconnectedOrOfflineAndCoalescesOverlappingExits(): Unit = runBlocking {
+    fun dozeExitCoordinatorSkipsWakeLockAndProbeWhenDisconnectedOrOfflineAndCoalescesOverlappingExits(): Unit = runBlocking {
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var wakeHeld = false
+        val wakeAcquireCalls = AtomicInteger(0)
         var wakeReleased = CompletableDeferred<Unit>()
         val fakeWakeLock = object : WakeLockHandle {
             override val isHeld: Boolean get() = wakeHeld
             override fun acquire(timeoutMs: Long) {
                 wakeHeld = true
+                val _ = wakeAcquireCalls.incrementAndGet()
             }
 
             override fun release() {
                 wakeHeld = false
-                wakeReleased.complete(Unit)
+                val _ = wakeReleased.complete(Unit)
             }
         }
         val locks = PowerAndWifiLockManager(
@@ -340,6 +342,7 @@ class DozeExitRecoveryTest {
         var connectionState = ConnectionState.DISCONNECTED
         var isOnline = true
         val events = CopyOnWriteArrayList<String>()
+        val breadcrumbs = CopyOnWriteArrayList<ConnectionState>()
         val wakeAutoReconnectCalls = AtomicInteger(0)
         var probeStarted = CompletableDeferred<Unit>()
         var probeGate = CompletableDeferred<Unit>()
@@ -347,7 +350,7 @@ class DozeExitRecoveryTest {
         val coordinator = DozeExitRecoveryCoordinator(
             scope = sc,
             connectionStateProvider = { connectionState },
-            wakeAutoReconnect = { wakeAutoReconnectCalls.incrementAndGet() },
+            wakeAutoReconnect = { val _ = wakeAutoReconnectCalls.incrementAndGet() },
             withWakeLock = { reason, timeoutMs, block ->
                 locks.withWakeLock(reason, timeoutMs) {
                     block()
@@ -355,9 +358,10 @@ class DozeExitRecoveryTest {
             },
             probeSession = {
                 events += "probe"
-                probeStarted.complete(Unit)
+                val _ = probeStarted.complete(Unit)
                 probeGate.await()
             },
+            onDozeExitBreadcrumb = { breadcrumbs += it },
             isOnlineProvider = { isOnline },
             onEvictHttpConnections = { events += "evict" },
             onVoiceHandover = { events += "voice" },
@@ -365,26 +369,38 @@ class DozeExitRecoveryTest {
         )
 
         try {
-            // 1. DISCONNECTED: wakes auto-reconnect, skips wake lock, HTTP eviction, probe, voice, and parcel audio.
+            // 1. DISCONNECTED: wakes auto-reconnect, records breadcrumb, skips wake lock, HTTP eviction, probe, voice, and parcel audio.
             coordinator.onDozeExited()
             assertEquals(1, wakeAutoReconnectCalls.get())
+            assertEquals(listOf(ConnectionState.DISCONNECTED), breadcrumbs)
+            assertEquals(0, wakeAcquireCalls.get())
             assertTrue(events.isEmpty())
             assertFalse(locks.isWakeLockHeld)
 
-            // 2. CONNECTED + offline: runs HTTP eviction and probe, but skips voice handover and parcel audio.
+            // 2. CONNECTED + offline: wakes auto-reconnect and records breadcrumb, but skips wake lock, HTTP eviction, probe, voice, and parcel audio.
             connectionState = ConnectionState.CONNECTED
             isOnline = false
-            probeGate.complete(Unit)
             coordinator.onDozeExited()
-            withTimeout(1_000L) { wakeReleased.await() }
-            withTimeout(1_000L) {
-                sc.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.join() }
-            }
-            assertEquals(listOf("evict", "probe"), events)
+            assertEquals(2, wakeAutoReconnectCalls.get())
+            assertEquals(listOf(ConnectionState.DISCONNECTED, ConnectionState.CONNECTED), breadcrumbs)
+            assertEquals(0, wakeAcquireCalls.get())
+            assertTrue(events.isEmpty())
             assertFalse(locks.isWakeLockHeld)
 
-            // 3. Overlapping Doze exit events while active are coalesced into a single recovery run.
-            events.clear()
+            // 2b. RECONNECTING + offline: also skips wake lock and probe so active offline waits are undisturbed.
+            connectionState = ConnectionState.RECONNECTING
+            coordinator.onDozeExited()
+            assertEquals(3, wakeAutoReconnectCalls.get())
+            assertEquals(
+                listOf(ConnectionState.DISCONNECTED, ConnectionState.CONNECTED, ConnectionState.RECONNECTING),
+                breadcrumbs,
+            )
+            assertEquals(0, wakeAcquireCalls.get())
+            assertTrue(events.isEmpty())
+            assertFalse(locks.isWakeLockHeld)
+
+            // 3. Overlapping online Doze exit events while active are coalesced into a single recovery run.
+            connectionState = ConnectionState.CONNECTED
             isOnline = true
             probeStarted = CompletableDeferred()
             probeGate = CompletableDeferred()
@@ -394,17 +410,87 @@ class DozeExitRecoveryTest {
             withTimeout(1_000L) { probeStarted.await() }
             // Second overlapping Doze exit wakes auto-reconnect but does not launch a concurrent probe/handover.
             coordinator.onDozeExited()
-            probeGate.complete(Unit)
+            val _ = probeGate.complete(Unit)
             withTimeout(1_000L) { wakeReleased.await() }
             withTimeout(1_000L) {
                 sc.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.join() }
             }
 
             assertEquals(listOf("evict", "probe", "voice", "parcel_audio"), events)
-            assertEquals(4, wakeAutoReconnectCalls.get())
+            assertEquals(1, wakeAcquireCalls.get())
+            assertEquals(5, wakeAutoReconnectCalls.get())
             assertFalse(locks.isWakeLockHeld)
         } finally {
             locks.releaseAll()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun offlineDozeExitDefersToNetworkHandoverCoordinatorWhenValidationCompletes(): Unit = runBlocking {
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val monitor = BasicNetworkMonitor(initialOnline = false)
+        val observer = AndroidConnectivityObserver(
+            connectivityAccess = null,
+            networkMonitor = monitor,
+            registrar = null,
+        )
+        val dozeWakeAcquires = AtomicInteger(0)
+        val wakeAutoReconnectCalls = AtomicInteger(0)
+        val handoverEvents = CopyOnWriteArrayList<String>()
+        val handoverComplete = CompletableDeferred<Unit>()
+
+        val dozeCoordinator = DozeExitRecoveryCoordinator(
+            scope = sc,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            wakeAutoReconnect = { val _ = wakeAutoReconnectCalls.incrementAndGet() },
+            withWakeLock = { _, _, block ->
+                val _ = dozeWakeAcquires.incrementAndGet()
+                block()
+            },
+            probeSession = { handoverEvents += "doze_probe" },
+            isOnlineProvider = { monitor.isOnline.value },
+            onEvictHttpConnections = { handoverEvents += "doze_evict" },
+            onVoiceHandover = { handoverEvents += "doze_voice" },
+            onParcelAudioReconnect = { handoverEvents += "doze_parcel_audio" },
+        )
+        val handoverCoordinator = app.linkpoint.viewer.net.NetworkHandoverCoordinator(
+            scope = sc,
+            networkMonitor = monitor,
+            debounceMs = 0L,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            withWakeLock = { _, block -> block() },
+            onEvictHttpConnections = { handoverEvents += "handover_evict" },
+            probeOrReconnect = { handoverEvents += "handover_probe" },
+            rebindTransport = { handoverEvents += "handover_rebind" },
+            onVoiceHandover = { handoverEvents += "handover_voice" },
+            onParcelAudioReconnect = {
+                handoverEvents += "handover_parcel_audio"
+                val _ = handoverComplete.complete(Unit)
+            },
+        )
+        handoverCoordinator.start()
+
+        try {
+            // Doze exits while Android has not yet validated connectivity.
+            dozeCoordinator.onDozeExited()
+            assertEquals(1, wakeAutoReconnectCalls.get())
+            assertEquals(0, dozeWakeAcquires.get())
+            assertTrue("Expected offline Doze exit to skip probing", handoverEvents.isEmpty())
+
+            // Connectivity validates: observer transitions isOnline false -> true and increments networkGeneration.
+            observer.onNetworkSnapshot(networkHandle = 77L, online = true)
+            assertTrue(monitor.isOnline.value)
+            assertEquals(1L, monitor.networkGeneration.value)
+
+            withTimeout(1_000L) { handoverComplete.await() }
+            assertEquals(
+                listOf("handover_evict", "handover_probe", "handover_voice", "handover_parcel_audio"),
+                handoverEvents,
+            )
+            assertEquals(0, dozeWakeAcquires.get())
+        } finally {
+            handoverCoordinator.stop()
             sc.cancel()
         }
     }

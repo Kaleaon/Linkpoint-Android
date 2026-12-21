@@ -1676,6 +1676,20 @@
     <string name="settings_outfits_status_deleted_outfit">Deleted outfit \"%1$s\"</string>
     <string name="settings_outfits_status_removed_outfit">Removed %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Renamed outfit to \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Fade duration</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Off — only nearby avatars display overhead chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Active — speaking in-world objects also display fading bubbles</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Show scripted object chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Bubble opacity</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Adjust translucency of in-world speech bubbles from 40% to 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">In-world overhead chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Off — nearby local speech appears only in the chat sheet</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Active — floating speech bubbles appear above speaking avatars in the 3D scene (separate from Android notification bubbles)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Show overhead chat bubbles</string>
     <string name="settings_panel_category_appearance">Appearance</string>
     <string name="settings_panel_category_connectivity">Connectivity</string>
     <string name="settings_panel_category_controls">Controls</string>

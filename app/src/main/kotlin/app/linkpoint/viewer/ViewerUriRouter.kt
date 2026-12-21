@@ -19,13 +19,29 @@ data class PendingChatCommand(
     val message: String,
 )
 
+/** Typed origin of a Quick Routine trigger (`linkpoint://routine/<id>`). */
+sealed interface TriggerSource {
+    data object Uri : TriggerSource
+
+    data object Nfc : TriggerSource
+
+    data class Qr(
+        val title: String? = null,
+    ) : TriggerSource
+
+    data class Custom(
+        val label: String,
+    ) : TriggerSource
+}
+
 /** Pending `linkpoint://routine/<id>` trigger awaiting explicit user confirmation. */
 data class PendingRoutineTrigger(
     val routineId: String,
-    val sourceLabel: String,
+    val triggerSource: TriggerSource = TriggerSource.Uri,
     val routineName: String? = null,
     val routineSummary: String? = null,
     val stepSummaries: List<String> = emptyList(),
+    val isBuiltIn: Boolean = false,
 )
 
 /** Loading/loaded/error state for the in-app Group Inspector opened from a viewer URI. */
@@ -99,7 +115,7 @@ interface ViewerUriRouteTarget {
 
     fun onRunRoutineTrigger(
         payload: PairingPayload.RoutineTrigger,
-        sourceLabel: String? = null,
+        triggerSource: TriggerSource = TriggerSource.Uri,
     ) = Unit
 
     fun onRecordBreadcrumb(
@@ -118,6 +134,7 @@ class ViewerUriRouter(
     fun route(
         rawUri: String,
         sourceLabel: String? = null,
+        triggerSource: TriggerSource? = null,
     ): Boolean {
         val trimmed = rawUri.trim()
         if (trimmed.isEmpty()) return false
@@ -141,7 +158,10 @@ class ViewerUriRouter(
                     "routine",
                     "Routine trigger URI queued for confirmation: ${pairing.routineId}",
                 )
-                target.onRunRoutineTrigger(pairing, sourceLabel)
+                val resolvedSource = triggerSource
+                    ?: sourceLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { TriggerSource.Custom(it) }
+                    ?: TriggerSource.Uri
+                target.onRunRoutineTrigger(pairing, resolvedSource)
                 return true
             }
 
@@ -158,9 +178,14 @@ class ViewerUriRouter(
     fun routeNdefIntent(
         intent: Intent,
         sourceLabel: String? = null,
+        triggerSource: TriggerSource = TriggerSource.Nfc,
     ): Boolean {
         val uri = NfcPairingHelper.extractUriFromNdefIntent(intent) ?: return false
-        return route(uri, sourceLabel = sourceLabel ?: "NFC")
+        return route(
+            rawUri = uri,
+            sourceLabel = sourceLabel ?: "NFC",
+            triggerSource = triggerSource,
+        )
     }
 
     fun routeAction(

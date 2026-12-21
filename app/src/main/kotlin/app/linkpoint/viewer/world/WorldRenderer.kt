@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -1212,143 +1213,114 @@ internal object PostFrameGovernorReconciliation {
 }
 
 /**
- * Bounded, zero-allocation non-blocking GPU fence ring tracker for Filament.
+ * Bounded, zero-allocation callback-driven GPU completion timing ring for Filament.
  *
- * Uses `Engine.createFence()` and non-blocking `Fence.wait(Fence.Mode.DONT_FLUSH, 0L)` polling on
- * subsequent frames to measure submission-to-completion GPU duration in nanoseconds without ever
- * stalling the render thread. Pending slots are capped at [maxSlots] (default 4) so fences cannot
- * leak if the GPU falls behind, and [clearAndDestroyAll] cleanly destroys all pending fences on
- * pause and teardown.
+ * Pairs `renderer.endFrame()` submission timestamps (recorded on the render thread) with
+ * `SwapChain.setFrameCompletedCallback` completion timestamps (recorded directly on Filament's
+ * backend thread via an inline [java.util.concurrent.Executor]). Pending submissions are capped at
+ * [maxSlots] (default 4) so dropped or uncompleted callbacks cannot leak or desynchronize timing,
+ * and stale samples older than [maxSampleAgeNanos] are evicted so frame pacing never reuses
+ * outdated GPU durations.
  */
-internal class FilamentGpuFenceTracker<F : Any>(
+internal class FilamentGpuCompletionTracker(
     maxSlots: Int = DEFAULT_MAX_SLOTS,
-    private val createFence: () -> F?,
-    private val pollFenceCompleted: (F) -> Boolean,
-    private val destroyFence: (F) -> Unit,
+    private val maxSampleAgeNanos: Long = DEFAULT_MAX_SAMPLE_AGE_NANOS,
 ) {
     private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
-    private val fences = arrayOfNulls<Any>(slotCount)
-    private val submittedNanos = LongArray(slotCount)
-    private var nextEvictSlot: Int = 0
+    private val lock = Any()
+    private val pendingSubmittedNanos = LongArray(slotCount)
+    private var head: Int = 0
+    private var pendingCount: Int = 0
+    private var lastCompletedAtNanos: Long = 0L
 
-    var lastCompletedGpuDurationNanos: Long = 0L
+    var lastCompletedGpuDurationNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         private set
 
-    val activeFenceCount: Int
-        get() {
-            var count = 0
-            for (i in 0 until slotCount) {
-                if (fences[i] != null) count++
-            }
-            return count
-        }
+    val activeSubmissionCount: Int
+        get() = synchronized(lock) { pendingCount }
 
     /**
-     * Polls all in-flight fences non-blockingly, destroys completed fences, updates
-     * [lastCompletedGpuDurationNanos] from the most recently submitted completed fence, and
-     * returns the latest measured GPU duration in nanoseconds (`0L` until a fence completes).
-     */
-    fun pollCompleted(nowNanos: Long): Long {
-        var newestSubmittedNs = Long.MIN_VALUE
-        var newestDurationNs = -1L
-        for (i in 0 until slotCount) {
-            @Suppress("UNCHECKED_CAST")
-            val fence = fences[i] as? F ?: continue
-            val completed = try {
-                pollFenceCompleted(fence)
-            } catch (_: Throwable) {
-                true
-            }
-            if (completed) {
-                val submitted = submittedNanos[i]
-                fences[i] = null
-                submittedNanos[i] = 0L
-                try {
-                    destroyFence(fence)
-                } catch (_: Throwable) {
-                    // Ignore teardown races while destroying a completed fence.
-                }
-                if (submitted > 0L && nowNanos >= submitted && submitted >= newestSubmittedNs) {
-                    newestSubmittedNs = submitted
-                    newestDurationNs = nowNanos - submitted
-                }
-            }
-        }
-        if (newestDurationNs >= 0L) {
-            lastCompletedGpuDurationNanos = newestDurationNs
-        }
-        return lastCompletedGpuDurationNanos
-    }
-
-    /**
-     * Inserts a new fence into a free ring slot at [submittedAtNanos]. If all [slotCount] slots
-     * are occupied, evicts and destroys the oldest pending fence first so native fences cannot
-     * leak.
+     * Records a frame submission timestamp at [submittedAtNanos] immediately after
+     * `renderer.endFrame()`. When all [slotCount] slots are occupied, evicts the oldest pending
+     * submission first. Performs zero heap allocations.
      */
     fun recordSubmission(submittedAtNanos: Long): Boolean {
         if (submittedAtNanos <= 0L) return false
-        var targetSlot = -1
-        for (i in 0 until slotCount) {
-            if (fences[i] == null) {
-                targetSlot = i
-                break
+        synchronized(lock) {
+            if (pendingCount >= slotCount) {
+                pendingSubmittedNanos[head] = 0L
+                head = (head + 1) % slotCount
+                pendingCount--
             }
+            val tail = (head + pendingCount) % slotCount
+            pendingSubmittedNanos[tail] = submittedAtNanos
+            pendingCount++
         }
-        if (targetSlot < 0) {
-            var oldestSlot = nextEvictSlot
-            var oldestTs = Long.MAX_VALUE
-            for (i in 0 until slotCount) {
-                val ts = submittedNanos[i]
-                if (fences[i] != null && ts < oldestTs) {
-                    oldestTs = ts
-                    oldestSlot = i
-                }
-            }
-            @Suppress("UNCHECKED_CAST")
-            val oldFence = fences[oldestSlot] as? F
-            fences[oldestSlot] = null
-            submittedNanos[oldestSlot] = 0L
-            if (oldFence != null) {
-                try {
-                    destroyFence(oldFence)
-                } catch (_: Throwable) {
-                    // Ignore teardown races while evicting a stale fence.
-                }
-            }
-            targetSlot = oldestSlot
-            nextEvictSlot = (oldestSlot + 1) % slotCount
-        }
-        val created = try {
-            createFence()
-        } catch (_: Throwable) {
-            null
-        } ?: return false
-        fences[targetSlot] = created
-        submittedNanos[targetSlot] = submittedAtNanos
         return true
     }
 
-    /** Destroys all pending fences and resets cached GPU duration on pause or teardown. */
-    fun clearAndDestroyAll() {
-        for (i in 0 until slotCount) {
-            @Suppress("UNCHECKED_CAST")
-            val fence = fences[i] as? F
-            fences[i] = null
-            submittedNanos[i] = 0L
-            if (fence != null) {
-                try {
-                    destroyFence(fence)
-                } catch (_: Throwable) {
-                    // Ignore teardown races while clearing pending fences.
-                }
+    /**
+     * Records a backend frame completion timestamp at [completedAtNanos] from
+     * `SwapChain.setFrameCompletedCallback`. Matches the oldest pending submission in FIFO order
+     * and returns the measured GPU duration in nanoseconds, or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no matching submission
+     * existed or the elapsed duration was invalid/stale. Performs zero heap allocations.
+     */
+    fun onFrameCompleted(completedAtNanos: Long): Long {
+        if (completedAtNanos <= 0L) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        synchronized(lock) {
+            if (pendingCount <= 0) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            val submittedNs = pendingSubmittedNanos[head]
+            pendingSubmittedNanos[head] = 0L
+            head = (head + 1) % slotCount
+            pendingCount--
+            if (submittedNs <= 0L || completedAtNanos < submittedNs) {
+                return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
+            val durationNs = completedAtNanos - submittedNs
+            if (maxSampleAgeNanos > 0L && durationNs > maxSampleAgeNanos) {
+                return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+            lastCompletedGpuDurationNanos = durationNs
+            lastCompletedAtNanos = completedAtNanos
+            return durationNs
         }
-        nextEvictSlot = 0
-        lastCompletedGpuDurationNanos = 0L
+    }
+
+    /**
+     * Returns the latest fresh callback-measured GPU execution duration in nanoseconds, or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when no completion has been
+     * observed yet or the last completion is older than [maxSampleAgeNanos].
+     */
+    fun latestGpuExecutionNanos(nowNanos: Long): Long = synchronized(lock) {
+        val measured = lastCompletedGpuDurationNanos
+        if (measured <= 0L || lastCompletedAtNanos <= 0L) {
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+        if (maxSampleAgeNanos > 0L && nowNanos > lastCompletedAtNanos && (nowNanos - lastCompletedAtNanos) > maxSampleAgeNanos) {
+            lastCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            lastCompletedAtNanos = 0L
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+        measured
+    }
+
+    /** Clears all pending submissions and cached GPU duration on swapchain detach, pause, or teardown. */
+    fun reset() {
+        synchronized(lock) {
+            for (i in 0 until slotCount) {
+                pendingSubmittedNanos[i] = 0L
+            }
+            head = 0
+            pendingCount = 0
+            lastCompletedAtNanos = 0L
+            lastCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
     }
 
     companion object {
         const val DEFAULT_MAX_SLOTS: Int = 4
+        const val DEFAULT_MAX_SAMPLE_AGE_NANOS: Long = 500_000_000L
         private const val MAX_SLOTS: Int = 8
     }
 }
@@ -1495,17 +1467,13 @@ class WorldRenderer(
 
     private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
-        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
-            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-        )
-        return VideoRecordingPolicy.evaluate(
+        return resolveWorldVideoRecordingPolicy(
             deviceTier = deviceTier,
             graphicsPresetLevel = currentGraphicsPreset().level,
-            powerPolicy = videoPowerPolicy,
-            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            budget = currentBudget,
+            powerState = powerState,
+            batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
             availableStorageBytes = availableStorageBytes,
         )
     }
@@ -1570,17 +1538,13 @@ class WorldRenderer(
 
     private fun evaluateReplayBufferPolicy(availableStorageBytes: Long? = null): app.linkpoint.core.scene.ReplayBufferDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
-        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
-            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-        )
-        return VideoRecordingPolicy.evaluateReplay(
+        return resolveWorldReplayBufferPolicy(
             deviceTier = deviceTier,
             graphicsPresetLevel = currentGraphicsPreset().level,
-            powerPolicy = videoPowerPolicy,
-            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            budget = currentBudget,
+            powerState = powerState,
+            batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
             availableStorageBytes = availableStorageBytes,
         )
     }
@@ -1868,13 +1832,7 @@ class WorldRenderer(
     private val frameTelemetry = FramePacingTelemetry()
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
-    private val gpuFenceTracker = FilamentGpuFenceTracker<Fence>(
-        createFence = { engine.createFence() },
-        pollFenceCompleted = { fence ->
-            fence.wait(Fence.Mode.DONT_FLUSH, 0L) == Fence.FenceStatus.CONDITION_SATISFIED
-        },
-        destroyFence = { fence -> engine.destroyFence(fence) },
-    )
+    private val gpuCompletionTracker = FilamentGpuCompletionTracker()
     private var frameSyncPhaseNs: Long = 0L
     private var frameAvatarSkinPhaseNs: Long = 0L
     private var frameUiPhaseNs: Long = 0L
@@ -2509,6 +2467,36 @@ class WorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var showChatBubbleLabels: Boolean
+        get() = projectedLabels.showChatBubbleLabels
+        set(value) {
+            projectedLabels.showChatBubbleLabels = value
+        }
+
+    override var allowChatBubbleLabels: Boolean
+        get() = projectedLabels.allowChatBubbleLabels
+        set(value) {
+            projectedLabels.allowChatBubbleLabels = value
+        }
+
+    override var showObjectChatBubbleLabels: Boolean
+        get() = projectedLabels.showObjectChatBubbleLabels
+        set(value) {
+            projectedLabels.showObjectChatBubbleLabels = value
+        }
+
+    override var chatBubbleOpacity: Float
+        get() = projectedLabels.chatBubbleOpacity
+        set(value) {
+            projectedLabels.chatBubbleOpacity = value
+        }
+
+    override var chatBubbleFadeDurationMs: Long
+        get() = projectedLabels.chatBubbleFadeDurationMs
+        set(value) {
+            projectedLabels.chatBubbleFadeDurationMs = value
+        }
+
     @Volatile override var showPropertyLines: Boolean = false
 
     @Volatile override var showLandOwners: Boolean = false
@@ -2650,14 +2638,24 @@ class WorldRenderer(
         set(value) {
             firstFrameGate.onFirstFrameRendered = value
         }
+    private val directCallbackExecutor: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }
     private val firstFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
-        clearFirstFrameCallback()
         val _ = firstFrameGate.onBackendFrameCompleted()
     }
+    private val swapChainFrameCompletedRunnable: Runnable = Runnable {
+        if (destroyed) return@Runnable
+        val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
+        if (!firstFrameGate.hasCompleted) {
+            val _ = mainHandler.post(firstFrameCompletedRunnable)
+        }
+    }
     private val firstFrameCallbackTracker = FirstFrameSwapChainCallbackTracker<SwapChain>(
-        attachCallback = { sc -> sc.setFrameCompletedCallback(mainHandler, firstFrameCompletedRunnable) },
-        detachCallback = { sc -> sc.setFrameCompletedCallback(null, null) },
+        attachCallback = { sc -> sc.setFrameCompletedCallback(directCallbackExecutor, swapChainFrameCompletedRunnable) },
+        detachCallback = { sc ->
+            sc.setFrameCompletedCallback(null, null)
+            gpuCompletionTracker.reset()
+        },
         cancelPendingRunnable = { mainHandler.removeCallbacks(firstFrameCompletedRunnable) },
     )
     private val monoOffscreenTargetSize = MonoOffscreenTargetSizeCoordinator()
@@ -3912,17 +3910,28 @@ class WorldRenderer(
     ) {
         if (destroyed) return
         val previous = externalSurfaceView
-        if (previous != null && previous !== surfaceView) {
+        val sameSurfaceView = previous === surfaceView
+        if (previous != null && !sameSurfaceView) {
             detachExternalDisplay()
         }
         externalSurfaceView = surfaceView
         externalDisplay = display ?: surfaceView.display
         onExternalSurfaceReadyChanged = onSurfaceReadyChanged
-        surfaceView.holder.addCallback(externalSurfaceCallback)
+        if (!sameSurfaceView) {
+            surfaceView.holder.addCallback(externalSurfaceCallback)
+        }
         val holder = surfaceView.holder
         if (holder.surface?.isValid == true) {
-            val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            val hasActiveOrPendingExternal =
+                swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+            if (!sameSurfaceView || !hasActiveOrPendingExternal) {
+                val _ = swapChainCoordinator.onExternalSurfaceCreated {
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
+                }
             }
             if (surfaceView.width > 0 && surfaceView.height > 0) {
                 externalViewportWidth = surfaceView.width
@@ -4063,7 +4072,6 @@ class WorldRenderer(
         val extH = externalViewportHeight
         val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
         val workStartNs = System.nanoTime()
-        val _ = gpuFenceTracker.pollCompleted(workStartNs)
         frameSyncPhaseNs = 0L
         frameAvatarSkinPhaseNs = 0L
         frameUiPhaseNs = 0L
@@ -4075,7 +4083,8 @@ class WorldRenderer(
         if (renderer.beginFrame(extSc, frameTimeNanos)) {
             beginFrameBackoff.onBeginFrameAccepted()
             consecutiveSkippedBeginFrames = 0L
-            if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+            val useNativeCompletionCallback = shouldUseNativeFirstFrameCallback(postProcessingSupported)
+            if (useNativeCompletionCallback) {
                 firstFrameCallbackTracker.attachIfNeeded(extSc)
             }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -4124,10 +4133,14 @@ class WorldRenderer(
                 val submitEndNs = System.nanoTime()
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
-            val externalSubmitEndNs = System.nanoTime()
-            val externalMeasuredGpuNanos = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
-            val _ = gpuFenceTracker.recordSubmission(externalSubmitEndNs)
-            if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+            val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
+                val externalSubmitEndNs = System.nanoTime()
+                val _ = gpuCompletionTracker.recordSubmission(externalSubmitEndNs)
+                gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
+            } else {
+                SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+            if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             dispatchPostFrameVideoRecorder(
@@ -4147,8 +4160,9 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (externalMeasuredGpuNanos > 0L) externalMeasuredGpuNanos else frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
+                gpuExecutionNanos = externalMeasuredGpuNanos,
+                swapWaitNanos = 0L,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -4800,7 +4814,8 @@ class WorldRenderer(
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrame = 0L
-        gpuFenceTracker.clearAndDestroyAll()
+        clearFirstFrameCallback()
+        gpuCompletionTracker.reset()
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         beginFrameBackoff.reset()
         consecutiveSkippedBeginFrames = 0L
@@ -4846,9 +4861,14 @@ class WorldRenderer(
                 // Camera Passthrough is active on hardware that supports translucent blending.
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, flags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, flags).also {
+                            appliedWindowSwapChainFlags = flags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = flags
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4884,9 +4904,14 @@ class WorldRenderer(
         if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
             val flags = desiredWindowSwapChainFlags()
             val _ = swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, flags)
+                if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                    null
+                } else {
+                    engine.createSwapChain(holder.surface, flags).also {
+                        appliedWindowSwapChainFlags = flags
+                    }
+                }
             }
-            appliedWindowSwapChainFlags = flags
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -5008,7 +5033,6 @@ class WorldRenderer(
             return
         }
         val workStartNs = System.nanoTime()
-        val _ = gpuFenceTracker.pollCompleted(workStartNs)
         frameSyncPhaseNs = 0L
         frameAvatarSkinPhaseNs = 0L
         frameUiPhaseNs = 0L
@@ -5021,7 +5045,8 @@ class WorldRenderer(
             renderedFrameCount++
             beginFrameBackoff.onBeginFrameAccepted()
             consecutiveSkippedBeginFrames = 0L
-            if (!firstFrameGate.hasCompleted && shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+            val useNativeCompletionCallback = shouldUseNativeFirstFrameCallback(postProcessingSupported)
+            if (useNativeCompletionCallback) {
                 firstFrameCallbackTracker.attachIfNeeded(sc)
             }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -5268,10 +5293,14 @@ class WorldRenderer(
                 }
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
-            val submitEndNs = System.nanoTime()
-            val measuredGpuDurationNanos = gpuFenceTracker.pollCompleted(submitEndNs)
-            val _ = gpuFenceTracker.recordSubmission(submitEndNs)
-            if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
+            val measuredGpuDurationNanos = if (useNativeCompletionCallback) {
+                val submitEndNs = System.nanoTime()
+                val _ = gpuCompletionTracker.recordSubmission(submitEndNs)
+                gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs)
+            } else {
+                SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+            if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             if (cubemapRenderedThisFrame) {
@@ -5304,8 +5333,9 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (measuredGpuDurationNanos > 0L) measuredGpuDurationNanos else frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
+                gpuExecutionNanos = measuredGpuDurationNanos,
+                swapWaitNanos = 0L,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -5409,7 +5439,7 @@ class WorldRenderer(
             textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
-            gpuWaitNanos = if (frameResult.adpfGpuDurationNanos > 0L) frameResult.adpfGpuDurationNanos else frameSwapPhaseNs,
+            gpuWaitNanos = frameResult.adpfGpuDurationNanos,
         )
     }
 
@@ -5428,11 +5458,15 @@ class WorldRenderer(
 
     private val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && holder.surface.isValid) {
+            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
                 }
                 val sv = externalSurfaceView
                 if (sv != null && sv.width > 0 && sv.height > 0) {
@@ -6215,6 +6249,11 @@ class WorldRenderer(
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         val drawDist = effectiveDrawDistanceMeters()
+        val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
+        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = tierPolicyForSync,
+            budget = budget,
+        )
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
@@ -6246,6 +6285,8 @@ class WorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
+                maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             )
         }
         val keep = HashSet<Long>()
@@ -6268,6 +6309,7 @@ class WorldRenderer(
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
+        val jellyStateVer = avatarRenderer.jellyDollStateVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -6286,6 +6328,10 @@ class WorldRenderer(
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
                     meshDecodeVersion = meshDecodeVer,
+                    jellyDollStateVersion = jellyStateVer,
+                    cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                    maxDrawnObjects = maxObjects,
+                    minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -6309,6 +6355,7 @@ class WorldRenderer(
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -6342,8 +6389,17 @@ class WorldRenderer(
                 priorVisibleLocalIds = lastVisibleCandidateIds,
                 meshDecodeVersion = meshDecodeVer,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                jellyDollStateVersion = jellyStateVer,
+                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxObjects,
+                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
             )
         }
+        val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
+            candidates = candidates,
+            maxDrawnObjects = maxObjects,
+            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+        )
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
         val culled = culling.culledCount
@@ -6363,10 +6419,9 @@ class WorldRenderer(
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
         val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
-        val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         sceneAddBatch.clear()
-        for (c in candidates) {
+        for (c in budgetedCandidates) {
             if (drawnCount >= maxObjects) break
             val o = c.obj
             val dist = sqrt(c.distSq)
@@ -6388,6 +6443,9 @@ class WorldRenderer(
                     effectiveRadius,
                     drawDist,
                     pbrAlphaModeForFace = { faceIdx -> resolvePbrAlphaModeNoFetch(o, faceIdx) },
+                    deviceTier = deviceTier,
+                    budgetTier = budget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
                 )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
@@ -7372,6 +7430,10 @@ class WorldRenderer(
         if (!posesAlreadyUpdated) {
             val effectiveMaxArc = effectiveMaxAvatarComplexity()
             lastEffectiveMaxAvatarComplexity = effectiveMaxArc
+            val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+                tierPolicy = RenderTierPolicy.forTier(deviceTier),
+                budget = currentBudget,
+            )
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -7391,6 +7453,8 @@ class WorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
+                maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             )
         }
         ownerTransformCache.beginFrame()
@@ -7643,11 +7707,7 @@ class WorldRenderer(
         val prioritize = auroraSettings.progressiveAvatarStreaming &&
             (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
         meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-        val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-            meshes.peekNonBlocking(assetId, lod)
-        } else {
-            meshes.peek(assetId, lod)
-        }
+        val decoded = meshes.peekNonBlocking(assetId, lod, highPriority = prioritize)
         if (decoded == null) {
             if (ownerAvatar != null && !isAnimesh && meshes.failure(assetId) == null) {
                 pendingRiggedAttachmentOwners += ownerAvatar.localId
@@ -8878,12 +8938,10 @@ class WorldRenderer(
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask)
             val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
-                meshes.request(s.assetId, preferredLod = lod, highPriority = distance < AVATAR_SKIN_DISTANCE)
-                val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                    meshes.peekNonBlocking(s.assetId, lod) ?: return@uploadFromSharedOrEnqueue null
-                } else {
-                    meshes.peek(s.assetId, lod) ?: return@uploadFromSharedOrEnqueue null
-                }
+                val highPriority = distance < AVATAR_SKIN_DISTANCE
+                meshes.request(s.assetId, preferredLod = lod, highPriority = highPriority)
+                val decoded = meshes.peekNonBlocking(s.assetId, lod, highPriority = highPriority)
+                    ?: return@uploadFromSharedOrEnqueue null
                 GeometryBuildSpec.Mesh(rawFaces = decoded.faces, mirrorMask = mask)
             } ?: return null
             meshCache[key] = up
@@ -12566,54 +12624,66 @@ class WorldRenderer(
             translucentBlendSupported = postProcessingSupported,
         )
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
-        if (appliedStudioBackdrop == mode && appliedTransparentPassthrough == transparentActive && !swapChainFlagsChanged) {
+        val backdropVisualsChanged =
+            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+        if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
-        appliedStudioBackdrop = mode
-        appliedTransparentPassthrough = transparentActive
+        if (backdropVisualsChanged) {
+            appliedStudioBackdrop = mode
+            appliedTransparentPassthrough = transparentActive
 
-        if (transparentActive) {
-            val prev = studioSkybox
-            studioSkybox = null
-            scene.skybox = null
-            if (prev != null) engine.destroySkybox(prev)
-            view.blendMode = View.BlendMode.TRANSLUCENT
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = true
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-                discard = true
-            }
-        } else {
-            view.blendMode = View.BlendMode.OPAQUE
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = false
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-                discard = true
-            }
-            if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
-                val prev = studioSkybox
-                val linearRgb = resolveStudioBackdropLinearColor(mode)
-                val next = Skybox.Builder()
-                    .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
-                    .build(engine)
-                scene.skybox = next
-                studioSkybox = next
-                if (prev != null) engine.destroySkybox(prev)
-            } else {
+            if (transparentActive) {
                 val prev = studioSkybox
                 studioSkybox = null
-                scene.skybox = reflections.activeSkybox
+                scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
+                view.blendMode = View.BlendMode.TRANSLUCENT
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                    discard = true
+                }
+            } else {
+                view.blendMode = View.BlendMode.OPAQUE
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    discard = true
+                }
+                if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
+                    val prev = studioSkybox
+                    val linearRgb = resolveStudioBackdropLinearColor(mode)
+                    val next = Skybox.Builder()
+                        .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
+                        .build(engine)
+                    scene.skybox = next
+                    studioSkybox = next
+                    if (prev != null) engine.destroySkybox(prev)
+                } else {
+                    val prev = studioSkybox
+                    studioSkybox = null
+                    scene.skybox = reflections.activeSkybox
+                    if (prev != null) engine.destroySkybox(prev)
+                }
             }
         }
 
-        if (swapChainFlagsChanged) {
+        if (swapChainFlagsChanged || swapChainCoordinator.hasPendingWindowCreate) {
             val holder = attachedSurface?.holder
-            if (holder != null && holder.surface.isValid && swapChainCoordinator.windowSwapChain != null) {
+            if (holder != null &&
+                holder.surface.isValid &&
+                (swapChainCoordinator.windowSwapChain != null || swapChainCoordinator.hasPendingWindowCreate)
+            ) {
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, desiredFlags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, desiredFlags).also {
+                            appliedWindowSwapChainFlags = desiredFlags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = desiredFlags
             }
         }
     }
@@ -16155,6 +16225,54 @@ internal fun runBoundedCloseAction(
         onTimeout()
     }
     return completed
+}
+
+internal fun resolveWorldVideoRecordingPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): VideoRecordingDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluate(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
+internal fun resolveWorldReplayBufferPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): app.linkpoint.core.scene.ReplayBufferDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluateReplay(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
 }
 
 /**
