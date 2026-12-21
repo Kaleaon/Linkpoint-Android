@@ -152,11 +152,17 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           # versionCode must strictly increase so Android accepts each
           # published APK as an update over the last one. The run number
           # never repeats and never goes backwards; the +1000 offset keeps
           # CI codes above the local-build default of 1.
           CODE=$((1000 + RUN_NUMBER))
+          if [ "$CODE" -lt 1 ] || [ "$CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Phone versionCode (${CODE}) is out of Google Play range 1..${MAX_PLAY_VERSION_CODE}." >&2
+            exit 1
+          fi
           # Display version: n = run - 102, stamped 2.(n/1000).(n%1000)
           # (Joe, Dec 5 + Dec 19): run 103 stamps 2.0.1, n=999 stamps
           # 2.0.999, n=1000 rolls to 2.1.0, never 2.0.1000. Tags stay
@@ -284,14 +290,27 @@ jobs:
         id: apk
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          EXPECTED_VERSION_CODE: ${{ steps.version.outputs.code }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
           set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           NATIVE_SYMBOLS_ZIP="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
           NATIVE_SYMBOLS_DIR="app/build/intermediates/native_debug_metadata/release/extractReleaseNativeDebugMetadata/out"
 
           test -f "$APK_SRC"
+          AAPT2="${SDK_DIR}/build-tools/37.0.0/aapt2"
+          test -x "$AAPT2"
+          ACTUAL_VERSION_CODE="$("$AAPT2" dump badging "$APK_SRC" | sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" | head -n 1)"
+          if [ -z "$ACTUAL_VERSION_CODE" ] || [ "$ACTUAL_VERSION_CODE" -ne "$EXPECTED_VERSION_CODE" ]; then
+            echo "ERROR: Phone release APK versionCode mismatch: expected=${EXPECTED_VERSION_CODE}, actual=${ACTUAL_VERSION_CODE:-missing}." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_VERSION_CODE" -lt 1 ] || [ "$ACTUAL_VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Phone release APK versionCode (${ACTUAL_VERSION_CODE}) exceeds Google Play limit ${MAX_PLAY_VERSION_CODE}." >&2
+            exit 1
+          fi
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 29 --print-certs "$APK_SRC")"
@@ -395,12 +414,27 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          CODE=$((1000 + RUN_NUMBER))
+          set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
+          PHONE_CODE=$((1000 + RUN_NUMBER))
+          # Offset Wear OS versionCode by +100_000_000 so phone and Wear OS APKs
+          # share applicationId = "app.linkpoint.viewer" (for Wearable Data Layer
+          # pairing) while carrying distinct, strictly increasing Play versionCodes.
+          WEAR_CODE=$((100000000 + 1000 + RUN_NUMBER))
+          if [ "$WEAR_CODE" -eq "$PHONE_CODE" ]; then
+            echo "ERROR: Wear OS versionCode (${WEAR_CODE}) must differ from phone versionCode (${PHONE_CODE})." >&2
+            exit 1
+          fi
+          if [ "$PHONE_CODE" -lt 1 ] || [ "$PHONE_CODE" -gt "$MAX_PLAY_VERSION_CODE" ] || [ "$WEAR_CODE" -lt 1 ] || [ "$WEAR_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: versionCode out of Google Play range 1..${MAX_PLAY_VERSION_CODE} (phone=${PHONE_CODE}, wear=${WEAR_CODE})." >&2
+            exit 1
+          fi
           N=$((RUN_NUMBER - 102))
           NAME="2.$((N / 1000)).$((N % 1000))"
-          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "phone_code=${PHONE_CODE}" >> "$GITHUB_OUTPUT"
+          echo "wear_code=${WEAR_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
-          echo "Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
+          echo "Publishing Linkpoint Wear OS ${NAME} (versionCode ${WEAR_CODE}, phone ${PHONE_CODE}) from ${COMMIT_SHA::7}"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -437,7 +471,7 @@ jobs:
 
       - name: Build Wear OS release APK
         env:
-          LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LINKPOINT_WEAR_VERSION_CODE: ${{ steps.version.outputs.wear_code }}
           LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
           RELEASE_KEYSTORE_PATH: ${{ steps.release-keystore.outputs.path }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -483,12 +517,30 @@ jobs:
         id: wear-apk
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          EXPECTED_WEAR_VERSION_CODE: ${{ steps.version.outputs.wear_code }}
+          PHONE_VERSION_CODE: ${{ steps.version.outputs.phone_code }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
           set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           APK_SRC="wear/build/outputs/apk/release/wear-release.apk"
 
           test -f "$APK_SRC"
+          AAPT2="${SDK_DIR}/build-tools/37.0.0/aapt2"
+          test -x "$AAPT2"
+          ACTUAL_WEAR_VERSION_CODE="$("$AAPT2" dump badging "$APK_SRC" | sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" | head -n 1)"
+          if [ -z "$ACTUAL_WEAR_VERSION_CODE" ] || [ "$ACTUAL_WEAR_VERSION_CODE" -ne "$EXPECTED_WEAR_VERSION_CODE" ]; then
+            echo "ERROR: Wear OS release APK versionCode mismatch: expected=${EXPECTED_WEAR_VERSION_CODE}, actual=${ACTUAL_WEAR_VERSION_CODE:-missing}." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_WEAR_VERSION_CODE" -eq "$PHONE_VERSION_CODE" ]; then
+            echo "ERROR: Wear OS release APK versionCode (${ACTUAL_WEAR_VERSION_CODE}) must differ from phone versionCode (${PHONE_VERSION_CODE})." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_WEAR_VERSION_CODE" -lt 1 ] || [ "$ACTUAL_WEAR_VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Wear OS release APK versionCode (${ACTUAL_WEAR_VERSION_CODE}) exceeds Google Play limit ${MAX_PLAY_VERSION_CODE}." >&2
+            exit 1
+          fi
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 30 --print-certs "$APK_SRC")"
@@ -557,7 +609,17 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
+          MAX_PLAY_VERSION_CODE=2100000000
           VERSION_CODE=$((1000 + RUN_NUMBER))
+          WEAR_VERSION_CODE=$((100000000 + 1000 + RUN_NUMBER))
+          if [ "$VERSION_CODE" -eq "$WEAR_VERSION_CODE" ]; then
+            echo "ERROR: Phone versionCode (${VERSION_CODE}) and Wear OS versionCode (${WEAR_VERSION_CODE}) must be distinct." >&2
+            exit 1
+          fi
+          if [ "$VERSION_CODE" -lt 1 ] || [ "$VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ] || [ "$WEAR_VERSION_CODE" -lt 1 ] || [ "$WEAR_VERSION_CODE" -gt "$MAX_PLAY_VERSION_CODE" ]; then
+            echo "ERROR: Release versionCode out of Google Play range 1..${MAX_PLAY_VERSION_CODE} (phone=${VERSION_CODE}, wear=${WEAR_VERSION_CODE})." >&2
+            exit 1
+          fi
           N=$((RUN_NUMBER - 102))
           VERSION_NAME="2.$((N / 1000)).$((N % 1000))"
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
@@ -602,6 +664,7 @@ jobs:
 
           {
             echo "version_code=${VERSION_CODE}"
+            echo "wear_version_code=${WEAR_VERSION_CODE}"
             echo "version_name=${VERSION_NAME}"
             echo "apk_filename=${APK_FILENAME}"
             echo "sha256_filename=${SHA256_FILENAME}"
@@ -727,6 +790,7 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          WEAR_VERSION_CODE: ${{ steps.metadata.outputs.wear_version_code }}
           APK_FILENAME: ${{ steps.metadata.outputs.apk_filename }}
           SHA256_FILENAME: ${{ steps.metadata.outputs.sha256_filename }}
           APK_SHA256: ${{ steps.metadata.outputs.apk_sha256 }}
@@ -748,7 +812,7 @@ jobs:
               echo "**Instrumentation override:** this manual Publish ran and reported the instrumentation tests, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation gate."
             fi
             echo ""
-            echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device (for Wear OS watches, sideload \`${WEAR_APK_FILENAME}\` with \`adb install -r ${WEAR_APK_FILENAME}\`). Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
+            echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device (for Wear OS watches, sideload \`${WEAR_APK_FILENAME}\` with \`adb install -r ${WEAR_APK_FILENAME}\`). Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}; Wear OS versionCode ${WEAR_VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
             echo ""
             echo "**APK SHA-256:** \`${APK_SHA256}\`"
             echo "**Wear OS APK SHA-256:** \`${WEAR_APK_SHA256}\` (\`${WEAR_APK_FILENAME}\`)"

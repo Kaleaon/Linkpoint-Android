@@ -309,6 +309,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         super().setUpClass()
         cls._scripts = _load_publish_release_steps()
         cls._check_changes_scripts = _load_publish_job_steps("check-changes")
+        cls._build_scripts = _load_publish_job_steps("build")
+        cls._build_wear_scripts = _load_publish_job_steps("build-wear")
 
     def _setup_workspace(
         self,
@@ -380,7 +382,13 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         *,
         job: str = "release",
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-        scripts = self._scripts if job == "release" else self._check_changes_scripts
+        scripts_by_job = {
+            "release": self._scripts,
+            "check-changes": self._check_changes_scripts,
+            "build": self._build_scripts,
+            "build-wear": self._build_wear_scripts,
+        }
+        scripts = scripts_by_job[job]
         out_file = workdir / f"github_output_{job}_{step_key.replace(' ', '_')}.txt"
         out_file.write_text("", encoding="utf-8")
         step_env = env.copy()
@@ -413,7 +421,103 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 metadata = self._run_metadata(workdir, env)
                 self.assertEqual(metadata["version_name"], expected_name)
                 self.assertEqual(metadata["version_code"], str(1000 + run_number))
+                self.assertEqual(metadata["wear_version_code"], str(100000000 + 1000 + run_number))
+                self.assertNotEqual(metadata["version_code"], metadata["wear_version_code"])
+                self.assertLessEqual(int(metadata["wear_version_code"]), 2100000000)
                 self.assertEqual(metadata["apk_filename"], f"Linkpoint-{expected_name}.apk")
+
+    def test_phone_and_wear_version_codes_are_distinct_and_bounded(self) -> None:
+        run_number = 412
+        workdir, _state_file, base_env = self._setup_workspace(
+            run_number=run_number,
+            initial_state={"releases": {}, "latest_tag": None, "commits": {}},
+        )
+        phone_proc, phone_out = self._run_step("version", workdir, base_env, job="build")
+        self.assertEqual(phone_proc.returncode, 0, msg=f"{phone_proc.stdout}\n{phone_proc.stderr}")
+        wear_proc, wear_out = self._run_step("version", workdir, base_env, job="build-wear")
+        self.assertEqual(wear_proc.returncode, 0, msg=f"{wear_proc.stdout}\n{wear_proc.stderr}")
+
+        self.assertEqual(phone_out["code"], str(1000 + run_number))
+        self.assertEqual(wear_out["phone_code"], str(1000 + run_number))
+        self.assertEqual(wear_out["wear_code"], str(100000000 + 1000 + run_number))
+        self.assertNotEqual(phone_out["code"], wear_out["wear_code"])
+        self.assertLessEqual(int(phone_out["code"]), 2100000000)
+        self.assertLessEqual(int(wear_out["wear_code"]), 2100000000)
+        self.assertEqual(phone_out["name"], wear_out["name"])
+
+        # Exceeding Google Play's 2100000000 versionCode limit must fail fast in both
+        # build-wear version computation and release metadata derivation.
+        overflow_run = 2000000000
+        overflow_env = base_env.copy()
+        overflow_env["RUN_NUMBER"] = str(overflow_run)
+        overflow_wear_proc, _ = self._run_step("version", workdir, overflow_env, job="build-wear")
+        self.assertNotEqual(overflow_wear_proc.returncode, 0)
+        self.assertIn("2100000000", overflow_wear_proc.stderr)
+
+        overflow_workdir, _state_file, overflow_release_env = self._setup_workspace(
+            run_number=overflow_run,
+            initial_state={"releases": {}, "latest_tag": None, "commits": {}},
+        )
+        overflow_meta_proc, _ = self._run_step("metadata", overflow_workdir, overflow_release_env)
+        self.assertNotEqual(overflow_meta_proc.returncode, 0)
+        self.assertIn("2100000000", overflow_meta_proc.stderr)
+
+    def test_wear_apk_verification_rejects_duplicate_phone_version_code(self) -> None:
+        run_number = 412
+        phone_code = 1000 + run_number
+        wear_code = 100000000 + 1000 + run_number
+        n = run_number - 102
+        version_name = f"2.{n // 1000}.{n % 1000}"
+
+        def run_wear_apk_check(reported_code: int, expected_wear_code: int) -> subprocess.CompletedProcess[str]:
+            workdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            apk_src = workdir / "wear/build/outputs/apk/release/wear-release.apk"
+            apk_src.parent.mkdir(parents=True)
+            apk_src.write_bytes(b"PK\x03\x04fake-wear-release-apk")
+
+            sdk_dir = workdir / "sdk"
+            bt_dir = sdk_dir / "build-tools/37.0.0"
+            bt_dir.mkdir(parents=True)
+
+            aapt2 = bt_dir / "aapt2"
+            aapt2.write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"package: name='app.linkpoint.viewer' versionCode='{reported_code}' versionName='{version_name}'\"\n",
+                encoding="utf-8",
+            )
+            aapt2.chmod(aapt2.stat().st_mode | stat.S_IXUSR)
+
+            apksigner = bt_dir / "apksigner"
+            apksigner.write_text(
+                "#!/usr/bin/env bash\n"
+                "echo 'Signer #1 certificate DN: CN=Linkpoint Release'\n",
+                encoding="utf-8",
+            )
+            apksigner.chmod(apksigner.stat().st_mode | stat.S_IXUSR)
+
+            env = os.environ.copy()
+            env.update({
+                "VERSION_NAME": version_name,
+                "EXPECTED_WEAR_VERSION_CODE": str(expected_wear_code),
+                "PHONE_VERSION_CODE": str(phone_code),
+                "SDK_DIR": str(sdk_dir),
+            })
+            proc, _ = self._run_step("wear-apk", workdir, env, job="build-wear")
+            return proc
+
+        ok_proc = run_wear_apk_check(reported_code=wear_code, expected_wear_code=wear_code)
+        self.assertEqual(ok_proc.returncode, 0, msg=f"{ok_proc.stdout}\n{ok_proc.stderr}")
+
+        # Even if EXPECTED_WEAR_VERSION_CODE were mistakenly equal to PHONE_VERSION_CODE,
+        # the distinctness guardrail must fail.
+        dup_proc = run_wear_apk_check(reported_code=phone_code, expected_wear_code=phone_code)
+        self.assertNotEqual(dup_proc.returncode, 0)
+        self.assertIn("must differ from phone versionCode", dup_proc.stderr)
+
+        # If the APK reports the phone code instead of the expected Wear code, fail fast.
+        mismatch_proc = run_wear_apk_check(reported_code=phone_code, expected_wear_code=wear_code)
+        self.assertNotEqual(mismatch_proc.returncode, 0)
+        self.assertIn("versionCode mismatch", mismatch_proc.stderr)
 
     def _env_with_metadata(self, base_env: dict[str, str], metadata: dict[str, str], run_number: int) -> dict[str, str]:
         env = base_env.copy()
@@ -421,6 +525,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "RELEASE_TAG": f"v2.0.0.{run_number}",
             "RELEASE_TITLE": f"Linkpoint {metadata['version_name']}",
             "VERSION_CODE": metadata["version_code"],
+            "WEAR_VERSION_CODE": metadata["wear_version_code"],
             "APK_FILENAME": metadata["apk_filename"],
             "SHA256_FILENAME": metadata["sha256_filename"],
             "APK_SHA256": metadata["apk_sha256"],
@@ -1063,13 +1168,18 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("./.github/actions/setup-android-sdk", uses_list)
         self.assertNotIn("./.github/actions/setup-filament-matc", uses_list)
 
-        gradle_runs = [
-            str(s.get("run") or "")
-            for s in steps
+        gradle_steps = [
+            s for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(gradle_runs), 1)
-        wear_cmd = gradle_runs[0]
+        self.assertEqual(len(gradle_steps), 1)
+        wear_env = gradle_steps[0].get("env") or {}
+        self.assertEqual(
+            wear_env.get("LINKPOINT_WEAR_VERSION_CODE"),
+            "${{ steps.version.outputs.wear_code }}",
+        )
+        self.assertNotIn("LINKPOINT_VERSION_CODE", wear_env)
+        wear_cmd = str(gradle_steps[0].get("run") or "")
         self.assertIn(":wear:checkReleaseAarMetadata", wear_cmd)
         self.assertIn(":wear:lintRelease", wear_cmd)
         self.assertIn(":wear:assembleRelease", wear_cmd)
