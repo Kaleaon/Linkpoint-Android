@@ -5068,7 +5068,13 @@ internal fun BuildStudioContentsTab(
                             ) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
-                                    contentDescription = stringResource(R.string.world_build_copy_to_inventory_cd),
+                                    contentDescription = stringResource(
+                                        if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
+                                            R.string.world_build_move_to_inventory_cd
+                                        } else {
+                                            R.string.world_build_copy_to_inventory_cd
+                                        },
+                                    ),
                                     tint = cs.primary,
                                 )
                             }
@@ -5200,7 +5206,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
     }
 }
 
-private fun handleTaskItemCopyOutcome(
+internal fun handleTaskItemCopyOutcome(
     outcome: TaskItemCopyResult,
     itemName: String,
     context: Context,
@@ -5208,7 +5214,12 @@ private fun handleTaskItemCopyOutcome(
 ) {
     when (outcome) {
         is TaskItemCopyResult.Verified -> {
-            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+            val statusRes = if (outcome.wasMoved) {
+                R.string.world_build_studio_status_moved_to_inventory
+            } else {
+                R.string.world_build_studio_status_copied_to_inventory
+            }
+            onStatus(context.getString(statusRes, itemName), false)
         }
 
         is TaskItemCopyResult.PermissionDenied -> {

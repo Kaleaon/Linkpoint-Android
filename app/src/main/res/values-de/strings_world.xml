@@ -1028,6 +1028,7 @@
     <string name="world_build_edit_kind_shape">Form</string>
     <string name="world_build_edit_kind_texture">Textur</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
+    <string name="world_build_move_to_inventory_cd">Objekt ins Inventar verschieben</string>
     <string name="world_build_redo_kind_applied">Bearbeitung (%1$s) wiederhergestellt</string>
     <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
     <string name="world_build_refresh_contents_cd">Inhalte aktualisieren</string>
@@ -1497,6 +1498,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Ungültige Normal-Textur-UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Ungültige Textur-UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s verschoben</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s ins Inventar verschoben</string>
     <string name="world_build_studio_status_multi_select_off">Mehrfachauswahl aus</string>
     <string name="world_build_studio_status_multi_select_on">Mehrfachauswahl an: Tippe Prims im Ansichtsfenster an (das zuletzt angetippte ist die Wurzel)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>

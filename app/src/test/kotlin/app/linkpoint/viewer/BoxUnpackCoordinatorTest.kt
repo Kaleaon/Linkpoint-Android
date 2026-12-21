@@ -4,6 +4,7 @@ import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TaskInventoryItem
@@ -1090,9 +1091,14 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun copySingleTaskItemRejectsUnownedObjectAndNoCopyItemWithoutSendingPacket() = runTest {
+    fun copySingleTaskItemRejectsUnownedObjectAndGroupOwnedNoCopyItemWithoutSendingPacket() = runTest {
         val otherOwnerId = UUID.randomUUID()
-        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val groupId = UUID.randomUUID()
+        val gateway = FakeBoxUnpackGateway(
+            selfUuid = selfId,
+            activeGroupUuid = groupId,
+            receivedFolder = receivedFolderId,
+        )
         val otherObjId = UUID.randomUUID()
         val otherObj = SimObject(localId = 711L, fullId = otherObjId, ownerId = otherOwnerId)
         gateway.props[otherObjId] = ObjectPropertiesInfo(
@@ -1116,22 +1122,91 @@ class BoxUnpackCoordinatorTest {
         )
         assertTrue("Must not dispatch MoveTaskInventory for unowned object", gateway.copyCalls.isEmpty())
 
+        val groupObjId = UUID.randomUUID()
+        val groupObj = SimObject(localId = 712L, fullId = groupObjId, ownerId = null)
+        gateway.props[groupObjId] = ObjectPropertiesInfo(
+            objectId = groupObjId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val noCopyItem = sampleTaskItems(count = 1, noCopyIndex = 0).single().copy(name = "Group Trophy", ownerId = null)
+
+        val groupNoCopyResult = coordinator.copySingleTaskItem(groupObj, noCopyItem, destFolderId)
+        assertTrue(
+            "Expected PermissionDenied for group-owned no-copy item, got $groupNoCopyResult",
+            groupNoCopyResult is TaskItemCopyResult.PermissionDenied,
+        )
+        assertEquals(
+            UiText.StringResource(R.string.unpack_copy_no_copy_permission, "Group Trophy"),
+            (groupNoCopyResult as TaskItemCopyResult.PermissionDenied).reason,
+        )
+        assertTrue("Must not dispatch MoveTaskInventory for group-owned no-copy item", gateway.copyCalls.isEmpty())
+    }
+
+    @Test
+    fun copySingleTaskItemMovesOwnedNoCopyItemAndRefreshesTaskInventoryOnVerifiedDelivery() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val ownObjId = UUID.randomUUID()
-        val ownObj = SimObject(localId = 712L, fullId = ownObjId, ownerId = selfId)
+        val ownObj = SimObject(localId = 714L, fullId = ownObjId, ownerId = selfId)
         gateway.props[ownObjId] = ObjectPropertiesInfo(
             objectId = ownObjId,
             ownerId = selfId,
-            ownerMask = InventoryItem.PERM_COPY,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
         )
-        val noCopyItem = sampleTaskItems(count = 1, noCopyIndex = 0).single().copy(name = "Unique Trophy", ownerId = selfId)
+        val noCopyItem = sampleTaskItems(count = 1, noCopyIndex = 0).single().copy(
+            name = "Unique Trophy",
+            ownerId = selfId,
+        )
+        gateway.onFetchFolder = { folderId, _ ->
+            val _ = gateway.addFolderItem(folderId)
+        }
 
-        val noCopyResult = coordinator.copySingleTaskItem(ownObj, noCopyItem, destFolderId)
-        assertTrue("Expected PermissionDenied for no-copy item, got $noCopyResult", noCopyResult is TaskItemCopyResult.PermissionDenied)
-        assertEquals(
-            UiText.StringResource(R.string.unpack_copy_no_copy_permission, "Unique Trophy"),
-            (noCopyResult as TaskItemCopyResult.PermissionDenied).reason,
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
         )
-        assertTrue("Must not dispatch MoveTaskInventory for no-copy item", gateway.copyCalls.isEmpty())
+
+        val result = coordinator.copySingleTaskItem(ownObj, noCopyItem, destFolderId)
+        assertEquals(
+            TaskItemCopyResult.Verified(
+                itemName = "Unique Trophy",
+                destFolderId = destFolderId,
+                wasMoved = true,
+            ),
+            result,
+        )
+        assertEquals(listOf(Triple(714L, destFolderId, noCopyItem.itemId)), gateway.copyCalls)
+        assertEquals(listOf(714L), gateway.requestTaskInventoryCalls)
+        assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+    }
+
+    @Test
+    fun copySingleTaskItemDoesNotRefreshTaskInventoryWhenNoCopyMoveIsUnconfirmed() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val ownObjId = UUID.randomUUID()
+        val ownObj = SimObject(localId = 715L, fullId = ownObjId, ownerId = selfId)
+        gateway.props[ownObjId] = ObjectPropertiesInfo(
+            objectId = ownObjId,
+            ownerId = selfId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val noCopyItem = sampleTaskItems(count = 1, noCopyIndex = 0).single().copy(
+            name = "Delayed Trophy",
+            ownerId = selfId,
+        )
+
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        val result = coordinator.copySingleTaskItem(ownObj, noCopyItem, destFolderId)
+        assertTrue("Expected Unconfirmed on timeout, got $result", result is TaskItemCopyResult.Unconfirmed)
+        assertEquals(listOf(Triple(715L, destFolderId, noCopyItem.itemId)), gateway.copyCalls)
+        assertTrue("Must not refresh task inventory when delivery is unconfirmed", gateway.requestTaskInventoryCalls.isEmpty())
     }
 
     @Test

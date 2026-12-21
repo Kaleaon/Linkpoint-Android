@@ -984,6 +984,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>
+    <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
     <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
@@ -1442,6 +1443,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">無効なノーマルテクスチャUUIDです</string>
     <string name="world_build_studio_status_invalid_texture_uuid">無効なテクスチャUUIDです。%1$s</string>
     <string name="world_build_studio_status_moved_item">%1$sを移動しました</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$sをインベントリへ移動しました</string>
     <string name="world_build_studio_status_multi_select_off">複数選択オフ</string>
     <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>

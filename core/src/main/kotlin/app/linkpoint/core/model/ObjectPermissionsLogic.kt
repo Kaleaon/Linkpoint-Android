@@ -268,16 +268,17 @@ object ObjectPermissionsLogic {
         return false
     }
 
-    /** Eligibility outcome for copying a single item from an in-world object's task inventory. */
+    /** Eligibility outcome for copying or moving a single item from an in-world object's task inventory. */
     enum class TaskItemCopyEligibility {
         ELIGIBLE,
+        ELIGIBLE_MOVE,
         NOT_OWNER,
         NO_COPY_PERMISSION,
     }
 
     /**
-     * Evaluates whether the current resident may copy [item] out of an in-world object into their
-     * personal inventory via `MoveTaskInventory`.
+     * Evaluates whether the current resident may copy or move [item] out of an in-world object into
+     * their personal inventory via `MoveTaskInventory`.
      *
      * Matches [canModifyObject]'s fallback pattern: when [objectProperties] is absent or carries
      * neither owner nor permission masks yet, object-level checks degrade gracefully and rely on
@@ -290,8 +291,9 @@ object ObjectPermissionsLogic {
         agentId: UUID?,
         activeGroupId: UUID? = null,
     ): TaskItemCopyEligibility {
+        val isGroupOwnedPrim = objectProperties != null && isGroupOwned(objectProperties)
         if (agentId != null) {
-            if (objectProperties != null && isGroupOwned(objectProperties)) {
+            if (isGroupOwnedPrim) {
                 val hasAnyMask =
                     objectProperties.ownerMask != 0L ||
                         objectProperties.baseMask != 0L ||
@@ -319,7 +321,11 @@ object ObjectPermissionsLogic {
         }
 
         if ((item.ownerMask and PERM_COPY) == 0L) {
-            return TaskItemCopyEligibility.NO_COPY_PERMISSION
+            return if (isGroupOwnedPrim) {
+                TaskItemCopyEligibility.NO_COPY_PERMISSION
+            } else {
+                TaskItemCopyEligibility.ELIGIBLE_MOVE
+            }
         }
 
         return TaskItemCopyEligibility.ELIGIBLE
