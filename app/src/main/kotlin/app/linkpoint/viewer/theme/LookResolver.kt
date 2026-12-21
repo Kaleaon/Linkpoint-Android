@@ -277,7 +277,8 @@ data class ResolvedLook(
     val cardAccentBarColor: Color,
     val cardTopRuleWidth: Dp,
     val cardBottomRuleWidth: Dp,
-    val cardElevation: Dp,
+    val cardTonalElevation: Dp,
+    val cardShadowElevation: Dp,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val surfaceTreatment: SurfaceTreatment,
@@ -352,6 +353,12 @@ data class ResolvedLook(
     val monoFontFamily: FontFamily,
     val measure: Dp?,
 ) {
+    /**
+     * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
+     */
+    val cardElevation: Dp
+        get() = cardShadowElevation
+
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
@@ -1247,7 +1254,7 @@ object LookResolver {
         val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-        val cardElevation = if (shadowPolicy == ShadowPolicy.NONE) {
+        val cardShadowElevation = if (shadowPolicy == ShadowPolicy.NONE) {
             0.dp
         } else {
             when (look.card) {
@@ -1256,6 +1263,13 @@ object LookResolver {
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
                 else -> 0.dp
             }
+        }
+        // Tonal containers already encode depth through surfaceContainer roles;
+        // applying tonalElevation on top double-tints surfaceContainerHigh.
+        val cardTonalElevation = if (look.card == CardStyle.TONAL) {
+            0.dp
+        } else {
+            cardShadowElevation
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
 
@@ -1410,7 +1424,8 @@ object LookResolver {
             cardAccentBarColor = cardAccentBarColor,
             cardTopRuleWidth = cardTopRuleWidth,
             cardBottomRuleWidth = cardBottomRuleWidth,
-            cardElevation = cardElevation,
+            cardTonalElevation = cardTonalElevation,
+            cardShadowElevation = cardShadowElevation,
             shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
             surfaceTreatment = surfaceTreatment,
