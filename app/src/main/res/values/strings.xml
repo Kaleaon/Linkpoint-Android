@@ -274,6 +274,7 @@
     <string name="core_notice_library_folder_read_only">Library folders are read-only.</string>
     <string name="core_notice_library_folder_read_only_named">Library folder %1$s is read-only.</string>
     <string name="core_notice_library_item_add_object">Cannot add Library items directly to an object. Copy to your inventory first.</string>
+    <string name="core_notice_library_item_create_link">Cannot create links to Library items.</string>
     <string name="core_notice_library_item_delete">Cannot delete items from Library.</string>
     <string name="core_notice_library_item_modify">Cannot modify items in Library.</string>
     <string name="core_notice_library_item_move">Cannot move items out of Library.</string>

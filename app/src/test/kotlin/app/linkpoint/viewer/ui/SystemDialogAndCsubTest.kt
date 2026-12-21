@@ -900,7 +900,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_INVENTORY]?.map { it.id },
         )
         assertEquals(
-            listOf("all", "residents", "objects"),
+            listOf("all", "residents", "objects", "sounds"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
         )
         assertEquals(

@@ -270,6 +270,7 @@
     <string name="core_notice_library_folder_read_only">Bibliotheksordner sind schreibgeschützt.</string>
     <string name="core_notice_library_folder_read_only_named">Bibliotheksordner %1$s ist schreibgeschützt.</string>
     <string name="core_notice_library_item_add_object">Bibliothekselemente können nicht direkt zu einem Objekt hinzugefügt werden. Zuerst ins Inventar kopieren.</string>
+    <string name="core_notice_library_item_create_link">Auf Elemente in der Bibliothek können keine Links erstellt werden.</string>
     <string name="core_notice_library_item_delete">Elemente aus der Bibliothek können nicht gelöscht werden.</string>
     <string name="core_notice_library_item_modify">Elemente in der Bibliothek können nicht geändert werden.</string>
     <string name="core_notice_library_item_move">Elemente können nicht aus der Bibliothek verschoben werden.</string>

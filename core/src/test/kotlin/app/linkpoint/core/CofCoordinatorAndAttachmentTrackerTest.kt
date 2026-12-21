@@ -8,9 +8,11 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -32,6 +34,7 @@ import app.linkpoint.core.scene.PCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -40,6 +43,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -64,6 +69,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val appearanceCount = CopyOnWriteArrayList<Long>()
+        val transferAssets = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
         val activitySignal = TestSignal()
 
         @Volatile var running = true
@@ -140,15 +146,39 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         val transferId = r.uuid()
                         val channelType = r.s32()
                         val targetType = r.s32()
-                        send(
-                            Messages.transferInfo(
-                                transferId = transferId,
-                                channelType = channelType,
-                                targetType = targetType,
-                                status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
-                                size = 0,
-                            ),
-                        )
+                        val _ = r.f32() // priority
+                        val params = r.bin2()
+                        val assetId = if (params.size >= 16) WireReader(params).uuid() else null
+                        val payload = assetId?.let { transferAssets[it] }
+                        if (payload != null) {
+                            send(
+                                Messages.transferInfo(
+                                    transferId = transferId,
+                                    channelType = channelType,
+                                    targetType = targetType,
+                                    status = Messages.TRANSFER_STATUS_OK,
+                                    size = payload.size,
+                                ),
+                            )
+                            send(
+                                Messages.transferPacket(
+                                    transferId = transferId,
+                                    packet = 0,
+                                    status = Messages.TRANSFER_STATUS_DONE,
+                                    data = payload,
+                                ),
+                            )
+                        } else {
+                            send(
+                                Messages.transferInfo(
+                                    transferId = transferId,
+                                    channelType = channelType,
+                                    targetType = targetType,
+                                    status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                                    size = 0,
+                                ),
+                            )
+                        }
                     }
 
                     Msg.RequestImage -> {
@@ -448,12 +478,16 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
                 val appearanceCountBeforeShape = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
+                val shapeAssetId = UUID.randomUUID()
+                sim.transferAssets[shapeAssetId] = app.linkpoint.core.scene.LLWearable
+                    .createDefault(WearableType.SHAPE, "Base Shape")
+                    .serializeBytes()
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 1L,
-                        wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())),
+                        wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), shapeAssetId)),
                     ),
                 )
                 val _ = session.wornWearables.awaitState(what = "SHAPE worn") { it.containsKey(WearableType.SHAPE) }
@@ -2017,11 +2051,12 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         // Reorder [tat1, tat3, tat2]: only link3 and link2 should be patched; link1 is unchanged.
         assertTrue(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat1Id, tat3Id, tat2Id)))
+        assertEquals(2, patchedCalls.size)
         assertEquals(
-            listOf(link3Id.toString() to "@1401", link2Id.toString() to "@1402"),
-            patchedCalls.toList(),
+            setOf(link3Id.toString() to "@1401", link2Id.toString() to "@1402"),
+            patchedCalls.toSet(),
         )
-        assertEquals(listOf(mapOf(cofId.toString() to 11), mapOf(cofId.toString() to 12)), updatedVersions.toList())
+        assertEquals(listOf(mapOf(cofId.toString() to 12)), updatedVersions.toList())
         assertTrue(syncFailures.isEmpty())
         assertTrue(cofId in invFlow.value.loaded)
         val localById = invFlow.value.items[cofId].orEmpty().associateBy { it.id }
@@ -2034,6 +2069,243 @@ class CofCoordinatorAndAttachmentTrackerTest {
         assertFalse(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat2Id, tat3Id, tat1Id)))
         assertFalse("COF must be marked stale after sync failure", cofId in invFlow.value.loaded)
         assertEquals(1, syncFailures.size)
+    }
+
+    @Test
+    fun syncWearableLayerOrdersCoalescesMultipleSlotsIntoOneBatchAndHandlesPartialFailure(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val cofFolder = InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 10)
+
+        val tat1 = UUID.randomUUID()
+        val tat2 = UUID.randomUUID()
+        val shirt1 = UUID.randomUUID()
+        val shirt2 = UUID.randomUUID()
+        val sock1 = UUID.randomUUID()
+        val sock2 = UUID.randomUUID()
+
+        val tatLink1 = UUID.randomUUID()
+        val tatLink2 = UUID.randomUUID()
+        val shirtLink1 = UUID.randomUUID()
+        val shirtLink2 = UUID.randomUUID()
+        val sockLink1 = UUID.randomUUID()
+        val sockLink2 = UUID.randomUUID()
+
+        val fetchCount = AtomicInteger(0)
+        val patchedCalls = CopyOnWriteArrayList<Pair<String, String?>>()
+        val updatedVersions = CopyOnWriteArrayList<Map<String, Int>>()
+        val failureReasons = CopyOnWriteArrayList<SessionNoticeReason>()
+        val versionCounter = AtomicInteger(10)
+        var failLinkId: String? = null
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): app.linkpoint.core.inventory.AisMutationResult<String> {
+                if (itemId == failLinkId) {
+                    throw app.linkpoint.core.inventory.AisHttpException(404, "COF link not found")
+                }
+                val _ = patchedCalls.add(itemId to update.description)
+                val nextVersion = versionCounter.incrementAndGet()
+                return app.linkpoint.core.inventory.AisMutationResult(
+                    value = itemId,
+                    categoryVersions = mapOf(cofId.toString() to nextVersion),
+                    usedAis = true,
+                )
+            }
+        }
+        val repo = InventoryRepository(ais, UdpInventoryDataSource())
+        val initialCofItems = listOf(
+            InventoryItem(tatLink1, cofId, "Tat 1", ViewerSession.AT_LINK, 18, "@1400", tat1, flags = WearableType.TATTOO.code),
+            InventoryItem(tatLink2, cofId, "Tat 2", ViewerSession.AT_LINK, 18, "@1401", tat2, flags = WearableType.TATTOO.code),
+            InventoryItem(shirtLink1, cofId, "Shirt 1", ViewerSession.AT_LINK, 18, "@400", shirt1, flags = WearableType.SHIRT.code),
+            InventoryItem(shirtLink2, cofId, "Shirt 2", ViewerSession.AT_LINK, 18, "@401", shirt2, flags = WearableType.SHIRT.code),
+            InventoryItem(sockLink1, cofId, "Sock 1", ViewerSession.AT_LINK, 18, "@700", sock1, flags = WearableType.SOCKS.code),
+            InventoryItem(sockLink2, cofId, "Sock 2", ViewerSession.AT_LINK, 18, "@701", sock2, flags = WearableType.SOCKS.code),
+        )
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to cofFolder,
+                ),
+                items = emptyMap(),
+                loaded = setOf(rootId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = { folderId ->
+                val _ = fetchCount.incrementAndGet()
+                assertEquals(cofId, folderId)
+                invFlow.value = invFlow.value.copy(
+                    items = invFlow.value.items + (cofId to initialCofItems),
+                    loaded = invFlow.value.loaded + cofId,
+                )
+            },
+            repositoryProvider = { repo },
+            onSyncFailureReason = { reason, _, _ -> val _ = failureReasons.add(reason) },
+            onUpdatedCategoryVersions = { versions -> val _ = updatedVersions.add(versions) },
+        )
+
+        // Coalesce 3 stackable slots: tat1/tat2 swap, shirt1/shirt2 swap, sock1/sock2 unchanged.
+        val ok = coordinator.syncWearableLayerOrders(
+            linkedMapOf(
+                WearableType.TATTOO to listOf(tat2, tat1),
+                WearableType.SHIRT to listOf(shirt2, shirt1),
+                WearableType.SOCKS to listOf(sock1, sock2),
+            ),
+        )
+        assertTrue(ok)
+        assertEquals("COF must be fetched exactly once across all slots", 1, fetchCount.get())
+        assertEquals(
+            setOf(
+                tatLink2.toString() to "@1400",
+                tatLink1.toString() to "@1401",
+                shirtLink2.toString() to "@400",
+                shirtLink1.toString() to "@401",
+            ),
+            patchedCalls.toSet(),
+        )
+        assertEquals("Merged versions must be propagated once per batch", listOf(mapOf(cofId.toString() to 14)), updatedVersions.toList())
+        assertTrue(failureReasons.isEmpty())
+        assertTrue(cofId in invFlow.value.loaded)
+        val localAfterSuccess = invFlow.value.items[cofId].orEmpty().associateBy { it.id }
+        assertEquals("@1400", localAfterSuccess[tatLink2]?.description)
+        assertEquals("@1401", localAfterSuccess[tatLink1]?.description)
+        assertEquals("@400", localAfterSuccess[shirtLink2]?.description)
+        assertEquals("@401", localAfterSuccess[shirtLink1]?.description)
+        assertEquals("@700", localAfterSuccess[sockLink1]?.description)
+        assertEquals("@701", localAfterSuccess[sockLink2]?.description)
+
+        // Partial failure across multiple slots: shirtLink1 fails with 404 while other 3 links succeed.
+        patchedCalls.clear()
+        updatedVersions.clear()
+        failLinkId = shirtLink1.toString()
+        val partialOk = coordinator.syncWearableLayerOrders(
+            linkedMapOf(
+                WearableType.TATTOO to listOf(tat1, tat2),
+                WearableType.SHIRT to listOf(shirt1, shirt2),
+            ),
+        )
+        assertFalse(partialOk)
+        assertFalse("COF must be marked stale on partial failure", cofId in invFlow.value.loaded)
+        assertEquals(
+            listOf(SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.SAVE_LAYER_ORDER)),
+            failureReasons.toList(),
+        )
+        assertEquals(listOf(mapOf(cofId.toString() to 17)), updatedVersions.toList())
+        val localAfterPartial = invFlow.value.items[cofId].orEmpty().associateBy { it.id }
+        assertEquals("@1400", localAfterPartial[tatLink1]?.description)
+        assertEquals("@1401", localAfterPartial[tatLink2]?.description)
+        assertEquals("@401", localAfterPartial[shirtLink2]?.description)
+        assertEquals("Failed link must retain previous local description", "@401", localAfterPartial[shirtLink1]?.description)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun syncWearableLayerOrdersCompletesTwentyChangedLinksInFourVirtualRttWaves(): Unit = runTest {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val cofFolder = InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 20)
+
+        val slots = listOf(WearableType.TATTOO, WearableType.SHIRT, WearableType.SOCKS, WearableType.UNIVERSAL)
+        val linksPerSlot = 5
+        val totalLinks = slots.size * linksPerSlot
+        val rttMs = 100L
+        val expectedMaxWaves = (totalLinks + 5) / 6 // ceil(20 / 6) = 4
+
+        val cofItems = ArrayList<InventoryItem>(totalLinks)
+        val orderedBySlot = LinkedHashMap<WearableType, List<UUID>>()
+        for (slot in slots) {
+            val targets = List(linksPerSlot) { UUID.randomUUID() }
+            orderedBySlot[slot] = targets
+            for (target in targets) {
+                cofItems += InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = cofId,
+                    name = "${slot.name} layer",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = "",
+                    assetId = target,
+                    flags = slot.code,
+                )
+            }
+        }
+
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val completedCount = AtomicInteger(0)
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): app.linkpoint.core.inventory.AisMutationResult<String> {
+                val active = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(active, ::maxOf)
+                try {
+                    delay(rttMs)
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+                val version = 20 + completedCount.incrementAndGet()
+                return app.linkpoint.core.inventory.AisMutationResult(
+                    value = itemId,
+                    categoryVersions = mapOf(cofId.toString() to version),
+                    usedAis = true,
+                )
+            }
+        }
+        val repo = InventoryRepository(ais, UdpInventoryDataSource())
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to cofFolder,
+                ),
+                items = mapOf(cofId to cofItems),
+                loaded = setOf(cofId, rootId),
+            ),
+        )
+        val updatedVersions = CopyOnWriteArrayList<Map<String, Int>>()
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = { error("COF already loaded") },
+            repositoryProvider = { repo },
+            onUpdatedCategoryVersions = { versions -> val _ = updatedVersions.add(versions) },
+        )
+
+        val startTime = currentTime
+        assertTrue(coordinator.syncWearableLayerOrders(orderedBySlot))
+        val elapsedVirtualMs = currentTime - startTime
+
+        assertEquals(totalLinks, completedCount.get())
+        assertEquals("Batch must saturate maxConcurrency=6 without exceeding it", 6, peakInFlight.get())
+        assertTrue(
+            "Expected $totalLinks links to finish in <= $expectedMaxWaves RTT waves (${expectedMaxWaves * rttMs}ms), took ${elapsedVirtualMs}ms",
+            elapsedVirtualMs <= expectedMaxWaves * rttMs,
+        )
+        assertEquals(listOf(mapOf(cofId.toString() to (20 + totalLinks))), updatedVersions.toList())
     }
 
     @Test
