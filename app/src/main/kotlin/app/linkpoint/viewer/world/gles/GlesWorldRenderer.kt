@@ -764,6 +764,7 @@ class GlesWorldRenderer(
     private val frameTelemetry = FramePacingTelemetry()
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
+    private val gpuTimerRing = GlesGpuTimerRing()
     private var frameSyncPhaseNs: Long = 0L
     private var frameAvatarSkinPhaseNs: Long = 0L
     private var frameUiPhaseNs: Long = 0L
@@ -1372,6 +1373,9 @@ class GlesWorldRenderer(
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
+        gpuTimerRing.releaseQueries(
+            contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
+        )
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         presentationPacing.reset()
         projectedLabels.reset()
@@ -1424,6 +1428,9 @@ class GlesWorldRenderer(
         surfaceFrameRateApplier.reset()
         presentationPacing.reset()
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
+        gpuTimerRing.releaseQueries(
+            contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
+        )
         // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
         // switching tabs (background retention) resumes instantaneously without rebuilding.
         glContext.detachWindowSurface()
@@ -1469,6 +1476,7 @@ class GlesWorldRenderer(
             maxTextureSize = glContext.maxTextureSize,
         )
         softwareRendererCaps = caps
+        val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
         val texCache =
             GlesTextureCache(
@@ -1637,6 +1645,7 @@ class GlesWorldRenderer(
         presentationPacing.reset()
         lastAppliedMaxBonesSupported = -1
         forceSync = true
+        gpuTimerRing.releaseQueries(contextValid = false)
 
         glContext.destroy()
         val surface =
@@ -1664,6 +1673,9 @@ class GlesWorldRenderer(
             destroyed = destroyed,
             hasValidSurface = surface != null,
             resetPacing = {
+                gpuTimerRing.releaseQueries(
+                    contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
+                )
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
             },
@@ -1784,8 +1796,14 @@ class GlesWorldRenderer(
 
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
+        val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
         updateSceneAndCamera(dt, frameTimeNanos)
-        renderFrame(frameTimeNanos)
+        val _ = gpuTimerRing.beginFrameQuery()
+        try {
+            renderFrame(frameTimeNanos)
+        } finally {
+            gpuTimerRing.endFrameQuery()
+        }
         val telemetry = displayPowerMonitor.telemetry.value
         val presentationTimeNanos = if (glContext.supportsPresentationTime) {
             presentationPacing.computePresentationTimeNanos(
@@ -1840,9 +1858,10 @@ class GlesWorldRenderer(
             thermalPressure = telemetry.powerState.thermalPressure,
             capturingCubemap = capturingCubemap,
             targetFps = decision.targetFps,
-            gpuWaitNanos = swapWaitNanos,
             displayRefreshHz = decision.displayRefreshHz,
             swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
+            gpuExecutionNanos = measuredGpuExecutionNanos,
+            swapWaitNanos = swapWaitNanos,
         )
         val geometryBytes =
             primCache.totalEstimatedBytes +
@@ -7027,6 +7046,7 @@ class GlesWorldRenderer(
         attachedSurface = null
 
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
+            gpuTimerRing.releaseQueries(contextValid = true)
             avatarRevealCoordinator.clear()
             pendingRiggedAttachmentOwners.clear()
             pendingTextureIndex.clear()
@@ -7059,6 +7079,8 @@ class GlesWorldRenderer(
             uniformBuffers.destroy()
             shaders?.destroy()
             shaders = null
+        } else {
+            gpuTimerRing.releaseQueries(contextValid = false)
         }
         particleStepCoordinator.clear()
         avatarTracker.clear()
