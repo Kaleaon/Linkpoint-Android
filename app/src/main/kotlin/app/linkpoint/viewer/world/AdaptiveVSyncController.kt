@@ -606,7 +606,7 @@ class AdaptiveVSyncController(
                 fixedSourceCompatibility = isSteppedDownForLoad,
                 steppedDownForLoad = isSteppedDownForLoad,
                 statusBadge = "Adapt ${fps.roundToInt()}Hz",
-                    statusBadgeHz = fps.roundToInt(),
+                statusBadgeHz = fps.roundToInt(),
             )
         }
 

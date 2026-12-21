@@ -614,8 +614,12 @@
     <string name="world_a11y_target_label">%1$s，%2$s，%3$s</string>
     <string name="world_action_accordion_collapsed">已折叠</string>
     <string name="world_action_accordion_expanded">已展开</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d 个附件</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d 个附件 (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="other">ARC %1$d · %2$d 个附件</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="other">ARC %1$d · %2$d 个附件 (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_build_chip">建造</string>

@@ -626,8 +626,14 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Collapsed</string>
     <string name="world_action_accordion_expanded">Expanded</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d attachments</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d attachments (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d attachment</item>
+        <item quantity="other">ARC %1$d · %2$d attachments</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d attachment (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d attachments (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_build_chip">Build</string>

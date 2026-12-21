@@ -763,7 +763,7 @@
     <string name="settings_controller_action_short_strafe_right">Стрейф вправо</string>
     <string name="settings_controller_action_short_toggle_fly">Переключить полёт</string>
     <string name="settings_controller_action_short_toggle_master_mute">Выключить звук</string>
-    <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
+    <string name="settings_controller_action_short_toggle_mouselook">От 1-го лица</string>
     <string name="settings_controller_action_short_toggle_run">Всегда бежать</string>
     <string name="settings_controller_action_short_toggle_voice_mute">Голосовой микрофон</string>
     <string name="settings_controller_action_short_toggle_zen_hud">Скрыть HUD</string>
@@ -788,7 +788,7 @@
     <string name="settings_controller_button_l2">Левый триггер (L2 / LT)</string>
     <string name="settings_controller_button_l2_sl_hint">SL Отдаление</string>
     <string name="settings_controller_button_r1">Правый бампер (R1 / RB)</string>
-    <string name="settings_controller_button_r1_sl_hint">SL Mouselook</string>
+    <string name="settings_controller_button_r1_sl_hint">SL от 1-го лица</string>
     <string name="settings_controller_button_r2">Правый триггер (R2 / RT)</string>
     <string name="settings_controller_button_r2_sl_hint">SL Приближение</string>
     <string name="settings_controller_button_select">Select / Вид</string>
@@ -1241,14 +1241,14 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">тепло</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Гц (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Тепловой</string>
-    <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR OpenXR</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR (OpenXR)</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / стерео-IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Среда Meta OpenXR</string>
     <string name="settings_graphics_xr_runtime_monado">Среда Monado OpenXR</string>
     <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
     <string name="settings_graphics_xr_runtime_pico">Среда PICO OpenXR</string>
     <string name="settings_graphics_xr_runtime_stereo_imu">Стерео + аппаратный IMU</string>
-    <string name="settings_graphics_xr_runtime_stereo_side_by_side">Стерео Side-by-Side</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">Стерео бок о бок</string>
     <string name="settings_keyword_alerts_enable_summary">Уведомлять при появлении заданных слов в чате</string>
     <string name="settings_keyword_alerts_enable_title">Включить уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_highlight_style_label">Цвет выделения</string>
@@ -2037,7 +2037,12 @@
     <string name="settings_sell_land_uuid_invalid">Введите корректный UUID резидента.</string>
     <string name="settings_settings_theme_style_graphics_badge">Графика: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint — сторонний клиент с открытым исходным кодом. Он не создан, не связан и не одобрен Linden Lab. Second Life является торговой маркой Linden Lab.</string>
-    <string name="settings_settings_theme_style_preset_count_badge">Пресетов: %1$d</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="one">%1$d пресет</item>
+        <item quantity="few">%1$d пресета</item>
+        <item quantity="many">%1$d пресетов</item>
+        <item quantity="other">%1$d пресета</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>

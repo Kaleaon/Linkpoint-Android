@@ -1307,7 +1307,8 @@ class AccessibleControlsTest {
             ).readText()
         assertTrue(
             "ControllerMappingDiagram picker chips must use ControllerMappingAccessibility.pickerChipContentDescription",
-            diagramSrc.contains("ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)"),
+            Regex("""ControllerMappingAccessibility\.pickerChipContentDescription\(\s*spec,\s*owner""")
+                .containsMatchIn(diagramSrc),
         )
 
         // Sub-tab and single-choice strips must wrap items in selectableGroup()
