@@ -17,6 +17,8 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesTextureGlOps
+import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,7 @@ class GlesTerrainPbrArraysAndPruningTest {
     private class FakeTerrainArrayGlOps : GlesTerrainArrayGlOps {
         private val nextId = AtomicInteger(500)
         val created = ArrayList<Triple<Int, Int, Boolean>>() // (handle, dimension, isSrgb)
+        val createdLevels = ArrayList<Int>()
         val deleted = ArrayList<Int>()
         val uploads = ArrayList<UploadedSlice>()
         val mipmapped = ArrayList<Int>()
@@ -74,6 +77,7 @@ class GlesTerrainPbrArraysAndPruningTest {
         ): Int {
             val handle = nextId.getAndIncrement()
             created += Triple(handle, dim, srgb)
+            createdLevels += levels
             return handle
         }
 
@@ -469,6 +473,144 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertTrue("ES 2.0 active texture collector must protect resolved material baseColor UUID", active.contains(baseId))
         } finally {
             harness.close()
+        }
+    }
+
+    @Test
+    fun softwareOpenGlEsCapabilitiesGateHeavyPassesWhilePreservingHardwareGpus() {
+        val hw = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = false,
+            maxTextureSize = 4096,
+        )
+        assertTrue(hw.allowGpuMipmapGeneration)
+        assertTrue(hw.allowShadowMaps)
+        assertTrue(hw.allowOffscreenPostProcessing)
+        assertTrue(hw.allowShaderWarmup)
+        assertEquals(4096, hw.maxTerrainArrayDimension)
+
+        val sw = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 4096,
+        )
+        assertFalse(sw.allowGpuMipmapGeneration)
+        assertFalse(sw.allowShadowMaps)
+        assertFalse(sw.allowOffscreenPostProcessing)
+        assertFalse(sw.allowShaderWarmup)
+        assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, sw.maxTerrainArrayDimension)
+
+        val swSmall = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 128,
+        )
+        assertEquals(128, swSmall.maxTerrainArrayDimension)
+    }
+
+    @Test
+    fun softwareOpenGlEsDisablesTerrainArrayMipmapsAndCapsArrayDimension() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                allowGpuMipmapGeneration = false,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+            )
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrArrayDimension)
+
+            val detail0 = UUID.randomUUID()
+            harness.pool.putTexture(detail0, solidRgba(64, 180, 140, 100))
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0, 0), UUID(0, 0), UUID(0, 0)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            assertEquals(1, glOps.created.size)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, glOps.created[0].second)
+            assertEquals(
+                "Software OpenGL ES must allocate single-level (levels = 1) terrain arrays",
+                listOf(1),
+                glOps.createdLevels,
+            )
+            assertTrue(
+                "Software OpenGL ES must never invoke glGenerateMipmap(GL_TEXTURE_2D_ARRAY)",
+                glOps.mipmapped.isEmpty(),
+            )
+
+            // Upgrading DeviceTier must still respect the software-GL dimension ceiling.
+            env.updateDeviceTier(DeviceTier.HIGH_END)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrArrayDimension)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun softwareOpenGlEsDisables2dTextureGpuMipmapGeneration() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(stubHttp, scope, { null })
+        val nextGlId = AtomicInteger(300)
+        var generateMipmapCalls = 0
+        var lastMinFilter = -1
+        val recordingGlOps = object : GlesTextureGlOps {
+            override fun glGenTexture(): Int = nextGlId.getAndIncrement()
+            override fun glDeleteTexture(glId: Int) = Unit
+            override fun glActiveTexture(texture: Int) = Unit
+            override fun glBindTexture(target: Int, texture: Int) = Unit
+            override fun glPixelStorei(pname: Int, param: Int) = Unit
+            override fun glTexParameteri(target: Int, pname: Int, param: Int) {
+                if (pname == 0x2801) { // GL_TEXTURE_MIN_FILTER
+                    lastMinFilter = param
+                }
+            }
+            override fun glTexParameterf(target: Int, pname: Int, param: Float) = Unit
+            override fun glTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                format: Int,
+                type: Int,
+                pixels: ByteBuffer,
+            ) = Unit
+            override fun glCompressedTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                imageSize: Int,
+                data: ByteBuffer,
+            ) = Unit
+            override fun glGenerateMipmap(target: Int) {
+                generateMipmapCalls++
+            }
+            override fun glGetError(): Int = 0
+        }
+        try {
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                maxTextureSize = 1024,
+                blockCompressor = null,
+                glOps = recordingGlOps,
+                allowGpuMipmapGeneration = false,
+            )
+            val texId = UUID.randomUUID()
+            pool.putTexture(texId, solidRgba(64, 200, 150, 100))
+            val uploaded = cache.get(texId)
+            assertTrue("Expected texture upload to succeed", uploaded != null && uploaded.glId != 0)
+            assertEquals("Software OpenGL ES must not call glGenerateMipmap(GL_TEXTURE_2D)", 0, generateMipmapCalls)
+            assertEquals("Expected GL_LINEAR min filter when GPU mipmaps are disabled", 0x2601, lastMinFilter)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
         }
     }
 }
