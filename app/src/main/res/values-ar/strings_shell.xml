@@ -784,6 +784,7 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">تعذر تشغيل مطالبة القياسات الحيوية.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">تقرير اصطدام مُقَوَّل جاهز، أرسله إلى نقطة نهاية التقرير، قضايا جيت هوب، حمولات، أو فحص التفاصيل.</string>
     <string name="shell_bug_report_all_count">الكل (%1$d)</string>

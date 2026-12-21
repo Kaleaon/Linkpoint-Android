@@ -712,6 +712,7 @@
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Impossible de lancer l’invite biométrique.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un rapport d\'accident désinfecté est prêt. Envoyez-le au point d\'arrivée du rapport, aux problèmes GitHub, aux téléchargements ou aux inspections de détails.</string>
     <string name="shell_bug_report_all_count">Tous (%1$d)</string>

@@ -712,6 +712,7 @@
         <item quantity="many">%1$d non letti</item>
         <item quantity="other">%1$d non letti</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Impossibile avviare la richiesta biometrica.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un report di arresto anomalo anonimizzato è pronto. Invialo all\'endpoint di segnalazione, a GitHub Issues, in Download o ispeziona i dettagli.</string>
     <string name="shell_bug_report_all_count">Tutti (%1$d)</string>

@@ -664,6 +664,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">%1$d 条未读</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">无法启动生物识别提示。</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
     <string name="shell_bug_report_all_count">全部 (%1$d)</string>

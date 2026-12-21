@@ -664,6 +664,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">未読 %1$d 件</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">生体認証プロンプトを起動できません。</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">認可されたクラッシュレポートが準備完了です。 レポートエンドポイント、GitHubの問題、ダウンロード、または詳細を調べるために送信してください。</string>
     <string name="shell_bug_report_all_count">すべて (%1$d)</string>
