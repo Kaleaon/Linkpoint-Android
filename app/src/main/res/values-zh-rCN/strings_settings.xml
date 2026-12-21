@@ -1094,6 +1094,14 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">温度</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz（%3$s）</string>
     <string name="settings_graphics_vsync_badge_thermal">温度</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR 运行时</string>
+    <string name="settings_graphics_xr_runtime_cardboard">Cardboard / 立体 IMU</string>
+    <string name="settings_graphics_xr_runtime_meta">Meta OpenXR 运行时</string>
+    <string name="settings_graphics_xr_runtime_monado">Monado OpenXR 运行时</string>
+    <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
+    <string name="settings_graphics_xr_runtime_pico">PICO OpenXR 运行时</string>
+    <string name="settings_graphics_xr_runtime_stereo_imu">立体 + 硬件 IMU</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">立体并排</string>
     <string name="settings_keyword_alerts_enable_summary">当聊天中出现自定义词语时发出提醒</string>
     <string name="settings_keyword_alerts_enable_title">启用关键词提醒</string>
     <string name="settings_keyword_alerts_highlight_style_label">高亮色调</string>

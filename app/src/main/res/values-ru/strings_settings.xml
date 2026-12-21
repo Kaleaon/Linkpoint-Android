@@ -1169,6 +1169,14 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">тепло</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Гц (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Тепловой</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR OpenXR</string>
+    <string name="settings_graphics_xr_runtime_cardboard">Cardboard / стерео-IMU</string>
+    <string name="settings_graphics_xr_runtime_meta">Среда Meta OpenXR</string>
+    <string name="settings_graphics_xr_runtime_monado">Среда Monado OpenXR</string>
+    <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
+    <string name="settings_graphics_xr_runtime_pico">Среда PICO OpenXR</string>
+    <string name="settings_graphics_xr_runtime_stereo_imu">Стерео + аппаратный IMU</string>
+    <string name="settings_graphics_xr_runtime_stereo_side_by_side">Стерео Side-by-Side</string>
     <string name="settings_keyword_alerts_enable_summary">Уведомлять при появлении заданных слов в чате</string>
     <string name="settings_keyword_alerts_enable_title">Включить уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_highlight_style_label">Цвет выделения</string>

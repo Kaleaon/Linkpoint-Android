@@ -8,7 +8,9 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.Surface
+import androidx.annotation.StringRes
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.viewer.R
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.getPackageInfoCompat
 import app.linkpoint.viewer.queryIntentServicesCompat
@@ -18,10 +20,30 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.asin
 import kotlin.math.atan2
 
+/** Typed XR runtime identity; [englishName] is the telemetry/test form. */
+enum class XrRuntimeKind(
+    val englishName: String,
+    @param:StringRes val labelRes: Int,
+) {
+    CARDBOARD_STEREO_IMU("Cardboard / Stereo IMU", R.string.settings_graphics_xr_runtime_cardboard),
+    STEREO_HARDWARE_IMU("Stereo + Hardware IMU", R.string.settings_graphics_xr_runtime_stereo_imu),
+    STEREO_SIDE_BY_SIDE("Stereo Side-by-Side", R.string.settings_graphics_xr_runtime_stereo_side_by_side),
+    META("Meta OpenXR Runtime", R.string.settings_graphics_xr_runtime_meta),
+    ANDROID_XR("Android XR OpenXR Runtime", R.string.settings_graphics_xr_runtime_android_xr),
+    PICO("PICO OpenXR Runtime", R.string.settings_graphics_xr_runtime_pico),
+    MONADO("Monado OpenXR Runtime", R.string.settings_graphics_xr_runtime_monado),
+    OPENXR_PACKAGE("OpenXR", R.string.settings_graphics_xr_runtime_openxr_package),
+}
+
 /** Snapshot of detected Android OpenXR runtime capabilities and live IMU head-tracking state. */
 data class XrRuntimeStatus(
     val openXrDetected: Boolean = false,
-    val runtimeName: String = "Cardboard / Stereo IMU",
+    /** English runtime label for telemetry/tests; UI renders [runtimeKind] localized. */
+    val runtimeName: String = XrRuntimeKind.CARDBOARD_STEREO_IMU.englishName,
+    /** Typed runtime identity for localized UI rendering. */
+    val runtimeKind: XrRuntimeKind = XrRuntimeKind.CARDBOARD_STEREO_IMU,
+    /** Detected runtime package, set for [XrRuntimeKind.OPENXR_PACKAGE]. */
+    val runtimePackage: String? = null,
     val hasRotationSensor: Boolean = false,
     val trackingActive: Boolean = false,
     val headYawDeg: Float = 0f,
@@ -222,17 +244,27 @@ class OpenXrSessionManager internal constructor(
                         info != null
                     }.getOrDefault(false)
                 }
-            val label = when {
-                detectedPkg == null -> if (hasRotationSensor) "Stereo + Hardware IMU" else "Stereo Side-by-Side"
-                detectedPkg.contains("oculus", true) || detectedPkg.contains("meta", true) -> "Meta OpenXR Runtime"
-                detectedPkg.contains("google", true) || detectedPkg.contains("android.xr", true) -> "Android XR OpenXR Runtime"
-                detectedPkg.contains("pico", true) -> "PICO OpenXR Runtime"
-                detectedPkg.contains("monado", true) -> "Monado OpenXR Runtime"
-                else -> "OpenXR ($detectedPkg)"
+            val kind = when {
+                detectedPkg == null -> if (hasRotationSensor) {
+                    XrRuntimeKind.STEREO_HARDWARE_IMU
+                } else {
+                    XrRuntimeKind.STEREO_SIDE_BY_SIDE
+                }
+                detectedPkg.contains("oculus", true) || detectedPkg.contains("meta", true) -> XrRuntimeKind.META
+                detectedPkg.contains("google", true) || detectedPkg.contains("android.xr", true) -> XrRuntimeKind.ANDROID_XR
+                detectedPkg.contains("pico", true) -> XrRuntimeKind.PICO
+                detectedPkg.contains("monado", true) -> XrRuntimeKind.MONADO
+                else -> XrRuntimeKind.OPENXR_PACKAGE
             }
             return XrRuntimeStatus(
                 openXrDetected = detectedPkg != null,
-                runtimeName = label,
+                runtimeName = if (kind == XrRuntimeKind.OPENXR_PACKAGE) {
+                    "OpenXR ($detectedPkg)"
+                } else {
+                    kind.englishName
+                },
+                runtimeKind = kind,
+                runtimePackage = detectedPkg,
                 hasRotationSensor = hasRotationSensor,
                 trackingActive = false,
             )
