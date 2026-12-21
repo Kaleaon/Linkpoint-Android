@@ -5456,46 +5456,37 @@ class ViewerSession(
         _authoritativeSelfHoverHeight.value = null
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         wornWearablesStore.resetServerSerialForRegionChange()
-        // Release RLVa restrictions from non-attached scene objects before wiping the old region,
-        // while preserving worn attachment restrictions across region crossings and teleports.
-        var releasedRlvaOnRegionChange = false
-        scene.forEachObject { obj ->
-            val isAttached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
-            if (!isAttached) {
-                val fullId = obj.fullId
-                if (fullId != null) {
-                    rlva.releaseObject(fullId)
-                    releasedRlvaOnRegionChange = true
-                }
-            }
-        }
-        if (releasedRlvaOnRegionChange) {
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
-        }
         regionTransitionReconcileJob.getAndSet(null)?.cancel()
         val attachmentTransitionEpoch = attachmentStateReconciler.beginRegionTransition(
             scene = scene,
             selfId = selfId,
             expandIds = ::expandAttachmentItemIds,
         )
+        var releasedRlvaOnRegionChange = false
         val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
-            val keepPromptIds = if (previous != null) {
-                collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-            } else {
-                emptySet()
+            val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
+            // Release RLVa restrictions from scene objects that do not travel with the local avatar
+            // before wiping the old region, preserving worn attachments and (on region crossings)
+            // the seated linkset.
+            scene.forEachObject { obj ->
+                val fullId = obj.fullId
+                if (fullId != null && fullId !in survivingObjectIds) {
+                    rlva.releaseObject(fullId)
+                    releasedRlvaOnRegionChange = true
+                }
             }
-            val keepFollowCamIds = if (isRegionCrossing) {
-                if (previous != null) keepPromptIds else collectSurvivingFollowCamObjectIds()
-            } else {
-                emptySet()
-            }
+            val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
+            val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
             advanceSimulatorAnimationEpoch()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
+        }
+        if (releasedRlvaOnRegionChange) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         resetObjectMetadataState(clearKnownNames = false)
         requestedObjectProps.clear()
@@ -25598,13 +25589,6 @@ class ViewerSession(
             _followCam.value = followCamStack.clearObjects(killedIds)
         }
     }
-
-    /**
-     * Collect object UUIDs whose FollowCam state should survive a seamless region border crossing:
-     * worn attachments on our avatar and, when seated, the seated linkset root and child prims.
-     * Must be called while holding [sitStateLock] before [scene.clear] wipes the old region.
-     */
-    private fun collectSurvivingFollowCamObjectIds(): Set<UUID> = collectSurvivingRegionObjectIds(includeSeatedLinkset = true)
 
     /**
      * Collect object UUIDs that remain attached to the local avatar across a simulator handoff
