@@ -3058,14 +3058,12 @@ private fun PlacesTabChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val borderColor = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)
     ThemedClickableSurface(
         onClick = onClick,
         shape = look.chipShape,
         color = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
-        border = BorderStroke(
-            width = look.controlBorderWidth,
-            color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
+        border = BorderStroke(look.controlBorderWidth, borderColor),
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Box(

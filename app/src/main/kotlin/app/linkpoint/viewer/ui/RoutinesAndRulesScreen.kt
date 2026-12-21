@@ -684,8 +684,7 @@ fun RoutinesAndRulesContent(
                     border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .linkpointPoliteStatus(runningText)
-                        .testTag("routines_studio_running_banner"),
+                        .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
                 ) {
                     Row(
                         modifier = Modifier
