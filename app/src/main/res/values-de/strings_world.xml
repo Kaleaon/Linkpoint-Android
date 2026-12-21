@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">Eigene Abklingzeit (%1$d–%2$d Sek.)</string>
     <string name="automation_custom_debounce_label">Eigene Verzögerung (%1$d–%2$d Sek.)</string>
     <string name="automation_custom_range_error">Gib eine ganze Zahl zwischen %1$d und %2$d Sekunden ein.</string>
+    <string name="automation_custom_routine_default_name">Benutzerdefinierte Routine</string>
     <string name="automation_custom_routines_heading">Eigene Routinen</string>
     <string name="automation_custom_seconds_chip">Eigene: %1$d s</string>
     <string name="automation_debounce_section_title">Verzögerung vor Ausführung</string>
@@ -2746,6 +2747,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">Mitternacht</string>
     <string name="world_quick_prefs_sky_preset_portrait">Porträt</string>
     <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Sonnenaufgang</string>
     <string name="world_quick_prefs_sky_preset_sunset">Sonnenuntergang</string>
     <string name="world_quick_prefs_subtitle">Routinen · Präsenz · Beleuchtung · Grafik</string>
     <string name="world_quick_prefs_thumbstick_section">Daumenstielplatzierung</string>

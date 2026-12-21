@@ -12,6 +12,7 @@
     <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
     <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
     <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
+    <string name="automation_custom_routine_default_name">Custom Routine</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
     <string name="automation_custom_seconds_chip">Custom: %1$ds</string>
     <string name="automation_debounce_section_title">Delay before running</string>
@@ -2750,6 +2751,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">Midnight</string>
     <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
     <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Sunrise</string>
     <string name="world_quick_prefs_sky_preset_sunset">Sunset</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>

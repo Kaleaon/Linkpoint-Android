@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">カスタム待機時間（%1$d–%2$d秒）</string>
     <string name="automation_custom_debounce_label">カスタム遅延（%1$d–%2$d秒）</string>
     <string name="automation_custom_range_error">%1$d〜%2$d秒の整数を入力してください。</string>
+    <string name="automation_custom_routine_default_name">カスタムルーチン</string>
     <string name="automation_custom_routines_heading">カスタムルーチン</string>
     <string name="automation_custom_seconds_chip">カスタム: %1$d秒</string>
     <string name="automation_debounce_section_title">実行前の待機時間</string>
@@ -2665,6 +2666,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">真夜中</string>
     <string name="world_quick_prefs_sky_preset_portrait">ポートレート</string>
     <string name="world_quick_prefs_sky_preset_region">リージョン</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">日の出</string>
     <string name="world_quick_prefs_sky_preset_sunset">夕日</string>
     <string name="world_quick_prefs_subtitle">ルーチン · プレゼンス · ライティング · グラフィック</string>
     <string name="world_quick_prefs_thumbstick_section">指棒配置</string>

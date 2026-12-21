@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">Своя пауза (%1$d–%2$d с)</string>
     <string name="automation_custom_debounce_label">Своя задержка (%1$d–%2$d с)</string>
     <string name="automation_custom_range_error">Введите целое число от %1$d до %2$d секунд.</string>
+    <string name="automation_custom_routine_default_name">Пользовательская рутина</string>
     <string name="automation_custom_routines_heading">Пользовательские сценарии</string>
     <string name="automation_custom_seconds_chip">Своё: %1$d с</string>
     <string name="automation_debounce_section_title">Задержка перед запуском</string>
@@ -2908,6 +2909,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">Полночь</string>
     <string name="world_quick_prefs_sky_preset_portrait">Портрет</string>
     <string name="world_quick_prefs_sky_preset_region">Регион</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Рассвет</string>
     <string name="world_quick_prefs_sky_preset_sunset">Закат</string>
     <string name="world_quick_prefs_subtitle">Сценарии · Статус · Освещение · Графика</string>
     <string name="world_quick_prefs_thumbstick_section">Расположение стика</string>

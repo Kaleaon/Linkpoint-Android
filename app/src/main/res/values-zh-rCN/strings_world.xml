@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">自定义冷却（%1$d–%2$d秒）</string>
     <string name="automation_custom_debounce_label">自定义延迟（%1$d–%2$d秒）</string>
     <string name="automation_custom_range_error">请输入%1$d到%2$d秒之间的整数。</string>
+    <string name="automation_custom_routine_default_name">自定义例程</string>
     <string name="automation_custom_routines_heading">自定义例程</string>
     <string name="automation_custom_seconds_chip">自定义：%1$d秒</string>
     <string name="automation_debounce_section_title">运行前延迟</string>
@@ -2665,6 +2666,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">午夜</string>
     <string name="world_quick_prefs_sky_preset_portrait">肖像</string>
     <string name="world_quick_prefs_sky_preset_region">区域</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">日出</string>
     <string name="world_quick_prefs_sky_preset_sunset">日落</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>
