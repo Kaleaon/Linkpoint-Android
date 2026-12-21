@@ -331,6 +331,241 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldCastShadows scales distance caps, avatar clamping, and tiny-object cutoffs by tier and Battery Saver`() {
+        val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        val prim = SimObject(localId = 20L, pcode = PCode.PRIM, textures = TextureEntry(opaqueFace, emptyMap()))
+        val avatar = SimObject(localId = 21L, pcode = PCode.AVATAR)
+
+        // Threshold resolution aligns with TerrainLodPolicy shadow horizons (96 / 64 / 48 / 32).
+        val fullThresholds = WorldRenderOptimization.resolveShadowCasterThresholds(
+            deviceTier = DeviceTier.HIGH_END,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+        )
+        assertEquals(96f, fullThresholds.maxDistanceMeters, 0.001f)
+        assertEquals(0.28f, fullThresholds.tinyObjectRadiusMeters, 0.001f)
+        assertEquals(28f, fullThresholds.tinyObjectMaxDistanceMeters, 0.001f)
+
+        val balancedThresholds = WorldRenderOptimization.resolveShadowCasterThresholds(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            batterySaverEnabled = false,
+        )
+        assertEquals(64f, balancedThresholds.maxDistanceMeters, 0.001f)
+        assertEquals(0.35f, balancedThresholds.tinyObjectRadiusMeters, 0.001f)
+        assertEquals(20f, balancedThresholds.tinyObjectMaxDistanceMeters, 0.001f)
+
+        val constrainedThresholds = WorldRenderOptimization.resolveShadowCasterThresholds(
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+        )
+        assertEquals(48f, constrainedThresholds.maxDistanceMeters, 0.001f)
+        assertEquals(0.45f, constrainedThresholds.tinyObjectRadiusMeters, 0.001f)
+        assertEquals(16f, constrainedThresholds.tinyObjectMaxDistanceMeters, 0.001f)
+
+        val conserveThresholds = WorldRenderOptimization.resolveShadowCasterThresholds(
+            deviceTier = DeviceTier.HIGH_END,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+        )
+        assertEquals(32f, conserveThresholds.maxDistanceMeters, 0.001f)
+        assertEquals(0.60f, conserveThresholds.tinyObjectRadiusMeters, 0.001f)
+        assertEquals(12f, conserveThresholds.tinyObjectMaxDistanceMeters, 0.001f)
+
+        val batterySaverThresholds = WorldRenderOptimization.resolveShadowCasterThresholds(
+            deviceTier = DeviceTier.HIGH_END,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = true,
+        )
+        assertEquals(conserveThresholds, batterySaverThresholds)
+
+        // Regular objects respect each tier's distance cap.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 90f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 70f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 64f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 50f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 48f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 33f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 33f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+            ),
+        )
+
+        // Avatars respect both drawDistanceMeters * 0.65f and tier/budget caps.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                avatar,
+                hud = false,
+                distanceMeters = 39f,
+                boundingRadiusMeters = 1.0f,
+                drawDistanceMeters = 60f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                avatar,
+                hud = false,
+                distanceMeters = 40f,
+                boundingRadiusMeters = 1.0f,
+                drawDistanceMeters = 60f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                avatar,
+                hud = false,
+                distanceMeters = 50f,
+                boundingRadiusMeters = 1.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                avatar,
+                hud = false,
+                distanceMeters = 35f,
+                boundingRadiusMeters = 1.0f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+            ),
+        )
+
+        // Tiered tiny-object cutoffs tighten on BALANCED, CONSTRAINED, and CONSERVE/Battery Saver.
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 24f,
+                boundingRadiusMeters = 0.32f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 24f,
+                boundingRadiusMeters = 0.32f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 18f,
+                boundingRadiusMeters = 0.40f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 10f,
+                boundingRadiusMeters = 0.40f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                prim,
+                hud = false,
+                distanceMeters = 14f,
+                boundingRadiusMeters = 0.55f,
+                drawDistanceMeters = 160f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            ),
+        )
+    }
+
+    @Test
     fun `SplitRenderableLifecycle disables castShadows on companion blendEntity and all-blend primary transitions`() {
         assertTrue(
             WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(

@@ -67,7 +67,7 @@ data class LiveFaceGuardrailConditions(
         !inForeground -> LiveFacePauseReason.BACKGROUNDED
         privacyShield.isActive -> LiveFacePauseReason.PRIVACY_SHIELD
         powerState.isSevereThermal -> LiveFacePauseReason.SEVERE_THERMAL
-        powerState.osPowerSaveMode || powerState.appBatterySaver -> LiveFacePauseReason.BATTERY_SAVER
+        powerState.effectiveBatterySaver -> LiveFacePauseReason.BATTERY_SAVER
         freezeFrameEnabled -> LiveFacePauseReason.FREEZE_FRAME
         else -> LiveFacePauseReason.NONE
     }
