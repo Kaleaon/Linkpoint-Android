@@ -4,14 +4,19 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.ContextCompat
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
@@ -848,6 +853,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "residents", label = "Residents", shortLabel = "RES", code = "02"),
                 SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
+                SubViewEntry(id = "sounds", label = "Sounds", shortLabel = "SND", code = "04"),
             ),
             SCREEN_OFFLINE_GRID to listOf(
                 SubViewEntry(id = "status", label = "Status", shortLabel = "STATUS", code = "01"),
@@ -1436,6 +1442,20 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
+    internal data class MemoryTrimEvent(
+        val sequence: Long = 0L,
+        val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
+    )
+
+    private val _dressingRoomTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so modal [OfflineDressingRoomSheet]
+     * instances can trim GPU caches or fall back to 2D without overwriting
+     * [activeRenderEngineRegistry].
+     */
+    internal val dressingRoomTrimEvent: StateFlow<MemoryTrimEvent> = _dressingRoomTrimEvent.asStateFlow()
+
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
         terrainVersionFlow = session.terrainVersion,
@@ -1815,6 +1835,7 @@ class ViewerHost(
         engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
         audioFocusCoordinator = audioFocusCoordinator,
         settingsProvider = { audioSettings.value },
+        policyGate = systemAudioPolicyGate,
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         isDoNotDisturb = { session.doNotDisturb.value },
         mutedIdsProvider = { session.mutedIds.value },
@@ -3233,7 +3254,9 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            systemAudioPolicyGate.stopObserving()
+            if (!audioSettings.value.spokenReadoutEnabled) {
+                systemAudioPolicyGate.stopObserving()
+            }
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
@@ -4186,9 +4209,90 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     private val resourcesReleased = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val spokenReadoutOutputListenerLock = Any()
+    private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
+    private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
+
+    private fun syncSystemAudioPolicyObservation(
+        inForeground: Boolean = appInForeground.value,
+        spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
+    ) {
+        if (resourcesReleased.get()) return
+        if (inForeground || spokenReadoutEnabled) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
+        } else {
+            systemAudioPolicyGate.stopObserving()
+        }
+    }
+
+    private fun registerSpokenReadoutOutputListeners() {
+        synchronized(spokenReadoutOutputListenerLock) {
+            if (resourcesReleased.get()) return
+            if (spokenReadoutNoisyReceiver == null) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                            spokenReadout.onAudioBecomingNoisy()
+                        }
+                    }
+                }
+                val registered = runCatching {
+                    val _ = ContextCompat.registerReceiver(
+                        app,
+                        receiver,
+                        IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                        ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
+                }.isSuccess
+                if (registered) {
+                    spokenReadoutNoisyReceiver = receiver
+                }
+            }
+            if (spokenReadoutAudioDeviceCallback == null) {
+                val am = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+                if (am != null) {
+                    val callback = object : AudioDeviceCallback() {
+                        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                            if (!AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)) {
+                                spokenReadout.onAudioBecomingNoisy()
+                            }
+                        }
+                    }
+                    val registered = runCatching {
+                        am.registerAudioDeviceCallback(callback, null)
+                    }.isSuccess
+                    if (registered) {
+                        spokenReadoutAudioDeviceCallback = callback
+                    }
+                }
+            }
+        }
+    }
+
+    private fun unregisterSpokenReadoutOutputListeners() {
+        val receiver: BroadcastReceiver?
+        val callback: AudioDeviceCallback?
+        synchronized(spokenReadoutOutputListenerLock) {
+            receiver = spokenReadoutNoisyReceiver
+            spokenReadoutNoisyReceiver = null
+            callback = spokenReadoutAudioDeviceCallback
+            spokenReadoutAudioDeviceCallback = null
+        }
+        if (receiver != null) {
+            val _ = runCatching { app.unregisterReceiver(receiver) }
+        }
+        if (callback != null) {
+            val am = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+            if (am != null) {
+                val _ = runCatching { am.unregisterAudioDeviceCallback(callback) }
+            }
+        }
+    }
 
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
         val _ = runCatching { soundController.release() }
@@ -4230,6 +4334,26 @@ class ViewerHost(
                     inventorySoundPreview.stop()
                     spokenReadout.clearQueue()
                 }
+            }
+        }
+        val _ = scope.launch {
+            var initialized = false
+            audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged().collect { enabled ->
+                if (enabled) {
+                    registerSpokenReadoutOutputListeners()
+                } else {
+                    unregisterSpokenReadoutOutputListeners()
+                }
+                if (initialized) {
+                    syncSystemAudioPolicyObservation(spokenReadoutEnabled = enabled)
+                } else {
+                    initialized = true
+                }
+            }
+        }
+        val _ = scope.launch {
+            systemAudioPolicyGate.policyState.collect {
+                spokenReadout.onSystemAudioPolicyChanged()
             }
         }
         val _ = scope.launch {
@@ -12202,6 +12326,10 @@ class ViewerHost(
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         activeExoPlayerRegistry.dispatchTrimMemory(tier)
+        _dressingRoomTrimEvent.value = MemoryTrimEvent(
+            sequence = _dressingRoomTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)

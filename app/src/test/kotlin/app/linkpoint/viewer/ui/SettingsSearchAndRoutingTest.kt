@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class SettingsSearchAndRoutingTest {
 
     @get:Rule
@@ -561,7 +560,7 @@ class SettingsSearchAndRoutingTest {
     }
 
     @Test
-    @Config(qualifiers = "es")
+    @Config(qualifiers = "+es")
     fun dynamicPanelSubtitlesRenderLocalizedSpanishWithoutHardcodedEnglish() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
