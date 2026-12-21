@@ -685,6 +685,9 @@
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>
     <string name="settings_controller_left_stick">왼쪽 스틱</string>
     <string name="settings_controller_map_button_action">%1$s 매핑</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · 할당 안 됨</string>
+    <string name="settings_controller_mapping_currently_bound">현재 %1$s에 할당됨</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · 현재 %2$s (재할당됨)</string>
     <string name="settings_controller_mapping_custom_summary">사용자 지정 매핑 — 다이어그램의 컨트롤러 버튼을 탭해 편집하거나 교체하세요.</string>
     <string name="settings_controller_mapping_dia_actions">동작</string>
     <string name="settings_controller_mapping_dia_all">전체</string>
@@ -696,7 +699,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL 기본값</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL 기본값: %1$s · 현재: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">할당 해제</string>
+    <string name="settings_controller_mapping_last_pressed">마지막으로 누른 버튼: %1$s</string>
     <string name="settings_controller_mapping_panel_title">시각적 컨트롤러 매핑</string>
+    <string name="settings_controller_mapping_pressed_action">누름: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">누름: %1$s (할당 안 됨)</string>
+    <string name="settings_controller_mapping_subtitle_connected">연결됨: %1$s · 버튼을 탭하여 할당</string>
+    <string name="settings_controller_mapping_subtitle_disabled">위에서 컨트롤러 비활성화됨 · 버튼을 탭하여 SL 할당 미리 설정</string>
+    <string name="settings_controller_mapping_subtitle_tap">아래 물리 버튼을 탭하여 점프, 카메라, 이동 할당</string>
     <string name="settings_controller_mapping_unbound">할당 안 됨</string>
     <string name="settings_controller_right_stick">오른쪽 스틱</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s 보조 키</string>

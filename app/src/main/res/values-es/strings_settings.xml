@@ -725,6 +725,9 @@
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconexión en</string>
     <string name="settings_controller_left_stick">Palanca izquierda</string>
     <string name="settings_controller_map_button_action">Asignar %1$s</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · Sin asignar</string>
+    <string name="settings_controller_mapping_currently_bound">Actualmente asignado a %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · Actualmente en %2$s (se reasignará)</string>
     <string name="settings_controller_mapping_custom_summary">Asignación personalizada — toca cualquier botón del mando en el diagrama para editar o intercambiar.</string>
     <string name="settings_controller_mapping_dia_actions">Acciones</string>
     <string name="settings_controller_mapping_dia_all">Todos</string>
@@ -736,7 +739,13 @@
     <string name="settings_controller_mapping_dia_sl_default">Predeterminado SL</string>
     <string name="settings_controller_mapping_dia_sl_default_current">Predeterminado del SL: %1$s · Corriente: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Desasignar</string>
+    <string name="settings_controller_mapping_last_pressed">Último botón pulsado: %1$s</string>
     <string name="settings_controller_mapping_panel_title">Asignación visual del mando</string>
+    <string name="settings_controller_mapping_pressed_action">Pulsado: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">Pulsado: %1$s (Sin asignar)</string>
+    <string name="settings_controller_mapping_subtitle_connected">Conectado: %1$s · Toca un botón para asignarlo</string>
+    <string name="settings_controller_mapping_subtitle_disabled">Mando desactivado arriba · Toca un botón para preconfigurar asignaciones de SL</string>
+    <string name="settings_controller_mapping_subtitle_tap">Toca un botón físico abajo para asignar salto, cámara o movimiento</string>
     <string name="settings_controller_mapping_unbound">Sin asignar</string>
     <string name="settings_controller_right_stick">Palanca derecha</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>

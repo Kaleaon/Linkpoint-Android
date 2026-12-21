@@ -685,6 +685,9 @@
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
     <string name="settings_controller_left_stick">左摇杆</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · 未绑定</string>
+    <string name="settings_controller_mapping_currently_bound">当前绑定到 %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · 当前在 %2$s（将重新绑定）</string>
     <string name="settings_controller_mapping_custom_summary">自定义按键映射 — 点击图示中的任意手柄按键即可编辑或互换。</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
     <string name="settings_controller_mapping_dia_all">全部( A)</string>
@@ -696,7 +699,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL 默认</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL 默认值: %1$s → 当前值: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">取消对齐</string>
+    <string name="settings_controller_mapping_last_pressed">上次按下的按钮：%1$s</string>
     <string name="settings_controller_mapping_panel_title">可视化手柄按键映射</string>
+    <string name="settings_controller_mapping_pressed_action">已按下：%1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">已按下：%1$s（未绑定）</string>
+    <string name="settings_controller_mapping_subtitle_connected">已连接：%1$s · 点按任意按钮进行绑定</string>
+    <string name="settings_controller_mapping_subtitle_disabled">上方控制器已禁用 · 点按任意按钮预先配置 SL 绑定</string>
+    <string name="settings_controller_mapping_subtitle_tap">点按下方任意实体按钮，分配跳跃、相机或移动</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
     <string name="settings_controller_right_stick">右摇杆</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>

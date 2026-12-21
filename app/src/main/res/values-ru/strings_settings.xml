@@ -745,6 +745,9 @@
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
     <string name="settings_controller_left_stick">Левый стик</string>
     <string name="settings_controller_map_button_action">Назначить %1$s</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · Не назначено</string>
+    <string name="settings_controller_mapping_currently_bound">Сейчас назначено на %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · Сейчас на %2$s (будет переназначено)</string>
     <string name="settings_controller_mapping_custom_summary">Своя раскладка — нажмите на любую кнопку геймпада на схеме для изменения или замены.</string>
     <string name="settings_controller_mapping_dia_actions">ДЕЙСТВИЯ</string>
     <string name="settings_controller_mapping_dia_all">Все</string>
@@ -756,7 +759,13 @@
     <string name="settings_controller_mapping_dia_sl_default">Стандарт SL</string>
     <string name="settings_controller_mapping_dia_sl_default_current">Стандарт SL: %1$s · Текущее: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Снять назначение</string>
+    <string name="settings_controller_mapping_last_pressed">Последняя нажатая кнопка: %1$s</string>
     <string name="settings_controller_mapping_panel_title">Визуальная настройка геймпада</string>
+    <string name="settings_controller_mapping_pressed_action">Нажато: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">Нажато: %1$s (Не назначено)</string>
+    <string name="settings_controller_mapping_subtitle_connected">Подключено: %1$s · Нажмите кнопку, чтобы назначить</string>
+    <string name="settings_controller_mapping_subtitle_disabled">Контроллер отключён выше · Нажмите кнопку, чтобы заранее настроить назначения SL</string>
+    <string name="settings_controller_mapping_subtitle_tap">Нажмите физическую кнопку ниже, чтобы назначить прыжок, камеру или движение</string>
     <string name="settings_controller_mapping_unbound">Не назначено</string>
     <string name="settings_controller_right_stick">Правый стик</string>
     <string name="settings_controls_alternate_key_cd">%1$s, дополнительная клавиша для %2$s</string>

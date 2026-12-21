@@ -785,6 +785,9 @@
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
     <string name="settings_controller_left_stick">العصا اليسرى</string>
     <string name="settings_controller_map_button_action">تعيين %1$s</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · غير مرتبط</string>
+    <string name="settings_controller_mapping_currently_bound">مرتبط حاليًا بـ %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · حاليًا على %2$s (سيُعاد تعيينه)</string>
     <string name="settings_controller_mapping_custom_summary">تعيين مخصص — اضغط على أي زر في الرسم لتعديله أو تبديله.</string>
     <string name="settings_controller_mapping_dia_actions">الإجراءات</string>
     <string name="settings_controller_mapping_dia_all">كل شيء</string>
@@ -796,7 +799,13 @@
     <string name="settings_controller_mapping_dia_sl_default">افتراضي SL</string>
     <string name="settings_controller_mapping_dia_sl_default_current">افتراضي SL: %1$s · الحالي: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">إلغاء التعيين</string>
+    <string name="settings_controller_mapping_last_pressed">آخر زر تم الضغط عليه: %1$s</string>
     <string name="settings_controller_mapping_panel_title">التعيين المرئي لوحدة التحكم</string>
+    <string name="settings_controller_mapping_pressed_action">تم الضغط: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">تم الضغط: %1$s (غير مرتبط)</string>
+    <string name="settings_controller_mapping_subtitle_connected">متصل: %1$s · اضغط أي زر للربط</string>
+    <string name="settings_controller_mapping_subtitle_disabled">وحدة التحكم معطّلة أعلاه · اضغط أي زر لإعداد روابط SL مسبقًا</string>
+    <string name="settings_controller_mapping_subtitle_tap">اضغط أي زر فعلي بالأسفل لتعيين القفز أو الكاميرا أو الحركة</string>
     <string name="settings_controller_mapping_unbound">غير معيّن</string>
     <string name="settings_controller_right_stick">العصا اليمنى</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
