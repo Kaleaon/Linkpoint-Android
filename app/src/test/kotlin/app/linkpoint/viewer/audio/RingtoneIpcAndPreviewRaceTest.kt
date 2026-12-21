@@ -29,7 +29,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -40,6 +39,8 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.KeywordAlertsSettingsPanel
 import app.linkpoint.viewer.ui.KeywordAlertsUiTest
+import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtone
+import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtoneManager
 import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
 import app.linkpoint.viewer.ui.SoundScreen
@@ -66,7 +67,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class RingtoneIpcAndPreviewRaceTest {
 
     @get:Rule
@@ -147,12 +147,7 @@ class RingtoneIpcAndPreviewRaceTest {
     }
 
     @Test
-    @Config(
-        shadows = [
-            KeywordAlertsUiTest.ShadowPreviewRingtoneManager::class,
-            KeywordAlertsUiTest.ShadowPreviewRingtone::class,
-        ],
-    )
+    @Config(shadows = [ShadowPreviewRingtoneManager::class, ShadowPreviewRingtone::class])
     fun soundScreenUiPreviewChipPreemptsActiveNotificationTonePreviewAndAllowsUiChime() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager

@@ -40,7 +40,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.ZoneOffset
@@ -865,7 +864,6 @@ class LocaleFormattersTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class LocaleFormattersRtlRobolectricTest {
 
     @get:Rule

@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PushPin
@@ -39,6 +44,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,11 +53,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -59,6 +68,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
@@ -142,6 +152,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -400,16 +411,46 @@ internal object MapScreenAccessibility {
         return parseCoordinateOverrideOrNull(raw, isZ = isZ, locale = locale) ?: safeFallback
     }
 
+    /** Adaptive arrangement for the top-right zoom, recenter, and layers HUD pill. */
+    enum class MapZoomStackLayout {
+        VERTICAL,
+        GRID_2X2,
+        HORIZONTAL,
+    }
+
     /**
-     * Compute a bounded fixed top height (dp) for the portrait map canvas so vertical map pans
-     * remain independent of the scrollable inspector sheet while still fitting short screens.
+     * Select a non-clipping layout for the 4-button (48dp each) zoom/recenter/layers stack based on
+     * available canvas height above any bottom overlay (such as the collapsed portrait inspector).
      */
-    fun computePortraitMapHeightDp(availHeightDp: Float): Float {
+    fun resolveZoomStackLayout(
+        availableCanvasHeightDp: Float,
+        reservedBottomDp: Float = 0f,
+    ): MapZoomStackLayout {
+        val clearHeight = (availableCanvasHeightDp - reservedBottomDp).coerceAtLeast(0f)
+        return when {
+            clearHeight >= 224f -> MapZoomStackLayout.VERTICAL
+            clearHeight >= 116f -> MapZoomStackLayout.GRID_2X2
+            else -> MapZoomStackLayout.HORIZONTAL
+        }
+    }
+
+    /**
+     * Show the 4-button directional pan bar only when accessibility services, keyboard navigation,
+     * or the explicit pan-pad toggle is active.
+     */
+    fun shouldShowDirectionalPanBar(
+        accessibilityEnabled: Boolean,
+        keyboardNavigationActive: Boolean,
+        panPadToggleEnabled: Boolean,
+    ): Boolean = accessibilityEnabled || keyboardNavigationActive || panPadToggleEnabled
+
+    /**
+     * Compute a bounded max height (dp) for the expanded portrait inspector sheet so the selected
+     * map marker and floating search bar remain visible above the sheet.
+     */
+    fun computeExpandedInspectorMaxHeightDp(availHeightDp: Float): Float {
         val safeAvail = availHeightDp.coerceAtLeast(240f)
-        val maxMapHeight = (safeAvail * 0.50f).coerceAtLeast(120f)
-        val minMapHeight = minOf(180f, maxMapHeight)
-        val upperBound = minOf(360f, maxMapHeight)
-        return (safeAvail * 0.45f).coerceIn(minMapHeight, upperBound)
+        return (safeAvail * 0.50f).coerceIn(136f, 420f)
     }
 }
 
@@ -609,6 +650,8 @@ private class MapUiState(
     var isMutatingLandmark by mutableStateOf(false)
     var overlayLayers by mutableStateOf(initialOverlayLayers)
     var showLegendSheet by mutableStateOf(false)
+    var showPanPad by mutableStateOf(false)
+    var userTypedSearchQuery by mutableStateOf<String?>(null)
 }
 
 @Composable
@@ -707,6 +750,7 @@ fun MapScreen(host: ViewerHost) {
     }
     var worldZoomLevel by rememberSaveable { mutableStateOf(1) }
     var activeInspectorTab by rememberSaveable { mutableStateOf("sim_info") }
+    var isInspectorExpanded by rememberSaveable { mutableStateOf(false) }
     var jumpGridXInput by rememberSaveable { mutableStateOf("") }
     var jumpGridYInput by rememberSaveable { mutableStateOf("") }
     var bookmarkNameInput by rememberSaveable { mutableStateOf("") }
@@ -800,34 +844,14 @@ fun MapScreen(host: ViewerHost) {
             block: MapBlockInfo,
             preserveDestination: SlurlDestination? = null,
         ) {
-            val baseTarget = MapScreenAccessibility.searchResultToTarget(block)
-            viewport = MapScreenAccessibility.centerViewportOnBlock(viewport, block)
-            if (preserveDestination != null) {
-                val targetX = preserveDestination.x.toFloat().coerceIn(
-                    MapScreenAccessibility.MIN_OVERRIDE_XY,
-                    MapScreenAccessibility.MAX_OVERRIDE_XY,
-                )
-                val targetY = preserveDestination.y.toFloat().coerceIn(
-                    MapScreenAccessibility.MIN_OVERRIDE_XY,
-                    MapScreenAccessibility.MAX_OVERRIDE_XY,
-                )
-                val targetZ = preserveDestination.z.toFloat().coerceIn(
-                    MapScreenAccessibility.MIN_OVERRIDE_Z,
-                    MapScreenAccessibility.MAX_OVERRIDE_Z,
-                )
-                selectedTarget = baseTarget.copy(localX = targetX, localY = targetY)
-                syncSelectedCoords(targetX, targetY, targetZ)
-                destination = preserveDestination.toCoordinatePath()
-            } else {
-                selectedTarget = baseTarget
-                val landingZ = MapScreenAccessibility.resolveLandingAltitude(
-                    isSameRegion = block.x == r.gridX && block.y == r.gridY,
-                    agentZ = host.session.agentPosition.value?.z,
-                    targetWaterHeight = block.waterHeight,
-                )
-                syncSelectedCoords(baseTarget.localX, baseTarget.localY, landingZ)
-                destination = "${block.name}/${baseTarget.localX.toInt()}/${baseTarget.localY.toInt()}/${landingZ.toInt()}"
-            }
+            destination = applyMapSearchSelection(
+                uiState = uiState,
+                block = block,
+                currentRegion = r,
+                agentZ = host.session.agentPosition.value?.z,
+                preserveDestination = preserveDestination,
+                syncSelectedCoords = syncSelectedCoords,
+            )
         }
 
         fun triggerRegionSearch(
@@ -835,46 +859,29 @@ fun MapScreen(host: ViewerHost) {
             autoSelectFirst: Boolean,
             preserveDestination: SlurlDestination? = null,
         ) {
-            val query = rawQuery.trim()
-            if (query.isEmpty()) {
+            launchMapRegionSearch(
+                host = host,
+                context = context,
+                uiState = uiState,
+                scope = scope,
+                disconnectedMsg = disconnectedMsg,
+                rawQuery = rawQuery,
+                autoSelectFirst = autoSelectFirst,
+                preserveDestination = preserveDestination,
+                onSelect = ::selectSearchResult,
+            )
+        }
+
+        LaunchedEffect(userTypedSearchQuery) {
+            val raw = userTypedSearchQuery?.trim().orEmpty()
+            val regionToken = raw.substringBefore('/').trim()
+            if (regionToken.length >= 2) {
+                delay(350L)
+                triggerRegionSearch(regionToken, false)
+            } else if (raw.isEmpty() && userTypedSearchQuery != null) {
                 searchResults = emptyList()
                 lastSearchQuery = null
                 searchError = null
-            } else {
-                activeSearchJob?.cancel()
-                activeSearchJob = scope.launch {
-                    isSearching = true
-                    searchError = null
-                    lastSearchQuery = query
-                    try {
-                        var found: List<MapBlockInfo> = emptyList()
-                        val dispatched = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { searchError = it },
-                        ) {
-                            found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
-                        }
-                        if (dispatched) {
-                            searchResults = found
-                            if (autoSelectFirst && found.isNotEmpty()) {
-                                val chosen = preserveDestination?.let { dest ->
-                                    found.firstOrNull { it.name.equals(dest.region, ignoreCase = true) }
-                                } ?: found.first()
-                                selectSearchResult(chosen, preserveDestination)
-                            }
-                        } else {
-                            searchResults = emptyList()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        searchError = e.toUserFacingError(context, fallbackResId = R.string.world_map_region_search_failed)
-                        searchResults = emptyList()
-                    } finally {
-                        isSearching = false
-                    }
-                }
             }
         }
 
@@ -991,38 +998,17 @@ fun MapScreen(host: ViewerHost) {
             }
         }
 
-        val worldMapCanvas: @Composable (Modifier) -> Unit = { mod ->
-            WorldMapCanvasPanel(
-                host = host,
-                uiState = uiState,
-                modifier = mod,
-                r = r,
-                mapServerUrl = mapServerUrl,
-                mapBlocks = mapBlocks,
-                mapBlocksLoading = mapBlocksLoading,
-                mapItems = mapItems,
-                trackedFriend = trackedFriend,
-                defaultTileSizePx = defaultTileSizePx,
-                worldZoomLevel = worldZoomLevel,
-                onWorldZoomLevelChange = { worldZoomLevel = it },
-                onJumpGridXInputChange = { jumpGridXInput = it },
-                onJumpGridYInputChange = { jumpGridYInput = it },
-                tileSpan = tileSpan,
-                effectiveViewport = effectiveViewport,
-                applyWorldZoom = applyWorldZoom,
-                displayLandmarks = displayLandmarks,
-                visibleBounds = visibleBounds,
-                updateOverlayLayers = updateOverlayLayers,
-                localTerrainTile = localTerrainTile,
-                latestMapBlocks = latestMapBlocks,
-                latestRegion = latestRegion,
-                tierDefaults = tierDefaults,
-                onDestinationChange = { destination = it },
-                onSelectTile = onSelectTile,
-            )
-        }
-
         val parsedDestination = remember(destination) { SlurlParser.parse(destination) }
+        val openBookmarkDialog: () -> Unit = {
+            bookmarkNameInput = buildMapBookmarkDefaultName(
+                context = context,
+                region = r,
+                agentPosition = host.session.agentPosition.value,
+                parcelName = host.session.parcel.value?.name,
+            )
+            bookmarkPinToFavorites = true
+            showBookmarkDialog = true
+        }
         val triggerTeleport: () -> Unit = {
             scope.launch {
                 val dest = SlurlParser.parse(destination)
@@ -1046,101 +1032,186 @@ fun MapScreen(host: ViewerHost) {
             }
         }
 
-        val activeInspectorSheet: @Composable (Modifier) -> Unit = { mod ->
-            MapInspectorSheet(
-                host = host,
-                context = context,
-                uiState = uiState,
-                modifier = mod,
-                isConnected = isConnected,
-                disconnectedMsg = disconnectedMsg,
-                r = r,
-                teleportHistory = teleportHistory,
-                mapBlocks = mapBlocks,
-                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
-                mapItems = mapItems,
-                inventoryState = inventoryState,
-                activeBeacon = activeBeacon,
-                trackedFriend = trackedFriend,
-                scope = scope,
-                snack = snack,
-                clipboard = clipboard,
-                destination = destination,
-                onDestinationChange = { destination = it },
-                parsedDestination = parsedDestination,
-                triggerTeleport = triggerTeleport,
-                triggerRegionSearch = ::triggerRegionSearch,
-                selectSearchResult = ::selectSearchResult,
-                minTileSizePx = minTileSizePx,
-                onWorldZoomLevelChange = { worldZoomLevel = it },
-                activeInspectorTab = activeInspectorTab,
-                onActiveInspectorTabChange = { activeInspectorTab = it },
-                landmarkUnresolvedMsg = landmarkUnresolvedMsg,
-                landmarkReadOnlyMsg = landmarkReadOnlyMsg,
-                displayLandmarks = displayLandmarks,
-                syncSelectedCoords = syncSelectedCoords,
-                activeMapItemTypes = activeMapItemTypes,
-                onBookmarkNameInputChange = { bookmarkNameInput = it },
-                onBookmarkPinToFavoritesChange = { bookmarkPinToFavorites = it },
-            )
-        }
+        val worldMapCanvas: @Composable (Modifier, Boolean, Boolean, Float) -> Unit =
+            { mod, compactPortrait, showFloatingSearch, reservedBottomDp ->
+                WorldMapCanvasPanel(
+                    host = host,
+                    uiState = uiState,
+                    modifier = mod,
+                    r = r,
+                    mapServerUrl = mapServerUrl,
+                    mapBlocks = mapBlocks,
+                    mapBlocksLoading = mapBlocksLoading,
+                    mapItems = mapItems,
+                    trackedFriend = trackedFriend,
+                    defaultTileSizePx = defaultTileSizePx,
+                    worldZoomLevel = worldZoomLevel,
+                    onWorldZoomLevelChange = { worldZoomLevel = it },
+                    onJumpGridXInputChange = { jumpGridXInput = it },
+                    onJumpGridYInputChange = { jumpGridYInput = it },
+                    tileSpan = tileSpan,
+                    effectiveViewport = effectiveViewport,
+                    applyWorldZoom = applyWorldZoom,
+                    displayLandmarks = displayLandmarks,
+                    visibleBounds = visibleBounds,
+                    updateOverlayLayers = updateOverlayLayers,
+                    localTerrainTile = localTerrainTile,
+                    latestMapBlocks = latestMapBlocks,
+                    latestRegion = latestRegion,
+                    tierDefaults = tierDefaults,
+                    onDestinationChange = { destination = it },
+                    onSelectTile = onSelectTile,
+                    isCompactPortrait = compactPortrait,
+                    showFloatingSearch = showFloatingSearch,
+                    reservedBottomDp = reservedBottomDp,
+                    isConnected = isConnected,
+                    destination = destination,
+                    parsedDestination = parsedDestination,
+                    onUserSearchInputChange = { updated ->
+                        destination = updated
+                        userTypedSearchQuery = updated
+                    },
+                    onTriggerRegionSearch = { query, autoSelect, preserve ->
+                        triggerRegionSearch(query, autoSelect, preserve)
+                    },
+                    onSelectSearchResult = { block ->
+                        selectSearchResult(block, null)
+                        searchResults = emptyList()
+                        lastSearchQuery = null
+                        userTypedSearchQuery = null
+                    },
+                )
+            }
 
-        BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
+        val activeInspectorSheet: @Composable (Modifier, Boolean, Dp) -> Unit =
+            { mod, compactPortrait, expandedMaxHeight ->
+                MapInspectorSheet(
+                    host = host,
+                    context = context,
+                    uiState = uiState,
+                    modifier = mod,
+                    isConnected = isConnected,
+                    disconnectedMsg = disconnectedMsg,
+                    r = r,
+                    teleportHistory = teleportHistory,
+                    mapBlocks = mapBlocks,
+                    mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                    mapItems = mapItems,
+                    inventoryState = inventoryState,
+                    activeBeacon = activeBeacon,
+                    trackedFriend = trackedFriend,
+                    scope = scope,
+                    snack = snack,
+                    clipboard = clipboard,
+                    destination = destination,
+                    onDestinationChange = { destination = it },
+                    parsedDestination = parsedDestination,
+                    triggerTeleport = triggerTeleport,
+                    triggerRegionSearch = ::triggerRegionSearch,
+                    selectSearchResult = ::selectSearchResult,
+                    minTileSizePx = minTileSizePx,
+                    onWorldZoomLevelChange = { worldZoomLevel = it },
+                    activeInspectorTab = activeInspectorTab,
+                    onActiveInspectorTabChange = { activeInspectorTab = it },
+                    landmarkUnresolvedMsg = landmarkUnresolvedMsg,
+                    landmarkReadOnlyMsg = landmarkReadOnlyMsg,
+                    displayLandmarks = displayLandmarks,
+                    syncSelectedCoords = syncSelectedCoords,
+                    activeMapItemTypes = activeMapItemTypes,
+                    onBookmarkNameInputChange = { bookmarkNameInput = it },
+                    onBookmarkPinToFavoritesChange = { bookmarkPinToFavorites = it },
+                    isCompactPortrait = compactPortrait,
+                    isExpanded = if (compactPortrait) isInspectorExpanded else true,
+                    onExpandedChange = { isInspectorExpanded = it },
+                    expandedMaxHeight = expandedMaxHeight,
+                )
+            }
+
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
             if (isMiniMap) {
-                MiniMapView(
-                    availW = availW,
-                    region = r,
-                    mapServerUrl = mapServerUrl,
-                    localTerrainTile = localTerrainTile,
-                    mapTileLoader = host.mapTileLoader,
-                    isConnected = isConnected,
-                    agentPositionFlow = host.session.agentPosition,
-                    nearbyFlow = host.session.nearby,
-                    snack = snack,
-                    onRecenter = {
-                        viewport = WorldMapViewport(
-                            centerGridX = r.gridX + 0.5f,
-                            centerGridY = r.gridY + 0.5f,
-                            tileSizePx = defaultTileSizePx,
-                        )
-                        selectedTarget = null
-                    },
-                    onTeleportHome = {
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                        ) {
-                            host.session.teleportHome()
-                        }
-                    },
-                    onBookmark = {
-                        bookmarkNameInput = r.name.orEmpty()
-                        showBookmarkDialog = true
-                    },
-                )
+                Box(Modifier.fillMaxSize()) {
+                    worldMapCanvas(Modifier.fillMaxSize(), availW < 600.dp, false, 0f)
+                    MiniMapView(
+                        availW = availW,
+                        region = r,
+                        mapServerUrl = mapServerUrl,
+                        localTerrainTile = localTerrainTile,
+                        mapTileLoader = host.mapTileLoader,
+                        isConnected = isConnected,
+                        agentPositionFlow = host.session.agentPosition,
+                        nearbyFlow = host.session.nearby,
+                        snack = snack,
+                        onRecenter = {
+                            viewport = WorldMapViewport(
+                                centerGridX = r.gridX + 0.5f,
+                                centerGridY = r.gridY + 0.5f,
+                                tileSizePx = defaultTileSizePx,
+                            )
+                            selectedTarget = null
+                        },
+                        onTeleportHome = {
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                            ) {
+                                host.session.teleportHome()
+                            }
+                        },
+                        onBookmark = openBookmarkDialog,
+                        modifier = Modifier
+                            .align(if (availW >= 600.dp) Alignment.TopEnd else Alignment.BottomCenter)
+                            .padding(12.dp)
+                            .safeBottomBarPadding(),
+                    )
+                }
             } else if (availW >= 600.dp) {
                 Row(
                     Modifier
                         .fillMaxSize()
+                        .padding(12.dp)
                         .testTag("map_world_view"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
-                    worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight())
-                    activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight())
+                    worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight(), false, false, 0f)
+                    activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight(), false, Dp.Unspecified)
                 }
             } else {
-                val mapHeight = MapScreenAccessibility.computePortraitMapHeightDp(availH.value).dp
+                val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
                 Column(
                     Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .testTag("map_world_view"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    worldMapCanvas(Modifier.fillMaxWidth().height(mapHeight))
-                    activeInspectorSheet(Modifier.fillMaxWidth().weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        worldMapCanvas(Modifier.fillMaxSize(), true, true, 68f)
+                        activeInspectorSheet(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                            true,
+                            expandedMaxHeight,
+                        )
+                        LinkpointSnackbarHost(
+                            hostState = snack,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 12.dp, vertical = 72.dp),
+                        )
+                    }
+                    MapPortraitActionFooter(
+                        isConnected = isConnected,
+                        canTeleport = isConnected && destination.isNotBlank(),
+                        onTeleport = triggerTeleport,
+                        onBookmark = openBookmarkDialog,
+                    )
                 }
             }
         }
@@ -1178,6 +1249,117 @@ fun MapScreen(host: ViewerHost) {
             landmarkDeletedMsg = landmarkDeletedMsg,
             landmarkDeleteFailedMsg = landmarkDeleteFailedMsg,
         )
+    }
+}
+
+private fun buildMapBookmarkDefaultName(
+    context: android.content.Context,
+    region: RegionInfo,
+    agentPosition: Vec3?,
+    parcelName: String?,
+): String {
+    val px = (agentPosition?.x ?: 128f).toInt()
+    val py = (agentPosition?.y ?: 128f).toInt()
+    val pz = (agentPosition?.z ?: 30f).toInt()
+    val simName = region.name?.takeIf { it.isNotBlank() }
+        ?: context.getString(R.string.world_map_region_generic_fallback)
+    val cleanParcel = parcelName?.takeIf { it.isNotBlank() }
+    return if (cleanParcel != null) {
+        "$cleanParcel, $simName ($px, $py, $pz)"
+    } else {
+        "$simName ($px, $py, $pz)"
+    }
+}
+
+private fun applyMapSearchSelection(
+    uiState: MapUiState,
+    block: MapBlockInfo,
+    currentRegion: RegionInfo,
+    agentZ: Float?,
+    preserveDestination: SlurlDestination?,
+    syncSelectedCoords: (Float, Float, Float) -> Unit,
+): String {
+    val baseTarget = MapScreenAccessibility.searchResultToTarget(block)
+    uiState.viewport = MapScreenAccessibility.centerViewportOnBlock(uiState.viewport, block)
+    return if (preserveDestination != null) {
+        val targetX = preserveDestination.x.toFloat().coerceIn(
+            MapScreenAccessibility.MIN_OVERRIDE_XY,
+            MapScreenAccessibility.MAX_OVERRIDE_XY,
+        )
+        val targetY = preserveDestination.y.toFloat().coerceIn(
+            MapScreenAccessibility.MIN_OVERRIDE_XY,
+            MapScreenAccessibility.MAX_OVERRIDE_XY,
+        )
+        val targetZ = preserveDestination.z.toFloat().coerceIn(
+            MapScreenAccessibility.MIN_OVERRIDE_Z,
+            MapScreenAccessibility.MAX_OVERRIDE_Z,
+        )
+        uiState.selectedTarget = baseTarget.copy(localX = targetX, localY = targetY)
+        syncSelectedCoords(targetX, targetY, targetZ)
+        preserveDestination.toCoordinatePath()
+    } else {
+        uiState.selectedTarget = baseTarget
+        val landingZ = MapScreenAccessibility.resolveLandingAltitude(
+            isSameRegion = block.x == currentRegion.gridX && block.y == currentRegion.gridY,
+            agentZ = agentZ,
+            targetWaterHeight = block.waterHeight,
+        )
+        syncSelectedCoords(baseTarget.localX, baseTarget.localY, landingZ)
+        "${block.name}/${baseTarget.localX.toInt()}/${baseTarget.localY.toInt()}/${landingZ.toInt()}"
+    }
+}
+
+private fun launchMapRegionSearch(
+    host: ViewerHost,
+    context: android.content.Context,
+    uiState: MapUiState,
+    scope: CoroutineScope,
+    disconnectedMsg: String,
+    rawQuery: String,
+    autoSelectFirst: Boolean,
+    preserveDestination: SlurlDestination?,
+    onSelect: (MapBlockInfo, SlurlDestination?) -> Unit,
+) {
+    val query = rawQuery.trim()
+    if (query.isEmpty()) {
+        uiState.searchResults = emptyList()
+        uiState.lastSearchQuery = null
+        uiState.searchError = null
+        return
+    }
+    uiState.activeSearchJob?.cancel()
+    uiState.activeSearchJob = scope.launch {
+        uiState.isSearching = true
+        uiState.searchError = null
+        uiState.lastSearchQuery = query
+        try {
+            var found: List<MapBlockInfo> = emptyList()
+            val dispatched = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { uiState.searchError = it },
+            ) {
+                found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
+            }
+            if (dispatched) {
+                uiState.searchResults = found
+                if (autoSelectFirst && found.isNotEmpty()) {
+                    val chosen = preserveDestination?.let { dest ->
+                        found.firstOrNull { it.name.equals(dest.region, ignoreCase = true) }
+                    } ?: found.first()
+                    onSelect(chosen, preserveDestination)
+                }
+            } else {
+                uiState.searchResults = emptyList()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            uiState.searchError = e.toUserFacingError(context, fallbackResId = R.string.world_map_region_search_failed)
+            uiState.searchResults = emptyList()
+        } finally {
+            uiState.isSearching = false
+        }
     }
 }
 
@@ -1223,6 +1405,68 @@ internal suspend fun handleMapTeleportRequest(
 }
 
 @Composable
+internal fun MapPortraitActionFooter(
+    isConnected: Boolean,
+    canTeleport: Boolean,
+    onTeleport: () -> Unit,
+    onBookmark: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("map_portrait_footer"),
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainer,
+        borderColor = cs.outlineVariant,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .safeBottomBarPadding()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedButton(
+                enabled = canTeleport,
+                onClick = onTeleport,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("map_teleport_button"),
+            ) {
+                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.world_map_landmarks_teleport),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                enabled = isConnected,
+                onClick = onBookmark,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("map_create_landmark_button"),
+            ) {
+                Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.world_map_bookmark),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MapInspectorSheet(
     host: ViewerHost,
     context: android.content.Context,
@@ -1258,11 +1502,46 @@ private fun MapInspectorSheet(
     activeMapItemTypes: List<Int>,
     onBookmarkNameInputChange: (String) -> Unit,
     onBookmarkPinToFavoritesChange: (Boolean) -> Unit,
+    isCompactPortrait: Boolean = false,
+    isExpanded: Boolean = true,
+    onExpandedChange: (Boolean) -> Unit = {},
+    expandedMaxHeight: Dp = Dp.Unspecified,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val mod = modifier
     with(uiState) {
+        val sel = selectedTarget
+        val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
+        val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
+        val defaultSelectedZ = remember(sel, selIsSameRegion, selBlock?.waterHeight) {
+            if (sel != null) {
+                MapScreenAccessibility.resolveLandingAltitude(
+                    isSameRegion = selIsSameRegion,
+                    agentZ = snapshotAgentZ(host),
+                    targetWaterHeight = selBlock?.waterHeight,
+                )
+            } else {
+                SlurlParser.DEFAULT_Z.toFloat()
+            }
+        }
+        val resolvedX = if (sel != null) {
+            MapScreenAccessibility.parseCoordinateOverride(coordXInput, sel.localX, isZ = false)
+        } else {
+            SlurlParser.DEFAULT_X.toFloat()
+        }
+        val resolvedY = if (sel != null) {
+            MapScreenAccessibility.parseCoordinateOverride(coordYInput, sel.localY, isZ = false)
+        } else {
+            SlurlParser.DEFAULT_Y.toFloat()
+        }
+        val resolvedZ = if (sel != null) {
+            MapScreenAccessibility.parseCoordinateOverride(coordZInput, defaultSelectedZ, isZ = true)
+        } else {
+            defaultSelectedZ
+        }
+        val headerTitle = sel?.regionName ?: (r.name ?: "—")
+
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             modifier = mod,
@@ -1273,143 +1552,238 @@ private fun MapInspectorSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 14.dp, vertical = if (isCompactPortrait) 4.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 6.dp else 10.dp),
             ) {
-                // Drag handle matching Stitch design
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(32.dp)
-                        .height(4.dp)
-                        .clip(layout.dragHandleShape())
-                        .background(cs.outline.copy(alpha = 0.6f)),
-                )
-
-                if (!isConnected) {
-                    SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
+                if (isCompactPortrait) {
+                    MapInspectorPeekHandle(
+                        headerTitle = headerTitle,
+                        selectedTarget = sel,
+                        region = r,
+                        agentPositionFlow = host.session.agentPosition,
+                        resolvedX = resolvedX,
+                        resolvedY = resolvedY,
+                        resolvedZ = resolvedZ,
+                        isExpanded = isExpanded,
+                        onExpandedChange = onExpandedChange,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(32.dp)
+                            .height(4.dp)
+                            .clip(layout.dragHandleShape())
+                            .background(cs.outline.copy(alpha = 0.6f)),
+                    )
                 }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .testTag("map_inspector_scroll"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val sel = selectedTarget
-                    val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
-                    val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-                    val defaultSelectedZ = remember(sel, selIsSameRegion, selBlock?.waterHeight) {
-                        if (sel != null) {
-                            MapScreenAccessibility.resolveLandingAltitude(
-                                isSameRegion = selIsSameRegion,
-                                agentZ = snapshotAgentZ(host),
-                                targetWaterHeight = selBlock?.waterHeight,
-                            )
-                        } else {
-                            SlurlParser.DEFAULT_Z.toFloat()
-                        }
+                if (!isCompactPortrait || isExpanded) {
+                    if (!isConnected) {
+                        SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
                     }
-                    val resolvedX = if (sel != null) {
-                        MapScreenAccessibility.parseCoordinateOverride(coordXInput, sel.localX, isZ = false)
-                    } else {
-                        SlurlParser.DEFAULT_X.toFloat()
-                    }
-                    val resolvedY = if (sel != null) {
-                        MapScreenAccessibility.parseCoordinateOverride(coordYInput, sel.localY, isZ = false)
-                    } else {
-                        SlurlParser.DEFAULT_Y.toFloat()
-                    }
-                    val resolvedZ = if (sel != null) {
-                        MapScreenAccessibility.parseCoordinateOverride(coordZInput, defaultSelectedZ, isZ = true)
-                    } else {
-                        defaultSelectedZ
-                    }
-                    val headerTitle = sel?.regionName ?: (r.name ?: "—")
 
-                    MapInspectorTeleportHeader(
-                        host = host,
-                        context = context,
-                        uiState = uiState,
-                        isConnected = isConnected,
-                        disconnectedMsg = disconnectedMsg,
-                        r = r,
-                        mapBlocks = mapBlocks,
-                        trackedFriend = trackedFriend,
-                        scope = scope,
-                        snack = snack,
-                        clipboard = clipboard,
-                        destination = destination,
-                        onDestinationChange = onDestinationChange,
-                        parsedDestination = parsedDestination,
-                        triggerTeleport = triggerTeleport,
-                        triggerRegionSearch = triggerRegionSearch,
-                        sel = sel,
-                        resolvedX = resolvedX,
-                        resolvedY = resolvedY,
-                        resolvedZ = resolvedZ,
-                        headerTitle = headerTitle,
-                    )
-                    MapInspectorSearchAndSelectionSection(
-                        host = host,
-                        context = context,
-                        uiState = uiState,
-                        isConnected = isConnected,
-                        disconnectedMsg = disconnectedMsg,
-                        scope = scope,
-                        snack = snack,
-                        selectSearchResult = selectSearchResult,
-                        onDestinationChange = onDestinationChange,
-                        sel = sel,
-                        selIsSameRegion = selIsSameRegion,
-                        defaultSelectedZ = defaultSelectedZ,
-                        resolvedX = resolvedX,
-                        resolvedY = resolvedY,
-                        resolvedZ = resolvedZ,
-                    )
-                    MapInspectorTabsSection(
-                        host = host,
-                        context = context,
-                        uiState = uiState,
-                        isConnected = isConnected,
-                        disconnectedMsg = disconnectedMsg,
-                        r = r,
-                        mapBlocks = mapBlocks,
-                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
-                        mapItems = mapItems,
-                        inventoryState = inventoryState,
-                        activeBeacon = activeBeacon,
-                        scope = scope,
-                        snack = snack,
-                        clipboard = clipboard,
-                        onDestinationChange = onDestinationChange,
-                        minTileSizePx = minTileSizePx,
-                        onWorldZoomLevelChange = onWorldZoomLevelChange,
-                        activeInspectorTab = activeInspectorTab,
-                        onActiveInspectorTabChange = onActiveInspectorTabChange,
-                        landmarkUnresolvedMsg = landmarkUnresolvedMsg,
-                        landmarkReadOnlyMsg = landmarkReadOnlyMsg,
-                        displayLandmarks = displayLandmarks,
-                        syncSelectedCoords = syncSelectedCoords,
-                        activeMapItemTypes = activeMapItemTypes,
-                        sel = sel,
-                    )
-                    MapInspectorQuickActionsSection(
-                        host = host,
-                        uiState = uiState,
-                        isConnected = isConnected,
-                        disconnectedMsg = disconnectedMsg,
-                        r = r,
-                        teleportHistory = teleportHistory,
-                        scope = scope,
-                        snack = snack,
-                        onBookmarkNameInputChange = onBookmarkNameInputChange,
-                        onBookmarkPinToFavoritesChange = onBookmarkPinToFavoritesChange,
-                    )
+                    val scrollModifier = if (isCompactPortrait && expandedMaxHeight != Dp.Unspecified) {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = expandedMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("map_inspector_scroll")
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("map_inspector_scroll")
+                    }
+                    Column(
+                        modifier = scrollModifier,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MapInspectorTeleportHeader(
+                            host = host,
+                            context = context,
+                            uiState = uiState,
+                            isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
+                            r = r,
+                            mapBlocks = mapBlocks,
+                            trackedFriend = trackedFriend,
+                            scope = scope,
+                            snack = snack,
+                            clipboard = clipboard,
+                            destination = destination,
+                            onDestinationChange = onDestinationChange,
+                            parsedDestination = parsedDestination,
+                            triggerTeleport = triggerTeleport,
+                            triggerRegionSearch = triggerRegionSearch,
+                            sel = sel,
+                            resolvedX = resolvedX,
+                            resolvedY = resolvedY,
+                            resolvedZ = resolvedZ,
+                            headerTitle = headerTitle,
+                            isCompactPortrait = isCompactPortrait,
+                        )
+                        MapInspectorSearchAndSelectionSection(
+                            host = host,
+                            context = context,
+                            uiState = uiState,
+                            isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
+                            scope = scope,
+                            snack = snack,
+                            selectSearchResult = selectSearchResult,
+                            onDestinationChange = onDestinationChange,
+                            sel = sel,
+                            selIsSameRegion = selIsSameRegion,
+                            defaultSelectedZ = defaultSelectedZ,
+                            resolvedX = resolvedX,
+                            resolvedY = resolvedY,
+                            resolvedZ = resolvedZ,
+                            showInlineSearchResults = !isCompactPortrait,
+                        )
+                        MapInspectorTabsSection(
+                            host = host,
+                            context = context,
+                            uiState = uiState,
+                            isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
+                            r = r,
+                            mapBlocks = mapBlocks,
+                            mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
+                            mapItems = mapItems,
+                            inventoryState = inventoryState,
+                            activeBeacon = activeBeacon,
+                            scope = scope,
+                            snack = snack,
+                            clipboard = clipboard,
+                            onDestinationChange = onDestinationChange,
+                            minTileSizePx = minTileSizePx,
+                            onWorldZoomLevelChange = onWorldZoomLevelChange,
+                            activeInspectorTab = activeInspectorTab,
+                            onActiveInspectorTabChange = onActiveInspectorTabChange,
+                            landmarkUnresolvedMsg = landmarkUnresolvedMsg,
+                            landmarkReadOnlyMsg = landmarkReadOnlyMsg,
+                            displayLandmarks = displayLandmarks,
+                            syncSelectedCoords = syncSelectedCoords,
+                            activeMapItemTypes = activeMapItemTypes,
+                            sel = sel,
+                        )
+                        MapInspectorQuickActionsSection(
+                            host = host,
+                            uiState = uiState,
+                            isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
+                            r = r,
+                            teleportHistory = teleportHistory,
+                            scope = scope,
+                            snack = snack,
+                            onBookmarkNameInputChange = onBookmarkNameInputChange,
+                            onBookmarkPinToFavoritesChange = onBookmarkPinToFavoritesChange,
+                            showBookmarkButton = !isCompactPortrait,
+                            showSnackbarHost = !isCompactPortrait,
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun MapInspectorPeekHandle(
+    headerTitle: String,
+    selectedTarget: MapTapResult.OnlineRegion?,
+    region: RegionInfo,
+    agentPositionFlow: StateFlow<Vec3?>,
+    resolvedX: Float,
+    resolvedY: Float,
+    resolvedZ: Float,
+    isExpanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val density = LocalDensity.current
+    val dragThresholdPx = with(density) { 24.dp.toPx() }
+    var dragDeltaPx by remember { mutableFloatStateOf(0f) }
+    val sheetLabel = stringResource(R.string.world_map_tab_sim_info)
+    val toggleCd = if (isExpanded) {
+        stringResource(R.string.settings_panel_collapse_cd, sheetLabel)
+    } else {
+        stringResource(R.string.settings_panel_expand_cd, sheetLabel)
+    }
+    val stateLabel = if (isExpanded) {
+        stringResource(R.string.a11y_state_expanded)
+    } else {
+        stringResource(R.string.a11y_state_collapsed)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = toggleCd
+                stateDescription = stateLabel
+            }
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { delta ->
+                    dragDeltaPx += delta
+                },
+                onDragStarted = { dragDeltaPx = 0f },
+                onDragStopped = { velocity ->
+                    when {
+                        dragDeltaPx <= -dragThresholdPx || velocity < -400f -> onExpandedChange(true)
+                        dragDeltaPx >= dragThresholdPx || velocity > 400f -> onExpandedChange(false)
+                    }
+                    dragDeltaPx = 0f
+                },
+            )
+            .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
+            .padding(vertical = 4.dp)
+            .testTag("map_inspector_handle"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .width(32.dp)
+                .height(4.dp)
+                .clip(layout.dragHandleShape())
+                .background(cs.outline.copy(alpha = 0.6f)),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                MapInspectorSubtitle(
+                    selectedTarget = selectedTarget,
+                    region = region,
+                    agentPositionFlow = agentPositionFlow,
+                    resolvedX = resolvedX,
+                    resolvedY = resolvedY,
+                    resolvedZ = resolvedZ,
+                )
+            }
+            Icon(
+                imageVector = if (isExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
@@ -1442,6 +1816,15 @@ private fun WorldMapCanvasPanel(
     tierDefaults: DeviceTierDefaults,
     onDestinationChange: (String) -> Unit,
     onSelectTile: (MapTapResult) -> Unit,
+    isCompactPortrait: Boolean = false,
+    showFloatingSearch: Boolean = false,
+    reservedBottomDp: Float = 0f,
+    isConnected: Boolean = true,
+    destination: String = "",
+    parsedDestination: SlurlDestination? = null,
+    onUserSearchInputChange: (String) -> Unit = {},
+    onTriggerRegionSearch: (String, Boolean, SlurlDestination?) -> Unit = { _, _, _ -> },
+    onSelectSearchResult: (MapBlockInfo) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val mod = modifier
@@ -1470,6 +1853,17 @@ private fun WorldMapCanvasPanel(
         val mapContext = LocalContext.current
         val mapScope = rememberCoroutineScope()
         val mapDisconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+        val accessibilityEnabled = remember(mapContext) {
+            val am = mapContext.getSystemService(AccessibilityManager::class.java)
+            am != null && (am.isEnabled || am.isTouchExplorationEnabled)
+        }
+        val inputModeManager = LocalInputModeManager.current
+        var canvasHasKeyboardFocus by remember { mutableStateOf(false) }
+        val showDirectionalPanBar = MapScreenAccessibility.shouldShowDirectionalPanBar(
+            accessibilityEnabled = accessibilityEnabled,
+            keyboardNavigationActive = inputModeManager.inputMode == InputMode.Keyboard || canvasHasKeyboardFocus,
+            panPadToggleEnabled = showPanPad,
+        )
         val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
         val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(effectiveViewport.tileSizePx)
         val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
@@ -1511,13 +1905,21 @@ private fun WorldMapCanvasPanel(
                 selectedTarget = null
             },
         )
-
-        Box(
-            modifier = mod
+        val chromeModifier = if (isCompactPortrait) {
+            Modifier
+        } else {
+            Modifier
                 .clip(MaterialTheme.shapes.medium)
                 .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
+        }
+
+        BoxWithConstraints(
+            modifier = mod
+                .then(chromeModifier)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
+                .onFocusChanged { canvasHasKeyboardFocus = it.hasFocus }
+                .linkpointFocusable()
                 .semantics(properties = mapCanvasSemantics)
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
@@ -1740,72 +2142,101 @@ private fun WorldMapCanvasPanel(
                 }
             }
 
-            // 2.5. Floating Top-Left Grid Coordinate HUD + Refresh & Jump-to-Grid
-            ThemedSurface(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .testTag("map_grid_hud"),
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
-                borderColor = cs.outlineVariant,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+            val zoomStackLayout = MapScreenAccessibility.resolveZoomStackLayout(
+                availableCanvasHeightDp = maxHeight.value,
+                reservedBottomDp = reservedBottomDp,
+            )
+            val floatingSearchEndInset = when (zoomStackLayout) {
+                MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> 64.dp
+                MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 -> 112.dp
+                MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> 8.dp
+            }
+            val floatingSearchTopInset = when (zoomStackLayout) {
+                MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> 62.dp
+                else -> 8.dp
+            }
+
+            // 2.5. Floating Top-Left Search Overlay (compact portrait) + Grid Coordinate HUD
+            val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
+                ThemedSurface(
+                    modifier = chipModifier.testTag("map_grid_hud"),
+                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                    borderColor = cs.outlineVariant,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .audioClickable(role = Role.Button) {
-                                onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
-                                onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
-                                showJumpGridDialog = true
-                            }
-                            .padding(horizontal = 4.dp, vertical = 6.dp)
-                            .testTag("map_jump_grid_button"),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.world_map_hud_coords,
-                                floor(viewport.centerGridX).toInt(),
-                                floor(viewport.centerGridY).toInt(),
-                                worldZoomLevel,
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                        )
-                    }
-                    if (mapBlocksLoading) {
-                        CrystalLoader(
-                            size = 24.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            bounded = false,
-                        )
-                    } else {
-                        ThemedIconButton(
-                            onClick = {
-                                val _ = host.session.requestMapBlocksForViewport(
-                                    minX = visibleBounds.minX,
-                                    maxX = visibleBounds.maxX,
-                                    minY = visibleBounds.minY,
-                                    maxY = visibleBounds.maxY,
-                                    centerX = viewport.centerGridX,
-                                    centerY = viewport.centerGridY,
-                                    forceRefresh = true,
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .audioClickable(role = Role.Button) {
+                                    onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
+                                    onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
+                                    showJumpGridDialog = true
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                .testTag("map_jump_grid_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.world_map_hud_coords,
+                                    floor(viewport.centerGridX).toInt(),
+                                    floor(viewport.centerGridY).toInt(),
+                                    worldZoomLevel,
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (mapBlocksLoading) {
+                            CrystalLoader(
+                                size = 24.dp,
+                                variant = CrystalLoaderVariant.Inline,
+                                bounded = false,
+                            )
+                        } else {
+                            ThemedIconButton(
+                                onClick = {
+                                    val _ = host.session.requestMapBlocksForViewport(
+                                        minX = visibleBounds.minX,
+                                        maxX = visibleBounds.maxX,
+                                        minY = visibleBounds.minY,
+                                        maxY = visibleBounds.maxY,
+                                        centerX = viewport.centerGridX,
+                                        centerY = viewport.centerGridY,
+                                        forceRefresh = true,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("map_refresh_blocks_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = stringResource(R.string.world_map_refresh),
+                                    modifier = Modifier.size(16.dp),
                                 )
-                            },
+                            }
+                        }
+                        ThemedIconButton(
+                            onClick = { showPanPad = !showPanPad },
+                            checked = showPanPad,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("map_refresh_blocks_button"),
+                                .testTag("map_pan_pad_toggle"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.world_map_refresh),
+                                imageVector = Icons.Filled.OpenWith,
+                                contentDescription = stringResource(R.string.enum_movement_control_style_dpad),
+                                tint = if (showPanPad) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -1813,67 +2244,69 @@ private fun WorldMapCanvasPanel(
                 }
             }
 
-            // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
-            ThemedSurface(
+            if (isCompactPortrait && showFloatingSearch) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(
+                            top = floatingSearchTopInset,
+                            start = 8.dp,
+                            end = floatingSearchEndInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    WorldMapFloatingSearchBar(
+                        destination = destination,
+                        onDestinationChange = onUserSearchInputChange,
+                        parsedDestination = parsedDestination,
+                        isConnected = isConnected,
+                        isSearching = isSearching,
+                        onFind = { onTriggerRegionSearch(destination, false, null) },
+                        onImeSearch = {
+                            val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
+                            onTriggerRegionSearch(query, true, parsedDestination)
+                        },
+                        inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+                    )
+                    gridHudChip(Modifier)
+                    WorldMapFloatingSearchResultsOverlay(
+                        isSearching = isSearching,
+                        searchError = searchError,
+                        searchResults = searchResults,
+                        lastSearchQuery = lastSearchQuery,
+                        selectedTarget = selectedTarget,
+                        onSelectResult = onSelectSearchResult,
+                    )
+                }
+            } else {
+                gridHudChip(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp),
+                )
+            }
+
+            // 3. Adaptive Top-Right Zoom, Recenter & Layers Pill (48.dp touch targets)
+            WorldMapAdaptiveZoomStack(
+                layout = zoomStackLayout,
+                showLegendSheet = showLegendSheet,
+                onZoomIn = { applyWorldZoom(1.25f) },
+                onZoomOut = { applyWorldZoom(0.8f) },
+                onRecenter = {
+                    onWorldZoomLevelChange(1)
+                    viewport = WorldMapViewport(
+                        centerGridX = r.gridX + 0.5f,
+                        centerGridY = r.gridY + 0.5f,
+                        tileSizePx = defaultTileSizePx,
+                    )
+                    selectedTarget = null
+                },
+                onToggleLegend = { showLegendSheet = true },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(10.dp),
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
-                borderColor = cs.outlineVariant,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ThemedIconButton(
-                        onClick = { applyWorldZoom(1.25f) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_zoom_in"),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
-                    }
-                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
-                    ThemedIconButton(
-                        onClick = { applyWorldZoom(0.8f) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_zoom_out"),
-                    ) {
-                        Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
-                    }
-                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
-                    ThemedIconButton(
-                        onClick = {
-                            onWorldZoomLevelChange(1)
-                            viewport = WorldMapViewport(
-                                centerGridX = r.gridX + 0.5f,
-                                centerGridY = r.gridY + 0.5f,
-                                tileSizePx = defaultTileSizePx,
-                            )
-                            selectedTarget = null
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_recenter"),
-                    ) {
-                        Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
-                    }
-                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
-                    ThemedIconButton(
-                        onClick = { showLegendSheet = true },
-                        checked = showLegendSheet,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_legend_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Layers,
-                            contentDescription = stringResource(R.string.world_map_legend_button_cd),
-                            tint = if (showLegendSheet) cs.primary else cs.onSurface,
-                        )
-                    }
-                }
-            }
+                    .padding(if (isCompactPortrait) 8.dp else 10.dp),
+            )
 
             if (showLegendSheet) {
                 WorldMapLegendSheet(
@@ -1933,50 +2366,423 @@ private fun WorldMapCanvasPanel(
                 )
             }
 
-            // 4. Accessible Directional Pan Step Controls (48.dp targets for keyboard & TalkBack)
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
+            // 4. Accessible Directional Pan Step Controls (shown only for TalkBack, keyboard, or pan-pad toggle)
+            if (showDirectionalPanBar) {
+                WorldMapDirectionalPanBar(
+                    onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
+                    onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
+                    onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
+                    onPanEast = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(
+                            start = 8.dp,
+                            end = 8.dp,
+                            top = 8.dp,
+                            bottom = if (reservedBottomDp > 0f) (reservedBottomDp + 8f).dp else 8.dp,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldMapFloatingSearchBar(
+    destination: String,
+    onDestinationChange: (String) -> Unit,
+    parsedDestination: SlurlDestination?,
+    isConnected: Boolean,
+    isSearching: Boolean,
+    onFind: () -> Unit,
+    onImeSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
+        stringResource(R.string.world_map_destination_invalid)
+    } else {
+        null
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
+        borderColor = cs.outlineVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("map_floating_search_bar"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ThemedTextField(
+                value = destination,
+                onValueChange = onDestinationChange,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp),
-                shape = MaterialTheme.shapes.medium,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
-                borderColor = cs.outlineVariant,
+                    .weight(1f)
+                    .then(inputModifier)
+                    .linkpointFieldError(destinationError)
+                    .testTag("map_destination_input"),
+                accessibilityLabel = stringResource(R.string.world_map_teleport_to_region_or_slurl),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.world_map_teleport_to_region_or_slurl),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                isError = destinationError != null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        if (destination.isNotBlank()) onImeSearch()
+                    },
+                ),
+                singleLine = true,
+            )
+            ThemedIconButton(
+                enabled = isConnected && destination.isNotBlank() && !isSearching,
+                onClick = onFind,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("map_find_button"),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedIconButton(
-                        onClick = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_pan_west"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.world_map_pan_west_cd))
-                    }
-                    ThemedIconButton(
-                        onClick = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_pan_north"),
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.world_map_pan_north_cd))
-                    }
-                    ThemedIconButton(
-                        onClick = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_pan_south"),
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.world_map_pan_south_cd))
-                    }
-                    ThemedIconButton(
-                        onClick = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("map_pan_east"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.world_map_pan_east_cd))
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.world_map_find),
+                    tint = if (isConnected && destination.isNotBlank() && !isSearching) {
+                        cs.primary
+                    } else {
+                        cs.onSurfaceVariant
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldMapFloatingSearchResultsOverlay(
+    isSearching: Boolean,
+    searchError: String?,
+    searchResults: List<MapBlockInfo>,
+    lastSearchQuery: String?,
+    selectedTarget: MapTapResult.OnlineRegion?,
+    onSelectResult: (MapBlockInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    when {
+        isSearching -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                borderColor = cs.outlineVariant,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("map_search_loading"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SkeletonCardList(
+                        count = 2,
+                        contentDescription = stringResource(R.string.world_map_searching_regions),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_map_searching_regions),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        searchError != null -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                borderColor = cs.error,
+                modifier = modifier.fillMaxWidth(),
+            ) {
+                ThemedInlineStatusText(
+                    text = searchError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("map_search_error"),
+                )
+            }
+        }
+
+        searchResults.isNotEmpty() -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.97f),
+                borderColor = cs.outlineVariant,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("map_search_results_list"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState())
+                        .selectableGroup(),
+                ) {
+                    searchResults.forEachIndexed { idx, block ->
+                        val isSelected = selectedTarget != null &&
+                            selectedTarget.gridX == block.x &&
+                            selectedTarget.gridY == block.y
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .background(
+                                    if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
+                                )
+                                .audioSelectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelectResult(block) },
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("map_search_result_${block.x}_${block.y}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = block.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) cs.primary else cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val nowMs = System.currentTimeMillis()
+                                RegionHealthBadge(
+                                    block = block,
+                                    fetchedAtMs = nowMs,
+                                    nowMs = nowMs,
+                                    testTag = "map_search_result_health_${block.x}_${block.y}",
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = stringResource(R.string.world_map_selected_region_cd),
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < searchResults.lastIndex) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
                     }
                 }
+            }
+        }
+
+        lastSearchQuery != null -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                borderColor = cs.outlineVariant,
+                modifier = modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_map_no_regions_found, lastSearchQuery),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("map_search_no_results"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldMapAdaptiveZoomStack(
+    layout: MapScreenAccessibility.MapZoomStackLayout,
+    showLegendSheet: Boolean,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onRecenter: () -> Unit,
+    onToggleLegend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val zoomInButton: @Composable () -> Unit = {
+        ThemedIconButton(
+            onClick = onZoomIn,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("map_zoom_in"),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
+        }
+    }
+    val zoomOutButton: @Composable () -> Unit = {
+        ThemedIconButton(
+            onClick = onZoomOut,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("map_zoom_out"),
+        ) {
+            Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
+        }
+    }
+    val recenterButton: @Composable () -> Unit = {
+        ThemedIconButton(
+            onClick = onRecenter,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("map_recenter"),
+        ) {
+            Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
+        }
+    }
+    val legendButton: @Composable () -> Unit = {
+        ThemedIconButton(
+            onClick = onToggleLegend,
+            checked = showLegendSheet,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("map_legend_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Layers,
+                contentDescription = stringResource(R.string.world_map_legend_button_cd),
+                tint = if (showLegendSheet) cs.primary else cs.onSurface,
+            )
+        }
+    }
+
+    ThemedSurface(
+        modifier = modifier.testTag("map_zoom_stack"),
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
+        borderColor = cs.outlineVariant,
+    ) {
+        when (layout) {
+            MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    zoomInButton()
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
+                    zoomOutButton()
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
+                    recenterButton()
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
+                    legendButton()
+                }
+            }
+
+            MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        zoomInButton()
+                        zoomOutButton()
+                    }
+                    ThemedHorizontalDivider(modifier = Modifier.width(84.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        recenterButton()
+                        legendButton()
+                    }
+                }
+            }
+
+            MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    zoomInButton()
+                    zoomOutButton()
+                    recenterButton()
+                    legendButton()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldMapDirectionalPanBar(
+    onPanWest: () -> Unit,
+    onPanNorth: () -> Unit,
+    onPanSouth: () -> Unit,
+    onPanEast: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        modifier = modifier.testTag("map_pan_bar"),
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
+        borderColor = cs.outlineVariant,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ThemedIconButton(
+                onClick = onPanWest,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("map_pan_west"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.world_map_pan_west_cd))
+            }
+            ThemedIconButton(
+                onClick = onPanNorth,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("map_pan_north"),
+            ) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.world_map_pan_north_cd))
+            }
+            ThemedIconButton(
+                onClick = onPanSouth,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("map_pan_south"),
+            ) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.world_map_pan_south_cd))
+            }
+            ThemedIconButton(
+                onClick = onPanEast,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("map_pan_east"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.world_map_pan_east_cd))
             }
         }
     }
@@ -2005,44 +2811,65 @@ private fun MapInspectorTeleportHeader(
     resolvedY: Float,
     resolvedZ: Float,
     headerTitle: String,
+    isCompactPortrait: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        if (!isCompactPortrait) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = headerTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                MapInspectorSubtitle(
-                    selectedTarget = sel,
-                    region = r,
-                    agentPositionFlow = host.session.agentPosition,
-                    resolvedX = resolvedX,
-                    resolvedY = resolvedY,
-                    resolvedZ = resolvedZ,
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    MapInspectorSubtitle(
+                        selectedTarget = sel,
+                        region = r,
+                        agentPositionFlow = host.session.agentPosition,
+                        resolvedX = resolvedX,
+                        resolvedY = resolvedY,
+                        resolvedZ = resolvedZ,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                ThemedButton(
+                    onClick = host::openPlacesDrawer,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("map_open_places_button"),
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.world_map_places))
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            ThemedButton(
-                onClick = host::openPlacesDrawer,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("map_open_places_button"),
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_map_places))
+                ThemedButton(
+                    onClick = host::openPlacesDrawer,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("map_open_places_button"),
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.world_map_places))
+                }
             }
         }
 
@@ -2220,37 +3047,39 @@ private fun MapInspectorTeleportHeader(
                 scope.launch { snack.showSnackbar(message) }
             },
         )
-        val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
-            stringResource(R.string.world_map_destination_invalid)
-        } else {
-            null
+        if (!isCompactPortrait) {
+            val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
+                stringResource(R.string.world_map_destination_invalid)
+            } else {
+                null
+            }
+            MapDestinationBar(
+                destination = destination,
+                onDestinationChange = onDestinationChange,
+                parsedDestination = parsedDestination,
+                destinationError = destinationError,
+                isConnected = isConnected,
+                isSearching = isSearching,
+                onCopySlurl = {
+                    val slurlToCopy = destination.trim().ifBlank {
+                        val pos = host.session.agentPosition.value
+                        val sx = pos?.x?.toInt() ?: 128
+                        val sy = pos?.y?.toInt() ?: 128
+                        val sz = pos?.z?.toInt() ?: 30
+                        "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
+                    }
+                    scope.launch {
+                        clipboard.setClipEntry(
+                            ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
+                        )
+                        snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
+                    }
+                },
+                onFind = { triggerRegionSearch(destination, false, null) },
+                onTeleport = triggerTeleport,
+                inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            )
         }
-        MapDestinationBar(
-            destination = destination,
-            onDestinationChange = onDestinationChange,
-            parsedDestination = parsedDestination,
-            destinationError = destinationError,
-            isConnected = isConnected,
-            isSearching = isSearching,
-            onCopySlurl = {
-                val slurlToCopy = destination.trim().ifBlank {
-                    val pos = host.session.agentPosition.value
-                    val sx = pos?.x?.toInt() ?: 128
-                    val sy = pos?.y?.toInt() ?: 128
-                    val sz = pos?.z?.toInt() ?: 30
-                    "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
-                }
-                scope.launch {
-                    clipboard.setClipEntry(
-                        ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
-                    )
-                    snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
-                }
-            },
-            onFind = { triggerRegionSearch(destination, false, null) },
-            onTeleport = triggerTeleport,
-            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
-        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2437,11 +3266,14 @@ private fun MapInspectorSearchAndSelectionSection(
     resolvedX: Float,
     resolvedY: Float,
     resolvedZ: Float,
+    showInlineSearchResults: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
         // Live Region Search Results (Find)
-        if (isSearching) {
+        if (!showInlineSearchResults) {
+            // Compact portrait renders live search results in WorldMapFloatingSearchResultsOverlay.
+        } else if (isSearching) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3038,6 +3870,8 @@ private fun MapInspectorQuickActionsSection(
     snack: SnackbarHostState,
     onBookmarkNameInputChange: (String) -> Unit,
     onBookmarkPinToFavoritesChange: (Boolean) -> Unit,
+    showBookmarkButton: Boolean = true,
+    showSnackbarHost: Boolean = true,
 ) {
     val context = LocalContext.current
     with(uiState) {
@@ -3147,38 +3981,42 @@ private fun MapInspectorQuickActionsSection(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_map_set_home))
             }
-            ThemedButton(
-                enabled = isConnected,
-                onClick = {
-                    val pos = host.session.agentPosition.value
-                    val px = (pos?.x ?: 128f).toInt()
-                    val py = (pos?.y ?: 128f).toInt()
-                    val pz = (pos?.z ?: 30f).toInt()
-                    val simName = r.name?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.world_map_region_generic_fallback)
-                    val parcelName = host.session.parcel.value?.name?.takeIf { it.isNotBlank() }
-                    onBookmarkNameInputChange(
-                        if (parcelName != null) {
-                            "$parcelName, $simName ($px, $py, $pz)"
-                        } else {
-                            "$simName ($px, $py, $pz)"
-                        },
-                    )
-                    onBookmarkPinToFavoritesChange(true)
-                    showBookmarkDialog = true
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("map_create_landmark_button"),
-                variant = ThemedButtonVariant.TONAL,
-            ) {
-                Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.world_map_bookmark))
+            if (showBookmarkButton) {
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = {
+                        val pos = host.session.agentPosition.value
+                        val px = (pos?.x ?: 128f).toInt()
+                        val py = (pos?.y ?: 128f).toInt()
+                        val pz = (pos?.z ?: 30f).toInt()
+                        val simName = r.name?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.world_map_region_generic_fallback)
+                        val parcelName = host.session.parcel.value?.name?.takeIf { it.isNotBlank() }
+                        onBookmarkNameInputChange(
+                            if (parcelName != null) {
+                                "$parcelName, $simName ($px, $py, $pz)"
+                            } else {
+                                "$simName ($px, $py, $pz)"
+                            },
+                        )
+                        onBookmarkPinToFavoritesChange(true)
+                        showBookmarkDialog = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("map_create_landmark_button"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_map_bookmark))
+                }
             }
         }
 
-        LinkpointSnackbarHost(snack)
+        if (showSnackbarHost) {
+            LinkpointSnackbarHost(snack)
+        }
     }
 }
 
@@ -4156,6 +4994,7 @@ internal fun MiniMapView(
     onBookmark: () -> Unit,
     isConnected: Boolean = true,
     mapTileLoader: MapTileLoader? = null,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -4163,24 +5002,21 @@ internal fun MiniMapView(
     val miniTileUrl = remember(region.gridX, region.gridY, mapServerUrl) {
         MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
     }
-    val miniSize = minOf(availW - 48.dp, 320.dp).coerceAtLeast(200.dp)
+    val miniSize = minOf(availW - 64.dp, 200.dp).coerceAtLeast(136.dp)
     val panelTitle = stringResource(R.string.world_map_mini_title, region.name.orEmpty())
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+        modifier = modifier
+            .widthIn(max = 320.dp)
             .testTag("map_mini_view"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MiniMapCoordsPanel(
             title = panelTitle,
             agentPositionFlow = agentPositionFlow,
             accentColor = cs.primary,
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
