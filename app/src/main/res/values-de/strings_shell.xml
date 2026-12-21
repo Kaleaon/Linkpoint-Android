@@ -929,6 +929,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Bericht gesendet; %2$d bleiben vorgemerkt.</item>
         <item quantity="other">%1$d Berichte gesendet; %2$d bleiben vorgemerkt.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Remote-Upload von Fehlerberichten in Testumgebung deaktiviert.</string>
     <string name="shell_bug_report_viewer">Zuschauer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Was hast du gemacht? (optional)</string>
     <string name="shell_cancel_action">Abbrechen</string>
