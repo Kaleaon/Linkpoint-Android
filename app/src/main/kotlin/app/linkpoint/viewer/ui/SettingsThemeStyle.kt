@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
@@ -341,11 +342,12 @@ fun PresetGroupHeaderStrip(
     ) {
         when (layout.navChrome) {
             NavChrome.LCARS_SPLIT_FRAME -> {
-                Box(
-                    Modifier
-                        .size(width = 22.dp, height = 10.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(groupAccent),
+                val lcars = LocalLinkpointLook.current.lcars
+                LcarsPillCap(
+                    color = groupAccent,
+                    width = lcars.settingsCapWidth,
+                    height = lcars.settingsCapHeight,
+                    shape = lcars.pillShape,
                 )
             }
 

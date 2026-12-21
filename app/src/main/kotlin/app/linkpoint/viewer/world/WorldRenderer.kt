@@ -1700,6 +1700,7 @@ class WorldRenderer(
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
+        val activeJointIndices: IntArray? = null,
         var appliedCastShadows: Boolean = true,
         val isSelfAvatar: Boolean = false,
         val isBodyAttachment: Boolean = false,
@@ -1954,9 +1955,11 @@ class WorldRenderer(
         maxEstimatedBytes = memoryBudgetProfile.gpuMeshCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
+    private val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
     private val riggedMeshCache = BoundedGpuGeometryCache<RiggedMeshCacheKey, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
+        onEvictKey = { val _ = riggedCompactedActiveJoints.remove(it) },
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val sculptCache = BoundedGpuGeometryCache<SharedGeometryKey.Sculpt, GpuFace>(
@@ -4503,7 +4506,7 @@ class WorldRenderer(
                                 probeObj.scale.z * 0.5f,
                             ),
                             maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
-                            iblIntensity = ibl.currentIntensity,
+                            iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale),
                             weight = ibl.specularCrossFadeWeight,
                         )
                         materials.bindLocalBoxProbe(activeBoxTexture, boxUniforms)
@@ -5819,6 +5822,7 @@ class WorldRenderer(
                     }
                     patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
                 }
+                scheduleBackgroundCullingIfStale()
                 if (!currentBudget.predictivePreloadsAllowed) {
                     predictivePreloadCoordinator.clearAll()
                 } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
@@ -6249,6 +6253,101 @@ class WorldRenderer(
         }
     }
 
+    private fun scheduleBackgroundCullingIfStale() {
+        if (destroyed) return
+        val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
+            cubemapOverride = activeFrameCubemapToken.pose,
+            monoPose = lastCameraPose,
+            monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
+            stereoEyes = lastStereoEyes,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            fovDegrees = fovDegrees,
+        )
+        if (cullingParams.bypassBackgroundPrepCache) return
+        val me = session.selfId
+        val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
+        val baseFilter = renderDebugFilter
+        val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+        val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && selfLocalId != null && baseFilter.isolatedLocalId == null) {
+            baseFilter.copy(isolatedLocalId = selfLocalId, showSky = false, showWater = false, showTerrain = false)
+        } else {
+            baseFilter
+        }
+        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+        val drawDist = effectiveDrawDistanceMeters()
+        val maxObjects = effectiveMaxDrawnObjects()
+        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            budget = currentBudget,
+        )
+        val sceneVersion = session.scene.structuralVersion
+        val blVer = blacklistVersion.get()
+        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+            deviceTier = deviceTier,
+            thermalTier = appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
+        val vpHeight = cullingParams.viewportHeightPx
+        val currentFov = cullingParams.fovYDegrees
+        val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
+        val jellyStateVer = avatarRenderer.jellyDollStateVersion
+        if (bgPrepWorker.hasFreshOrInFlight(
+                sceneVersion = sceneVersion,
+                camPos = cullingParams.camPos,
+                drawDistanceMeters = drawDist,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blVer,
+                camForward = cullingParams.camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
+                meshDecodeVersion = meshDecodeVer,
+                jellyDollStateVersion = jellyStateVer,
+                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxObjects,
+                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            )
+        ) {
+            return
+        }
+        val jellySnapshot = HashSet<Long>()
+        for (av in session.scene.avatars()) {
+            if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
+        }
+        bgPrepWorker.schedule(
+            scene = session.scene,
+            camPos = cullingParams.camPos,
+            drawDistanceMeters = drawDist,
+            culler = frustumCuller,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            isMouselook = isMouselook,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = assetBlacklist.objectAndAvatarIds,
+            selfAvatarId = me,
+            blacklistVersion = blVer,
+            camForward = cullingParams.camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
+            meshDecodeVersion = meshDecodeVer,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            jellyDollStateVersion = jellyStateVer,
+            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+            maxDrawnObjects = maxObjects,
+            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+        )
+    }
+
     private fun syncObjects(now: Long, dt: Float = 0f) {
         try {
             batchScope.withLocalTransformTransaction {
@@ -6416,38 +6515,6 @@ class WorldRenderer(
         lastVisibleCandidateIds.clear()
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
-        }
-        if (!cullingParams.bypassBackgroundPrepCache) {
-            val jellySnapshot = HashSet<Long>()
-            for (av in session.scene.avatars()) {
-                if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
-            }
-            bgPrepWorker.schedule(
-                scene = session.scene,
-                camPos = camVec,
-                drawDistanceMeters = drawDist,
-                culler = culler,
-                filter = filter,
-                selfLocalId = selfLocalId,
-                isMouselook = isMouselook,
-                waterHiddenLocalIds = emptySet(),
-                isJellyDolledSnapshot = jellySnapshot,
-                derenderedIds = derenderedIds,
-                selfAvatarId = me,
-                blacklistVersion = blVer,
-                camForward = camForward,
-                minScreenSizePx = minScreenSizePx,
-                viewportHeightPx = vpHeight,
-                fovYDegrees = currentFov,
-                exemptLocalIds = exemptIds,
-                priorVisibleLocalIds = lastVisibleCandidateIds,
-                meshDecodeVersion = meshDecodeVer,
-                isHeadRiggedMesh = meshes::peekIsHeadRigged,
-                jellyDollStateVersion = jellyStateVer,
-                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                maxDrawnObjects = maxObjects,
-                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            )
         }
         val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
             candidates = candidates,
@@ -6676,28 +6743,55 @@ class WorldRenderer(
                 }
                 val built: Drawn? = if (o.isAvatar) {
                     val useGpuAvatar = effectiveGpuSkinningEnabled
-                    val faces = if (useGpuAvatar) {
-                        val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
+                    val compactedAvatar = if (useGpuAvatar) AvatarBodyMesh.COMPACTED_MESH else null
+                    val activeJoints: IntArray?
+                    val faces = if (useGpuAvatar && compactedAvatar != null) {
+                        val maxIdx = (compactedAvatar.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
                         val cacheKey = RiggedMeshCacheKey(
                             assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
                             lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
                             maxBoneIndex = maxIdx,
-                            maxBonesLimit = 255,
+                            maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                            meshLevelCompacted = true,
                         )
-                        riggedMeshCache.getOrPut(cacheKey) {
-                            avatarRenderer.buildGpuSkinnedAvatarBodyFaces()
-                        } ?: emptyList()
+                        val cachedFaces = riggedMeshCache[cacheKey]
+                        val cachedJoints = riggedCompactedActiveJoints[cacheKey]
+                        if (cachedFaces != null && cachedJoints != null) {
+                            activeJoints = cachedJoints
+                            cachedFaces
+                        } else {
+                            val builtFaces = avatarRenderer.buildGpuSkinnedAvatarBodyFaces(compactedAvatar)
+                            if (builtFaces.isNotEmpty()) {
+                                riggedMeshCache[cacheKey] = builtFaces
+                                riggedCompactedActiveJoints[cacheKey] = compactedAvatar.activeJointIndices
+                            }
+                            activeJoints = compactedAvatar.activeJointIndices
+                            builtFaces
+                        }
                     } else {
+                        activeJoints = null
                         avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                     }
-                    val boneCount = if (useGpuAvatar) AvatarBodyMesh.SKIN.jointNames.size else 0
+                    val boneCount = if (useGpuAvatar && activeJoints != null) activeJoints.size else 0
+                    val avatarJointBounds = if (useGpuAvatar && activeJoints != null) {
+                        AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
+                    } else {
+                        AvatarBodyMesh.JOINT_BOUNDS
+                    }
                     val hasInitialBounds = useGpuAvatar &&
-                        avatarRenderer.evaluateInitialAvatarBodyBounds(o.localId, o.scale.z, initialPosedBoundsScratch)
+                        avatarRenderer.evaluateInitialAvatarBodyBounds(
+                            avatarLocalId = o.localId,
+                            fallbackScaleZ = o.scale.z,
+                            outBounds = initialPosedBoundsScratch,
+                            activeJointIndices = activeJoints,
+                            jointBounds = avatarJointBounds,
+                        )
                     buildDrawn(
                         o, sig, faces, ownsFaces = !useGpuAvatar, ownerAvatarLocalId = o.localId,
-                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                        jointBounds = avatarJointBounds,
                         initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
+                        activeJointIndices = activeJoints,
                         castShadows = castShadows,
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
                         pendingSceneAdditions = sceneAddBatch,
@@ -7778,34 +7872,95 @@ class WorldRenderer(
                 // premature display of incomplete rigged attachments until REVEALING/READY.
                 return null
             }
-            val useGpu = canUseGpuSkinning(o, decoded, if (isAnimesh) null else ownerAvatar)
+            val skin = decoded.skin!!
+            var useGpu = canUseGpuSkinning(o, decoded, if (isAnimesh) null else ownerAvatar)
             val poseOwnerId = if (isAnimesh) animeshRoot.localId else ownerAvatar!!.localId
             val fallbackScaleZ = if (isAnimesh) animeshRoot.scale.z else ownerAvatar!!.scale.z
-            val faces = if (useGpu) {
-                val maxIdx = (decoded.skin!!.jointNames.size - 1).coerceIn(0, 255)
-                val cacheKey = RiggedMeshCacheKey(
-                    assetId = assetId,
-                    lod = lod,
-                    maxBoneIndex = maxIdx,
-                    maxBonesLimit = 255,
+            val compacted = if (useGpu) {
+                MeshSkinner.compactMeshJoints(
+                    faces = decoded.faces,
+                    skinJointCount = skin.jointNames.size,
+                    maxBones = SharedBoneStagingBuffer.MAX_GPU_BONES,
                 )
-                riggedMeshCache.getOrPut(cacheKey) {
-                    avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
-                }
             } else {
-                avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
-            } ?: return null
-            val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
-            val jointBounds = decoded.jointBounds
+                null
+            }
+            if (useGpu && compacted == null && skin.jointNames.size !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) {
+                useGpu = false
+            }
+            var activeJoints: IntArray? = null
+            val faces = (
+                if (useGpu && compacted != null) {
+                    val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+                    val cacheKey = RiggedMeshCacheKey(
+                        assetId = assetId,
+                        lod = lod,
+                        maxBoneIndex = maxIdx,
+                        maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                        meshLevelCompacted = true,
+                    )
+                    val cachedFaces = riggedMeshCache[cacheKey]
+                    val cachedJoints = riggedCompactedActiveJoints[cacheKey]
+                    if (cachedFaces != null && cachedJoints != null) {
+                        activeJoints = cachedJoints
+                        cachedFaces
+                    } else {
+                        val uploaded = avatarRenderer.buildGpuSkinnedFaces(
+                            faces = compacted.faces,
+                            boneCount = compacted.boneCount,
+                            assetId = assetId,
+                            lod = lod,
+                            meshLevelCompacted = true,
+                        )
+                        if (uploaded != null && uploaded.isNotEmpty()) {
+                            riggedMeshCache[cacheKey] = uploaded
+                            riggedCompactedActiveJoints[cacheKey] = compacted.activeJointIndices
+                        }
+                        activeJoints = compacted.activeJointIndices
+                        uploaded
+                    }
+                } else if (useGpu) {
+                    val maxIdx = (skin.jointNames.size - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+                    val cacheKey = RiggedMeshCacheKey(
+                        assetId = assetId,
+                        lod = lod,
+                        maxBoneIndex = maxIdx,
+                        maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                        meshLevelCompacted = false,
+                    )
+                    riggedMeshCache.getOrPut(cacheKey) {
+                        avatarRenderer.buildGpuSkinnedFaces(
+                            faces = decoded.faces,
+                            boneCount = skin.jointNames.size,
+                            assetId = assetId,
+                            lod = lod,
+                            meshLevelCompacted = false,
+                        )
+                    }
+                } else {
+                    avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+                }
+                ) ?: return null
+            val boneCount = when {
+                !useGpu -> 0
+                activeJoints != null -> activeJoints.size
+                else -> skin.jointNames.size
+            }
+            val jointBounds = if (useGpu && activeJoints != null) {
+                decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, activeJoints) }
+            } else {
+                decoded.jointBounds
+            }
             val hasInitialBounds = useGpu &&
                 avatarRenderer.evaluateInitialRiggedBounds(
                     ownerAvatarLocalId = ownerAvatar?.localId,
                     objectLocalId = poseOwnerId,
                     isAnimesh = isAnimesh,
                     fallbackScaleZ = fallbackScaleZ,
-                    skin = decoded.skin!!,
+                    skin = skin,
                     jointBounds = jointBounds,
                     outBounds = initialPosedBoundsScratch,
+                    activeJointIndices = activeJoints,
                 )
             val built = buildDrawn(
                 o, sig, faces,
@@ -7814,12 +7969,13 @@ class WorldRenderer(
                 isAnimesh = isAnimesh,
                 animeshRootLocalId = animeshRoot?.localId,
                 ownerAvatarLocalId = ownerAvatar?.localId,
-                riggedSkin = decoded.skin,
+                riggedSkin = skin,
                 jointBounds = jointBounds,
                 initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                 cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
+                activeJointIndices = activeJoints,
                 castShadows = castShadows,
                 isBodyAttachment = isBodyAttachment,
                 isSelfAttachment = if (isBodyAttachment) isSelfAttachment else false,
@@ -10764,6 +10920,7 @@ class WorldRenderer(
         baseFlexMesh: List<MeshFace>? = null,
         isGpuSkinned: Boolean = false,
         boneCount: Int = 0,
+        activeJointIndices: IntArray? = null,
         castShadows: Boolean = !hud,
         isSelfAvatar: Boolean = false,
         isBodyAttachment: Boolean = false,
@@ -10903,6 +11060,7 @@ class WorldRenderer(
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
+            activeJointIndices = activeJointIndices,
             appliedCastShadows = effectiveCastShadows,
             isSelfAvatar = isSelfAvatar,
             isBodyAttachment = isBodyAttachment,

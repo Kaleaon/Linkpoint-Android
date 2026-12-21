@@ -76,6 +76,9 @@
     <string name="dest_offline_grid_oar_runtime_status">シミュレーターの状態:%1$s</string>
     <string name="dest_offline_grid_oar_subtitle">バンドルされたシングルレギオンサンドボックスレイアウト</string>
     <string name="dest_offline_grid_oar_title">OAR世界状態</string>
+    <string name="dest_offline_grid_pfs_body">プリム形状、PBRマテリアル、機能、埋め込みアセットを保持する完全な .pfs スタジオパッケージを開閉します。</string>
+    <string name="dest_offline_grid_pfs_subtitle">自動保存対応のバージョン付きビルドパッケージ</string>
+    <string name="dest_offline_grid_pfs_title">PrimForgeプロジェクト (.pfs)</string>
     <string name="dest_teleport_go">テレポート</string>
     <string name="dest_teleport_slurl_label">地域、SLurl、または地域/x/y/z</string>
     <string name="dest_transactions_subtitle">ライブバランスとセッション転送ログ</string>
@@ -338,6 +341,10 @@
     <string name="offline_dressing_room_queue_next_login">次回ログイン時に着用予約</string>
     <string name="offline_dressing_room_reset_camera_cd">カメラ視点をリセット</string>
     <string name="offline_dressing_room_save_portrait">ポートレートを保存</string>
+    <string name="offline_grid_pfs_open_btn">.pfsを開く</string>
+    <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
+    <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
+    <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
     <string name="offline_hub_accounts_label">アカウント</string>
     <string name="offline_hub_chat_all_channel">すべて (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">すべてのチャンネル</string>
@@ -935,6 +942,10 @@
     <string name="shell_dest_oar_open_failed">出力先OARファイルを開けませんでした</string>
     <string name="shell_dest_password_reset_failed">パスワードのリセットに失敗しました: %1$s</string>
     <string name="shell_dest_password_updated">%1$sのパスワードを更新しました。</string>
+    <string name="shell_dest_pfs_failed">プロジェクト処理に失敗しました: %1$s</string>
+    <string name="shell_dest_pfs_opened">%1$s を開きました (プリム: %2$d、アセット: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">プロジェクトを復元しました (プリム: %1$d、履歴: %2$d)</string>
+    <string name="shell_dest_pfs_saved">.pfsパッケージを保存しました (プリム: %1$d、サイズ: %2$s)</string>
     <string name="shell_dest_unknown_error">不明なエラー</string>
     <string name="shell_dev_3d_hud_active_subtitle">ワールド画面にフローティング3Dインスペクターを表示中</string>
     <string name="shell_dev_3d_hud_disabled_summary">無効 — ワールド画面から3Dオブジェクト検査、レイヤー分離フィルター、自己診断HUDを隠します。</string>
@@ -1027,6 +1038,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">認証アプリから6桁のコード</string>
     <string name="shell_login_add_custom_grid">カスタムグリッドを追加する</string>
     <string name="shell_login_add_custom_grid_2">カスタムグリッドを追加</string>
+    <string name="shell_login_add_custom_tile">+ カスタム</string>
     <string name="shell_login_add_grid">グリッドを追加</string>
     <string name="shell_login_add_grid_failed_error">カスタムグリッドを追加できませんでした</string>
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
@@ -1070,6 +1082,7 @@
     <string name="shell_login_create_account">アカウントの作成</string>
     <string name="shell_login_crt_off">CRT:オフ</string>
     <string name="shell_login_crt_on">CRT:オン</string>
+    <string name="shell_login_custom_profile">— カスタムプロフィール —</string>
     <string name="shell_login_custom_region_or_slurl">カスタム領域またはSLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // グリッドオース</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
@@ -1104,6 +1117,8 @@
     <string name="shell_login_mfa_optional_label">認証コード（任意）</string>
     <string name="shell_login_mfa_required_label">認証コード（必須）</string>
     <string name="shell_login_mfa_wait_next_code">認証アプリで次の6桁コードが表示されるのを待ってから再試行してください。</string>
+    <string name="shell_login_mode_grid">グリッドログイン</string>
+    <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
@@ -1124,6 +1139,7 @@
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
     <string name="shell_login_remember_name">このデバイスに名前を記憶する</string>
     <string name="shell_login_remove_account_cd">保存されたアカウント %1$s を削除</string>
+    <string name="shell_login_remove_profile">削除</string>
     <string name="shell_login_reset_password">パスワードの再設定</string>
     <string name="shell_login_save_password_encrypted">パスワードを保存（暗号化）</string>
     <string name="shell_login_saved_accounts">保存されたアカウント</string>
