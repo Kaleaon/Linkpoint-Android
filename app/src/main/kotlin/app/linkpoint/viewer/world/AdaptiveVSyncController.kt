@@ -219,6 +219,34 @@ data class DevicePowerState(
     }
 }
 
+/** Typed V-Sync status-badge prefix; [englishPrefix] is the telemetry/test form. */
+enum class VSyncStatusBadgeKind(
+    val englishPrefix: String,
+    @param:StringRes val labelRes: Int,
+) {
+    PIP("PiP", R.string.settings_graphics_vsync_badge_pip),
+    THERMAL("Thermal", R.string.settings_graphics_vsync_badge_thermal),
+    SAVER("Saver", R.string.settings_graphics_vsync_badge_saver),
+    ECO("Eco", R.string.settings_graphics_vsync_badge_eco),
+    GAME_ECO("Game Eco", R.string.settings_graphics_vsync_badge_game_eco),
+    STRICT("Strict", R.string.settings_graphics_vsync_badge_strict),
+    LOW_LATENCY("Low-Lat", R.string.settings_graphics_vsync_badge_low_latency),
+    ADAPTIVE("Adapt", R.string.settings_graphics_vsync_badge_adapt),
+}
+
+/** Typed V-Sync status-badge suffix; [englishSuffix] is the telemetry/test form. */
+enum class VSyncStatusBadgeSuffix(
+    val englishSuffix: String,
+    @param:StringRes val labelRes: Int?,
+) {
+    NONE("", null),
+    CAP("cap", R.string.settings_graphics_vsync_badge_suffix_cap),
+    LOAD("load", R.string.settings_graphics_vsync_badge_suffix_load),
+    THERMAL("thermal", R.string.settings_graphics_vsync_badge_suffix_thermal),
+    SAVER("saver", R.string.settings_graphics_vsync_badge_suffix_saver),
+    LOW_BATTERY("low-bat", R.string.settings_graphics_vsync_badge_suffix_low_battery),
+}
+
 /**
  * Resolved Filament + Android Surface presentation pacing parameters.
  */
@@ -241,8 +269,14 @@ data class VSyncDecision(
     val fixedSourceCompatibility: Boolean,
     /** True when adaptive load backpressure stepped the interval down to prevent tearing/judder. */
     val steppedDownForLoad: Boolean,
-    /** Compact telemetry tag for Settings and the 3D HUD strip. */
+    /** Compact English telemetry tag for the 3D HUD strip and tests. */
     val statusBadge: String,
+    /** Typed badge prefix for localized Settings rendering. */
+    val statusBadgeKind: VSyncStatusBadgeKind = VSyncStatusBadgeKind.ADAPTIVE,
+    /** Typed badge suffix for localized Settings rendering. */
+    val statusBadgeSuffix: VSyncStatusBadgeSuffix = VSyncStatusBadgeSuffix.NONE,
+    /** Rounded badge Hz for localized Settings rendering. */
+    val statusBadgeHz: Int = 0,
 )
 
 /**
@@ -365,12 +399,12 @@ class AdaptiveVSyncController(
             }
             val ecoDivisor = divisorForTarget(refreshHz, targetCapFps)
             val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(targetCapFps)
-            val badgePrefix = when {
-                power.inPictureInPicture -> "PiP"
-                power.isThermalProtectionActive -> "Thermal"
-                power.osPowerSaveMode -> "Saver"
-                power.appBatterySaver -> "Eco"
-                else -> "Game Eco"
+            val badgeKind = when {
+                power.inPictureInPicture -> VSyncStatusBadgeKind.PIP
+                power.isThermalProtectionActive -> VSyncStatusBadgeKind.THERMAL
+                power.osPowerSaveMode -> VSyncStatusBadgeKind.SAVER
+                power.appBatterySaver -> VSyncStatusBadgeKind.ECO
+                else -> VSyncStatusBadgeKind.GAME_ECO
             }
             VSyncDecision(
                 mode = mode,
@@ -383,7 +417,9 @@ class AdaptiveVSyncController(
                 historySize = 12,
                 fixedSourceCompatibility = true,
                 steppedDownForLoad = false,
-                statusBadge = "$badgePrefix ${ecoFps.roundToInt()}Hz",
+                statusBadge = "${badgeKind.englishPrefix} ${ecoFps.roundToInt()}Hz",
+                statusBadgeKind = badgeKind,
+                statusBadgeHz = ecoFps.roundToInt(),
             )
         } else {
             when (mode) {
@@ -399,6 +435,8 @@ class AdaptiveVSyncController(
                     fixedSourceCompatibility = true,
                     steppedDownForLoad = false,
                     statusBadge = "Strict ${refreshHz.roundToInt()}Hz",
+                    statusBadgeKind = VSyncStatusBadgeKind.STRICT,
+                    statusBadgeHz = refreshHz.roundToInt(),
                 )
 
                 VSyncMode.LOW_LATENCY -> VSyncDecision(
@@ -413,6 +451,8 @@ class AdaptiveVSyncController(
                     fixedSourceCompatibility = false,
                     steppedDownForLoad = false,
                     statusBadge = "Low-Lat ${refreshHz.roundToInt()}Hz",
+                    statusBadgeKind = VSyncStatusBadgeKind.LOW_LATENCY,
+                    statusBadgeHz = refreshHz.roundToInt(),
                 )
 
                 VSyncMode.ADAPTIVE -> resolveAdaptive(refreshHz, power)
@@ -446,22 +486,25 @@ class AdaptiveVSyncController(
         } else {
             capFps
         }
-        val badgePrefix = when {
-            power.inPictureInPicture -> "PiP"
-            power.isThermalProtectionActive -> "Thermal"
-            power.osPowerSaveMode -> "Saver"
-            power.appBatterySaver -> "Eco"
-            power.isGameModeBattery -> "Game Eco"
-            baseDecision.mode == VSyncMode.STRICT -> "Strict"
-            baseDecision.mode == VSyncMode.LOW_LATENCY -> "Low-Lat"
-            else -> "Adapt"
+        val badgeKind = when {
+            power.inPictureInPicture -> VSyncStatusBadgeKind.PIP
+            power.isThermalProtectionActive -> VSyncStatusBadgeKind.THERMAL
+            power.osPowerSaveMode -> VSyncStatusBadgeKind.SAVER
+            power.appBatterySaver -> VSyncStatusBadgeKind.ECO
+            power.isGameModeBattery -> VSyncStatusBadgeKind.GAME_ECO
+            baseDecision.mode == VSyncMode.STRICT -> VSyncStatusBadgeKind.STRICT
+            baseDecision.mode == VSyncMode.LOW_LATENCY -> VSyncStatusBadgeKind.LOW_LATENCY
+            else -> VSyncStatusBadgeKind.ADAPTIVE
         }
         return baseDecision.copy(
             vsyncInterval = clampedInterval,
             targetFps = capFps,
             surfaceFrameRateHint = clampedSurfaceHint,
             fixedSourceCompatibility = true,
-            statusBadge = "$badgePrefix ${capFps.roundToInt()}Hz (cap)",
+            statusBadge = "${badgeKind.englishPrefix} ${capFps.roundToInt()}Hz (cap)",
+            statusBadgeKind = badgeKind,
+            statusBadgeSuffix = VSyncStatusBadgeSuffix.CAP,
+            statusBadgeHz = capFps.roundToInt(),
         )
     }
 
@@ -474,9 +517,9 @@ class AdaptiveVSyncController(
             val divisor = divisorForTarget(refreshHz, WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
             val fps = (refreshHz / divisor).coerceAtMost(WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
             val reason = when {
-                power.isThermalProtectionActive -> "thermal"
-                power.osPowerSaveMode -> "saver"
-                else -> "low-bat"
+                power.isThermalProtectionActive -> VSyncStatusBadgeSuffix.THERMAL
+                power.osPowerSaveMode -> VSyncStatusBadgeSuffix.SAVER
+                else -> VSyncStatusBadgeSuffix.LOW_BATTERY
             }
             return VSyncDecision(
                 mode = VSyncMode.ADAPTIVE,
@@ -489,7 +532,9 @@ class AdaptiveVSyncController(
                 historySize = 12,
                 fixedSourceCompatibility = true,
                 steppedDownForLoad = false,
-                statusBadge = "Adapt ${fps.roundToInt()}Hz ($reason)",
+                statusBadge = "Adapt ${fps.roundToInt()}Hz (${reason.englishSuffix})",
+                statusBadgeSuffix = reason,
+                statusBadgeHz = fps.roundToInt(),
             )
         }
 
@@ -518,6 +563,7 @@ class AdaptiveVSyncController(
                     fixedSourceCompatibility = true,
                     steppedDownForLoad = isSteppedDownForLoad,
                     statusBadge = "Adapt ${fps.roundToInt()}Hz",
+                    statusBadgeHz = fps.roundToInt(),
                 )
             }
 
@@ -541,6 +587,7 @@ class AdaptiveVSyncController(
                     fixedSourceCompatibility = stepHalf,
                     steppedDownForLoad = isSteppedDownForLoad,
                     statusBadge = "Adapt ${fps.roundToInt()}Hz",
+                    statusBadgeHz = fps.roundToInt(),
                 )
             }
 
@@ -559,6 +606,7 @@ class AdaptiveVSyncController(
                 fixedSourceCompatibility = isSteppedDownForLoad,
                 steppedDownForLoad = isSteppedDownForLoad,
                 statusBadge = "Adapt ${fps.roundToInt()}Hz",
+                    statusBadgeHz = fps.roundToInt(),
             )
         }
 
@@ -577,6 +625,8 @@ class AdaptiveVSyncController(
             fixedSourceCompatibility = isSteppedDownForLoad,
             steppedDownForLoad = isSteppedDownForLoad,
             statusBadge = if (isSteppedDownForLoad) "Adapt ${fps.roundToInt()}Hz (load)" else "Adapt ${fps.roundToInt()}Hz",
+            statusBadgeSuffix = if (isSteppedDownForLoad) VSyncStatusBadgeSuffix.LOAD else VSyncStatusBadgeSuffix.NONE,
+            statusBadgeHz = fps.roundToInt(),
         )
     }
 
