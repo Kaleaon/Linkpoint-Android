@@ -421,6 +421,55 @@ object LayoutPacks {
             else -> FontWeight.SemiBold
         }
         if (!largeTypeEnabled) {
+            if (pack.navChrome == NavChrome.BOTTOM_TERMINAL) {
+                return Typography(
+                    displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight, lineHeight = 70.sp),
+                    displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight, lineHeight = 56.sp),
+                    displaySmall = base.displaySmall.copy(fontFamily = df, fontWeight = headlineWeight, lineHeight = 44.sp),
+                    headlineLarge = base.headlineLarge.copy(
+                        fontFamily = df,
+                        fontWeight = headlineWeight,
+                        letterSpacing = tracking,
+                        lineHeight = 40.sp,
+                    ),
+                    headlineMedium = base.headlineMedium.copy(
+                        fontFamily = df,
+                        fontWeight = headlineWeight,
+                        letterSpacing = tracking,
+                        lineHeight = 35.sp,
+                    ),
+                    headlineSmall = base.headlineSmall.copy(
+                        fontFamily = df,
+                        fontWeight = headlineWeight,
+                        letterSpacing = tracking,
+                        lineHeight = 30.sp,
+                    ),
+                    titleLarge = base.titleLarge.copy(
+                        fontFamily = df,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = tracking,
+                        lineHeight = 27.sp,
+                    ),
+                    titleMedium = base.titleMedium.copy(
+                        fontFamily = df,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = tracking,
+                        lineHeight = 20.sp,
+                    ),
+                    titleSmall = base.titleSmall.copy(
+                        fontFamily = df,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = tracking,
+                        lineHeight = 18.sp,
+                    ),
+                    bodyLarge = base.bodyLarge.copy(fontFamily = bf, lineHeight = 20.sp),
+                    bodyMedium = base.bodyMedium.copy(fontFamily = bf, lineHeight = 18.sp),
+                    bodySmall = base.bodySmall.copy(fontFamily = bf, lineHeight = 15.sp),
+                    labelLarge = base.labelLarge.copy(fontFamily = df, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp),
+                    labelMedium = base.labelMedium.copy(fontFamily = bf, fontWeight = FontWeight.Medium, lineHeight = 15.sp),
+                    labelSmall = base.labelSmall.copy(fontFamily = bf, lineHeight = 14.sp),
+                )
+            }
             return Typography(
                 displayLarge = base.displayLarge.copy(fontFamily = df, fontWeight = headlineWeight),
                 displayMedium = base.displayMedium.copy(fontFamily = df, fontWeight = headlineWeight),
