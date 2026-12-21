@@ -16,7 +16,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,7 +57,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -85,6 +83,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -240,19 +239,19 @@ private fun SpatialAndRadarControlsSection(
  */
 @Composable
 fun SoundScreen(host: ViewerHost) {
-    val cfg by host.audioSettings.collectAsState()
-    val playing by host.soundController.playing.collectAsState()
-    val soundHistory by host.soundController.soundHistory.collectAsState()
-    val logPaused by host.soundController.logPaused.collectAsState()
-    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
-    val blacklistSnapshot by host.assetBlacklist.collectAsState()
-    val spatialStatus by host.soundController.spatializerStatus.collectAsState()
-    val audio by host.parcelAudio.state.collectAsState()
-    val bookmarks by host.parcelAudio.bookmarks.collectAsState()
-    val recentTracks by host.parcelAudio.trackJournal.collectAsState()
-    val parcel by host.session.parcel.collectAsState()
-    val playback by host.session.mediaPlayback.collectAsState()
-    val notificationToneUris by host.notificationToneUris.collectAsState()
+    val cfg by host.audioSettings.collectAsStateWithLifecycle()
+    val playing by host.soundController.playing.collectAsStateWithLifecycle()
+    val soundHistory by host.soundController.soundHistory.collectAsStateWithLifecycle()
+    val logPaused by host.soundController.logPaused.collectAsStateWithLifecycle()
+    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
+    val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
+    val spatialStatus by host.soundController.spatializerStatus.collectAsStateWithLifecycle()
+    val audio by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val bookmarks by host.parcelAudio.bookmarks.collectAsStateWithLifecycle()
+    val recentTracks by host.parcelAudio.trackJournal.collectAsStateWithLifecycle()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val playback by host.session.mediaPlayback.collectAsStateWithLifecycle()
+    val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
 
@@ -266,7 +265,7 @@ fun SoundScreen(host: ViewerHost) {
     var pendingClearTracks by remember { mutableStateOf(false) }
 
     val soundListState = rememberLazyListState()
-    val pendingSoundTargetKey by host.openSoundTargetKey.collectAsState()
+    val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
     LaunchedEffect(pendingSoundTargetKey) {
         val targetKey = pendingSoundTargetKey ?: return@LaunchedEffect
         val targetIndex = when (targetKey) {
@@ -1559,8 +1558,8 @@ internal fun ParcelVideoPlayerDialog(
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
-    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
     var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
         mutableStateOf<String?>(null)
     }
@@ -1760,26 +1759,26 @@ internal fun launchChannelSettingsAsync(
 internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
-    val notifyGroupChat by host.notifyGroupChat.collectAsState()
-    val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
-    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
-    val notifyLocalChat by host.notifyLocalChat.collectAsState()
-    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
-    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
-    val notifyEventReminders by host.notifyEventReminders.collectAsState()
-    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
-    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
-    val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsState()
-    val notifyAppUpdates by host.notifyAppUpdates.collectAsState()
-    val toneUris by host.notificationToneUris.collectAsState()
-    val revisions by host.notificationChannelRevisions.collectAsState()
-    val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsState()
-    val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsState()
-    val missedVoiceCallToneUri by host.missedVoiceCallToneUri.collectAsState()
-    val missedVoiceCallChannelRevision by host.missedVoiceCallChannelRevision.collectAsState()
-    val appUpdatesToneUri by host.appUpdatesToneUri.collectAsState()
-    val appUpdatesChannelRevision by host.appUpdatesChannelRevision.collectAsState()
+    val notifyPrivateIm by host.notifyPrivateIm.collectAsStateWithLifecycle()
+    val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
+    val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
+    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
+    val notifyLocalChat by host.notifyLocalChat.collectAsStateWithLifecycle()
+    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
+    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsStateWithLifecycle()
+    val notifyEventReminders by host.notifyEventReminders.collectAsStateWithLifecycle()
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
+    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
+    val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
+    val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
+    val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
+    val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
+    val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
+    val missedVoiceCallToneUri by host.missedVoiceCallToneUri.collectAsStateWithLifecycle()
+    val missedVoiceCallChannelRevision by host.missedVoiceCallChannelRevision.collectAsStateWithLifecycle()
+    val appUpdatesToneUri by host.appUpdatesToneUri.collectAsStateWithLifecycle()
+    val appUpdatesChannelRevision by host.appUpdatesChannelRevision.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2329,7 +2328,6 @@ internal fun formatSoundExplorerTime(
     }.getOrDefault("—")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SoundExplorerSection(
     entries: List<SoundHistoryEntry>,
@@ -2779,7 +2777,7 @@ private fun AudioStreamingCachePanel(
     host: ViewerHost,
     onRequestClearBucket: (CacheBucket) -> Unit,
 ) {
-    val overview by host.cacheOverview.collectAsState()
+    val overview by host.cacheOverview.collectAsStateWithLifecycle()
     val soundStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.SOUNDS }
     val streamStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.STREAMING }
     LaunchedEffect(Unit) { host.refreshCacheOverview() }
@@ -2827,8 +2825,8 @@ private fun AudioStreamingCachePanel(
 
 @Composable
 private fun SpokenReadoutPanel(host: ViewerHost) {
-    val cfg by host.audioSettings.collectAsState()
-    val spokenReadoutState by host.spokenReadout.state.collectAsState()
+    val cfg by host.audioSettings.collectAsStateWithLifecycle()
+    val spokenReadoutState by host.spokenReadout.state.collectAsStateWithLifecycle()
     val readoutSubtitle = when {
         !cfg.spokenReadoutEnabled -> stringResource(R.string.sound_spoken_readout_subtitle_off)
 

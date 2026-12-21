@@ -7446,23 +7446,22 @@ class WorldRenderer(
 
     /** Push `alt_inverse_bind_matrix` joint position overrides and `pelvis_offset` shifts from drawn rigged meshes into [avatarRenderer]. */
     private fun syncAvatarJointOverrides() {
-        val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
-        val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
+        val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
+        val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
             val skin = d.riggedSkin ?: continue
             if (!skin.hasSkeletonOverrides) continue
-            when {
-                d.isAnimesh -> {
-                    val animeshRootId = d.animeshRootLocalId ?: localId
-                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }.add(skin)
-                }
-
-                d.isRiggedAttachment && d.ownerAvatarLocalId != null ->
-                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(skin)
+            val candidate = SharedAvatarPoseCoordinator.createRiggedSkinCandidate(session.scene, localId, skin)
+            if (d.isAnimesh) {
+                animeshSkins.getOrPut(d.animeshRootLocalId ?: localId) { ArrayList() }.add(candidate)
+            } else if (d.isRiggedAttachment && d.ownerAvatarLocalId != null) {
+                avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(candidate)
             }
         }
-        avatarRenderer.updateJointOverrides(avatarSkins, animeshSkins)
+        val sortedAvatarSkins = SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins)
+        val sortedAnimeshSkins = SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins)
+        avatarRenderer.updateJointOverrides(sortedAvatarSkins, sortedAnimeshSkins)
     }
 
     /**

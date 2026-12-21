@@ -9,6 +9,7 @@ Automated live tests against a REAL OpenSim, no manual steps.
     python3 tools/opensim/live.py --big            # also downloads (cached) and loads a real-world OAR, then runs the big-content test
     python3 tools/opensim/live.py --prepare-big-oar  # download/verify the big real-world OAR and generate its .ids sidecar, then exit
     python3 tools/opensim/live.py --prefetch-big-oar # alias for --prepare-big-oar
+    python3 tools/opensim/live.py --check-big-oar-source # verify cached big OAR or reachable mirror/part URLs, then exit
     python3 tools/opensim/live.py --keep           # leave OpenSim running afterwards (default port 9002), for poking at it
     python3 tools/opensim/live.py --oar PATH       # additionally load your own OAR (.oar / .tgz) and run the big-content test on it
 
@@ -54,6 +55,7 @@ DEFAULT_BIG_OAR_SHA256 = "497ff7cba7e5e2db0e40195ab0a80e5488839948848e6a6f32c8f4
 BIG_OAR_FILENAME = "OAR-Furniture_Vault(1X1).tgz"
 BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", DEFAULT_BIG_OAR)
 BIG_OAR_MIRROR_URLS = tuple(parse_url_list(os.environ.get("OPENSIM_BIG_OAR_MIRROR_URLS", "")))
+BIG_OAR_PART_URLS = tuple(parse_url_list(os.environ.get("OPENSIM_BIG_OAR_PART_URLS", "")))
 BIG_OAR_SHA256 = os.environ.get(
     "OPENSIM_BIG_OAR_SHA256",
     "" if "OPENSIM_BIG_OAR_URL" in os.environ and os.environ["OPENSIM_BIG_OAR_URL"] != DEFAULT_BIG_OAR else DEFAULT_BIG_OAR_SHA256,
@@ -70,6 +72,14 @@ def resolve_big_oar_urls(big_oar=None, mirror_urls=None):
         urls.append(target)
     return tuple(urls)
 
+def resolve_big_oar_part_urls(big_oar=None, part_urls=None):
+    """Return ordered multi-part archive URLs for the big OAR when targeting DEFAULT_BIG_OAR."""
+    target = BIG_OAR if big_oar is None else big_oar
+    if target != DEFAULT_BIG_OAR:
+        return ()
+    parts = BIG_OAR_PART_URLS if part_urls is None else tuple(part_urls)
+    return tuple(u.strip() for u in parts if isinstance(u, str) and u.strip())
+
 BIG_OAR_URLS = resolve_big_oar_urls()
 DEFAULT_CURL_CONNECT_TIMEOUT = 30
 DEFAULT_CURL_SPEED_LIMIT = 32768
@@ -84,7 +94,8 @@ NON_RETRYABLE_HTTP_STATUS_CODES = frozenset({404, 410})
 BIG_OAR_FAILURE_REMEDIATION = (
     f"Configure the OPENSIM_BIG_OAR_MIRROR_URLS repository variable (or environment variable) "
     f"with a verified mirror URL hosting {BIG_OAR_FILENAME} (SHA-256 {DEFAULT_BIG_OAR_SHA256}), "
-    f"or publish the verified archive to GitHub Release tag '{DEFAULT_BIG_OAR_TAG}'."
+    f"or configure OPENSIM_BIG_OAR_PART_URLS with ordered split archive parts (<= 2 GiB each, "
+    f"since GitHub Releases enforces a 2 GiB per-asset limit) under GitHub Release tag '{DEFAULT_BIG_OAR_TAG}'."
 )
 
 def _env_positive_int(env, key, default):
@@ -396,6 +407,139 @@ def download(url, dest, expected_sha256, remediation=None):
         raise
     sys.exit(_format_download_failure(dest, url_list, errors, remediation=remediation))
 
+def _preflight_status_is_reachable(status):
+    """Return True when an HTTP preflight status indicates a reachable resource (including 405 HEAD fallback)."""
+    return status is not None and ((200 <= status < 400) or status == 405)
+
+def download_multipart(part_urls, dest, expected_sha256, remediation=None):
+    """Download ordered archive parts, concatenate into a staging file, verify SHA-256, and atomically replace dest."""
+    if isinstance(part_urls, str):
+        url_list = parse_url_list(part_urls)
+    else:
+        url_list = [u.strip() for u in part_urls if isinstance(u, str) and u.strip()]
+    if not url_list:
+        sys.exit(f"no download part URLs provided for {dest}")
+    url_desc = ", ".join(url_list)
+    expected = (expected_sha256 or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        sys.exit(f"missing or invalid expected SHA-256 for {url_desc}: {expected_sha256!r} (set OPENSIM_DIST_SHA256 / OPENSIM_BIG_OAR_SHA256)")
+    if os.path.exists(dest):
+        actual = sha256_file(dest) if os.path.getsize(dest) > 0 else ""
+        if actual == expected:
+            log(f"verified SHA-256 ({actual[:12]}...) for {os.path.basename(dest)}")
+            return dest
+        log(f"SHA-256 mismatch for cached {dest}: expected {expected}, got {actual or 'empty'}; removing and re-downloading")
+        os.remove(dest)
+        _remove_if_exists(dest + ".ids")
+    os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+    use_curl = bool(shutil.which("curl"))
+    if use_curl:
+        preflight_errors = []
+        for part_url in url_list:
+            preflight_status = preflight_url_status(part_url)
+            if preflight_status in NON_RETRYABLE_HTTP_STATUS_CODES:
+                err = f"preflight failed (non-retryable HTTP {preflight_status}): {part_url}"
+                log(err)
+                preflight_errors.append(err)
+        if preflight_errors:
+            sys.exit(_format_download_failure(dest, url_list, preflight_errors, remediation=remediation))
+    staging = dest + ".part"
+    part_files = [f"{dest}.part.{idx:03d}" for idx in range(len(url_list))]
+    attempts_per_url = max(2, DOWNLOAD_ATTEMPTS_PER_URL)
+    try:
+        _remove_if_exists(staging)
+        for part_path in part_files:
+            _remove_if_exists(part_path)
+        for idx, part_url in enumerate(url_list):
+            part_path = part_files[idx]
+            part_errors = []
+            downloaded = False
+            allow_resume = True
+            for attempt in range(1, attempts_per_url + 1):
+                resuming = use_curl and allow_resume and os.path.exists(part_path) and os.path.getsize(part_path) > 0
+                if not resuming:
+                    _remove_if_exists(part_path)
+                log(
+                    f"{'resuming' if resuming else 'downloading'} part {idx + 1}/{len(url_list)}",
+                    part_url,
+                )
+                if use_curl:
+                    cmd = ["curl", *CURL_DOWNLOAD_FLAGS]
+                    if resuming:
+                        cmd.extend(["-C", "-"])
+                    cmd.extend(["-o", part_path, part_url])
+                    rc = subprocess.call(cmd)
+                    if rc == 33 and resuming:
+                        log(f"server rejected byte-range resume (curl exit 33), retrying from byte 0: {part_url}")
+                        _remove_if_exists(part_path)
+                        allow_resume = False
+                        cmd = ["curl", *CURL_DOWNLOAD_FLAGS, "-o", part_path, part_url]
+                        rc = subprocess.call(cmd)
+                    if rc != 0:
+                        if rc == 33:
+                            _remove_if_exists(part_path)
+                            allow_resume = False
+                        if rc in NON_RETRYABLE_TLS_CURL_EXIT_CODES:
+                            _remove_if_exists(part_path)
+                            err = f"download failed (non-retryable TLS curl exit {rc}): {part_url}"
+                            log(err)
+                            part_errors.append(err)
+                            break
+                        err = f"download failed (curl exit {rc}): {part_url}"
+                        log(err)
+                        part_errors.append(err)
+                        if attempt < attempts_per_url and DOWNLOAD_RETRY_BACKOFF_SECONDS > 0:
+                            time.sleep(DOWNLOAD_RETRY_BACKOFF_SECONDS)
+                        continue
+                else:
+                    try:
+                        with urllib.request.urlopen(part_url, timeout=120) as r, open(part_path, "wb") as f:
+                            shutil.copyfileobj(r, f, 1 << 20)
+                    except OSError as exc:
+                        _remove_if_exists(part_path)
+                        if isinstance(exc, urllib.error.HTTPError) and exc.code in NON_RETRYABLE_HTTP_STATUS_CODES:
+                            err = f"download failed (non-retryable HTTP {exc.code}): {part_url}"
+                            log(err)
+                            part_errors.append(err)
+                            break
+                        is_tls_error = isinstance(exc, ssl.SSLError) or (
+                            isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ssl.SSLError)
+                        )
+                        if is_tls_error:
+                            err = f"download failed (non-retryable TLS error: {exc}): {part_url}"
+                            log(err)
+                            part_errors.append(err)
+                            break
+                        err = f"download failed ({exc}): {part_url}"
+                        log(err)
+                        part_errors.append(err)
+                        if attempt < attempts_per_url and DOWNLOAD_RETRY_BACKOFF_SECONDS > 0:
+                            time.sleep(DOWNLOAD_RETRY_BACKOFF_SECONDS)
+                        continue
+                downloaded = True
+                break
+            if not downloaded:
+                sys.exit(_format_download_failure(dest, url_list, part_errors, remediation=remediation))
+        log(f"reassembling {len(part_files)} parts into {os.path.basename(dest)}")
+        with open(staging, "wb") as out_f:
+            for part_path in part_files:
+                with open(part_path, "rb") as in_f:
+                    shutil.copyfileobj(in_f, out_f, 1 << 20)
+                _remove_if_exists(part_path)
+        actual = sha256_file(staging)
+        if actual != expected:
+            err = f"SHA-256 mismatch for {dest} (reassembled from {len(url_list)} parts): expected {expected}, got {actual}"
+            log(err)
+            sys.exit(_format_download_failure(dest, url_list, [err], remediation=remediation))
+        log(f"verified SHA-256 ({actual[:12]}...) for {os.path.basename(dest)}")
+        os.replace(staging, dest)
+        _remove_if_exists(dest + ".ids")
+        return dest
+    finally:
+        _remove_if_exists(staging)
+        for part_path in part_files:
+            _remove_if_exists(part_path)
+
 def safe_extract_zip(zip_path, dest_dir):
     """Extract a ZIP archive into dest_dir after validating every entry against path traversal and symlinks."""
     dest_real = os.path.realpath(dest_dir)
@@ -666,15 +810,79 @@ def oar_asset_ids(path, verified=False):
             raise
     return out
 
-def prepare_big_oar(cache=None):
-    """Download, SHA-256 verify, and build the .ids asset index for the big real-world OAR."""
+def download_big_oar(cache=None):
+    """Download and SHA-256 verify the big real-world OAR using configured mirrors, multi-part URLs, or default URL."""
     cache_dir = CACHE if cache is None else cache
-    oar_path = download(
+    dest = os.path.join(cache_dir, BIG_OAR_FILENAME)
+    part_urls = resolve_big_oar_part_urls()
+    if part_urls:
+        mirrors = BIG_OAR_MIRROR_URLS if BIG_OAR == DEFAULT_BIG_OAR else ()
+        if mirrors:
+            try:
+                return download(
+                    mirrors,
+                    dest,
+                    expected_sha256=BIG_OAR_SHA256,
+                    remediation=BIG_OAR_FAILURE_REMEDIATION,
+                )
+            except SystemExit as exc:
+                log(f"mirror download failed ({exc}); falling back to {len(part_urls)} multi-part URL(s)")
+        return download_multipart(
+            part_urls,
+            dest,
+            expected_sha256=BIG_OAR_SHA256,
+            remediation=BIG_OAR_FAILURE_REMEDIATION,
+        )
+    return download(
         resolve_big_oar_urls(),
-        os.path.join(cache_dir, BIG_OAR_FILENAME),
+        dest,
         expected_sha256=BIG_OAR_SHA256,
         remediation=BIG_OAR_FAILURE_REMEDIATION,
     )
+
+def check_big_oar_source(cache=None):
+    """Verify that either a valid cached big OAR or a reachable remote source (mirror or all parts) exists."""
+    cache_dir = CACHE if cache is None else cache
+    dest = os.path.join(cache_dir, BIG_OAR_FILENAME)
+    expected = (BIG_OAR_SHA256 or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        sys.exit(
+            f"missing or invalid expected SHA-256 for big OAR: {BIG_OAR_SHA256!r} "
+            f"(set OPENSIM_BIG_OAR_SHA256). Remediation: {BIG_OAR_FAILURE_REMEDIATION}"
+        )
+    if os.path.exists(dest) and os.path.getsize(dest) > 0:
+        actual = sha256_file(dest)
+        if actual == expected:
+            log(f"big OAR source check OK: verified cached archive {dest} ({actual[:12]}...)")
+            return True
+        log(f"cached big OAR {dest} failed SHA-256 check (expected {expected}, got {actual}); checking remote sources")
+    errors = []
+    part_urls = resolve_big_oar_part_urls()
+    if part_urls:
+        part_errors = []
+        for part_url in part_urls:
+            status = preflight_url_status(part_url)
+            if not _preflight_status_is_reachable(status):
+                desc = f"HTTP {status}" if status is not None else "unreachable"
+                part_errors.append(f"preflight failed ({desc}): {part_url}")
+        if not part_errors:
+            log(f"big OAR source check OK: all {len(part_urls)} part URL(s) passed preflight")
+            return True
+        errors.extend(part_errors)
+    urls = resolve_big_oar_urls()
+    for candidate_url in urls:
+        status = preflight_url_status(candidate_url)
+        if _preflight_status_is_reachable(status):
+            log(f"big OAR source check OK: {candidate_url} passed preflight (HTTP {status})")
+            return True
+        desc = f"HTTP {status}" if status is not None else "unreachable"
+        errors.append(f"preflight failed ({desc}): {candidate_url}")
+    all_checked = list(part_urls) + list(urls)
+    sys.exit(_format_download_failure(dest, all_checked, errors, remediation=BIG_OAR_FAILURE_REMEDIATION))
+
+def prepare_big_oar(cache=None):
+    """Download, SHA-256 verify, and build the .ids asset index for the big real-world OAR."""
+    oar_path = download_big_oar(cache=cache)
     ids_path = oar_asset_ids(oar_path, verified=True)
     log(f"big OAR ready: {oar_path} (index {ids_path})")
     return oar_path, ids_path
@@ -694,6 +902,7 @@ def build_arg_parser():
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
     ap.add_argument("--prepare-big-oar", action="store_true", help="download/verify the big real-world OAR and generate its .ids sidecar, then exit")
+    ap.add_argument("--check-big-oar-source", action="store_true", help="verify cached big OAR or reachable mirror/part URLs, then exit without booting OpenSim")
     ap.add_argument("--big", action="store_true")
     ap.add_argument("--prefetch-big-oar", action="store_true", help="download, SHA-256 verify, and index the big real-world OAR, then exit without starting OpenSim")
     ap.add_argument("--keep", action="store_true")
@@ -805,6 +1014,9 @@ def run_workload_profile(profile_name, args, work_dir=None):
 
 def main(argv=None):
     a = build_arg_parser().parse_args(argv)
+    if a.check_big_oar_source:
+        check_big_oar_source()
+        return 0
     if a.prepare_big_oar:
         prepare_big_oar()
         return 0
@@ -872,12 +1084,7 @@ def main(argv=None):
         big = a.oar
         big_verified = False
         if a.big and not big:
-            big = download(
-                resolve_big_oar_urls(),
-                os.path.join(CACHE, BIG_OAR_FILENAME),
-                expected_sha256=BIG_OAR_SHA256,
-                remediation=BIG_OAR_FAILURE_REMEDIATION,
-            )
+            big = download_big_oar(cache=CACHE)
             big_verified = True
         if big and rc == 0:
             sim.load_oar(big, merge=False)
