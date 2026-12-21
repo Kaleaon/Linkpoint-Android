@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import android.content.SharedPreferences
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -186,6 +187,50 @@ class UiEffectsPolicyTest {
         assertTrue(preThrottleOnly.glassEffectsEnabled)
         assertTrue(preThrottleOnly.decorativeAnimationsEnabled)
         assertFalse(preThrottleOnly.powerOrThermalSuspended)
+
+        val gameModeBattery = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            hardwareTier = DeviceHardwareTier.STANDARD,
+            powerState = DevicePowerState(gameMode = AndroidGameMode.BATTERY),
+        )
+        assertFalse(gameModeBattery.crtEffectsEnabled)
+        assertFalse(gameModeBattery.glassEffectsEnabled)
+        assertFalse(gameModeBattery.decorativeAnimationsEnabled)
+        assertTrue(gameModeBattery.powerOrThermalSuspended)
+        assertTrue(gameModeBattery.crtPausedByPowerPolicy)
+        assertTrue(gameModeBattery.glassPausedByPowerPolicy)
+        assertTrue(UiEffectsPolicy.isPowerOrThermalSuspended(DevicePowerState(gameMode = AndroidGameMode.BATTERY)))
+        assertTrue(
+            UiEffectsPolicy.isPowerOrThermalSuspended(
+                appBatterySaver = false,
+                osPowerSaveMode = false,
+                thermalThrottling = false,
+                gameModeBattery = true,
+            ),
+        )
+
+        val primitiveGameModeBattery = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            hardwareTier = DeviceHardwareTier.STANDARD,
+            gameModeBattery = true,
+        )
+        assertTrue(primitiveGameModeBattery.powerOrThermalSuspended)
+        assertFalse(primitiveGameModeBattery.crtEffectsEnabled)
+        assertFalse(primitiveGameModeBattery.glassEffectsEnabled)
+
+        for (mode in listOf(AndroidGameMode.STANDARD, AndroidGameMode.PERFORMANCE, AndroidGameMode.CUSTOM, AndroidGameMode.UNSUPPORTED)) {
+            val state = UiEffectsPolicy.resolve(
+                crtPreference = true,
+                glassPreference = true,
+                hardwareTier = DeviceHardwareTier.STANDARD,
+                powerState = DevicePowerState(gameMode = mode),
+            )
+            assertFalse("powerOrThermalSuspended must be false for $mode", state.powerOrThermalSuspended)
+            assertTrue("crtEffectsEnabled must remain true for $mode", state.crtEffectsEnabled)
+            assertTrue("glassEffectsEnabled must remain true for $mode", state.glassEffectsEnabled)
+        }
     }
 
     @Test

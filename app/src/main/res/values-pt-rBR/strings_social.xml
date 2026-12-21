@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Acesso à câmera para expressões faciais ao vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e usar o passthrough de câmera nas Ferramentas de foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Acesso à câmera para passthrough de câmera</string>
     <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
     <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
@@ -326,6 +330,7 @@
         <item quantity="other">%1$d conversas</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Menu de script aguardando resposta</string>
+    <string name="notif_direct_reply_blocked_text">Resposta não enviada — bloqueada pelo Escudo de Privacidade ou RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconectar</string>
     <string name="notif_direct_reply_disconnected_text">Resposta não enviada, desconectada.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>

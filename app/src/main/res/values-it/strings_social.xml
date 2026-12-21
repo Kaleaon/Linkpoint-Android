@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e trasmettere le espressioni facciali dal vivo al tuo avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accesso alla fotocamera per espressioni facciali dal vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e usare il passthrough fotocamera negli Strumenti foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accesso alla fotocamera per passthrough fotocamera</string>
     <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
     <string name="camera_permission_recovery_pose_title">Accesso alla fotocamera per acquisizione pose</string>
     <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
@@ -326,6 +330,7 @@
         <item quantity="other">%1$d conversazioni</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Menu script in attesa di risposta</string>
+    <string name="notif_direct_reply_blocked_text">Risposta non inviata — bloccata da Privacy Shield o RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Riconnetti</string>
     <string name="notif_direct_reply_disconnected_text">Risposta non inviata — disconnesso. Tocca per riconnetterti.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>

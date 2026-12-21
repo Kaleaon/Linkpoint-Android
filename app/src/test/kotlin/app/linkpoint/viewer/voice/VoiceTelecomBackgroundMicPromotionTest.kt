@@ -27,7 +27,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -46,7 +45,6 @@ import java.util.concurrent.CopyOnWriteArrayList
  *   cleanly without crashing and still promotes when `onActivityStarted()` runs.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class VoiceTelecomBackgroundMicPromotionTest {
 
     private class RecordingViewerService(

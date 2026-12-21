@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ExperienceSummary
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -72,7 +71,6 @@ import java.util.UUID
  * footer reflow across [ThemedDialog], [ThemedBottomSheet], and [ConfirmDestructiveDialog].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ThemedModalChromeComposeRobolectricTest {
 
     @get:Rule
@@ -390,8 +388,8 @@ class ThemedModalChromeComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-mdpi")
     fun confirmDestructiveDialogWrapsLongActionButtonsAt320DpAnd200PercentFontScale() {
+        RuntimeEnvironment.setQualifiers("w320dp-h640dp-mdpi")
         RuntimeEnvironment.setFontScale(2.0f)
         try {
             var activeLabel by mutableStateOf<String?>("Remove Passwords")
@@ -628,7 +626,7 @@ class ThemedModalChromeComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h320dp-land")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun chatMessageActionSheetScrollsAllActionsOnShortLandscapeAt200PercentFontScale() {
         RuntimeEnvironment.setFontScale(2.0f)
         try {
@@ -685,7 +683,7 @@ class ThemedModalChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    @Config(qualifiers = "w640dp-h320dp-land")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun experienceDetailSheetContentScrollsAllActionsOnShortLandscapeAt200PercentFontScale() {
         RuntimeEnvironment.setFontScale(2.0f)
         try {

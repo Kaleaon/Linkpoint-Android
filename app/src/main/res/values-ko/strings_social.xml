@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">카메라 권한이 꺼져 있습니다. 아바타에 실시간 표정을 스트리밍하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="camera_permission_recovery_live_face_title">실시간 표정 추적용 카메라 접근</string>
+    <string name="camera_permission_recovery_passthrough_body">카메라 권한이 꺼져 있습니다. 포토툴에서 카메라 패스스루를 사용하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="camera_permission_recovery_passthrough_title">카메라 패스스루용 카메라 접근</string>
     <string name="camera_permission_recovery_pose_body">카메라 권한이 꺼져 있습니다. 실시간 포즈와 표정을 캡처하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_pose_title">포즈 캡처용 카메라 접근</string>
     <string name="camera_permission_recovery_texture_body">카메라 권한이 꺼져 있습니다. 텍스처 사진을 촬영하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
@@ -296,6 +300,7 @@
         <item quantity="other">대화 %1$d개</item>
     </plurals>
     <string name="notif_dialog_message_fallback">스크립트 메뉴가 응답을 기다리는 중</string>
+    <string name="notif_direct_reply_blocked_text">답장이 전송되지 않았습니다 — 개인정보 보호 실드 또는 RLVa에 의해 차단되었습니다.</string>
     <string name="notif_direct_reply_disconnected_action">연결하기</string>
     <string name="notif_direct_reply_disconnected_text">대답은 전송되지 않습니다 - 분리. 다시 연결 탭.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>

@@ -37,7 +37,6 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class EdgeToEdgeThemeRobolectricTest {
 
     @get:Rule
@@ -47,7 +46,6 @@ class EdgeToEdgeThemeRobolectricTest {
     private val lightPalette: PaletteDef = CanonicalPalettes.ALL.first { it.light }
 
     @Test
-    @Config(qualifiers = "+notnight")
     fun darkPaletteUnderOsLightModeUsesDarkSystemBarsWithoutContrastScrim() {
         composeRule.activity.window.isNavigationBarContrastEnforced = true
 
@@ -103,7 +101,6 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "+notnight")
     fun runtimeUiModeToggleReconcilesBarsWithoutRecreatingMainActivity() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setPalette(darkPalette.key)
@@ -259,7 +256,6 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "+notnight")
     fun dayNightXmlThemesResolveLightBackgroundsInDefaultConfiguration() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val expectedLightBg = Color.parseColor("#F4F7F6")

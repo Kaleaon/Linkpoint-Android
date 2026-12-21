@@ -185,6 +185,44 @@ class SnapshotJournalStore(
     internal val maxTotalBytes: Long get() = effectiveMaxTotalBytes
     internal val maxEntriesPerAccount: Int get() = effectiveMaxEntriesPerAccount
 
+    /**
+     * Updates the global thumbnail byte cap and per-account entry cap in place and immediately
+     * trims excess entries and oldest cached thumbnails across all stored accounts.
+     */
+    fun updateLimits(
+        maxTotalBytes: Long,
+        maxEntriesPerAccount: Int,
+    ) {
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        val clampedEntries = maxEntriesPerAccount.coerceAtLeast(1)
+        val changed = synchronized(lock) {
+            effectiveMaxTotalBytes = clampedBytes
+            effectiveMaxEntriesPerAccount = clampedEntries
+            var mutated = false
+            if (rootDir.isDirectory) {
+                rootDir.listFiles()?.filter { it.isDirectory }?.forEach { accDir ->
+                    val existing = readEntriesLocked(accDir).sortedByDescending { it.capturedAtEpochMs }
+                    if (existing.size > clampedEntries) {
+                        val kept = existing.take(clampedEntries)
+                        val dropped = existing.drop(clampedEntries)
+                        for (old in dropped) {
+                            val _ = runCatching { File(File(accDir, THUMBS_DIR_NAME), "${old.id}.webp").delete() }
+                        }
+                        writeEntriesLocked(accDir, kept)
+                        mutated = true
+                    }
+                }
+            }
+            if (enforceByteBudgetLocked(protectedFile = null)) {
+                mutated = true
+            }
+            mutated
+        }
+        if (changed) {
+            _revision.value += 1L
+        }
+    }
+
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun indexFile(accountScope: String): File = File(accountDirectory(accountScope), INDEX_FILE_NAME)
@@ -316,7 +354,7 @@ class SnapshotJournalStore(
                 merged
             }
             writeEntriesLocked(accDir, kept)
-            enforceByteBudgetLocked(protectedFile = writtenThumbFile)
+            val _ = enforceByteBudgetLocked(protectedFile = writtenThumbFile)
             entry.copy(hasThumbnail = wroteThumb && File(File(accDir, THUMBS_DIR_NAME), "$entryId.webp").isFile)
         }
         _revision.value += 1L
@@ -568,23 +606,26 @@ class SnapshotJournalStore(
         return out
     }
 
-    private fun enforceByteBudgetLocked(protectedFile: File?) {
+    private fun enforceByteBudgetLocked(protectedFile: File?): Boolean {
         val budget = effectiveMaxTotalBytes
-        if (budget <= 0L || !rootDir.isDirectory) return
+        if (budget <= 0L || !rootDir.isDirectory) return false
         val protectedPath = protectedFile?.let { f ->
             runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
         }
         val allThumbs = collectAllThumbnailFilesLocked()
         var totalBytes = allThumbs.sumOf { it.sizeBytes }
-        if (totalBytes <= budget) return
+        if (totalBytes <= budget) return false
+        var deletedAny = false
         for (entry in allThumbs.sortedWith(EVICTION_COMPARATOR)) {
             if (totalBytes <= budget) break
             val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
             if (protectedPath != null && entryPath == protectedPath) continue
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
                 totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
+                deletedAny = true
             }
         }
+        return deletedAny
     }
 
     private fun pruneEmptyAccountDirLocked(accountDir: File) {

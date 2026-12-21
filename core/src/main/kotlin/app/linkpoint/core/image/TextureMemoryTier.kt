@@ -23,6 +23,8 @@ enum class TextureMemoryTier(
     val maxHttpConcurrent: Int,
     val maxResponseBytes: Int,
     val maxSourcePixels: Long,
+    val maxLocalPreparedEntries: Int,
+    val maxLocalPreparedBytes: Long,
 ) {
     /**
      * Memory-constrained Android devices (`isLowRamDevice`, total system RAM <= 4 GiB, or low app
@@ -40,6 +42,8 @@ enum class TextureMemoryTier(
         maxHttpConcurrent = 5,
         maxResponseBytes = 16 * 1024 * 1024,
         maxSourcePixels = J2kDecoder.CONSTRAINED_MAX_SOURCE_PIXELS,
+        maxLocalPreparedEntries = LocalTextureRegistry.CONSTRAINED_MAX_ENTRIES,
+        maxLocalPreparedBytes = LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
     ),
 
     /**
@@ -58,6 +62,8 @@ enum class TextureMemoryTier(
         maxHttpConcurrent = TextureFetcher.DEFAULT_HTTP_CONCURRENCY,
         maxResponseBytes = TextureFetcher.MAX_TEXTURE_RESPONSE_BYTES,
         maxSourcePixels = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+        maxLocalPreparedEntries = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
+        maxLocalPreparedBytes = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
     ),
     ;
 

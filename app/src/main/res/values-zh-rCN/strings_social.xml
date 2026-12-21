@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
+    <string name="camera_permission_recovery_live_face_title">用于实时面部驱动的相机权限</string>
+    <string name="camera_permission_recovery_passthrough_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在摄影工具中使用相机透视。</string>
+    <string name="camera_permission_recovery_passthrough_title">用于相机透视的相机权限</string>
     <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
     <string name="camera_permission_recovery_pose_title">用于姿势捕捉的相机权限</string>
     <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
@@ -296,6 +300,7 @@
         <item quantity="other">%1$d 个对话</item>
     </plurals>
     <string name="notif_dialog_message_fallback">脚本菜单等待响应</string>
+    <string name="notif_direct_reply_blocked_text">未发送回复 — 已被隐私保护盾或 RLVa 阻止。</string>
     <string name="notif_direct_reply_disconnected_action">重新连接</string>
     <string name="notif_direct_reply_disconnected_text">未发送回复 —— 已断开 。 连接 。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
