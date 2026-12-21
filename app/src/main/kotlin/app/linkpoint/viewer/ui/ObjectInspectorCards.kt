@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -420,7 +419,6 @@ private fun ObjectInspectorPermissionsCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ObjectInspectorPermissionRow(
     label: String,
@@ -532,7 +530,6 @@ private fun ObjectInspectorScriptsCard(
  * exposing the object UUID and primary actions (`Touch`, `Pay L$...`, `Reset Scripts`, `Derender`)
  * alongside secondary navigation/commerce actions (`Teleport`, `Focus`, `Owner Profile`, `Buy`).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ObjectInspectorHeroCard(
     displayName: String,

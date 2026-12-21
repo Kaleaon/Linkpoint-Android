@@ -1054,6 +1054,7 @@
     <string name="world_build_edit_kind_shape">Shape</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
+    <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
@@ -1523,6 +1524,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Invalid Normal Texture UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Invalid Texture UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">Moved %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">Moved %1$s to Inventory</string>
     <string name="world_build_studio_status_multi_select_off">Multi-select off</string>
     <string name="world_build_studio_status_multi_select_on">Multi-select on: tap prims in viewport (last tapped is root)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
@@ -2013,6 +2015,8 @@
     <string name="world_lag_meter_age_minutes">%1$dm ago</string>
     <string name="world_lag_meter_age_seconds">%1$ds ago</string>
     <string name="world_lag_meter_age_unknown">age unknown</string>
+    <string name="world_lag_meter_bottleneck_badge">Bottleneck</string>
+    <string name="world_lag_meter_bottleneck_state">Primary lag bottleneck</string>
     <string name="world_lag_meter_cause_client_high_vram">Client lag: high graphics memory usage; lower graphics quality or avatar complexity.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Client lag: loading textures and meshes; wait a moment or reduce draw distance.</string>
     <string name="world_lag_meter_cause_client_low_fps">Client lag: low device frame rate; try reducing draw distance or shadows.</string>
@@ -2050,6 +2054,10 @@
     <string name="world_lag_meter_section_network">Network</string>
     <string name="world_lag_meter_section_simulator">Simulator</string>
     <string name="world_lag_meter_server_chip">Server %1$s</string>
+    <string name="world_lag_meter_severity_critical">Critical</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Unknown</string>
+    <string name="world_lag_meter_severity_warning">Warning</string>
     <string name="world_lag_meter_sim_counts">Agents %1$s · Scripts %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · Dilation %2$s · Physics %3$s</string>
     <string name="world_lag_meter_status_healthy">All systems normal.</string>
