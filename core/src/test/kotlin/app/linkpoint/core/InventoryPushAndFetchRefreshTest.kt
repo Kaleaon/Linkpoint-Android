@@ -1034,7 +1034,7 @@ class InventoryPushAndFetchRefreshTest {
     }
 
     @Test
-    fun copyTaskInventoryToFolderInvalidatesSourceTaskInventoryCacheAndMarksDestFolderStale(): Unit = runBlocking {
+    fun copyTaskInventoryToFolderRetainsCacheSchedulesRefreshAndMarksDestFolderStale(): Unit = runBlocking {
         val sim = FakeSim()
         val seedUrl = "https://fake.local/seed"
         val fetchCapUrl = "https://fake.local/fetch-descendents"
@@ -1114,44 +1114,29 @@ class InventoryPushAndFetchRefreshTest {
             }
             assertTrue(sourceFullId in session.taskInventories.value)
             assertTrue(sourceFullId in session.taskInventoryStates.value)
+            sim.packets.clear()
 
-            val taskInventoryRequestsBefore =
-                sim.received.count { it == Msg.RequestTaskInventory }
             session.copyTaskInventoryToFolder(
                 localId = sourceLocalId,
                 folderId = notecardsId,
                 itemId = UUID.randomUUID(),
             )
 
-            assertFalse(
-                "copyTaskInventoryToFolder must remove source object from taskInventories",
+            assertTrue(
+                "copyTaskInventoryToFolder must retain source object in taskInventories",
                 sourceFullId in session.taskInventories.value,
             )
-            assertFalse(
-                "copyTaskInventoryToFolder must remove source object from taskInventoryStates",
+            assertTrue(
+                "copyTaskInventoryToFolder must retain source object in taskInventoryStates",
                 sourceFullId in session.taskInventoryStates.value,
             )
             assertFalse(
                 "copyTaskInventoryToFolder must still mark destination folder stale",
                 notecardsId in session.inventory.value.loaded,
             )
-
-            // The invalidated contents list must be refilled by a delayed
-            // RequestTaskInventory refresh (not left blank, and not requested
-            // immediately enough to race MoveTaskInventory processing).
-            val refreshDeadlineMs = System.currentTimeMillis() + 5_000L
-            while (
-                sim.received.count { it == Msg.RequestTaskInventory } <=
-                taskInventoryRequestsBefore &&
-                System.currentTimeMillis() < refreshDeadlineMs
-            ) {
-                delay(25L)
+            val _ = sim.awaitState(what = "debounced RequestTaskInventory after copy") { f ->
+                f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
             }
-            assertTrue(
-                "copyTaskInventoryToFolder must schedule a delayed RequestTaskInventory refresh",
-                sim.received.count { it == Msg.RequestTaskInventory } >
-                    taskInventoryRequestsBefore,
-            )
         } finally {
             session.logout()
             scope.cancel()
@@ -1274,10 +1259,52 @@ class InventoryPushAndFetchRefreshTest {
             ),
         )
         assertEquals(
-            ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
                 objectProperties = ownedProps,
                 objectOwnerId = agentId,
+                item = noCopyItem,
+                agentId = agentId,
+            ),
+        )
+        val ownedNoModProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = agentId,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = ownedNoModProps,
+                objectOwnerId = agentId,
+                item = noCopyItem,
+                agentId = agentId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = null,
+                objectOwnerId = null,
+                item = noCopyItem.copy(ownerId = null),
+                agentId = agentId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = groupOwnedModProps,
+                objectOwnerId = null,
+                item = noCopyItem.copy(ownerId = null),
+                agentId = agentId,
+                activeGroupId = groupId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = otherOwnerProps,
+                objectOwnerId = otherId,
                 item = noCopyItem,
                 agentId = agentId,
             ),

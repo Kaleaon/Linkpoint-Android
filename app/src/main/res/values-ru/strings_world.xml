@@ -569,6 +569,7 @@
         <item quantity="other">В «%1$s» не поступило ни одного объекта (подтверждено 0 из %2$d). Проверьте инвентарь или повторите распаковку.</item>
     </plurals>
     <string name="unpack_not_connected">Нет подключения к региону.</string>
+    <string name="unpack_not_owner">У вас нет разрешения распаковывать \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">До тайм-аута подтверждено только %1$d из %2$d объекта в «%3$s». Объект остался в мире.</item>
         <item quantity="few">До тайм-аута подтверждено только %1$d из %2$d объектов в «%3$s». Объект остался в мире.</item>
@@ -1145,6 +1146,7 @@
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_edit_kind_texture">Текстура</string>
     <string name="world_build_edit_kind_transform">Трансформация</string>
+    <string name="world_build_move_to_inventory_cd">Переместить предмет в инвентарь</string>
     <string name="world_build_redo_kind_applied">Повторено изменение: %1$s</string>
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
@@ -1636,6 +1638,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Некорректный UUID карты нормалей</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Некорректный UUID текстуры. %1$s</string>
     <string name="world_build_studio_status_moved_item">Перемещено: %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s перемещён в инвентарь</string>
     <string name="world_build_studio_status_multi_select_off">Множественный выбор выключен</string>
     <string name="world_build_studio_status_multi_select_on">Множественный выбор включён: касайтесь примов в области просмотра (последний коснувшийся — корневой)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
@@ -2153,6 +2156,8 @@
     <string name="world_lag_meter_age_minutes">%1$d мин назад</string>
     <string name="world_lag_meter_age_seconds">%1$d с назад</string>
     <string name="world_lag_meter_age_unknown">возраст неизвестен</string>
+    <string name="world_lag_meter_bottleneck_badge">Узкое место</string>
+    <string name="world_lag_meter_bottleneck_state">Основное узкое место лага</string>
     <string name="world_lag_meter_cause_client_high_vram">Лаг клиента: высокое потребление видеопамяти; снизьте качество графики или сложность аватаров.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Лаг клиента: загружаются текстуры и меши; подождите или уменьшите дальность прорисовки.</string>
     <string name="world_lag_meter_cause_client_low_fps">Лаг клиента: низкая частота кадров устройства; уменьшите дальность прорисовки или тени.</string>
@@ -2192,6 +2197,10 @@
     <string name="world_lag_meter_section_network">Сеть</string>
     <string name="world_lag_meter_section_simulator">Симулятор</string>
     <string name="world_lag_meter_server_chip">Сервер %1$s</string>
+    <string name="world_lag_meter_severity_critical">Критично</string>
+    <string name="world_lag_meter_severity_normal">Норма</string>
+    <string name="world_lag_meter_severity_unknown">Неизвестно</string>
+    <string name="world_lag_meter_severity_warning">Предупреждение</string>
     <string name="world_lag_meter_sim_counts">Агенты %1$s · Скрипты %2$s</string>
     <string name="world_lag_meter_sim_summary">Сим к/с %1$s · Замедление %2$s · Физика %3$s</string>
     <string name="world_lag_meter_status_healthy">Все системы в норме.</string>
@@ -2705,6 +2714,7 @@
     <string name="world_phototools_quality_ssao_label">Фоновое затенение (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Усиливает отражения на снимках (требуется динамический Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Экранные отражения (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA и SSR приостановлены при активной тепловой защите.</string>
     <string name="world_phototools_reset_cam">Сбросить камеру</string>
     <string name="world_phototools_reset_look">Сбросить образ</string>
     <string name="world_phototools_saturation_label">Насыщенность</string>
