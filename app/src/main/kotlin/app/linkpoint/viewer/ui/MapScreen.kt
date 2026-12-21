@@ -3978,7 +3978,6 @@ internal fun MapInspectorSubtitle(
     modifier: Modifier = Modifier,
     resolvedX: Float? = null,
     resolvedY: Float? = null,
-    resolvedY: Float? = null,
     resolvedZ: Float? = null,
     onComposed: (() -> Unit)? = null,
     ratingLabel: @Composable (RegionRatingKind) -> String = { localizedRegionRatingLabel(it) },
@@ -4000,8 +3999,6 @@ internal fun MapInspectorSubtitle(
             agentPosState.value?.let { Triple(it.x.toInt(), it.y.toInt(), it.z.toInt()) }
         }
     }
-    val headerSubtitle = if (selectedTarget != null) {
-        val sx = (resolvedX ?: selectedTarget.localX).toInt()
     val headerSubtitle = if (selectedTarget != null) {
         val sx = (resolvedX ?: selectedTarget.localX).toInt()
         val sy = (resolvedY ?: selectedTarget.localY).toInt()

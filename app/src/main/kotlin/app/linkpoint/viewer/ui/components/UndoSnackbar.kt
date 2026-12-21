@@ -213,8 +213,7 @@ internal object UndoSnackbarLabelRegistry {
         }
     }
 
-    fun resolve(hostState: SnackbarHostState): String? =
-        synchronized(lock) { labels[hostState]?.lastOrNull() }
+    fun resolve(hostState: SnackbarHostState): String? = synchronized(lock) { labels[hostState]?.lastOrNull() }
 }
 
 /**
@@ -240,7 +239,6 @@ suspend fun showUndoSnackbar(
                 composeAccessibilityManager = accessibilityManager,
             )
         } else {
-            UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
             UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
         }
     val withDismissAction = effectiveTimeoutMs > UNDO_SNACKBAR_TIMEOUT_MS

@@ -429,7 +429,6 @@ fun PresetGroupHeaderStrip(
                 }
             }
         }
-        }
         Spacer(Modifier.width(4.dp))
         SettingsAccentBadge(
             text = pluralStringResource(R.plurals.settings_settings_theme_style_preset_count_badge, count, count),

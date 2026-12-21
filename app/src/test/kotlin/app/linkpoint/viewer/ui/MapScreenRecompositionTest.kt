@@ -207,7 +207,6 @@ class MapScreenRecompositionTest {
                     MapInspectorSubtitle(
                         selectedTarget = null,
                         region = region,
-                        region = region,
                         agentPositionFlow = agentPositionFlow,
                         onComposed = { inspectorSubtitleCompositions++ },
                         ratingLabel = { kind ->
