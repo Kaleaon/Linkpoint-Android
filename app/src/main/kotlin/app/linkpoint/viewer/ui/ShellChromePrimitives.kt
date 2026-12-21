@@ -852,7 +852,7 @@ private fun DecoratedChromeSurface(
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
-                .clip(shape)
+                .then(if (usesShaderBackdrop) Modifier.clip(shape) else Modifier)
                 .themedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = cs.primary,

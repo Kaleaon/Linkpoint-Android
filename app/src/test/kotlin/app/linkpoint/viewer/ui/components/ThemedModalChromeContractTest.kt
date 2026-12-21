@@ -144,6 +144,19 @@ class ThemedModalChromeContractTest {
                         tokens.opaqueSurfaceRef,
                         tokens.surfaceColor,
                     )
+                    if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        val modalElevation = chromeElevationFor(
+                            shadowPolicy = tokens.panelStyle.shadowPolicy,
+                            elevatedShadow = 12.dp,
+                            bevelShadow = 3.dp,
+                            isTransparentSurface = tokens.surfaceColor == Color.Transparent,
+                        )
+                        assertEquals(
+                            "$tag AQUA_PORCELAIN modal must preserve elevated shadow",
+                            12.dp,
+                            modalElevation.shadow,
+                        )
+                    }
                 }
                 assertEquals(
                     "$tag opaqueSurfaceRef must remain fully opaque for contrast math",

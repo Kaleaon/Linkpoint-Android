@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -775,6 +776,151 @@ private class ThemedMacAquaGelNode(
             cornerRadius = cornerRadius,
         )
         drawContent()
+    }
+}
+
+/**
+ * Renders an opaque Mac OS X Aqua brushed porcelain surface treatment over the container's native
+ * fill without replacing the backdrop shader, preserving `ShadowPolicy.ELEVATED` drop shadows and
+ * identical rendering across API 26–35 (including when `LocalGlassEffectsEnabled` is `false`).
+ *
+ * Paints a soft top porcelain highlight, gentle vertical luminance gradient, and subtle inner
+ * top hairline rim derived from the active theme tokens.
+ */
+fun Modifier.macAquaPorcelainSurface(
+    cornerRadius: Dp = 14.dp,
+    bottomCornerRadius: Dp = cornerRadius,
+): Modifier = this then ThemedMacAquaPorcelainSurfaceElement(
+    cornerRadius = cornerRadius,
+    bottomCornerRadius = bottomCornerRadius,
+)
+
+private data class ThemedMacAquaPorcelainSurfaceElement(
+    val cornerRadius: Dp,
+    val bottomCornerRadius: Dp,
+) : ModifierNodeElement<ThemedMacAquaPorcelainSurfaceNode>() {
+
+    override fun create(): ThemedMacAquaPorcelainSurfaceNode = ThemedMacAquaPorcelainSurfaceNode(
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
+    )
+
+    override fun update(node: ThemedMacAquaPorcelainSurfaceNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            bottomCornerRadius = bottomCornerRadius,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "macAquaPorcelainSurface"
+        properties["cornerRadius"] = cornerRadius
+        properties["bottomCornerRadius"] = bottomCornerRadius
+    }
+}
+
+private class ThemedMacAquaPorcelainSurfaceNode(
+    private var cornerRadius: Dp,
+    private var bottomCornerRadius: Dp,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedTopRadiusPx: Float = Float.NaN
+    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedClipPath: Path? = null
+
+    fun update(
+        cornerRadius: Dp,
+        bottomCornerRadius: Dp,
+    ) {
+        val changed = this.cornerRadius != cornerRadius || this.bottomCornerRadius != bottomCornerRadius
+        this.cornerRadius = cornerRadius
+        this.bottomCornerRadius = bottomCornerRadius
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (size.width <= 0f || size.height <= 0f) return
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val highlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+        val shadow = cs.scrim
+
+        val maxRadius = minOf(size.width, size.height) * 0.5f
+        val topR = cornerRadius.toPx().coerceIn(0f, maxRadius)
+        val bottomR = bottomCornerRadius.toPx().coerceIn(0f, maxRadius)
+
+        val clipPath = if (
+            cachedClipPath == null ||
+            cachedSize != size ||
+            cachedTopRadiusPx != topR ||
+            cachedBottomRadiusPx != bottomR
+        ) {
+            Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = size.width,
+                        bottom = size.height,
+                        topLeftCornerRadius = CornerRadius(topR, topR),
+                        topRightCornerRadius = CornerRadius(topR, topR),
+                        bottomRightCornerRadius = CornerRadius(bottomR, bottomR),
+                        bottomLeftCornerRadius = CornerRadius(bottomR, bottomR),
+                    ),
+                )
+            }.also {
+                cachedClipPath = it
+                cachedSize = size
+                cachedTopRadiusPx = topR
+                cachedBottomRadiusPx = bottomR
+            }
+        } else {
+            cachedClipPath!!
+        }
+
+        clipPath(clipPath) {
+            // Soft top porcelain highlight (gentle crown, no Frutiger Aero horizon split)
+            val highlightHeight = (size.height * 0.36f).coerceAtLeast(1f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                        0.65f to highlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                        1.0f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = highlightHeight,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, highlightHeight),
+            )
+
+            // Gentle vertical porcelain luminance falloff toward the lower edge
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1.0f to shadow.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                    ),
+                ),
+            )
+
+            // Subtle inner top hairline rim
+            val rimPx = 1.dp.toPx().coerceAtLeast(1f)
+            drawRect(
+                color = highlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, rimPx),
+            )
+        }
     }
 }
 

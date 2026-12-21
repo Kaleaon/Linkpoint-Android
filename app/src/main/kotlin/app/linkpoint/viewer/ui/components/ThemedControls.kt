@@ -315,6 +315,13 @@ fun ThemedButton(
                 Modifier
             }
 
+            SurfaceTreatment.AQUA_PORCELAIN ->
+                Modifier
+                    .clip(resolvedShape)
+                    .macAquaPorcelainSurface(
+                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    )
+
             SurfaceTreatment.STANDARD -> Modifier
         }
     }
@@ -1702,6 +1709,10 @@ private fun Modifier.themedSurfaceTreatment(
                 size = Size(size.width, edgePx),
             )
         }
+
+        surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> macAquaPorcelainSurface(
+            cornerRadius = cornerRadius,
+        )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
             tint = resolvedContainer.copy(alpha = 0.82f),
