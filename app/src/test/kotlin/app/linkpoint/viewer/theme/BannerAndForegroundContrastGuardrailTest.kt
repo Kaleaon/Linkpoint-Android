@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.resolveProfileHeroBannerColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -141,6 +146,121 @@ class BannerAndForegroundContrastGuardrailTest {
 
         assertTrue(
             "Audited UI sites failed WCAG AA contrast across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun pairedContainerForegroundsAndOutlinedButtonsMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in auditedModes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+                val tag = "${palette.key}+$modeName"
+
+                // Group notice attachment card (InfoScreens.kt): secondaryContainer + onSecondaryContainer
+                checkContrast(
+                    failures,
+                    "$tag InfoScreens attachment status text",
+                    cs.onSecondaryContainer,
+                    cs.secondaryContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                val declineBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = cs.onSecondaryContainer,
+                    enabled = true,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = stateTokens,
+                )
+                assertNotNull("$tag decline border should be non-null for non-bevel layouts", declineBorder)
+                val declineBorderColor = (declineBorder!!.brush as SolidColor).value
+                assertEquals(look.controlBorderWidth, declineBorder.width)
+                checkContrast(
+                    failures,
+                    "$tag InfoScreens decline outlined button border",
+                    declineBorderColor,
+                    cs.secondaryContainer,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer
+                checkContrast(
+                    failures,
+                    "$tag ChatIntelligenceUi SLURL text",
+                    cs.onTertiaryContainer,
+                    cs.tertiaryContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag ChatIntelligenceUi SLURL OpenInNew icon",
+                    cs.onTertiaryContainer,
+                    cs.tertiaryContainer,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Launch-error banner (NotificationCenterUi.kt): errorContainer + onErrorContainer
+                checkContrast(
+                    failures,
+                    "$tag NotificationCenterUi copy link outlined button text",
+                    cs.onErrorContainer,
+                    cs.errorContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                val copyLinkBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = cs.onErrorContainer,
+                    enabled = true,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = stateTokens,
+                )
+                assertNotNull("$tag copy link border should be non-null for non-bevel layouts", copyLinkBorder)
+                val copyLinkBorderColor = (copyLinkBorder!!.brush as SolidColor).value
+                assertEquals(look.controlBorderWidth, copyLinkBorder.width)
+                checkContrast(
+                    failures,
+                    "$tag NotificationCenterUi copy link outlined button border",
+                    copyLinkBorderColor,
+                    cs.errorContainer,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Disabled border delegates to ThemedControlStateTokens
+                val disabledBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = cs.onErrorContainer,
+                    enabled = false,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = stateTokens,
+                )
+                assertNotNull("$tag disabled border should be non-null for non-bevel layouts", disabledBorder)
+                assertEquals(
+                    stateTokens.buttonOutlinedDisabledBorderColor,
+                    (disabledBorder!!.brush as SolidColor).value,
+                )
+                assertEquals(look.controlBorderWidth, disabledBorder.width)
+
+                // Retro bevel layouts must omit border so bevel3DFrame is not double-bordered
+                val retroBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = cs.onSecondaryContainer,
+                    enabled = true,
+                    isRetroBevel = true,
+                    look = look,
+                    stateTokens = stateTokens,
+                )
+                assertNull("$tag retro bevel outlined button border must be null", retroBorder)
+            }
+        }
+
+        assertTrue(
+            "Paired container foregrounds or outlined buttons failed WCAG AA contrast across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

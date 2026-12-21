@@ -225,6 +225,8 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -11289,19 +11291,18 @@ internal fun GroupNoticeCard(
                                     stringResource(R.string.social_info_saved_to_inventory),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
                                 )
 
                                 NoticeAttachmentState.DECLINED -> Text(
                                     stringResource(R.string.social_info_declined),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
 
                                 NoticeAttachmentState.AVAILABLE -> Unit
                             }
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
+                            val onSecondaryContainer = MaterialTheme.colorScheme.onSecondaryContainer
                             Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
@@ -11317,6 +11318,8 @@ internal fun GroupNoticeCard(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_decline_attachment_${notice.id}"),
                                     variant = ThemedButtonVariant.OUTLINED,
+                                    colors = themedContainerOutlinedButtonColors(contentColor = onSecondaryContainer),
+                                    border = themedContainerOutlinedButtonBorder(borderColor = onSecondaryContainer),
                                 ) {
                                     Text(stringResource(R.string.social_info_decline))
                                 }
