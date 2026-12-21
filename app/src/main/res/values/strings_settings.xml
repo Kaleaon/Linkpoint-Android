@@ -1194,7 +1194,7 @@
     <string name="settings_lovense_enable_title">Enable Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host.</string>
     <string name="settings_lovense_endpoint_saved">Saved endpoint: %1$s</string>
-    <string name="settings_lovense_found_toys">Found %1$d toy(s): %2$s</string>
+    <string name="settings_lovense_found_toys" tools:ignore="PluralsCandidate">Found %1$d toy(s): %2$s</string>
     <string name="settings_lovense_hide_control_sheet">Hide Control &amp; Panic Stop</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 or LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP Port</string>
