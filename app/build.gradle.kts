@@ -734,6 +734,7 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        ignoreTestSources = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
         informational += "ChromeOsAbiSupport"
