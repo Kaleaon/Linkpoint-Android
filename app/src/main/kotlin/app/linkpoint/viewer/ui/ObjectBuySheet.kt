@@ -211,7 +211,6 @@ fun ObjectBuySheet(
     val context = LocalContext.current
     val resources = context.resources
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val scope = rememberCoroutineScope()
     val balance by session.balance.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
@@ -511,54 +510,12 @@ fun ObjectBuySheet(
                                 .verticalScroll(rememberScrollState()),
                         ) {
                             contents.forEachIndexed { index, item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 56.dp)
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = cs.surfaceContainerHigh,
-                                        modifier = Modifier.size(32.dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = taskItemIcon(item.assetType),
-                                                contentDescription = item.typeLabel,
-                                                tint = cs.secondary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "${item.typeLabel} · " +
-                                                ObjectBuySheetLogic.formatNextOwnerPerms(
-                                                    mask = item.nextOwnerMask,
-                                                    copyLabel = stringResource(R.string.upload_perm_copy),
-                                                    modifyLabel = stringResource(R.string.upload_perm_modify),
-                                                    transferLabel = stringResource(R.string.upload_perm_transfer),
-                                                    noTransferLabel = stringResource(
-                                                        R.string.commerce_object_buy_perm_no_transfer,
-                                                    ),
-                                                ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                                ObjectBuyTaskItemRow(
+                                    name = item.name,
+                                    assetType = item.assetType,
+                                    typeLabel = item.typeLabel,
+                                    nextOwnerMask = item.nextOwnerMask,
+                                )
                                 if (index < contents.lastIndex) {
                                     HorizontalDivider(color = cs.outlineVariant)
                                 }
@@ -808,6 +765,64 @@ fun ObjectBuySheet(
                 showGuardrailsDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun ObjectBuyTaskItemRow(
+    name: String,
+    assetType: Int,
+    typeLabel: String,
+    nextOwnerMask: Long,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = cs.surfaceContainerHigh,
+            modifier = Modifier.size(32.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = taskItemIcon(assetType),
+                    contentDescription = typeLabel,
+                    tint = cs.secondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$typeLabel · " +
+                    ObjectBuySheetLogic.formatNextOwnerPerms(
+                        mask = nextOwnerMask,
+                        copyLabel = stringResource(R.string.upload_perm_copy),
+                        modifyLabel = stringResource(R.string.upload_perm_modify),
+                        transferLabel = stringResource(R.string.upload_perm_transfer),
+                        noTransferLabel = stringResource(
+                            R.string.commerce_object_buy_perm_no_transfer,
+                        ),
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

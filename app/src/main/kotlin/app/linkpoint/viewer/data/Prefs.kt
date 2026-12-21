@@ -817,6 +817,7 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -2384,13 +2385,16 @@ class Prefs(
         get() = DoubleTapLandAction.fromKey(sp.getString("double_tap_land_action", null))
         set(v) = sp.edit { putString("double_tap_land_action", v.name) }
 
-    /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), and per-cluster 2D HUD scale (0.75..1.40) settings. */
+    /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), per-cluster 2D HUD scale (0.75..1.40), and custom 2D cluster grid coordinates. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
         get() = HudOverlayLayoutSettings(
             globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
             horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
             topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
             bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            clusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
+                sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS, null),
+            ),
             topEssentialsScale = sp.getFloat("hud_scale_top_essentials", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             movementPadScale = sp.getFloat("hud_scale_movement_pad", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             actionClusterScale = sp.getFloat("hud_scale_action_cluster", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
@@ -2400,11 +2404,17 @@ class Prefs(
         ).normalized()
         set(v) {
             val normalized = v.normalized()
+            val encodedPositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.clusterPositions)
             sp.edit {
                 putFloat("hud_global_scale", normalized.globalScale)
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
                 putFloat("hud_padding_top", normalized.topPadding)
                 putFloat("hud_padding_bottom", normalized.bottomPadding)
+                if (encodedPositions.isEmpty()) {
+                    remove(KEY_HUD_2D_CLUSTER_POSITIONS)
+                } else {
+                    putString(KEY_HUD_2D_CLUSTER_POSITIONS, encodedPositions)
+                }
                 putFloat("hud_scale_top_essentials", normalized.topEssentialsScale)
                 putFloat("hud_scale_movement_pad", normalized.movementPadScale)
                 putFloat("hud_scale_action_cluster", normalized.actionClusterScale)

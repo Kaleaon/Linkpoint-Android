@@ -875,6 +875,7 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1601,6 +1602,7 @@ internal fun SettingsScreen(
                                         onBottomPaddingChange = host::setHudBottomPadding,
                                         onSelectPreset = host::applyHudPaddingPreset,
                                         onReset = host::resetHudOverlayLayoutSettings,
+                                        onEdit2dLayout = onEdit2dHudLayout,
                                         tagPrefix = "settings_hud_layout",
                                         showSummary = true,
                                     )
