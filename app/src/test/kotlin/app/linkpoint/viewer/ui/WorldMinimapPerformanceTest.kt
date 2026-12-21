@@ -24,7 +24,6 @@ import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +47,6 @@ import android.graphics.Canvas as AndroidCanvas
  *   [ParcelOverlaySnapshot.receivedChunkMask], toggle flags, and zoom scale bucket.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldMinimapPerformanceTest {
 

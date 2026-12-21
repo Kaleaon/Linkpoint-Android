@@ -4,9 +4,9 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
-import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -317,10 +317,10 @@ class CubemapFrustumCullingAndSyncTest {
         )
         val scene = SceneStore().apply { putForTest(rearEmitter) }
         val coordinator = SharedParticleStepCoordinator { ParticleEmitter(it, seed = 1L) }
-        val outGroups = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
+        val outBatches = ParticleBatchSet()
 
         val monoCuller = FrustumCuller.fromCamera(monoPose, aspect = 1.5f, near = 0.1f, far = 128f)
-        coordinator.step(
+        val _ = coordinator.step(
             dt = 0.25f,
             scene = scene,
             camX = origin.x,
@@ -332,9 +332,9 @@ class CubemapFrustumCullingAndSyncTest {
             maxParticles = 128,
             particleStepDivisor = 1,
             frustumCuller = monoCuller,
-            outGroups = outGroups,
+            outBatches = outBatches,
         )
-        assertTrue("Mono frustum should cull rear emitter beyond 8 m", outGroups.isEmpty())
+        assertTrue("Mono frustum should cull rear emitter beyond 8 m", outBatches.isEmpty)
 
         val rearPose = FakeWorldRenderEngine().cameraRig.cubemapPoses(origin)[1]
         val rearCuller = CubemapCaptureCoordinator.buildFrustumCuller(
@@ -349,7 +349,7 @@ class CubemapFrustumCullingAndSyncTest {
             near = 0.1f,
             far = 128f,
         )
-        coordinator.step(
+        val _ = coordinator.step(
             dt = 0.25f,
             scene = scene,
             camX = rearPose.eye.x,
@@ -361,9 +361,9 @@ class CubemapFrustumCullingAndSyncTest {
             maxParticles = 128,
             particleStepDivisor = 1,
             frustumCuller = rearCuller,
-            outGroups = outGroups,
+            outBatches = outBatches,
         )
-        assertTrue("Rear cubemap frustum must emit rear particles", outGroups.values.sumOf { it.size } > 0)
+        assertTrue("Rear cubemap frustum must emit rear particles", outBatches.totalSprites > 0)
 
         // Verify billboard basis produces orthonormal left/up vectors for all 6 cubemap faces.
         val l = FloatArray(3)

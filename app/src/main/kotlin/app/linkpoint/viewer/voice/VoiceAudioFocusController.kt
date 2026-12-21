@@ -179,8 +179,19 @@ class VoiceAudioFocusController internal constructor(
             if (acquired.get() && !rawFocusActive) {
                 val wasFocusMuted = isFocusMuted
                 val granted = acquireRawAudioManagerResources()
-                if (granted && wasFocusMuted) {
-                    onFocusRestored()
+                if (granted) {
+                    if (wasFocusMuted) {
+                        onFocusRestored()
+                    }
+                } else {
+                    activeCommunicationDeviceType = null
+                    publishRoutingState(devices = emptyList(), activeType = null)
+                    if (!wasFocusMuted) {
+                        onFocusSuspended()
+                    }
+                    if (onFocusLostPermanently !== onFocusSuspended) {
+                        onFocusLostPermanently()
+                    }
                 }
             }
         }
@@ -249,7 +260,7 @@ class VoiceAudioFocusController internal constructor(
     }
 
     private fun acquireRawAudioManagerResources(): Boolean {
-        previousAudioMode = bridge.getMode()
+        previousAudioMode = sanitizeRestorableAudioMode(bridge.getMode())
         if (sdkInt < Build.VERSION_CODES.S) {
             previousSpeakerphoneOn = bridge.isSpeakerphoneOn()
         }
@@ -1238,6 +1249,17 @@ class VoiceAudioFocusController internal constructor(
                 }
             }
             return ROUTE_DISPLAY_ORDER.mapNotNull { byType[it] }
+        }
+
+        @SuppressLint("InlinedApi")
+        internal fun sanitizeRestorableAudioMode(mode: Int): Int = when (mode) {
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_RINGTONE,
+            AudioManager.MODE_CALL_SCREENING,
+            -> AudioManager.MODE_NORMAL
+
+            else -> mode
         }
 
         fun selectPreferredDeviceType(

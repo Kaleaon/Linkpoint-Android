@@ -70,6 +70,10 @@ sealed interface McpRelayFrameOutcome {
  * - Verifies Bearer tokens inside envelope messages using constant-time [MessageDigest.isEqual].
  */
 object McpRelayProtocol {
+    const val MAX_RELAY_FRAME_BYTES: Int = McpLocalServer.MAX_BODY_BYTES
+    const val FRAME_TOO_LARGE_ERROR_JSON: String =
+        """{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request: relay frame exceeds 64 KB limit"}}"""
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private val BLOCKED_METADATA_HOSTS = setOf(
@@ -200,6 +204,12 @@ object McpRelayProtocol {
         allowUnenvelopedOnAuthenticatedSocket: Boolean = false,
         defaultClientName: String = "Internet Relay Client",
     ): McpRelayFrameOutcome {
+        if (exceedsUtf8ByteLimit(rawText, MAX_RELAY_FRAME_BYTES)) {
+            return McpRelayFrameOutcome.Rejected(
+                reason = "Relay frame exceeds $MAX_RELAY_FRAME_BYTES byte limit",
+                errorResponseText = FRAME_TOO_LARGE_ERROR_JSON,
+            )
+        }
         val root = try {
             json.parseToJsonElement(rawText).jsonObject
         } catch (_: Exception) {
@@ -278,6 +288,37 @@ object McpRelayProtocol {
         val responseJson = server.processJsonRpc(rpcBody, clientName)
             ?: return McpRelayFrameOutcome.NoReply
         return McpRelayFrameOutcome.ReplyText(responseJson)
+    }
+
+    /**
+     * Returns true when the UTF-8 encoding of [text] exceeds [maxBytes], without allocating
+     * a byte array copy of oversized payloads.
+     */
+    fun exceedsUtf8ByteLimit(text: String, maxBytes: Int): Boolean {
+        if (text.length > maxBytes) return true
+        if (text.length * 3 <= maxBytes) return false
+        var bytes = 0
+        var i = 0
+        val len = text.length
+        while (i < len) {
+            val ch = text[i]
+            val c = ch.code
+            bytes += when {
+                c < 0x80 -> 1
+
+                c < 0x800 -> 2
+
+                Character.isHighSurrogate(ch) && i + 1 < len && Character.isLowSurrogate(text[i + 1]) -> {
+                    i++
+                    4
+                }
+
+                else -> 3
+            }
+            if (bytes > maxBytes) return true
+            i++
+        }
+        return false
     }
 
     /**

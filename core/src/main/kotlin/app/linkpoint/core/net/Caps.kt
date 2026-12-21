@@ -72,6 +72,7 @@ object Caps {
         "MapLayer",
         "ServerReleaseNotes",
         "UploadBakedTexture",
+        "SendPostcard",
         "SendUserReportWithScreenshot",
         "GroupBanList",
         "GetObjectPhysicsData",

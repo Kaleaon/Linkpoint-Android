@@ -77,15 +77,6 @@ internal class GlesLegacyBumpCache(
         return null
     }
 
-    /**
-     * Retained for cache-flush / trim / region-change call sites; luminance-derived normal maps
-     * are owned and evicted directly by [GlesTextureCache] (which scrubs handles via
-     * [GlesTextureCache.onBeforeDestroyTexture]), while procedural presets (`3..17`) stay warm.
-     *
-     * @return `false` because this cache holds no luminance-derived GL textures directly.
-     */
-    fun clearLuminanceCache(): Boolean = false
-
     /** Deletes all procedural GL textures on renderer teardown / context loss. */
     fun destroy() {
         if (procedural.isEmpty()) return

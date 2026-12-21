@@ -326,6 +326,7 @@
     <string name="commerce_upload_error_empty_payload">编码数据为空，请重新选择资产文件。</string>
     <string name="commerce_upload_error_invalid_material_json">glTF PBR 材质 JSON 无效。</string>
     <string name="commerce_upload_error_load_selected_asset">无法加载所选资产。</string>
+    <string name="commerce_upload_error_mesh_packaging_incomplete">网格打包不完整</string>
     <string name="commerce_upload_error_open_image_file">无法打开图片文件 \"%1$s\"。</string>
     <string name="commerce_upload_error_open_output_stream">无法打开输出流。</string>
     <string name="commerce_upload_error_parse_gltf">无法解析 glTF 3D 模型。</string>

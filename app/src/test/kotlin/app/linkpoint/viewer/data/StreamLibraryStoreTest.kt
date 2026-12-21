@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,11 +10,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class StreamLibraryStoreTest {
 
     @get:Rule
@@ -211,5 +208,101 @@ class StreamLibraryStoreTest {
         assertNotNull(decoded)
         assertEquals(1, decoded!!.bookmarks.size)
         assertEquals("ok", decoded.bookmarks[0].id)
+    }
+
+    @Test
+    fun decodeToleratesUnknownKeysLegacyPayloadsAndPrettyPrintsWithTwoSpaces() {
+        val legacyPayload = """
+            {
+              "schemaVersion": 1,
+              "futureTopLevelKey": "ignored",
+              "trackJournal": [
+                {
+                  "id": "track-legacy",
+                  "title": "  Legacy Groove  ",
+                  "station": null,
+                  "streamUrl": "  https://radio.example/legacy.mp3  ",
+                  "recordedAtMs": 1700000100000,
+                  "parcelName": "   ",
+                  "regionName": "OldRegion",
+                  "extraTrackField": 42
+                }
+              ],
+              "bookmarks": [
+                {
+                  "id": "bm-legacy",
+                  "label": "  Legacy FM  ",
+                  "url": "https://radio.example/legacy.mp3",
+                  "createdAtMs": 1700000000000,
+                  "lastPlayedAtMs": null,
+                  "extraBookmarkField": true
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = StreamLibraryCodec.decode(legacyPayload)
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.trackJournal.size)
+        val track = decoded.trackJournal[0]
+        assertEquals("track-legacy", track.id)
+        assertEquals("Legacy Groove", track.title)
+        assertNull(track.station)
+        assertEquals("https://radio.example/legacy.mp3", track.streamUrl)
+        assertEquals(1_700_000_100_000L, track.recordedAtMs)
+        assertNull(track.parcelName)
+        assertEquals("OldRegion", track.regionName)
+
+        assertEquals(1, decoded.bookmarks.size)
+        val bookmark = decoded.bookmarks[0]
+        assertEquals("bm-legacy", bookmark.id)
+        assertEquals("Legacy FM", bookmark.label)
+        assertEquals("https://radio.example/legacy.mp3", bookmark.url)
+        assertEquals(1_700_000_000_000L, bookmark.createdAtMs)
+        assertNull(bookmark.lastPlayedAtMs)
+
+        val encoded = StreamLibraryCodec.encode(decoded)
+        assertTrue(encoded.contains("\n  \"schemaVersion\": 1"))
+        assertFalse(encoded.contains("\"station\""))
+        assertFalse(encoded.contains("\"lastPlayedAtMs\""))
+    }
+
+    @Test
+    fun decodeSkipsMalformedJournalAndBookmarkEntriesWhilePreservingValidOnes() {
+        val raw = """
+            {
+              "schemaVersion": 1,
+              "trackJournal": [
+                "not-an-object",
+                {"id": "   ", "title": "Blank ID", "streamUrl": "https://radio.example/a.mp3", "recordedAtMs": 1000},
+                {"id": "no-title", "title": "", "streamUrl": "https://radio.example/a.mp3", "recordedAtMs": 1000},
+                {"id": "no-ts", "title": "Missing TS", "streamUrl": "https://radio.example/a.mp3"},
+                {"id": "bad-ts", "title": "Bad TS", "streamUrl": "https://radio.example/a.mp3", "recordedAtMs": "oops"},
+                {"id": "ok-track", "title": "Valid Track", "streamUrl": "https://radio.example/ok.mp3", "recordedAtMs": 12345}
+              ],
+              "bookmarks": [
+                123,
+                {"id": "", "label": "Blank ID", "url": "https://radio.example/ok.mp3", "createdAtMs": 1000},
+                {"id": "no-label", "label": "   ", "url": "https://radio.example/ok.mp3", "createdAtMs": 1000},
+                {"id": "no-ts", "label": "No TS", "url": "https://radio.example/ok.mp3"},
+                {"id": "bad-ts", "label": "Bad TS", "url": "https://radio.example/ok.mp3", "createdAtMs": null},
+                {
+                  "id": "ok-bm",
+                  "label": "Valid Bookmark",
+                  "url": "https://radio.example/ok.mp3",
+                  "createdAtMs": 2000,
+                  "lastPlayedAtMs": "not-a-long"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = StreamLibraryCodec.decode(raw)
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.trackJournal.size)
+        assertEquals("ok-track", decoded.trackJournal[0].id)
+        assertEquals(1, decoded.bookmarks.size)
+        assertEquals("ok-bm", decoded.bookmarks[0].id)
+        assertNull(decoded.bookmarks[0].lastPlayedAtMs)
     }
 }
