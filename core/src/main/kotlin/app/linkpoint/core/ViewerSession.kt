@@ -24311,9 +24311,14 @@ class ViewerSession(
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        val expectedCircuit = circuit!!
+        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
         scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
         markInventoryFolderStale(folderId)
+        // Refill the invalidated contents list once the simulator has had a
+        // chance to process MoveTaskInventory; an immediate request could race
+        // it and cache the pre-move contents.
+        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */

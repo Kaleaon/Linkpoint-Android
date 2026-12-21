@@ -78,7 +78,6 @@ import org.robolectric.annotation.Config
  * production Kotlin source files.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldHudOverlaysComposeRobolectricTest {
 
     @get:Rule

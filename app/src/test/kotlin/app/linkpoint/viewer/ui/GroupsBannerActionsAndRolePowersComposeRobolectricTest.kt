@@ -51,7 +51,7 @@ import java.net.InetSocketAddress
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h915dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class GroupsBannerActionsAndRolePowersComposeRobolectricTest {
 
     @get:Rule
