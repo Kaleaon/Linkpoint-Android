@@ -571,7 +571,6 @@ fun WorldActionSheet(
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
-    var showProfile by remember(hit) { mutableStateOf(false) }
     var pendingTeleportPrompt by remember(hit) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
@@ -651,7 +650,10 @@ fun WorldActionSheet(
                             ThemedHudChip(
                                 label = stringResource(R.string.social_people_profile),
                                 icon = Icons.Filled.Person,
-                                onClick = { showProfile = true },
+                                onClick = {
+                                    host.openProfile(targetId, displayName)
+                                    onDismiss()
+                                },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_profile"),
                             )
                         }
@@ -1693,9 +1695,6 @@ fun WorldActionSheet(
         onDismiss = { pendingDerenderPermTarget = null },
     )
 
-    if (showProfile && targetId != null) {
-        ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
-    }
     WorldActionTeleportPromptHost(host, pendingTeleportPrompt, disconnectedMsg, { statusMsg = it }) { pendingTeleportPrompt = null }
 }
 
