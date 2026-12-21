@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,7 +62,6 @@ import kotlin.math.roundToInt
  * directly accessible from the World HUD cockpit bar without duplicating movement, flight, hover,
  * or camera controls owned by the thumb-zone HUD and Cam bottom sheet.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickPrefsDrawer(
     host: ViewerHost,

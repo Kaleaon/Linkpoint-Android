@@ -75,6 +75,7 @@ CI_HELPERS_RE = re.compile(
     r"|tools/opensim/"
     r"|\.github/"
     r"|\.githooks/"
+    r"|gradle/verification-metadata\.xml$"
     r")"
 )
 
