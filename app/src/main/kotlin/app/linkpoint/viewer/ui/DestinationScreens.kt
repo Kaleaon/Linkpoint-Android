@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,19 +29,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallMade
-import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Pause
@@ -51,10 +43,8 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,9 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -117,7 +104,6 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -127,11 +113,9 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -145,7 +129,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
@@ -226,21 +209,12 @@ internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
 
     /**
-     * Local LindeX benchmark approximation (`~248.5 L$/USD`) used solely to display
-     * clearly labeled estimated USD equivalents without making network requests.
+     * Local LindeX benchmark rate (`~248.5 L$/USD`) used solely for clearly labeled approximate
+     * USD readouts without making network exchange-rate calls.
      */
     const val LINDEX_BENCHMARK_LINDEN_PER_USD = 248.5
 
-    fun estimateUsdFromLinden(amountLinden: Int): Double = amountLinden.toDouble() / LINDEX_BENCHMARK_LINDEN_PER_USD
-
-    fun formatUsdDecimal(
-        amountLinden: Int,
-        locale: Locale = Locale.getDefault(),
-    ): String = LocaleFormatters.formatDecimal(
-        value = estimateUsdFromLinden(amountLinden),
-        decimals = 2,
-        locale = locale,
-    )
+    fun approximateUsd(lindenAmount: Int): Double = lindenAmount.toDouble() / LINDEX_BENCHMARK_LINDEN_PER_USD
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -705,7 +679,9 @@ fun TransactionsScreen(
                         TransactionLedgerCard(
                             notice = notice,
                             onViewReceipt = { selectedReceipt = notice },
-                            onOpenProfile = { id, name -> host.openProfile(id, name) },
+                            onOpenProfile = { targetId, targetName ->
+                                host.openProfile(targetId, targetName)
+                            },
                         )
                     }
                 }
@@ -782,10 +758,10 @@ fun TransactionsScreen(
         val locale = Locale.getDefault()
         val receiptLabels = rememberReceiptLabels()
         val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
-        val residentTargetId = receipt.targetId.takeIf { receipt.isResident }
         val formattedReceipt = remember(receipt, locale, receiptLabels) {
             TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
         }
+        val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
@@ -803,44 +779,21 @@ fun TransactionsScreen(
                 }
             },
             confirmButton = {
-                ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 6.dp,
-                ) {
-                    if (residentTargetId != null) {
-                        ThemedButton(
-                            onClick = {
-                                selectedReceipt = null
-                                host.openProfile(residentTargetId, receipt.targetName)
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("transactions_receipt_view_profile_button"),
-                        ) {
-                            Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.transactions_action_view_profile))
+                ThemedButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
+                            )
+                            statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
+                            selectedReceipt = null
                         }
-                    }
-                    ThemedButton(
-                        onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(
-                                    ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
-                                )
-                                statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
-                                selectedReceipt = null
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("transactions_copy_receipt_button"),
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.transactions_receipt_copy))
-                    }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.transactions_receipt_copy))
                 }
             },
             dismissButton = {
@@ -850,6 +803,22 @@ fun TransactionsScreen(
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.uri_dialog_close))
+                }
+                if (residentTargetId != null) {
+                    ThemedButton(
+                        onClick = {
+                            selectedReceipt = null
+                            host.openProfile(residentTargetId, receipt.targetName)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("transactions_receipt_view_profile_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.transactions_action_view_profile))
+                    }
                 }
             },
         )
@@ -919,21 +888,27 @@ private fun TransactionsHeroCard(
                     )
                     if (isConnected && balance != null) {
                         val currentLocale = Locale.getDefault()
-                        val usdDecimal = remember(balance, currentLocale) {
-                            TransactionsLogic.formatUsdDecimal(balance, locale = currentLocale)
-                        }
+                        val approxUsd = LocaleFormatters.formatDecimal(
+                            TransactionsLogic.approximateUsd(balance),
+                            decimals = 2,
+                            locale = currentLocale,
+                        )
+                        val benchmarkRate = LocaleFormatters.formatDecimal(
+                            TransactionsLogic.LINDEX_BENCHMARK_LINDEN_PER_USD,
+                            decimals = 1,
+                            locale = currentLocale,
+                        )
                         Text(
-                            text = LocaleFormatters.isolateLtr(
-                                stringResource(R.string.transactions_hero_approx_usd_format, usdDecimal),
-                                locale = currentLocale,
+                            text = stringResource(
+                                R.string.transactions_hero_approx_usd_format,
+                                approxUsd,
+                                benchmarkRate,
                             ),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                            ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("transactions_balance_usd"),
+                            modifier = Modifier.testTag("transactions_balance_usd_estimate"),
                         )
                     }
                 }
@@ -1037,15 +1012,13 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            val windows = remember {
-                listOf(
-                    Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
-                    Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
-                    Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
-                    Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
-                    Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
-                )
-            }
+            val windows = listOf(
+                Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
+                Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
+                Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
+                Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
+                Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
+            )
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1053,7 +1026,7 @@ private fun TransactionsHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(windows, key = { (_, _, tagSuffix) -> tagSuffix }) { (window, labelRes, tagSuffix) ->
+                items(windows, key = { it.third }) { (window, labelRes, tagSuffix) ->
                     ThemedChip(
                         selected = activeWindow == window,
                         onClick = { onWindowSelected(window) },
@@ -1155,6 +1128,47 @@ private fun TransactionsHeroCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TransactionsMetricTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        shape = look.tileShape,
+        containerColor = cs.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -1351,66 +1365,22 @@ fun OfflineGridScreen(
 
                 "oar" -> {
                     item(key = "offline_grid_oar") {
-                        ThemedToolPanel(
-                            title = stringResource(R.string.dest_offline_grid_oar_title),
-                            subtitle = stringResource(R.string.dest_offline_grid_oar_subtitle),
-                            accentColor = cs.primary,
-                        ) {
-                            OfflineGridOarPreviewCard(preview = oarPreview)
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_runtime_status, statusLabel),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            if (oarWorking) {
-                                SkeletonDetail(
-                                    contentDescription = stringResource(R.string.offline_grid_oar_working),
-                                    modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_import_button"),
-                                ) {
-                                    Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_import_btn))
-                                }
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_export_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_export_btn))
-                                }
-                            }
-                            oarNotice?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
-                            }
-                        }
+                        OfflineGridOarPanel(
+                            oarPreview = oarPreview,
+                            statusLabel = statusLabel,
+                            oarWorking = oarWorking,
+                            oarNotice = oarNotice,
+                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                        )
+                    }
+                    item(key = "offline_grid_pfs") {
+                        OfflineGridPfsProjectPanel(
+                            onScenePrimsUpdated = { updated ->
+                                scenePrims = updated
+                                oarPreview = oarPreview.copy(primCount = maxOf(oarPreview.primCount, updated.size))
+                            },
+                        )
                     }
                 }
 

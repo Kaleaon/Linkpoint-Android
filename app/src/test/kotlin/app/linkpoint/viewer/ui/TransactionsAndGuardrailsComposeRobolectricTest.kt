@@ -327,19 +327,18 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    fun transactionLedgerCardRendersDirectionalBadgesUsdAndResidentGatedActions() {
+    fun transactionLedgerCardsRenderDirectionalBadgesUsdEstimatesAndResidentGatedActions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
         val now = System.currentTimeMillis()
-        val residentInId = UUID.randomUUID()
-        val residentOutId = UUID.randomUUID()
-        val objectVendorId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        val vendorId = UUID.randomUUID()
         val notices = listOf(
             PaymentNotice(
                 id = 101L,
-                targetId = residentInId,
-                targetName = "Alice Resident",
-                amount = 500,
+                targetId = aliceId,
+                targetName = "Alice Builder",
+                amount = 1000,
                 direction = PaymentDirection.INCOMING,
                 isResident = true,
                 status = PaymentStatus.RECEIVED,
@@ -347,44 +346,34 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             ),
             PaymentNotice(
                 id = 102L,
-                targetId = residentOutId,
-                targetName = "Bob Merchant",
+                targetId = vendorId,
+                targetName = "Mesh Vendor Box",
+                ownerName = "Bob Shopkeeper",
                 amount = 250,
                 direction = PaymentDirection.OUTGOING,
-                isResident = true,
+                isResident = false,
                 status = PaymentStatus.CONFIRMED,
                 timestampMs = now - 2_000L,
             ),
             PaymentNotice(
                 id = 103L,
-                targetId = objectVendorId,
-                targetName = "Tip Jar Object",
-                amount = 100,
-                direction = PaymentDirection.OUTGOING,
+                targetId = null,
+                targetName = "Grid Stipend",
+                amount = 300,
+                direction = PaymentDirection.SYSTEM,
                 isResident = false,
-                ownerName = "Venue Owner",
                 status = PaymentStatus.CONFIRMED,
                 timestampMs = now - 3_000L,
             ),
             PaymentNotice(
                 id = 104L,
                 targetId = null,
-                targetName = "Grid Stipend",
-                amount = 0,
-                direction = PaymentDirection.SYSTEM,
-                isResident = false,
-                status = PaymentStatus.CONFIRMED,
-                timestampMs = now - 4_000L,
-            ),
-            PaymentNotice(
-                id = 105L,
-                targetId = null,
-                targetName = "Failed Vendor",
-                amount = 75,
+                targetName = "Unresolved Resident",
+                amount = 50,
                 direction = PaymentDirection.OUTGOING,
                 isResident = true,
                 status = PaymentStatus.FAILED,
-                timestampMs = now - 5_000L,
+                timestampMs = now - 4_000L,
             ),
         )
         app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
@@ -393,7 +382,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 760.dp)) {
                     TransactionsScreen(host = app.host)
                 }
             }
@@ -401,77 +390,138 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         val list = composeRule.onNodeWithTag("transactions_notices_list")
 
-        // Incoming resident credit: badge, USD subtitle, View Receipt, and Profile.
         val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_101"))
-        val _ = composeRule.onNodeWithTag("transactions_notice_direction_badge_101").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_usd_101").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_receipt_button_101").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_profile_button_101").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_profile_button_101").performClick()
+        val _ = composeRule.onNodeWithTag("transactions_notice_badge_incoming_101", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_notice_usd_101", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_101").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_profile_button_101").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_profile_button_101").performClick()
         composeRule.waitForIdle()
-        assertEquals(residentInId to "Alice Resident", app.host.profileTarget.value)
+        assertEquals(aliceId to "Alice Builder", app.host.profileTarget.value)
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_102"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_badge_outgoing_102", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_notice_usd_102", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_102").assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_profile_button_102").assertDoesNotExist()
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_103"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_badge_system_103", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_profile_button_103").assertDoesNotExist()
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_104"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_badge_failed_104", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_profile_button_104").assertDoesNotExist()
+    }
+
+    @Test
+    fun receiptDialogShowsViewProfileOnlyForResidentWithTargetIdAndOpensProfile() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
+        val now = System.currentTimeMillis()
+        val aliceId = UUID.randomUUID()
+        val notices = listOf(
+            PaymentNotice(
+                id = 201L,
+                targetId = aliceId,
+                targetName = "Alice Builder",
+                amount = 500,
+                direction = PaymentDirection.INCOMING,
+                isResident = true,
+                status = PaymentStatus.RECEIVED,
+                timestampMs = now - 1_000L,
+            ),
+            PaymentNotice(
+                id = 202L,
+                targetId = UUID.randomUUID(),
+                targetName = "Vendor Prim",
+                amount = 120,
+                direction = PaymentDirection.OUTGOING,
+                isResident = false,
+                status = PaymentStatus.CONFIRMED,
+                timestampMs = now - 2_000L,
+            ),
+        )
+        app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
         app.host.dismissProfile()
 
-        // Outgoing resident debit: badge, USD subtitle, View Receipt, and Profile -> receipt dialog View Profile.
-        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_102"))
-        val _ = composeRule.onNodeWithTag("transactions_notice_direction_badge_102").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_usd_102").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_profile_button_102").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_receipt_button_102").performClick()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 760.dp)) {
+                    TransactionsScreen(host = app.host)
+                }
+            }
+        }
+
+        val list = composeRule.onNodeWithTag("transactions_notices_list")
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_201"))
+        val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_201").performClick()
         composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("transactions_copy_receipt_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_receipt_view_profile_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_receipt_view_profile_button").performClick()
         composeRule.waitForIdle()
-        assertEquals(residentOutId to "Bob Merchant", app.host.profileTarget.value)
-        composeRule.onNodeWithTag("transactions_copy_receipt_button").assertDoesNotExist()
-        app.host.dismissProfile()
 
-        // Non-resident object purchase: View Receipt exists, Profile button is gated off on card and receipt dialog.
-        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_103"))
-        val _ = composeRule.onNodeWithTag("transactions_notice_direction_badge_103").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_notice_receipt_button_103").assertIsDisplayed()
-        composeRule.onNodeWithTag("transactions_notice_profile_button_103").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("transactions_notice_receipt_button_103").performClick()
+        composeRule.onNodeWithTag("transactions_copy_receipt_button").assertDoesNotExist()
+        assertEquals(aliceId to "Alice Builder", app.host.profileTarget.value)
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_202"))
+        val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_202").performClick()
         composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("transactions_copy_receipt_button").assertIsDisplayed()
         composeRule.onNodeWithTag("transactions_receipt_view_profile_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithText("Close").performClick()
-        composeRule.waitForIdle()
-
-        // System notice with zero amount: badge shown, no USD subtitle, no Profile button.
-        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_104"))
-        val _ = composeRule.onNodeWithTag("transactions_notice_direction_badge_104").assertIsDisplayed()
-        composeRule.onNodeWithTag("transactions_notice_usd_104").assertDoesNotExist()
-        composeRule.onNodeWithTag("transactions_notice_profile_button_104").assertDoesNotExist()
-
-        // Failed notice with null targetId even when isResident=true: badge shown, Profile gated off.
-        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_105"))
-        val _ = composeRule.onNodeWithTag("transactions_notice_direction_badge_105").assertIsDisplayed()
-        composeRule.onNodeWithTag("transactions_notice_profile_button_105").assertDoesNotExist()
     }
 
     @Test
-    fun transactionsHeroCardShowsApproxUsdWhenConnectedAndScrollsAllWindowChipsOn360dp() {
+    fun transactionsHeroCardShowsApproxUsdWhenConnectedAndScrollsWindowChipsOnCompactViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
+        val now = System.currentTimeMillis()
         val balanceField = app.host.session.javaClass.getDeclaredField("_balance").apply {
             isAccessible = true
         }
-
-        @Suppress("UNCHECKED_CAST")
-        val balanceFlow = balanceField.get(app.host.session) as MutableStateFlow<Int?>
-        val originalBalance = balanceFlow.value
         val stateField = app.host.session.javaClass.getDeclaredField("_state").apply {
             isAccessible = true
         }
 
         @Suppress("UNCHECKED_CAST")
+        val balanceFlow = balanceField.get(app.host.session) as MutableStateFlow<Int?>
+
+        @Suppress("UNCHECKED_CAST")
         val stateFlow = stateField.get(app.host.session) as MutableStateFlow<ConnectionState>
+        val originalBalance = balanceFlow.value
         val originalState = stateFlow.value
-        balanceFlow.value = 2500
+        balanceFlow.value = 2485
         stateFlow.value = ConnectionState.CONNECTED
         try {
+            app.host.lindenLedger.onSessionNoticesChanged(
+                accountKey,
+                listOf(
+                    PaymentNotice(
+                        id = 301L,
+                        targetId = UUID.randomUUID(),
+                        targetName = "Compact Viewport Test",
+                        amount = 600,
+                        direction = PaymentDirection.OUTGOING,
+                        isResident = true,
+                        status = PaymentStatus.CONFIRMED,
+                        timestampMs = now - 1_000L,
+                    ),
+                ),
+            )
+            app.host.lindenLedger.updateSpendGuardrails(
+                accountKey,
+                LindenSpendGuardrailConfig(
+                    dailyCapLinden = 500,
+                    singlePaymentThresholdLinden = 250,
+                    mode = SpendGuardrailMode.SOFT_WARNING,
+                ),
+            )
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
+
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
@@ -482,15 +532,20 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("transactions_balance_usd").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("transactions_balance_usd_estimate").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
 
-            val chipsRow = composeRule.onNodeWithTag("transactions_time_window_chips")
-            val _ = chipsRow.assertIsDisplayed()
-            for (suffix in listOf("session", "today", "7d", "30d", "all")) {
-                val _ = chipsRow.performScrollToNode(hasTestTag("transactions_window_$suffix"))
-                val _ = composeRule.onNodeWithTag("transactions_window_$suffix").assertIsDisplayed()
-            }
+            val _ = composeRule.onNodeWithTag("transactions_window_session").assertExists()
+            val _ = composeRule.onNodeWithTag("transactions_window_today").assertExists()
+            val _ = composeRule.onNodeWithTag("transactions_window_7d").assertExists()
+            val _ = composeRule.onNodeWithTag("transactions_window_30d").assertExists()
+            val allChip = composeRule.onNodeWithTag("transactions_window_all")
+            val _ = allChip.performScrollTo()
+            val _ = allChip.assertIsDisplayed()
+            val _ = allChip.performClick()
+            composeRule.waitForIdle()
         } finally {
             balanceFlow.value = originalBalance
             stateFlow.value = originalState

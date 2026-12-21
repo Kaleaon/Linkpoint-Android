@@ -437,10 +437,10 @@
     <string name="transactions_daily_budget_over">Limite diário atingido (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d hoje</string>
     <string name="transactions_daily_budget_title">Orçamento diário L$</string>
-    <string name="transactions_direction_failed">Transferência falhou</string>
-    <string name="transactions_direction_incoming">Crédito recebido</string>
-    <string name="transactions_direction_outgoing">Débito enviado</string>
-    <string name="transactions_direction_system">Aviso do sistema</string>
+    <string name="transactions_direction_failed_cd">Transferência falhou</string>
+    <string name="transactions_direction_incoming_cd">Crédito recebido</string>
+    <string name="transactions_direction_outgoing_cd">Pagamento enviado</string>
+    <string name="transactions_direction_system_cd">Aviso do sistema</string>
     <string name="transactions_export_csv">Exportar CSV</string>
     <string name="transactions_export_csv_failed">Falha ao exportar CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">Não foi possível abrir o destino CSV</string>
@@ -464,7 +464,7 @@
     <string name="transactions_guardrails_saved">Limites de gasto salvos.</string>
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
-    <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (est. LindeX)</string>
+    <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (aprox., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Análises e limites</string>
     <string name="transactions_net_flow">Fluxo líquido</string>
     <string name="transactions_today_inflow">Entradas hoje</string>
