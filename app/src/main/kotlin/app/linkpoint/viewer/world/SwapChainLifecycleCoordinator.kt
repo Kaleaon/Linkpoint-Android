@@ -42,44 +42,83 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
 
     private val pendingDestroy = ArrayDeque<T>()
     private var drainScheduled = false
+    private var pendingPostDestroyFlush = false
+    private var pendingWindowCreate: (() -> T?)? = null
+    private var pendingExternalCreate: (() -> T?)? = null
 
     val pendingDestroyCount: Int
         get() = pendingDestroy.size
 
     val hasPendingDestroy: Boolean
-        get() = pendingDestroy.isNotEmpty()
+        get() = pendingDestroy.isNotEmpty() || pendingPostDestroyFlush
+
+    val hasPendingWindowCreate: Boolean
+        get() = pendingWindowCreate != null
+
+    val hasPendingExternalCreate: Boolean
+        get() = pendingExternalCreate != null
 
     val hasAnySwapChain: Boolean
         get() = windowSwapChain != null ||
             externalSwapChain != null ||
             headlessSwapChain != null ||
-            pendingDestroy.isNotEmpty()
+            pendingDestroy.isNotEmpty() ||
+            pendingPostDestroyFlush
+
+    private val needsDrain: Boolean
+        get() = pendingDestroy.isNotEmpty() ||
+            pendingPostDestroyFlush ||
+            pendingWindowCreate != null ||
+            pendingExternalCreate != null
 
     /**
-     * Handles `SurfaceHolder.Callback.surfaceCreated`. Retires any active headless (or stale
+     * Handles `SurfaceHolder.Callback.surfaceCreated`. Retires any active headless (or live
      * window) SwapChain with bounded flush waits, opportunistically drains pending destructions,
      * and creates the new window SwapChain.
+     *
+     * When replacing an active [windowSwapChain] in place (or coalescing onto an already-pending
+     * replacement), creation is deferred until prior teardown destroys and flushes on the backend
+     * so two producers are never connected to the same live `ANativeWindow`. Returns `null` when
+     * creation is deferred or when [createWindowSwapChain] declines creation.
      */
-    fun onSurfaceCreated(createWindowSwapChain: () -> T): T {
-        retireHeadlessSwapChain()
-        windowSwapChain?.let { previous ->
+    fun onSurfaceCreated(createWindowSwapChain: () -> T?): T? {
+        val _ = retireHeadlessSwapChain()
+        val previous = windowSwapChain
+        if (previous != null) {
             windowSwapChain = null
-            retireSwapChain(previous, surfaceDestroyFlushTimeoutNanos)
+            if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
+                val _ = drainPending(surfaceDestroyFlushTimeoutNanos)
+            }
+            if (!retireSwapChain(previous, surfaceDestroyFlushTimeoutNanos)) {
+                pendingWindowCreate = createWindowSwapChain
+                scheduleDrainIfNeeded()
+                return null
+            }
+            pendingWindowCreate = null
+            return createWindowSwapChain()?.also { windowSwapChain = it }
         }
-        if (pendingDestroy.isNotEmpty()) {
-            drainPending(probeFlushTimeoutNanos)
+        if (pendingWindowCreate != null) {
+            pendingWindowCreate = createWindowSwapChain
+            val _ = drainPending(probeFlushTimeoutNanos)
+            return windowSwapChain
         }
-        return createWindowSwapChain().also { windowSwapChain = it }
+        if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
+            val _ = drainPending(probeFlushTimeoutNanos)
+        }
+        return createWindowSwapChain()?.also { windowSwapChain = it }
     }
 
     /**
      * Handles `SurfaceHolder.Callback.surfaceDestroyed`.
      *
-     * Clears [windowSwapChain] immediately so no future frame can target it. Returns `true` if
-     * the SwapChain was destroyed synchronously (or none was active), or `false` if destruction
-     * was deferred because the backend thread did not drain within [surfaceDestroyFlushTimeoutNanos].
+     * Clears [windowSwapChain] and any queued replacement lambda immediately so no future frame or
+     * deferred drain can target the destroyed surface. Returns `true` if the SwapChain was
+     * destroyed and flushed synchronously (or none was active), or `false` if destruction or its
+     * post-destroy flush was deferred because the backend thread did not drain within
+     * [surfaceDestroyFlushTimeoutNanos].
      */
     fun onSurfaceDestroyed(): Boolean {
+        pendingWindowCreate = null
         val current = windowSwapChain ?: return true
         windowSwapChain = null
         return retireSwapChain(current, surfaceDestroyFlushTimeoutNanos)
@@ -87,30 +126,52 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
 
     /**
      * Handles secondary external `Presentation` `SurfaceHolder.Callback.surfaceCreated`.
-     * Retires any active headless (or stale external) SwapChain with bounded flush waits,
+     * Retires any active headless (or live external) SwapChain with bounded flush waits,
      * opportunistically drains pending destructions, and creates the new [externalSwapChain].
+     *
+     * When replacing an active [externalSwapChain] in place (or coalescing onto an already-pending
+     * replacement), creation is deferred until prior teardown destroys and flushes on the backend.
+     * Returns `null` when creation is deferred or when [createExternalSwapChain] declines creation.
      */
-    fun onExternalSurfaceCreated(createExternalSwapChain: () -> T): T {
-        retireHeadlessSwapChain()
-        externalSwapChain?.let { previous ->
+    fun onExternalSurfaceCreated(createExternalSwapChain: () -> T?): T? {
+        val _ = retireHeadlessSwapChain()
+        val previous = externalSwapChain
+        if (previous != null) {
             externalSwapChain = null
-            retireSwapChain(previous, surfaceDestroyFlushTimeoutNanos)
+            if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
+                val _ = drainPending(surfaceDestroyFlushTimeoutNanos)
+            }
+            if (!retireSwapChain(previous, surfaceDestroyFlushTimeoutNanos)) {
+                pendingExternalCreate = createExternalSwapChain
+                scheduleDrainIfNeeded()
+                return null
+            }
+            pendingExternalCreate = null
+            return createExternalSwapChain()?.also { externalSwapChain = it }
         }
-        if (pendingDestroy.isNotEmpty()) {
-            drainPending(probeFlushTimeoutNanos)
+        if (pendingExternalCreate != null) {
+            pendingExternalCreate = createExternalSwapChain
+            val _ = drainPending(probeFlushTimeoutNanos)
+            return externalSwapChain
         }
-        return createExternalSwapChain().also { externalSwapChain = it }
+        if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
+            val _ = drainPending(probeFlushTimeoutNanos)
+        }
+        return createExternalSwapChain()?.also { externalSwapChain = it }
     }
 
     /**
      * Handles secondary external `Presentation` `SurfaceHolder.Callback.surfaceDestroyed` or
      * external display hot-unplug teardown.
      *
-     * Clears [externalSwapChain] immediately so no future frame can target it. Returns `true` if
-     * the SwapChain was destroyed synchronously (or none was active), or `false` if destruction
-     * was deferred because the backend thread did not drain within [surfaceDestroyFlushTimeoutNanos].
+     * Clears [externalSwapChain] and any queued replacement lambda immediately so no future frame
+     * or deferred drain can target the destroyed surface. Returns `true` if the SwapChain was
+     * destroyed and flushed synchronously (or none was active), or `false` if destruction or its
+     * post-destroy flush was deferred because the backend thread did not drain within
+     * [surfaceDestroyFlushTimeoutNanos].
      */
     fun onExternalSurfaceDestroyed(): Boolean {
+        pendingExternalCreate = null
         val current = externalSwapChain ?: return true
         externalSwapChain = null
         return retireSwapChain(current, surfaceDestroyFlushTimeoutNanos)
@@ -118,11 +179,17 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
 
     /**
      * Lazily ensures a 1x1 headless SwapChain for background warmup when no window or external
-     * SwapChain is attached. Returns `null` if a window or external SwapChain is active or
-     * creation fails.
+     * SwapChain is attached or awaiting deferred replacement. Returns `null` if a window or
+     * external SwapChain is active/pending or creation fails.
      */
     fun ensureHeadlessSwapChain(createHeadlessSwapChain: () -> T?): T? {
-        if (windowSwapChain != null || externalSwapChain != null) return null
+        if (windowSwapChain != null ||
+            externalSwapChain != null ||
+            pendingWindowCreate != null ||
+            pendingExternalCreate != null
+        ) {
+            return null
+        }
         headlessSwapChain?.let { return it }
         return createHeadlessSwapChain().also { headlessSwapChain = it }
     }
@@ -138,25 +205,37 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     }
 
     /**
-     * Attempts to reclaim any deferred SwapChains in FIFO order. Returns the number of
-     * SwapChains destroyed on this call.
+     * Attempts to reclaim any deferred SwapChains in FIFO order, finish any pending post-destroy
+     * flush, and run queued replacement creations once prior teardown has fully drained.
+     * Returns the number of SwapChains destroyed on this call.
      */
     fun drainPending(timeoutNanos: Long = probeFlushTimeoutNanos): Int {
         drainScheduled = false
-        if (pendingDestroy.isEmpty()) return 0
-        if (!flushAndWait(timeoutNanos)) {
-            scheduleDrainIfNeeded()
+        if (!needsDrain) {
+            cancelDeferredDrain()
             return 0
         }
         var destroyedCount = 0
-        while (pendingDestroy.isNotEmpty()) {
-            val stale = pendingDestroy.removeFirst()
-            destroySwapChain(stale)
-            destroyedCount++
+        if (pendingDestroy.isNotEmpty()) {
+            if (!flushAndWait(timeoutNanos)) {
+                scheduleDrainIfNeeded()
+                return 0
+            }
+            while (pendingDestroy.isNotEmpty()) {
+                val stale = pendingDestroy.removeFirst()
+                destroySwapChain(stale)
+                destroyedCount++
+            }
+            pendingPostDestroyFlush = true
         }
-        if (destroyedCount > 0) {
-            val _ = flushAndWait(timeoutNanos)
+        if (pendingPostDestroyFlush) {
+            if (!flushAndWait(timeoutNanos)) {
+                scheduleDrainIfNeeded()
+                return destroyedCount
+            }
+            pendingPostDestroyFlush = false
         }
+        completePendingCreations()
         cancelDeferredDrain()
         return destroyedCount
     }
@@ -168,6 +247,9 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     fun destroyAll() {
         cancelDeferredDrain()
         drainScheduled = false
+        pendingWindowCreate = null
+        pendingExternalCreate = null
+        pendingPostDestroyFlush = false
         headlessSwapChain?.let { destroySwapChain(it) }
         headlessSwapChain = null
         externalSwapChain?.let { destroySwapChain(it) }
@@ -188,17 +270,41 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     fun abandonAll() {
         cancelDeferredDrain()
         drainScheduled = false
+        pendingWindowCreate = null
+        pendingExternalCreate = null
+        pendingPostDestroyFlush = false
         headlessSwapChain = null
         externalSwapChain = null
         windowSwapChain = null
         pendingDestroy.clear()
     }
 
+    private fun completePendingCreations() {
+        val windowCreate = pendingWindowCreate
+        if (windowCreate != null) {
+            pendingWindowCreate = null
+            if (windowSwapChain == null) {
+                windowSwapChain = windowCreate()
+            }
+        }
+        val externalCreate = pendingExternalCreate
+        if (externalCreate != null) {
+            pendingExternalCreate = null
+            if (externalSwapChain == null) {
+                externalSwapChain = externalCreate()
+            }
+        }
+    }
+
     private fun retireSwapChain(sc: T, flushTimeoutNanos: Long): Boolean {
-        if (pendingDestroy.isEmpty() && flushAndWait(flushTimeoutNanos)) {
+        if (pendingDestroy.isEmpty() && !pendingPostDestroyFlush && flushAndWait(flushTimeoutNanos)) {
             destroySwapChain(sc)
-            val _ = flushAndWait(flushTimeoutNanos)
-            return true
+            if (flushAndWait(flushTimeoutNanos)) {
+                return true
+            }
+            pendingPostDestroyFlush = true
+            scheduleDrainIfNeeded()
+            return false
         }
         pendingDestroy.addLast(sc)
         scheduleDrainIfNeeded()
@@ -206,7 +312,7 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
     }
 
     private fun scheduleDrainIfNeeded() {
-        if (!drainScheduled && pendingDestroy.isNotEmpty()) {
+        if (!drainScheduled && needsDrain) {
             drainScheduled = true
             scheduleDeferredDrain(retryDelayMs)
         }
