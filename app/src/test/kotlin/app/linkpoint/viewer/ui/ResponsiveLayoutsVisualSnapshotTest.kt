@@ -1,0 +1,263 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Deterministic Roborazzi visual snapshot tests across phone, foldable, and tablet form factors.
+ *
+ * Baseline environment:
+ * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35 and native graphics
+ *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
+ * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) to absorb sub-pixel font
+ *   antialiasing differences across host JVMs while catching layout clipping, spacing, and posture
+ *   regressions.
+ *
+ * Local commands:
+ * - Record / update golden PNGs under `app/src/test/snapshots/`:
+ *   `./gradlew :app:recordRoborazziDebug --dependency-verification=strict`
+ * - Verify against committed golden PNGs:
+ *   `./gradlew :app:verifyRoborazziDebug --dependency-verification=strict`
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class ResponsiveLayoutsVisualSnapshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val pressPack by lazy { LayoutPacks.byKey("press") }
+
+    private fun advanceDeterministicFrames(
+        frameCount: Int = 4,
+        settleTimeMs: Long = 0L,
+    ) {
+        if (settleTimeMs > 0L) {
+            composeRule.mainClock.advanceTimeBy(settleTimeMs)
+        }
+        repeat(frameCount) {
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
+        advanceDeterministicFrames(settleTimeMs = settleTimeMs)
+        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun compactPhone360dpSettingsScreen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun compactPhone360dpMoreScreen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MoreScreen(host = app.host)
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpNotecardBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "note-1",
+                    title = "Welcome Note",
+                    loading = false,
+                    error = null,
+                    body = "Hello world from Linkpoint responsive snapshot coverage.",
+                    embeddedItems = emptyList(),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        captureRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpAppearanceBottomSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        captureRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldable720dpBookPostureSplitHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Inventory Primary")
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldable720dpTabletopPostureCockpitPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AdaptiveSplitCockpitPane(
+                        host = app.host,
+                        selected = SplitCockpitPane.CHAT,
+                        onSelect = {},
+                        onCollapse = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressSettingsScreen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpWideSplitHostRadarMapPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.MORE,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                ) {
+                    Text("Primary More Pane")
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpNotecardCenteredModal() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "note-1",
+                    title = "Welcome Note",
+                    loading = false,
+                    error = null,
+                    body = "Hello world from Linkpoint responsive snapshot coverage.",
+                    embeddedItems = emptyList(),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    private companion object {
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
+            ),
+        )
+    }
+}

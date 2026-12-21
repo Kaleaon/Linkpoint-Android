@@ -314,7 +314,7 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
-      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, app unit tests, Roborazzi visual snapshots, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
@@ -324,6 +324,7 @@ jobs:
           :app:testNativeJ2k
           :app:testNativeVorbis
           :app:testDebugUnitTest
+          :app:verifyRoborazziDebug
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
           --dependency-verification=strict
@@ -350,6 +351,16 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: ignore
+
+      - name: Upload Roborazzi visual diff reports
+        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-roborazzi-diffs-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/roborazzi/**
+            app/build/reports/roborazzi/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-test-and-lint)
@@ -927,7 +938,7 @@ jobs:
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
           -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=3
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5
           -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
           --dependency-verification=strict
           --build-cache

@@ -727,7 +727,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         tests_run = str(tests_step.get("run") or "")
         self.assertIn(":macrobenchmark:assembleBenchmark", tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_run)
-        self.assertIn("linkpoint.benchmark.iterations=3", tests_run)
+        self.assertIn("linkpoint.benchmark.iterations=5", tests_run)
         self.assertIn("linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}", tests_run)
         self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
@@ -908,6 +908,51 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--results-dir app/build/outputs/managed_device_android_test_additional_output",
             str(steps[verify_idx].get("run") or ""),
         )
+
+    def test_benchmark_baseline_refresh_includes_macrobenchmark_and_baseline_profile_jobs(self) -> None:
+        wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        jobs = wf["jobs"]
+
+        self.assertIn("refresh-macrobenchmark-baseline", jobs)
+        macro_job = jobs["refresh-macrobenchmark-baseline"]
+        macro_steps = macro_job["steps"]
+        macro_runs = "\n".join(str(s.get("run") or "") for s in macro_steps if isinstance(s, dict))
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macro_runs)
+        self.assertIn("linkpoint.benchmark.iterations=5", macro_runs)
+        self.assertIn("linkpoint.benchmark.suiteTier=full", macro_runs)
+        self.assertIn("--dependency-verification=strict", macro_runs)
+        self.assertIn("tools/ci/report_benchmarks.py", macro_runs)
+        self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", macro_runs)
+        macro_uploads = [
+            s for s in macro_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(macro_uploads), 1)
+        self.assertEqual(
+            macro_uploads[0]["with"]["name"],
+            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+        )
+        self.assertIn("build/reports/macrobenchmark_baseline_candidate.json", macro_uploads[0]["with"]["path"])
+
+        self.assertIn("refresh-baseline-profile", jobs)
+        prof_job = jobs["refresh-baseline-profile"]
+        prof_steps = prof_job["steps"]
+        prof_runs = "\n".join(str(s.get("run") or "") for s in prof_steps if isinstance(s, dict))
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", prof_runs)
+        self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", prof_runs)
+        self.assertIn("--dependency-verification=strict", prof_runs)
+        self.assertIn("build/reports/baseline-prof.txt", prof_runs)
+        prof_uploads = [
+            s for s in prof_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(prof_uploads), 1)
+        self.assertEqual(
+            prof_uploads[0]["with"]["name"],
+            "baseline-profile-candidate-${{ github.run_attempt }}",
+        )
+        self.assertIn("build/reports/baseline-prof.txt", prof_uploads[0]["with"]["path"])
 
     def test_preflight_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
         steps = self._jobs["preflight"]["steps"]

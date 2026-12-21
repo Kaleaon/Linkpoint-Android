@@ -7,6 +7,9 @@ import org.gradle.process.CommandLineArgumentProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.management.ManagementFactory
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.security.MessageDigest
 import java.time.Duration
 
 plugins {
@@ -17,6 +20,7 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -1089,6 +1093,9 @@ dependencies {
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.junit.rule)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
@@ -1135,6 +1142,10 @@ composeCompiler {
         reportsDestination.set(composeCompilerOut)
         metricsDestination.set(composeCompilerOut)
     }
+}
+
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
 }
 
 internal object DesignTokenCodegen {
@@ -1609,11 +1620,303 @@ abstract class GenerateDesignTokensTask : org.gradle.api.DefaultTask() {
     }
 }
 
+internal object SkinContractsVerifier {
+    private val gitShaRegex = Regex("^[0-9a-f]{40}$")
+    private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
+    private val requiredTopLevelKeys =
+        listOf(
+            "\$schema",
+            "schemaVersion",
+            "sourceCommit",
+            "contentHash",
+            "metadata",
+            "shaders",
+            "navChrome",
+            "chromeEnums",
+            "surfaceTreatments",
+            "accessibilityGuardrails",
+        )
+    private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
+    private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED")
+    private val requiredChromeEnumMinCounts =
+        mapOf(
+            "SliderTrackStyle" to 7,
+            "LoginHeaderStyle" to 22,
+            "PreviewCardChrome" to 12,
+        )
+
+    private fun escapeJsonString(raw: String): String = buildString(raw.length + 2) {
+        append('"')
+        for (ch in raw) {
+            when (ch) {
+                '"' -> append("\\\"")
+
+                '\\' -> append("\\\\")
+
+                '\b' -> append("\\b")
+
+                '\u000C' -> append("\\f")
+
+                '\n' -> append("\\n")
+
+                '\r' -> append("\\r")
+
+                '\t' -> append("\\t")
+
+                else ->
+                    if (ch.code < 0x20) {
+                        append("\\u")
+                        append(ch.code.toString(16).padStart(4, '0'))
+                    } else {
+                        append(ch)
+                    }
+            }
+        }
+        append('"')
+    }
+
+    private fun canonicalizeNumber(value: Number): String {
+        val bd =
+            when (value) {
+                is BigDecimal -> value
+                is BigInteger -> BigDecimal(value)
+                is Int, is Long, is Short, is Byte -> BigDecimal.valueOf(value.toLong())
+                else -> BigDecimal(value.toString())
+            }.stripTrailingZeros()
+        return when {
+            bd.compareTo(BigDecimal.ZERO) == 0 -> "0"
+            bd.scale() <= 0 -> bd.toBigInteger().toString()
+            else -> bd.toPlainString()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun canonicalizeJson(value: Any?): String = when (value) {
+        null -> "null"
+
+        is Boolean -> value.toString()
+
+        is Number -> canonicalizeNumber(value)
+
+        is String -> escapeJsonString(value)
+
+        is List<*> -> value.joinToString(prefix = "[", postfix = "]", separator = ",") { canonicalizeJson(it) }
+
+        is Map<*, *> -> {
+            val map = value as Map<String, Any?>
+            map.keys
+                .sorted()
+                .joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
+                    "${escapeJsonString(key)}:${canonicalizeJson(map[key])}"
+                }
+        }
+
+        else -> throw org.gradle.api.GradleException("Unsupported JSON value type in skin-contracts.v1.json: ${value::class.java.name}")
+    }
+
+    fun computeContentHash(parsed: Map<String, Any?>): String {
+        val payload = linkedMapOf<String, Any?>()
+        for ((key, value) in parsed) {
+            if (key == "sourceCommit" || key == "contentHash") continue
+            payload[key] = value
+        }
+        val canonical = canonicalizeJson(payload)
+        val digest =
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(canonical.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        return "sha256:$digest"
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun verify(
+        skinContractsFile: File,
+        canonicalTokensFile: File,
+    ) {
+        val errors = mutableListOf<String>()
+
+        if (!skinContractsFile.isFile) {
+            throw org.gradle.api.GradleException(
+                "Missing required skin-contracts.v1.json at ${skinContractsFile.path}. " +
+                    "Sync docs/skin-contracts.v1.json from linkpoint-design.",
+            )
+        }
+
+        val parsed =
+            try {
+                groovy.json.JsonSlurper().parse(skinContractsFile) as? Map<String, Any?>
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "Failed to parse skin-contracts.v1.json at ${skinContractsFile.path}: ${e.message}",
+                    e,
+                )
+            }
+                ?: throw org.gradle.api.GradleException("skin-contracts.v1.json root must be a JSON object.")
+
+        for (key in requiredTopLevelKeys) {
+            if (!parsed.containsKey(key)) {
+                errors += "missing required top-level key '$key'"
+            }
+        }
+
+        val schemaVersion = (parsed["schemaVersion"] as? Number)?.toInt()
+        if (schemaVersion != 1) {
+            errors += "schemaVersion must be 1 (found ${parsed["schemaVersion"]})"
+        }
+
+        val sourceCommit = parsed["sourceCommit"] as? String
+        if (sourceCommit == null || !gitShaRegex.matches(sourceCommit)) {
+            errors += "sourceCommit must be a 40-character lowercase hex Git SHA (found '$sourceCommit')"
+        }
+
+        val declaredHash = parsed["contentHash"] as? String
+        if (declaredHash == null || !contentHashRegex.matches(declaredHash)) {
+            errors += "contentHash must match 'sha256:<64 hex chars>' (found '$declaredHash')"
+        } else if (errors.none { it.startsWith("missing required top-level key") }) {
+            val expectedHash = computeContentHash(parsed)
+            if (declaredHash != expectedHash) {
+                errors +=
+                    "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
+                    "Do not hand-edit skin-contracts.v1.json without syncing upstream linkpoint-design and updating contentHash/sourceCommit."
+            }
+        }
+
+        val canonicalParsed =
+            try {
+                groovy.json.JsonSlurper().parse(canonicalTokensFile) as? Map<String, Any?>
+            } catch (_: Exception) {
+                null
+            }
+        val canonicalSourceCommit = canonicalParsed?.get("sourceCommit") as? String
+        if (canonicalSourceCommit == null || !gitShaRegex.matches(canonicalSourceCommit)) {
+            errors +=
+                "canonical-tokens.json sourceCommit must be a 40-character lowercase hex Git SHA (found '$canonicalSourceCommit')"
+        }
+
+        val shaders = parsed["shaders"] as? Map<String, Any?>
+        if (shaders == null) {
+            errors += "'shaders' must be a JSON object"
+        } else {
+            for (shaderId in requiredShaders) {
+                if (!shaders.containsKey(shaderId)) {
+                    errors += "shaders missing required entry '$shaderId'"
+                }
+            }
+        }
+
+        val surfaceTreatments = parsed["surfaceTreatments"] as? List<Map<String, Any?>>
+        val looksByTreatment = linkedMapOf<String, Set<String>>()
+        if (surfaceTreatments == null) {
+            errors += "'surfaceTreatments' must be a JSON array"
+        } else {
+            for (st in surfaceTreatments) {
+                val name = st["name"] as? String
+                val looks = (st["webCardLooks"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+                if (name.isNullOrBlank()) {
+                    errors += "surfaceTreatments entry missing 'name'"
+                } else {
+                    if (looks.isEmpty()) {
+                        errors += "surfaceTreatments['$name'] must define non-empty webCardLooks"
+                    }
+                    if (looksByTreatment.put(name, looks) != null) {
+                        errors += "duplicate surfaceTreatments entry '$name'"
+                    }
+                }
+            }
+            for (req in requiredSurfaceTreatments) {
+                if (req !in looksByTreatment) {
+                    errors += "surfaceTreatments missing required entry '$req'"
+                }
+            }
+        }
+
+        val navChrome = parsed["navChrome"] as? List<Map<String, Any?>>
+        if (navChrome == null) {
+            errors += "'navChrome' must be a JSON array"
+        } else {
+            if (navChrome.size < 21) {
+                errors += "navChrome must contain at least 21 entries (found ${navChrome.size})"
+            }
+            val seenNav = linkedSetOf<String>()
+            for (entry in navChrome) {
+                val name = entry["name"] as? String
+                val treatment = entry["surfaceTreatment"] as? String
+                val webCardLook = entry["webCardLook"] as? String
+                if (name.isNullOrBlank()) {
+                    errors += "navChrome entry missing 'name'"
+                    continue
+                }
+                if (!seenNav.add(name)) {
+                    errors += "duplicate navChrome entry '$name'"
+                }
+                val allowed = looksByTreatment[treatment]
+                if (treatment == null || allowed == null) {
+                    errors += "navChrome '$name' references unknown surfaceTreatment '$treatment'"
+                } else if (webCardLook == null || webCardLook !in allowed) {
+                    errors += "navChrome '$name' webCardLook '$webCardLook' is not in surfaceTreatments['$treatment'].webCardLooks ($allowed)"
+                }
+            }
+        }
+
+        val chromeEnums = parsed["chromeEnums"] as? Map<String, Any?>
+        if (chromeEnums == null) {
+            errors += "'chromeEnums' must be a JSON object"
+        } else {
+            for ((enumName, minCount) in requiredChromeEnumMinCounts) {
+                val entries = chromeEnums[enumName] as? List<Map<String, Any?>>
+                if (entries == null) {
+                    errors += "chromeEnums missing required array '$enumName'"
+                } else {
+                    val names = linkedSetOf<String>()
+                    for (entry in entries) {
+                        val name = entry["name"] as? String
+                        if (name.isNullOrBlank()) {
+                            errors += "chromeEnums.$enumName contains entry without 'name'"
+                        } else if (!names.add(name)) {
+                            errors += "chromeEnums.$enumName contains duplicate value '$name'"
+                        }
+                    }
+                    if (names.size < minCount) {
+                        errors += "chromeEnums.$enumName must contain at least $minCount values (found ${names.size})"
+                    }
+                }
+            }
+        }
+
+        val a11y = parsed["accessibilityGuardrails"] as? Map<String, Any?>
+        if (a11y == null) {
+            errors += "'accessibilityGuardrails' must be a JSON object"
+        } else {
+            val minTouch = (a11y["minTouchTargetDp"] as? Number)?.toDouble() ?: 0.0
+            val minChrome = (a11y["minChromeContrastRatio"] as? Number)?.toDouble() ?: 0.0
+            val minText = (a11y["minTextContrastRatio"] as? Number)?.toDouble() ?: 0.0
+            val semantics = (a11y["requiredSemantics"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+            if (minTouch < 48.0) errors += "accessibilityGuardrails.minTouchTargetDp must be >= 48 (found $minTouch)"
+            if (minChrome < 3.0) errors += "accessibilityGuardrails.minChromeContrastRatio must be >= 3.0 (found $minChrome)"
+            if (minText < 4.5) errors += "accessibilityGuardrails.minTextContrastRatio must be >= 4.5 (found $minText)"
+            if (semantics.isEmpty()) errors += "accessibilityGuardrails.requiredSemantics must be non-empty"
+        }
+
+        if (errors.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "skin-contracts.v1.json parity verification failed:\n" +
+                    errors.joinToString("\n") { " - $it" } +
+                    "\nSync docs/skin-contracts.v1.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
+            )
+        }
+    }
+}
+
 @org.gradle.api.tasks.CacheableTask
 abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val snapshotFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val skinContractsFile: org.gradle.api.file.RegularFileProperty
 
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
@@ -1628,7 +1931,8 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
 
     @org.gradle.api.tasks.TaskAction
     fun verify() {
-        val expected = DesignTokenCodegen.render(snapshotFile.get().asFile) { warning ->
+        val canonicalSnapshot = snapshotFile.get().asFile
+        val expected = DesignTokenCodegen.render(canonicalSnapshot) { warning ->
             logger.warn(warning)
         }
         val pairs =
@@ -1652,6 +1956,7 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
                     "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
             )
         }
+        SkinContractsVerifier.verify(skinContractsFile.get().asFile, canonicalSnapshot)
         val outFile = reportFile.get().asFile
         outFile.parentFile?.mkdirs()
         outFile.writeText("OK\n", Charsets.UTF_8)
@@ -2218,6 +2523,7 @@ constructor(
 }
 
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
+val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val generatedLayoutPacksKt =
     layout.projectDirectory.file(
         "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -2246,8 +2552,11 @@ val verifyDesignTokensParity =
     if (!isImportBuild) {
         tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
             group = "verification"
-            description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
+            description =
+                "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
+                "and validates skin-contracts.v1.json schema, SHA-256 contentHash, and sourceCommit provenance."
             snapshotFile.set(canonicalTokensSnapshot)
+            skinContractsFile.set(skinContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
             reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
