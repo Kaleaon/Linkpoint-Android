@@ -126,3 +126,279 @@ jobs:
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+  refresh-macrobenchmark-baseline:
+    name: Generate Candidate Macrobenchmark Baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Android GMD API 34 ATD system image
+        uses: ./.github/actions/setup-android-gmd
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (macrobenchmark-refresh)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-
+            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (macrobenchmark-refresh)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Set up ccache
+        run: |
+          set -euo pipefail
+          ./tools/ci/install_ccache.sh
+          mkdir -p "${HOME}/.cache/ccache"
+          {
+            echo "CCACHE_DIR=${HOME}/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache (macrobenchmark-refresh)
+        id: restore-ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+            ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+
+      - name: Run full-tier Gradle Managed Device macrobenchmarks
+        id: macrobenchmark-refresh-tests
+        timeout-minutes: 80
+        run: >-
+          ./gradlew
+          :macrobenchmark:assembleBenchmark
+          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
+          -Plinkpoint.benchmarkAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+          -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=full
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Generate candidate macrobenchmark baseline JSON
+        if: ${{ !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports
+          python3 tools/ci/report_benchmarks.py \
+            --title "Nightly Macrobenchmark Baseline Candidate (Pixel 6 API 34 ATD)" \
+            --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
+            --baseline tools/ci/macrobenchmark_baseline.json \
+            --write-baseline build/reports/macrobenchmark_baseline_candidate.json \
+            --no-fail-on-regression
+
+      - name: Upload candidate macrobenchmark baseline and raw reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macrobenchmark-baseline-candidate-${{ github.run_attempt }}
+          path: |
+            build/reports/macrobenchmark_baseline_candidate.json
+            macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*.json
+            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (macrobenchmark-refresh)
+        if: always() && !cancelled() && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (macrobenchmark-refresh)
+        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Save ccache (macrobenchmark-refresh)
+        if: success() && steps.macrobenchmark-refresh-tests.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+
+  refresh-baseline-profile:
+    name: Generate Candidate ART Baseline Profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Android GMD API 34 ATD system image
+        uses: ./.github/actions/setup-android-gmd
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (baseline-profile)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-baseline-profile-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-baseline-profile-
+            gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (baseline-profile)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-baseline-profile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Set up ccache
+        run: |
+          set -euo pipefail
+          ./tools/ci/install_ccache.sh
+          mkdir -p "${HOME}/.cache/ccache"
+          {
+            echo "CCACHE_DIR=${HOME}/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache (baseline-profile)
+        id: restore-ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+            ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+
+      - name: Run BaselineProfileGenerator on Gradle Managed Device
+        id: baseline-profile-generate
+        timeout-minutes: 45
+        run: >-
+          ./gradlew
+          :macrobenchmark:assembleBenchmark
+          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
+          -Plinkpoint.benchmarkAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+          -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.macrobenchmark.BaselineProfileGenerator
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Collect regenerated baseline-prof.txt candidate
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports
+          GENERATED_PROFILE=$(find macrobenchmark/build/outputs/managed_device_android_test_additional_output -type f -name '*-baseline-prof.txt' | sort | tail -n 1)
+          if [ -z "${GENERATED_PROFILE}" ] || [ ! -s "${GENERATED_PROFILE}" ]; then
+            echo "::error::BaselineProfileGenerator did not produce a non-empty *-baseline-prof.txt file."
+            exit 1
+          fi
+          cp "${GENERATED_PROFILE}" build/reports/baseline-prof.txt
+          echo "Collected ${GENERATED_PROFILE} ($(wc -l < build/reports/baseline-prof.txt) lines) -> build/reports/baseline-prof.txt"
+
+      - name: Upload regenerated baseline-prof.txt candidate
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline-profile-candidate-${{ github.run_attempt }}
+          path: |
+            build/reports/baseline-prof.txt
+            macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*-baseline-prof.txt
+            macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*-startup-prof.txt
+          if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (baseline-profile)
+        if: always() && !cancelled() && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-baseline-profile-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (baseline-profile)
+        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-baseline-profile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Save ccache (baseline-profile)
+        if: success() && steps.baseline-profile-generate.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}

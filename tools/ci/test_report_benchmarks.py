@@ -1137,13 +1137,77 @@ class ReportBenchmarksTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
         data = report_benchmarks.load_baseline(baseline_path)
         assert data is not None
+        defaults = data["defaults"]
+        self.assertLess(defaults["hardThresholdPct"], 100.0)
+        self.assertLess(defaults["p95HardThresholdPct"], 150.0)
         benchmarks = data["benchmarks"]
         self.assertIn("StartupBenchmark::startupCold.timeToInitialDisplayMs", benchmarks)
         self.assertIn("StartupBenchmark::startupColdUncompiled.timeToInitialDisplayMs", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportGlesLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P95", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentCrowdedAvatarsFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
+
+    def test_macrobenchmark_reports_frame_timing_gpu_backed_mode_and_preserves_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for gpu_val, expected_label in (
+                (1.0, "SurfaceFlinger FrameTimeline (GPU-backed)"),
+                (0.0, "CPU-only emulator fallback (Choreographer+RenderThread)"),
+            ):
+                with self.subTest(gpu_val=gpu_val):
+                    case_dir = os.path.join(tmp, f"gpu_{int(gpu_val)}")
+                    report_path = os.path.join(case_dir, "benchmarkData.json")
+                    summary_path = os.path.join(case_dir, "summary.md")
+                    out_baseline = os.path.join(case_dir, "candidate.json")
+                    _write_json(
+                        report_path,
+                        {
+                            "benchmarks": [
+                                {
+                                    "name": "viewportFilamentLocalFrameTiming",
+                                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                                    "repeatIterations": 5,
+                                    "metrics": {
+                                        "frameTimingGpuBacked": {
+                                            "minimum": gpu_val,
+                                            "maximum": gpu_val,
+                                            "median": gpu_val,
+                                            "runs": [gpu_val] * 5,
+                                        }
+                                    },
+                                    "sampledMetrics": {
+                                        "frameDurationCpuMs": {
+                                            "P50": 40.0,
+                                            "P95": 80.0,
+                                            "P99": 120.0,
+                                            "runs": [[35.0, 40.0, 80.0, 120.0]] * 5,
+                                        }
+                                    },
+                                }
+                            ]
+                        },
+                    )
+                    rc = report_benchmarks.main([
+                        "--title", "Macrobenchmark Timing Mode",
+                        "--results-dir", case_dir,
+                        "--baseline", os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json"),
+                        "--write-baseline", out_baseline,
+                        "--no-fail-on-regression",
+                        "--summary-file", summary_path,
+                    ])
+                    self.assertEqual(rc, 0)
+                    with open(summary_path, encoding="utf-8") as fh:
+                        summary = fh.read()
+                    self.assertIn(f"**Frame Timing Mode:** `{expected_label}`", summary)
+                    with open(out_baseline, encoding="utf-8") as fh:
+                        candidate = json.load(fh)
+                    self.assertEqual(candidate["environment"], "pixel6Api34Atd-swiftshader_indirect")
+                    self.assertIn("notes", candidate)
 
     def test_parses_opensim_workload_report_and_filters_by_suite(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")

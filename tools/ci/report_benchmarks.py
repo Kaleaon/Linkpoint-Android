@@ -338,8 +338,23 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
             else 1
         )
 
+        timing_mode: str | None = None
         metrics_map = entry.get("metrics")
         if isinstance(metrics_map, dict):
+            gpu_backed_raw = metrics_map.get("frameTimingGpuBacked")
+            if isinstance(gpu_backed_raw, dict):
+                gpu_runs = _flatten_numeric_runs(gpu_backed_raw.get("runs"))
+                gpu_val = (
+                    _finite_float(gpu_backed_raw["median"], f"{suite}::{test_name}.frameTimingGpuBacked.median")
+                    if "median" in gpu_backed_raw
+                    else (_percentile(gpu_runs, 50.0) if gpu_runs else None)
+                )
+                if gpu_val is not None:
+                    timing_mode = (
+                        "SurfaceFlinger FrameTimeline (GPU-backed)"
+                        if gpu_val >= 0.5
+                        else "CPU-only emulator fallback (Choreographer+RenderThread)"
+                    )
             for metric_name in MACROBENCHMARK_TIMING_METRICS:
                 raw_metric = metrics_map.get(metric_name)
                 if raw_metric is None:
@@ -410,7 +425,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
-                    records.append({
+                    rec_entry: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
                         "metric": full_metric,
@@ -422,7 +437,10 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
-                    })
+                    }
+                    if timing_mode is not None:
+                        rec_entry["timingMode"] = timing_mode
+                    records.append(rec_entry)
 
     if not records:
         raise ValueError("Macrobenchmark JSON contained no supported startup or frame-timing metrics")
@@ -861,6 +879,7 @@ def compare_against_baseline(
                 "hardThresholdPct": default_hard,
                 "p95SoftThresholdPct": default_p95_soft,
                 "p95HardThresholdPct": default_p95_hard,
+                **({"timingMode": rec["timingMode"]} if "timingMode" in rec else {}),
             })
             continue
 
@@ -995,6 +1014,7 @@ def compare_against_baseline(
             "hardThresholdPct": hard_pct,
             "p95SoftThresholdPct": p95_soft_pct,
             "p95HardThresholdPct": p95_hard_pct,
+            **({"timingMode": rec["timingMode"]} if "timingMode" in rec else {}),
         })
 
     return {
@@ -1100,12 +1120,17 @@ def build_baseline_document(
                     entry[override_key] = prev[override_key]
         benchmarks[key] = entry
 
-    return {
+    out: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
-        "defaults": defaults,
-        "commit": commit_meta,
-        "benchmarks": benchmarks,
     }
+    if isinstance(existing_baseline, dict):
+        for meta_key in ("environment", "notes"):
+            if isinstance(existing_baseline.get(meta_key), str) and existing_baseline[meta_key].strip():
+                out[meta_key] = existing_baseline[meta_key]
+    out["defaults"] = defaults
+    out["commit"] = commit_meta
+    out["benchmarks"] = benchmarks
+    return out
 
 
 def emit_annotations(
@@ -1173,6 +1198,9 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
+    timing_modes = sorted({str(row["timingMode"]) for row in rows if row.get("timingMode")})
+    if timing_modes:
+        lines.append(f"**Frame Timing Mode:** {', '.join(f'`{m}`' for m in timing_modes)}")
     if write_baseline_path:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
     lines.append("")

@@ -92,6 +92,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
 
         val cpuDurationsMs = ArrayList<Double>()
         val overrunsMs = ArrayList<Double>()
+        var usedSurfaceFlingerFrameTimeline = false
 
         if (captureInfo.apiLevel >= 31 && actualSlices.isNotEmpty() && expectedSlices.isNotEmpty()) {
             val actualById = HashMap<Long, TraceSlice>(actualSlices.size)
@@ -121,13 +122,23 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 val _ = cpuDurationsMs.add(cpuNs / NS_PER_MS)
                 val _ = overrunsMs.add(overrunNs / NS_PER_MS)
             }
+            usedSurfaceFlingerFrameTimeline = cpuDurationsMs.isNotEmpty()
         }
 
-        if (cpuDurationsMs.isEmpty()) {
+        if (usedSurfaceFlingerFrameTimeline) {
+            Log.i(
+                TAG,
+                "Measured ${cpuDurationsMs.size} frames for $pkg on API ${captureInfo.apiLevel} " +
+                    "(mode=SurfaceFlingerFrameTimeline, frameTimingGpuBacked=1.0, " +
+                    "ui=${uiSlices.size}, rt=${rtSlices.size}, actual=${actualSlices.size}, " +
+                    "expected=${expectedSlices.size}).",
+            )
+        } else {
             Log.w(
                 TAG,
                 "SurfaceFlinger FrameTimeline slices unavailable for $pkg on API ${captureInfo.apiLevel} " +
-                    "(ui=${uiSlices.size}, rt=${rtSlices.size}, actual=${actualSlices.size}, " +
+                    "(mode=CpuOnlyFallback, frameTimingGpuBacked=0.0, " +
+                    "ui=${uiSlices.size}, rt=${rtSlices.size}, actual=${actualSlices.size}, " +
                     "expected=${expectedSlices.size}); falling back to Choreographer+RenderThread pairing.",
             )
             val uiById = HashMap<Long, TraceSlice>(uiSlices.size)
@@ -157,11 +168,13 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
             Measurement("frameDurationCpuMs", cpuDurationsMs),
             Measurement("frameOverrunMs", overrunsMs),
             Measurement("frameCount", cpuDurationsMs.size.toDouble()),
+            Measurement(METRIC_GPU_BACKED, if (usedSurfaceFlingerFrameTimeline) 1.0 else 0.0),
         )
     }
 
     companion object {
         private const val TAG = "ResilientFrameTiming"
+        const val METRIC_GPU_BACKED = "frameTimingGpuBacked"
         private const val PREFIX_UI = "Choreographer#doFrame"
         private const val PREFIX_RT = "DrawFrame"
         private const val PREFIX_ACTUAL = "actual "
