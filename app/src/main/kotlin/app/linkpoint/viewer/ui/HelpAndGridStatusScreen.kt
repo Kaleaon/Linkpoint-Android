@@ -151,6 +151,8 @@ fun HelpAndGridStatusScreen(
 
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     val copiedMessage = stringResource(R.string.shell_help_system_info_copied)
+    val systemInfoClipLabel =
+        stringResource(R.string.shell_bug_report_system_info_clipboard_label)
 
     val helpUrl = LoginClient.sanitizeOptionalHttpUrl(liveState.info?.helpUrl.orEmpty())
         .ifBlank { LoginClient.sanitizeOptionalHttpUrl(activeGrid.helpUrl) }
@@ -404,7 +406,7 @@ fun HelpAndGridStatusScreen(
                             )
                             scope.launch {
                                 clipboard.setClipEntry(
-                                    ClipData.newPlainText("Linkpoint System Info", formatted).toClipEntry(),
+                                    ClipData.newPlainText(systemInfoClipLabel, formatted).toClipEntry(),
                                 )
                                 copiedNotice = copiedMessage
                             }

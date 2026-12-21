@@ -2747,6 +2747,7 @@
     <string name="world_sound_track_share_chooser">分享曲目</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
+    <string name="world_sound_uuid_clip_label">声音 UUID</string>
     <string name="world_sound_video_playback_error">视频播放错误：%1$s</string>
     <string name="world_sound_video_stream_unavailable_http">视频流不可用（HTTP %1$d）</string>
     <string name="world_sound_watch_in_app">监视内页</string>
