@@ -7,10 +7,17 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.LindenLedgerRecord
+import app.linkpoint.viewer.data.NotecardDraft
+import app.linkpoint.viewer.data.NotecardDraftKey
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
@@ -22,6 +29,9 @@ import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -40,14 +50,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class LiveDeviceTierPropagationTest {
 
     @Test
@@ -224,6 +234,142 @@ class LiveDeviceTierPropagationTest {
             val _ = host.outfitLookbookStore.clearAccount(accountScope)
             host.chatLogStore.clear(accountScope)
             MobileMaterialCompiler.updateMaxCacheBytes(previousFilamatCap)
+        }
+    }
+
+    @Test
+    fun `ViewerHost wires all four persistent stores with DeviceTierDefaults and AssetCacheManager accounts for and reclaims them`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_four_stores_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Four Stores Resident")
+        val testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val host = ViewerHost(app, prefs)
+        val outboxDir = File(app.filesDir, "offline_outbox_test_${UUID.randomUUID()}")
+        host.offlineOutboxStore = OfflineOutboxStore(
+            rootDir = outboxDir,
+            keyProvider = { testKey },
+            peerFlushScheduler = { _, _ -> },
+            maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
+            maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        )
+        val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+        try {
+            // Startup STANDARD defaults applied to all four stores.
+            assertEquals(DeviceTierDefaults.DEFAULT_SNAPSHOT_JOURNAL_MAX_BYTES, host.snapshotJournalStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_SNAPSHOT_JOURNAL_MAX_ENTRIES_PER_ACCOUNT,
+                host.snapshotJournalStore.maxEntriesPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.DEFAULT_LINDEN_LEDGER_MAX_RECORDS_PER_ACCOUNT, host.lindenLedgerStore.maxRecords)
+            assertEquals(DeviceTierDefaults.DEFAULT_LINDEN_LEDGER_MAX_BYTES, host.lindenLedgerStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
+                host.notecardDraftStore.maxDraftsPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.DEFAULT_NOTECARD_DRAFT_MAX_BYTES, host.notecardDraftStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
+                host.offlineOutboxStore.maxCachedPeersPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, host.offlineOutboxStore.maxTotalBytes)
+
+            // Seed bytes in all four stores.
+            val snap = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                accountScope = accountScope,
+                saved = SavedMediaStoreSnapshot("snap.jpg", android.net.Uri.parse("content://media/1")),
+                format = SnapshotFormat.JPEG,
+                is360Panorama = false,
+                metadata = SnapshotMetadata(
+                    regionName = "Ahern",
+                    includeLocation = true,
+                    capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+                ),
+                thumbnailWebpBytes = ByteArray(2_048) { 0x11 },
+            )
+            assertTrue(snap.hasThumbnail)
+            val _ = host.lindenLedgerStore.upsert(
+                accountScope,
+                LindenLedgerRecord(
+                    recordKey = "tx_1",
+                    direction = PaymentDirection.OUTGOING,
+                    status = PaymentStatus.CONFIRMED,
+                    targetId = UUID.randomUUID(),
+                    targetName = "Vendor",
+                    isResident = false,
+                    amount = 25,
+                    description = "d".repeat(512),
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            )
+            assertTrue(host.offlineOutboxStore.recordImPeer(accountScope, "im_1", UUID.randomUUID(), "Friend One"))
+            assertTrue(host.offlineOutboxStore.flushPendingPeers())
+            assertTrue(
+                host.notecardDraftStore.save(
+                    accountScope,
+                    draftKey,
+                    NotecardDraft(draftKey, "Cold Draft", "c".repeat(1_024), 1_700_000_000_000L),
+                ),
+            )
+
+            // AssetCacheManager accounts for bytes from all four stores.
+            val overview = host.caches.overview()
+            assertTrue(
+                "snapshot_journal must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL] ?: 0L) >= 2_048L,
+            )
+            assertTrue(
+                "linden_ledger must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER] ?: 0L) > 0L,
+            )
+            assertTrue(
+                "offline_outbox must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX] ?: 0L) > 0L,
+            )
+            assertTrue(
+                "notecard_drafts must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS] ?: 0L) > 0L,
+            )
+
+            // Runtime reclassification to CONSTRAINED propagates tighter limits to all four stores.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_SNAPSHOT_JOURNAL_MAX_BYTES, host.snapshotJournalStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_SNAPSHOT_JOURNAL_MAX_ENTRIES_PER_ACCOUNT,
+                host.snapshotJournalStore.maxEntriesPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.CONSTRAINED_LINDEN_LEDGER_MAX_RECORDS_PER_ACCOUNT, host.lindenLedgerStore.maxRecords)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_LINDEN_LEDGER_MAX_BYTES, host.lindenLedgerStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
+                host.notecardDraftStore.maxDraftsPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES, host.notecardDraftStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
+                host.offlineOutboxStore.maxCachedPeersPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES, host.offlineOutboxStore.maxTotalBytes)
+
+            // Low-disk auto-purge invokes all four reclaimers to reclaim thumbnails, ledger rows, peer caches, and drafts.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val purgeSummary = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertTrue("Expected low-disk purge to free bytes", purgeSummary.bytesFreed > 0L)
+            assertFalse("Snapshot thumbnail should be reclaimed", host.snapshotJournalStore.thumbnailFile(accountScope, snap.id).exists())
+            assertTrue("Linden ledger rows should be reclaimed", host.lindenLedgerStore.loadAll(accountScope).isEmpty())
+            assertTrue("Offline outbox peers.enc should be reclaimed", host.offlineOutboxStore.loadImPeers(accountScope).isEmpty())
+            assertFalse("Notecard draft should be reclaimed", host.notecardDraftStore.exists(accountScope, draftKey))
+        } finally {
+            val _ = host.snapshotJournalStore.clearAccount(accountScope)
+            host.lindenLedgerStore.clear(accountScope)
+            val _ = host.notecardDraftStore.clear(accountScope, draftKey)
+            val _ = outboxDir.deleteRecursively()
         }
     }
 

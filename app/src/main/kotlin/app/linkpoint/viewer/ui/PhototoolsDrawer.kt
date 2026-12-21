@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -138,6 +139,7 @@ import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import kotlinx.coroutines.CancellationException
@@ -178,6 +180,7 @@ internal enum class PhototoolsCapabilityMode {
     GLES3_FULL,
     GLES2_DIRECT,
     BATTERY_SAVER,
+    THERMAL_THROTTLING,
 }
 
 internal data class PhototoolsBackendCapability(
@@ -189,6 +192,7 @@ internal data class PhototoolsBackendCapability(
 internal fun resolvePhototoolsBackendCapability(
     status: RenderBackendStatus,
     batterySaverEnabled: Boolean,
+    thermalProtectionActive: Boolean = false,
 ): PhototoolsBackendCapability {
     val isFilament = status.activeBackend == RenderEngineBackend.FILAMENT
     val backendLabel = if (isFilament) "Filament" else status.detectedGlesLabel
@@ -196,6 +200,14 @@ internal fun resolvePhototoolsBackendCapability(
         batterySaverEnabled -> {
             PhototoolsBackendCapability(
                 mode = PhototoolsCapabilityMode.BATTERY_SAVER,
+                backendLabel = backendLabel,
+                gradingAndDofEnabled = false,
+            )
+        }
+
+        thermalProtectionActive -> {
+            PhototoolsBackendCapability(
+                mode = PhototoolsCapabilityMode.THERMAL_THROTTLING,
                 backendLabel = backendLabel,
                 gradingAndDofEnabled = false,
             )
@@ -313,25 +325,45 @@ fun PhototoolsDrawer(
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
-    val allowedSnapshotFormats = remember(deviceTier, batterySaverEnabled) {
-        SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled)
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaverEnabled,
+        telemetry = displayTelemetry,
+    )
+    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val allowedSnapshotFormats = remember(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        SnapshotCapture.allowedFormats(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
     }
-    val effectiveSnapshotFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
-        SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
+    val effectiveSnapshotFormat = remember(selectedFormat, deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        SnapshotCapture.clampFormatForDevice(
+            format = selectedFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
     }
     val backendLabels = rememberRenderBackendLabels()
     val controlCap =
-        remember(renderBackendStatus, deviceTier, batterySaverEnabled, backendLabels) {
+        remember(renderBackendStatus, deviceTier, effectiveBatterySaver, thermalProtectionActive, backendLabels) {
             resolveGraphicsControlCapabilities(
                 status = renderBackendStatus,
                 deviceTier = deviceTier,
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 labels = backendLabels,
+                thermalProtectionActive = thermalProtectionActive,
             )
         }
     val backendCapability =
-        remember(renderBackendStatus, batterySaverEnabled) {
-            resolvePhototoolsBackendCapability(renderBackendStatus, batterySaverEnabled)
+        remember(renderBackendStatus, effectiveBatterySaver, thermalProtectionActive) {
+            resolvePhototoolsBackendCapability(
+                status = renderBackendStatus,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalProtectionActive = thermalProtectionActive,
+            )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -696,6 +728,13 @@ private fun PhototoolsCaptureTabContent(
                     backendCapability.backendLabel,
                 )
             }
+
+            PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
+                stringResource(
+                    R.string.phototools_backend_thermal_limit,
+                    backendCapability.backendLabel,
+                )
+            }
         }
     // Snapshot & video capture settings
     Row(
@@ -871,15 +910,7 @@ private fun PhototoolsEnvironmentTabContent(
         modifier = Modifier.selectableGroup(),
         horizontalSpacing = 6.dp,
     ) {
-        for (
-        (preset, presetLabelRes) in listOf(
-            "Region" to R.string.world_quick_prefs_sky_preset_region,
-            "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-            "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-            "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-            "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-        )
-        ) {
+        for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
             ThemedChip(
                 selected = skyState.activeAssetId == null && skyState.activePreset == preset,
                 enabled = !envLockedByRlva,
@@ -912,7 +943,7 @@ private fun PhototoolsEnvironmentTabContent(
                         }
                     }
                 },
-                label = { Text(stringResource(presetLabelRes)) },
+                label = { Text(stringResource(skyPresetLabelRes(preset))) },
                 modifier = Modifier.testTag("phototools_eep_${preset.lowercase().replace(' ', '_')}"),
             )
         }
@@ -986,6 +1017,9 @@ private fun PhototoolsEnvironmentTabContent(
                             PhototoolsPostFxNoticeKey.BATTERY_SAVER ->
                                 R.string.settings_graphics_phototools_postfx_battery_saver_notice
 
+                            PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
+                                R.string.settings_graphics_phototools_postfx_thermal_notice
+
                             PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
                                 R.string.settings_graphics_phototools_postfx_constrained_notice
                         },
@@ -1013,6 +1047,9 @@ private fun PhototoolsEnvironmentTabContent(
             OptionalPostFxSummaryKey.BATTERY_SAVER ->
                 stringResource(R.string.settings_graphics_god_rays_summary_battery_saver)
 
+            OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_god_rays_summary_thermal)
+
             OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
                 stringResource(R.string.settings_graphics_god_rays_summary_constrained)
 
@@ -1039,6 +1076,9 @@ private fun PhototoolsEnvironmentTabContent(
         summary = when (controlCap.skyAuroraSummaryKey) {
             OptionalPostFxSummaryKey.BATTERY_SAVER ->
                 stringResource(R.string.settings_graphics_sky_aurora_summary_battery_saver)
+
+            OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_sky_aurora_summary_thermal)
 
             OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
                 stringResource(R.string.settings_graphics_sky_aurora_summary_constrained)
@@ -1074,6 +1114,9 @@ private fun PhototoolsEnvironmentTabContent(
         summary = when (controlCap.bloomStrengthSummaryKey(glowOn)) {
             BloomStrengthSummaryKey.BATTERY_SAVER ->
                 stringResource(R.string.settings_graphics_bloom_strength_summary_battery_saver)
+
+            BloomStrengthSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_bloom_strength_summary_thermal)
 
             BloomStrengthSummaryKey.CONSTRAINED_TIER ->
                 stringResource(R.string.settings_graphics_bloom_strength_summary_constrained)
@@ -1253,6 +1296,10 @@ private fun PhototoolsLookTabContent(
             when (backendCapability.mode) {
                 PhototoolsCapabilityMode.BATTERY_SAVER -> {
                     stringResource(R.string.phototools_offscreen_disabled_battery_saver)
+                }
+
+                PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
+                    stringResource(R.string.phototools_offscreen_disabled_thermal)
                 }
 
                 else -> {
@@ -1650,6 +1697,7 @@ private fun PhototoolsLookTabContent(
                 when (noteKey) {
                     PhototoolsQualityNoteKey.GLES -> R.string.world_phototools_quality_gles_note
                     PhototoolsQualityNoteKey.BATTERY_SAVER -> R.string.world_phototools_quality_battery_saver_note
+                    PhototoolsQualityNoteKey.THERMAL_THROTTLING -> R.string.world_phototools_quality_thermal_note
                     PhototoolsQualityNoteKey.CONSTRAINED_TIER -> R.string.settings_graphics_phototools_quality_constrained_note
                 },
             ),
@@ -1711,6 +1759,8 @@ private fun PhototoolsLookTabContent(
                     SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
 
                     SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
+
+                    SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
 
                     SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
 

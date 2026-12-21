@@ -37,6 +37,8 @@ class NotificationTonePreviewControllerTest {
         var tonePreviewAbandonCount = 0
         var mediaRequestCount = 0
         var mediaAbandonCount = 0
+        var isNoisyReceiverRegistered = false
+        private var onNoisyCallback: (() -> Unit)? = null
         var nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
         private val activeVoiceTokens = LinkedHashSet<Long>()
@@ -106,8 +108,22 @@ class NotificationTonePreviewControllerTest {
             }
         }
 
+        override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+            isNoisyReceiverRegistered = true
+            onNoisyCallback = onNoisy
+        }
+
+        override fun unregisterAudioBecomingNoisyReceiver() {
+            isNoisyReceiverRegistered = false
+            onNoisyCallback = null
+        }
+
         fun dispatchTonePreviewFocusLoss(change: Int) {
             activeTonePreviewListeners.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchAudioBecomingNoisy() {
+            onNoisyCallback?.invoke()
         }
     }
 
@@ -547,5 +563,37 @@ class NotificationTonePreviewControllerTest {
         assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
         assertEquals(2, focusBridge.mediaRequestCount)
         assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun audioBecomingNoisyStopsNotificationTonePreviewImmediatelyAndReleasesFocus() = runTest {
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge()
+        val controller = NotificationTonePreviewController(
+            scope = this,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = playerBridge,
+        )
+
+        assertTrue(controller.preview("content://tone/noisy"))
+        assertTrue(controller.isPreviewing.value)
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertTrue(focusBridge.isNoisyReceiverRegistered)
+
+        focusBridge.dispatchAudioBecomingNoisy()
+
+        assertFalse(controller.isPreviewing.value)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(focusBridge.isNoisyReceiverRegistered)
+        assertEquals(1, playerBridge.stopCalls)
+        assertEquals(1, focusBridge.tonePreviewAbandonCount)
+
+        // Parcel media was idle and must not be marked permanently lost.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
     }
 }

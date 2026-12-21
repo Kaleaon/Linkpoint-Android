@@ -342,10 +342,22 @@ object ChatAutoReplaceEngine {
 
     private fun stripLeadingWrappers(text: String, start: Int, end: Int): Int {
         var idx = start
+        if (idx < end && text[idx] == ':' && isLeadingMuPosePrefix(text, idx, end)) {
+            idx++
+        }
         while (idx < end && text[idx] in LEADING_WRAPPER_PUNCTUATION) {
             idx++
         }
         return idx
+    }
+
+    private fun isLeadingMuPosePrefix(text: String, colonIdx: Int, tokenEnd: Int): Boolean {
+        if (colonIdx + 1 >= tokenEnd || !text[colonIdx + 1].isLetter()) return false
+        var firstNonSpace = 0
+        while (firstNonSpace < text.length && text[firstNonSpace].isWhitespace()) {
+            firstNonSpace++
+        }
+        return colonIdx == firstNonSpace
     }
 
     private fun findWhitespaceTokenStart(text: String, endExclusive: Int): Int {

@@ -684,22 +684,25 @@ android {
     }
 
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
-    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons (verified
-    // 5.31 GiB testDebugUnitTest peak RSS / 5.42 GiB overall peak RSS vs 7.20 GiB
-    // budget, 0 MiB swap). On <= 10 GiB containers, two parallel -Xmx2g
-    // Robolectric workers exceeded 5.4 GiB RSS alone (6.81 GiB container cgroup
-    // peak with swap thrashing). Default to 1 worker fork on memory-constrained
-    // hosts (evaluated at execution time so host CPU/RAM values are not baked
-    // into the configuration cache), cap larger hosts at defaultCap (2), and
-    // allow explicit override via -Plinkpoint.appTestMaxParallelForks=<N> or
-    // -Plinkpoint.maxTestForks=<N>. Metaspace cap raised 512m -> 1024m and
-    // forkEvery=100 added 2026-12-20: at 4,889 tests / 797 app test files both
-    // CI executors died with OutOfMemoryError: Metaspace (34 tests) because
-    // Robolectric sandbox classloaders are cached for the life of the fork and
-    // forkEvery was unset (never recycle). The cap is a ceiling, not an
-    // allocation; forkEvery bounds retained class metadata regardless of suite
-    // growth. Heap stays 1536m (no heap OOM observed). RSS figures above predate
-    // the cap raise and should be re-measured with verify_gradle_memory_budget.
+    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
+    // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
+    // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
+    // worker fork on memory-constrained hosts (evaluated at execution time so
+    // host CPU/RAM values are not baked into the configuration cache), cap
+    // larger hosts at defaultCap (2), and allow explicit override via
+    // -Plinkpoint.appTestMaxParallelForks=<N> or -Plinkpoint.maxTestForks=<N>.
+    // Metaspace cap raised 512m -> 1024m and forkEvery=100 added 2026-12-20
+    // after both CI executors died with OutOfMemoryError: Metaspace at 4,889
+    // tests / 797 app test files (Robolectric sandbox classloaders are cached
+    // for the life of each fork). After standardizing Robolectric @Config
+    // defaults in app/src/test/resources/robolectric.properties (<= 20 distinct
+    // @Config combinations, enforced by RobolectricConfigGuardrailTest),
+    // forkEvery was raised 100 -> 300 on 2026-12-21 (3 worker forks for 843 app
+    // test files / 7,119 tests; verified via verify_gradle_memory_budget.py +
+    // jstat: 3.78 GiB testDebugUnitTest peak RSS / 0 MiB swap, 492.6 MiB peak
+    // worker Metaspace used / 504.3 MiB committed vs 1024m cap, 5.83 GiB
+    // overall peak RSS across compile+test+lint vs 7.20 GiB budget). Heap stays
+    // 1536m (no heap OOM observed).
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.appTestMaxParallelForks")
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
@@ -718,7 +721,7 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
-            test.forkEvery = 100
+            test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             val defaultCap = appTestDefaultMaxForksCap
             if (configuredAppTestMaxParallelForks != null) {
@@ -784,6 +787,10 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // Exclude unit/instrumentation test sources from Android Lint (test code is
+        // validated by Kotlin compilation, unit tests, and Spotless), aligning
+        // :app:lintDebug scope with :app:lintRelease and reducing lint time and memory.
+        ignoreTestSources = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
         informational += "ChromeOsAbiSupport"

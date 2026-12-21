@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for tools/ci/report_junit.py."""
+import contextlib
 import io
 import os
 import sys
@@ -395,6 +396,61 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("| — | 8.00% | — | `WARN` |", summary)
             self.assertIn("#### Budget Threshold Notices", summary)
             self.assertIn("Circuit.packetLossRatio was 8.00% (budget <=5.00%)", summary)
+
+    def test_latency_baseline_comparison_renders_table_annotations_and_fail_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+            with open(os.path.join(results_dir, "TEST-social.xml"), "w", encoding="utf-8") as f:
+                f.write('<testsuite tests="1" failures="0"><testcase classname="OpenSimLiveSocialTest" name="instantMessagesTravelBothWays"/></testsuite>')
+
+            with open(os.path.join(latency_dir, "social.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSocialTest",\n'
+                    '  "testName": "instantMessagesTravelBothWays",\n'
+                    '  "status": "PASS",\n'
+                    '  "totalElapsedMs": 1800,\n'
+                    '  "operations": [\n'
+                    '    {"name": "im_send_a_to_b", "elapsedMs": 120},\n'
+                    '    {"name": "im_reply_b_to_a", "elapsedMs": 1200}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 200.0},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 300.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            summary_path = os.path.join(tmp, "summary.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("::error title=Live Latency Regression%3A OpenSimLiveSocialTest.instantMessagesTravelBothWays%3A%3Aim_reply_b_to_a::", out.getvalue())
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("#### Live Latency Baseline Comparison", summary)
+            self.assertIn("`OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b` | 120 | 100 | +20ms (+20.0%) | `PASS`", summary)
+            self.assertIn("`OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a` | 1200 | 300 | +900ms (+300.0%) | `FAIL`", summary)
 
 
 if __name__ == "__main__":

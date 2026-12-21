@@ -218,6 +218,8 @@ internal object GlesSceneDiagnostics {
         materialFetcher = materialFetcher,
         sharedPool = sharedPool,
         thermalGovernor = thermalGovernor,
+        gpuTextureEvictions = textures.gpuTextureEvictions,
+        gpuTextureEvictedBytes = textures.gpuTextureEvictedBytes,
     )
 
     fun projectVirtualWorldNodes(

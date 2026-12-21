@@ -467,6 +467,182 @@ class AnimationPriorityPipelineTest {
     }
 
     @Test
+    fun groundConstraintOnSlopedPlaneIsInvariantUnder90And180DegreeAvatarYaw() {
+        val avatarWorldPos = Vec3(128f, 128f, 25f)
+        val groundOrigin = Vec3(avatarWorldPos.x, avatarWorldPos.y, avatarWorldPos.z - 0.6f)
+        // 30-degree slope rising along world +X (unit normal = (-sin 30°, 0, cos 30°)).
+        val baseNormal = Vec3(-0.5f, 0f, kotlin.math.sqrt(0.75f))
+
+        fun planeFor(worldNormal: Vec3): Vec4 {
+            val d = -worldNormal.dot(groundOrigin)
+            return Vec4(worldNormal.x, worldNormal.y, worldNormal.z, d)
+        }
+
+        // Stride/lift left leg forward (+X) so L_FOOT has significant local X/Y offset from origin.
+        val raisedLegRot = mapOf(
+            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f),
+            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.6f),
+        )
+
+        val rot0 = Quat.IDENTITY
+        val rot90 = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val rot180 = Quat.aroundZ(Math.PI.toFloat())
+        val plane0 = planeFor(baseNormal)
+        val plane90 = planeFor(rot90.rotate(baseNormal))
+        val plane180 = planeFor(rot180.rotate(baseNormal))
+
+        for (constraintType in intArrayOf(AnimConstraints.CONSTRAINT_TYPE_POINT, AnimConstraints.CONSTRAINT_TYPE_PLANE)) {
+            val groundConstraint = KeyframeAnim.AnimConstraint(
+                chainLength = 2,
+                constraintType = constraintType,
+                sourceVolume = "L_FOOT",
+                sourceOffset = Vec3.ZERO,
+                targetVolume = AnimConstraints.GROUND_TARGET_VOLUME,
+                targetOffset = Vec3.ZERO,
+                targetDir = Vec3.ZERO,
+                easeInStart = 0f,
+                easeInStop = 0f,
+                easeOutStart = 9f,
+                easeOutStop = 10f,
+            )
+            val blended = BlendedPose(
+                rotations = raisedLegRot,
+                constraints = listOf(AnimConstraints.ConstraintApplication(groundConstraint, 5f)),
+            )
+
+            val pose0 = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = blended,
+                collisionPlane = plane0,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot0,
+            )
+            val pose90 = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = blended,
+                collisionPlane = plane90,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot90,
+            )
+            val pose180 = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = blended,
+                collisionPlane = plane180,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot180,
+            )
+            val unrotated180 = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = blended,
+                collisionPlane = plane180,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = null,
+            )
+
+            val foot0 = pose0.jointPosition("L_FOOT")
+            val foot90 = pose90.jointPosition("L_FOOT")
+            val foot180 = pose180.jointPosition("L_FOOT")
+            val footUnrotated180 = unrotated180.jointPosition("L_FOOT")
+
+            assertEquals("type=$constraintType 90° yaw L_FOOT.x must match 0°", foot0.x, foot90.x, 1e-4f)
+            assertEquals("type=$constraintType 90° yaw L_FOOT.y must match 0°", foot0.y, foot90.y, 1e-4f)
+            assertEquals("type=$constraintType 90° yaw L_FOOT.z must match 0°", foot0.z, foot90.z, 1e-4f)
+
+            assertEquals("type=$constraintType 180° yaw L_FOOT.x must match 0°", foot0.x, foot180.x, 1e-4f)
+            assertEquals("type=$constraintType 180° yaw L_FOOT.y must match 0°", foot0.y, foot180.y, 1e-4f)
+            assertEquals("type=$constraintType 180° yaw L_FOOT.z must match 0°", foot0.z, foot180.z, 1e-4f)
+
+            val unrotatedError = (footUnrotated180 - foot0).length()
+            assertTrue(
+                "type=$constraintType omitting avatarWorldRot on 180° rotated slope should diverge (err=$unrotatedError)",
+                unrotatedError > 0.05f,
+            )
+        }
+
+        // Also verify AnimConstraints.apply directly rotates the ground normal into avatar space.
+        val chainConstraint = KeyframeAnim.AnimConstraint(
+            chainLength = 0,
+            constraintType = AnimConstraints.CONSTRAINT_TYPE_POINT,
+            sourceVolume = "L_FOOT",
+            sourceOffset = Vec3.ZERO,
+            targetVolume = AnimConstraints.GROUND_TARGET_VOLUME,
+            targetOffset = Vec3.ZERO,
+            targetDir = Vec3.ZERO,
+            easeInStart = 0f,
+            easeInStop = 0f,
+            easeOutStart = 9f,
+            easeOutStop = 10f,
+        )
+        val ws = AvatarPoseWorkspace()
+        val _ = AvatarRig.computePoseInto(
+            workspace = ws,
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            blendedPose = BlendedPose(rotations = raisedLegRot),
+            collisionPlane = plane0,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = rot0,
+        )
+        val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+            Vec3(ws.localOffsets[i * 3], ws.localOffsets[i * 3 + 1], ws.localOffsets[i * 3 + 2])
+        }
+        val worldPositions = Array(AvatarRig.JOINTS.size) { i ->
+            Vec3(ws.worldPos[i * 3], ws.worldPos[i * 3 + 1], ws.worldPos[i * 3 + 2])
+        }
+        val worldRotations = Array(AvatarRig.JOINTS.size) { i ->
+            Quat(ws.worldRot[i * 4], ws.worldRot[i * 4 + 1], ws.worldRot[i * 4 + 2], ws.worldRot[i * 4 + 3])
+        }
+        val appList = listOf(AnimConstraints.ConstraintApplication(chainConstraint, 5f))
+        val solved0 = AnimConstraints.apply(
+            joints = AvatarRig.JOINTS,
+            localOffsets = localOffsets,
+            localRotations = raisedLegRot,
+            worldPositions = worldPositions,
+            worldRotations = worldRotations,
+            applications = appList,
+            collisionPlane = plane0,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = rot0,
+        ) { _, _ -> worldPositions to worldRotations }
+        val solved90 = AnimConstraints.apply(
+            joints = AvatarRig.JOINTS,
+            localOffsets = localOffsets,
+            localRotations = raisedLegRot,
+            worldPositions = worldPositions,
+            worldRotations = worldRotations,
+            applications = appList,
+            collisionPlane = plane90,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = rot90,
+        ) { _, _ -> worldPositions to worldRotations }
+        val solved180 = AnimConstraints.apply(
+            joints = AvatarRig.JOINTS,
+            localOffsets = localOffsets,
+            localRotations = raisedLegRot,
+            worldPositions = worldPositions,
+            worldRotations = worldRotations,
+            applications = appList,
+            collisionPlane = plane180,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = rot180,
+        ) { _, _ -> worldPositions to worldRotations }
+
+        val delta0 = solved0.positions.getValue("L_FOOT")
+        val delta90 = solved90.positions.getValue("L_FOOT")
+        val delta180 = solved180.positions.getValue("L_FOOT")
+        assertEquals(delta0.x, delta90.x, 1e-4f)
+        assertEquals(delta0.y, delta90.y, 1e-4f)
+        assertEquals(delta0.z, delta90.z, 1e-4f)
+        assertEquals(delta0.x, delta180.x, 1e-4f)
+        assertEquals(delta0.y, delta180.y, 1e-4f)
+        assertEquals(delta0.z, delta180.z, 1e-4f)
+    }
+
+    @Test
     fun completedNonLoopingTrackDoesNotRestartOnRepeatedSyncActiveSequencedAndReplaysOnHigherSequenceId() {
         val gestureId = UUID.randomUUID()
         val rot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
@@ -661,10 +837,23 @@ class AnimationPriorityPipelineTest {
             assertEquals("$label: hasTracks", legacyPlayer.hasTracks(), flatPlayer.hasTracks())
             assertEquals("$label: trackIds", legacyPlayer.trackIds(), flatPlayer.trackIds())
 
-            val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, nowSec)
+            AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, nowSec)
+            val procedural = HashMap<String, Quat>(AvatarRig.JOINTS.size).apply {
+                for (i in AvatarRig.JOINTS.indices) {
+                    val i4 = i * 4
+                    put(
+                        AvatarRig.JOINTS[i].name,
+                        Quat(
+                            workspace.localRot[i4],
+                            workspace.localRot[i4 + 1],
+                            workspace.localRot[i4 + 2],
+                            workspace.localRot[i4 + 3],
+                        ),
+                    )
+                }
+            }
             val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
 
-            AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, nowSec)
             val applied = flatPlayer.evaluateInto(nowSec, workspace, resolve)
 
             assertEquals("$label: hasActiveKeyframeTracks", blended.hasActiveKeyframeTracks, applied)

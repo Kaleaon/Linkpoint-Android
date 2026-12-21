@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -49,6 +51,8 @@ fun ProjectedWorldLabelOverlay(
     allowAvatarNames: Boolean,
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
+    allowChatBubbles: Boolean = true,
+    chatBubbleOpacity: Float = WorldLabelProjector.DEFAULT_CHAT_BUBBLE_OPACITY,
 ) {
     if (!visible) return
 
@@ -83,17 +87,36 @@ fun ProjectedWorldLabelOverlay(
             textAlign = TextAlign.Center,
         )
     }
+    val chatBubbleTextStyle = remember(typography) {
+        typography.bodySmall.copy(
+            fontWeight = FontWeight.Normal,
+            textAlign = TextAlign.Start,
+        )
+    }
 
+    val clampedBubbleOpacity = chatBubbleOpacity.coerceIn(
+        WorldLabelProjector.MIN_CHAT_BUBBLE_OPACITY,
+        WorldLabelProjector.MAX_CHAT_BUBBLE_OPACITY,
+    )
     val nameplateFill = remember(cs) { cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA) }
     val hoverFill = remember(cs) { cs.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA) }
+    val chatBubbleBaseFill = remember(cs, clampedBubbleOpacity) {
+        cs.surfaceContainer.copy(alpha = clampedBubbleOpacity)
+    }
     val pillBorderColor = remember(lp) { lp.trackOutline.copy(alpha = 0.90f) }
+    val chatBubbleBorderBaseColor = remember(lp) { lp.trackOutline.copy(alpha = 0.55f) }
     val nameplateTextColor = remember(cs.onSurface, nameplateFill) {
         resolveNameplateTextColor(cs.onSurface, nameplateFill)
     }
     val nameplateDistanceColor = remember(cs.onSurfaceVariant, nameplateFill) {
         resolveNameplateTextColor(cs.onSurfaceVariant, nameplateFill)
     }
+    val chatBubbleTextColor = remember(cs.onSurface, chatBubbleBaseFill) {
+        resolveNameplateTextColor(cs.onSurface, chatBubbleBaseFill)
+    }
     val hoverColorCache = remember(hoverFill) { HoverTextColorCache(hoverFill) }
+    val pointerPath = remember { Path() }
+    val pointerBorderPath = remember { Path() }
 
     Canvas(
         modifier = modifier
@@ -113,13 +136,127 @@ fun ProjectedWorldLabelOverlay(
         val maxPillWidthPx = minOf(260.dp.toPx(), safeWidth).coerceAtLeast(48f)
         val maxTextWidthPx = (maxPillWidthPx - padH * 2f).roundToInt().coerceAtLeast(16)
         val maxHoverCornerPx = 16.dp.toPx()
+        val bubbleCornerPx = 12.dp.toPx()
+        val bubblePadH = 12.dp.toPx()
+        val bubblePadV = 8.dp.toPx()
+        val pointerWidthPx = 10.dp.toPx()
+        val pointerHeightPx = 6.dp.toPx()
+        val bubbleNameplateGapPx = 8.dp.toPx()
+        val maxBubbleWidthPx = minOf(220.dp.toPx(), safeWidth).coerceAtLeast(48f)
+        val maxBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f).roundToInt().coerceAtLeast(16)
+
+        // Track rendered nameplate top Y per avatar localId so overhead chat bubbles always clear
+        // the avatar's nameplate pill cleanly at every distance and font scale.
+        var nameplateTopByLocalId: HashMap<Long, Float>? = null
+        if (allowAvatarNames && allowChatBubbles && labels.any { it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE }) {
+            for (j in labels.indices) {
+                val candidate = labels[j]
+                if (candidate.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
+                val titleLayout = textMeasurer.measure(
+                    text = AnnotatedString(candidate.text),
+                    style = nameplateTitleStyle,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = maxTextWidthPx),
+                )
+                val distText = candidate.secondaryText
+                val subHeight = if (!distText.isNullOrEmpty()) {
+                    lineGap + textMeasurer.measure(
+                        text = AnnotatedString(distText),
+                        style = nameplateSubStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = maxTextWidthPx),
+                    ).size.height.toFloat()
+                } else {
+                    0f
+                }
+                val pillH = titleLayout.size.height.toFloat() + subHeight + padV * 2f
+                val top = (candidate.screenY - pillH)
+                    .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+                val map = nameplateTopByLocalId ?: HashMap<Long, Float>().also { nameplateTopByLocalId = it }
+                map[candidate.localId] = top
+            }
+        }
 
         // Draw far-to-near so closer labels remain cleanly readable on top of farther ones.
         for (i in labels.lastIndex downTo 0) {
             val label = labels[i]
             if (label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE && !allowAvatarNames) continue
+            if (label.kind == ProjectedWorldLabelKind.CHAT_BUBBLE && !allowChatBubbles) continue
 
-            if (label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE) {
+            if (label.kind == ProjectedWorldLabelKind.CHAT_BUBBLE) {
+                val fadeAlpha = label.alpha.coerceIn(0f, 1f)
+                if (fadeAlpha <= 0.01f) continue
+                val bubbleLayout = textMeasurer.measure(
+                    text = AnnotatedString(label.text),
+                    style = chatBubbleTextStyle,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 4,
+                    constraints = Constraints(maxWidth = maxBubbleTextWidthPx),
+                )
+                val bubbleW = (bubbleLayout.size.width.toFloat() + bubblePadH * 2f)
+                    .coerceAtLeast(pointerWidthPx + bubbleCornerPx * 2f)
+                val bubbleH = bubbleLayout.size.height.toFloat() + bubblePadV * 2f
+                val left = (label.screenX - bubbleW * 0.5f)
+                    .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - bubbleW).coerceAtLeast(minLeftBound))
+                val desiredBottom = nameplateTopByLocalId?.get(label.localId)?.let { nameplateTop ->
+                    minOf(label.screenY, nameplateTop - bubbleNameplateGapPx)
+                } ?: label.screenY
+                val maxBubbleTop = (size.height - safeBottomPx - edgeInset - bubbleH - pointerHeightPx)
+                    .coerceAtLeast(minTopBound)
+                val top = (desiredBottom - pointerHeightPx - bubbleH).coerceIn(minTopBound, maxBubbleTop)
+                val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
+                val fillColor = chatBubbleBaseFill.copy(alpha = chatBubbleBaseFill.alpha * fadeAlpha)
+                val borderColor = chatBubbleBorderBaseColor.copy(alpha = chatBubbleBorderBaseColor.alpha * fadeAlpha)
+                val textColor = chatBubbleTextColor.copy(alpha = chatBubbleTextColor.alpha * fadeAlpha)
+
+                drawRoundRect(
+                    color = fillColor,
+                    topLeft = Offset(left, top),
+                    size = Size(bubbleW, bubbleH),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = borderColor,
+                    topLeft = Offset(left, top),
+                    size = Size(bubbleW, bubbleH),
+                    cornerRadius = corner,
+                    style = Stroke(width = borderWidth),
+                )
+
+                val minPointerCenter = left + bubbleCornerPx + pointerWidthPx * 0.5f
+                val maxPointerCenter = (left + bubbleW - bubbleCornerPx - pointerWidthPx * 0.5f)
+                    .coerceAtLeast(minPointerCenter)
+                val pointerCenterX = label.screenX.coerceIn(minPointerCenter, maxPointerCenter)
+                val pointerBaseY = top + bubbleH - borderWidth * 0.5f
+                val pointerTipY = top + bubbleH + pointerHeightPx
+                pointerPath.reset()
+                pointerPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
+                pointerPath.lineTo(pointerCenterX, pointerTipY)
+                pointerPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
+                pointerPath.close()
+                drawPath(path = pointerPath, color = fillColor)
+
+                pointerBorderPath.reset()
+                pointerBorderPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
+                pointerBorderPath.lineTo(pointerCenterX, pointerTipY)
+                pointerBorderPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
+                drawPath(
+                    path = pointerBorderPath,
+                    color = borderColor,
+                    style = Stroke(width = borderWidth),
+                )
+
+                drawText(
+                    textLayoutResult = bubbleLayout,
+                    color = textColor,
+                    topLeft = Offset(
+                        x = left + bubblePadH,
+                        y = top + bubblePadV,
+                    ),
+                )
+            } else if (label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE) {
                 val titleLayout = textMeasurer.measure(
                     text = AnnotatedString(label.text),
                     style = nameplateTitleStyle,

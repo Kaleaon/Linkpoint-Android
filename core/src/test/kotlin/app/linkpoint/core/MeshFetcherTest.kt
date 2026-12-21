@@ -532,11 +532,18 @@ class MeshFetcherTest {
             val f1 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
 
             val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
-            val _ = f1.peek(id, "high_lod")
+            repeat(5) {
+                val _ = f1.peek(id, "high_lod")
+                val _ = f1.peekNonBlocking(id, "high_lod")
+            }
+            val snapAfterPeeks = f1.telemetrySnapshot()
+            assertEquals("Per-frame peek()/peekNonBlocking() must not increment RAM hits", 0L, snapAfterPeeks.ramHits)
+
+            val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
             val _ = f1.request(errorId, preferredLod = "high_lod")!!.await()
 
             val snap1 = f1.telemetrySnapshot()
-            assertTrue("Expected at least 1 RAM hit from peek(), got ${snap1.ramHits}", snap1.ramHits >= 1L)
+            assertEquals("Expected exactly 1 RAM hit from cached request()", 1L, snap1.ramHits)
             assertTrue("Expected at least 2 cache misses, got ${snap1.misses}", snap1.misses >= 2L)
             assertTrue("Expected at least 1 HTTP error for 500 response, got ${snap1.httpErrors}", snap1.httpErrors >= 1L)
             assertEquals("Active HTTP requests must settle to 0", 0, snap1.activeHttpRequests)
@@ -558,6 +565,114 @@ class MeshFetcherTest {
         } finally {
             scope.cancel()
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun loadedMeshesRecordsDecodeDurationTelemetry() = runBlocking {
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val asset = twoLodAsset()
+        val http = FakeHttp { _, _ -> HttpResponse(200, asset) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // maxDecodedEntries = 1 evicts id1 from decoded when id2 is decoded, while downloads keeps raw bytes.
+            val f = MeshFetcher(
+                http = http,
+                scope = scope,
+                capability = { "http://sim.test/GetMesh2" },
+                maxDecodedEntries = 1,
+            )
+            val _ = f.request(id1)!!.await().getOrThrow()
+            val _ = f.request(id2)!!.await().getOrThrow()
+            val decodeCountBefore = f.telemetrySnapshot().decodeCount
+            val loaded = f.loadedMeshes()
+            assertTrue("Expected loadedMeshes() to include id1", loaded.containsKey(id1))
+            assertTrue("Expected loadedMeshes() to include id2", loaded.containsKey(id2))
+            val snap = f.telemetrySnapshot()
+            assertTrue(
+                "Expected loadedMeshes() fallback decode to increment decodeCount (before=$decodeCountBefore, after=${snap.decodeCount})",
+                snap.decodeCount > decodeCountBefore,
+            )
+            assertTrue("Expected decodeMaxMs >= decodeAvgMs", snap.decodeMaxMs >= snap.decodeAvgMs)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun nullPreferredLodNormalizesToHighLodWithoutDuplicateLruEntries() = runBlocking {
+        val decodeCount = intArrayOf(0)
+        val (f, scope) = fetcher()
+        f.meshDecoder = { bytes, lod, maxInflated ->
+            decodeCount[0]++
+            app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+        }
+        try {
+            val fromNullRequest = f.request(id, preferredLod = null)!!.await().getOrThrow()
+            assertEquals("high_lod", fromNullRequest.lod)
+            assertEquals(1, decodeCount[0])
+            assertEquals(1, f.decodedCacheEntryCount)
+            assertEquals(1, f.decodedMapEntryCount)
+
+            val fromNamedNonBlocking = f.peekNonBlocking(id, "high_lod")
+            assertSame("request(id, null) and peekNonBlocking(id, high_lod) must share the same decoded entry", fromNullRequest, fromNamedNonBlocking)
+            assertEquals("Normalized lookup must not trigger a second decode", 1, decodeCount[0])
+            assertEquals("Normalized lookup must not duplicate decodedLru entries", 1, f.decodedCacheEntryCount)
+            assertEquals(1, f.decodedMapEntryCount)
+
+            assertSame(fromNullRequest, f.peekCached(id, "high_lod"))
+            assertSame(fromNullRequest, f.peekCached(id, null))
+            assertEquals(1, decodeCount[0])
+            assertEquals(1, f.decodedCacheEntryCount)
+
+            val id2 = UUID(0L, 43L)
+            val fromNamedRequest = f.request(id2, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertSame(fromNamedRequest, f.peekNonBlocking(id2, null))
+            assertSame(fromNamedRequest, f.peekCached(id2, null))
+            assertEquals(2, decodeCount[0])
+            assertEquals(2, f.decodedCacheEntryCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun peekCachedNeverTriggersDecodeOrMutatesDecodedLruAndRespectsClear() = runBlocking {
+        val decodeCount = intArrayOf(0)
+        val (f, scope) = fetcher()
+        f.meshDecoder = { bytes, lod, maxInflated ->
+            decodeCount[0]++
+            app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+        }
+        try {
+            val id1 = UUID(1L, 1L)
+            val id2 = UUID(1L, 2L)
+            val low1 = f.request(id1, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            val low2 = f.request(id2, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals(2, decodeCount[0])
+            assertEquals(2, f.decodedCacheEntryCount)
+
+            // Raw bytes for id1 are already downloaded, but high_lod is not decoded.
+            // peekCached must return null without triggering a sync or async decode.
+            assertNull(f.peekCached(id1, "high_lod"))
+            assertNull(f.peekCached(id1, null))
+            assertEquals("peekCached must never invoke meshDecoder on cache miss", 2, decodeCount[0])
+            assertEquals(2, f.decodedCacheEntryCount)
+            assertEquals(2, f.decodedMapEntryCount)
+
+            // Touching id1 via peekCached must NOT refresh its position in decodedLru.
+            assertSame(low1, f.peekCached(id1, "lowest_lod"))
+            f.updateCacheLimits(
+                maxRawCacheBytes = MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
+                maxDecodedEntries = 1,
+            )
+            assertNull("id1 should remain eldest in decodedLru after peekCached and be evicted", f.peekCached(id1, "lowest_lod"))
+            assertSame("id2 should remain cached", low2, f.peekCached(id2, "lowest_lod"))
+
+            // Generation reset on clear() must make peekCached return null immediately.
+            f.clear()
+            assertNull(f.peekCached(id2, "lowest_lod"))
+        } finally {
+            scope.cancel()
         }
     }
 }

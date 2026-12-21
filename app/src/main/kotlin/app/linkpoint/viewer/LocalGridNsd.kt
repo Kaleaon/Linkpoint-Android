@@ -157,7 +157,7 @@ internal class LocalGridNsdAdvertiser(
         unregisterAll()
         if (port !in 1..65535) return
         val nsdManager = runCatching {
-            context.getSystemService(Context.NSD_SERVICE) as? NsdManager
+            context.getSystemService(NsdManager::class.java)
         }.getOrNull() ?: return
 
         val cleanServiceName = serviceName.trim().ifEmpty { "Linkpoint Local" }
@@ -223,7 +223,7 @@ internal class LocalGridNsdAdvertiser(
         }
         if (toUnregister.isEmpty()) return
         val nsdManager = runCatching {
-            context.getSystemService(Context.NSD_SERVICE) as? NsdManager
+            context.getSystemService(NsdManager::class.java)
         }.getOrNull() ?: return
         for (listener in toUnregister) {
             val _ = runCatching { nsdManager.unregisterService(listener) }
@@ -282,7 +282,7 @@ private class SystemNsdDiscoveryBackend(
     private val context: Context,
 ) : NsdDiscoveryBackend {
     private fun nsdManager(): NsdManager? = runCatching {
-        context.getSystemService(Context.NSD_SERVICE) as? NsdManager
+        context.getSystemService(NsdManager::class.java)
     }.getOrNull()
 
     override fun isAvailable(): Boolean = nsdManager() != null

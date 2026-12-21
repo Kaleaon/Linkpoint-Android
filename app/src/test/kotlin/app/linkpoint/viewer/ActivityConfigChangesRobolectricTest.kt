@@ -19,10 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ActivityConfigChangesRobolectricTest {
 
     @Test
@@ -37,6 +35,7 @@ class ActivityConfigChangesRobolectricTest {
         Shadows.shadowOf(defaultDisplay).setRefreshRate(60f)
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val originalConfig = Configuration(controller.get().resources.configuration)
         try {
             val activity = controller.get()
             Shadows.shadowOf(activity.mainLooper).idle()
@@ -82,6 +81,9 @@ class ActivityConfigChangesRobolectricTest {
                 (activity.window.decorView.background as ColorDrawable).color,
             )
         } finally {
+            Shadows.shadowOf(defaultDisplay).setRefreshRate(60f)
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            val _ = controller.configurationChange(originalConfig)
             val _ = controller.pause().stop().destroy()
         }
     }
@@ -98,6 +100,7 @@ class ActivityConfigChangesRobolectricTest {
         val _ = app.host
 
         val controller = Robolectric.buildActivity(BubbleChatActivity::class.java).setup()
+        val originalConfig = Configuration(controller.get().resources.configuration)
         try {
             val activity = controller.get()
             Shadows.shadowOf(activity.mainLooper).idle()
@@ -136,6 +139,9 @@ class ActivityConfigChangesRobolectricTest {
                 (activity.window.decorView.background as ColorDrawable).color,
             )
         } finally {
+            Shadows.shadowOf(defaultDisplay).setRefreshRate(60f)
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            val _ = controller.configurationChange(originalConfig)
             val _ = controller.pause().stop().destroy()
         }
     }
