@@ -19,7 +19,6 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class PresenceLocalizationTest {
 
     private fun localizedContext(base: Context, languageTag: String): Context {
@@ -29,7 +28,7 @@ class PresenceLocalizationTest {
     }
 
     @Test
-    @Config(qualifiers = "de")
+    @Config(qualifiers = "+de")
     fun prefsResolvesLocalizedDefaultsWhenUncustomizedAndPreservesCustomOverrides() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val prefs = Prefs(app)
@@ -80,7 +79,7 @@ class PresenceLocalizationTest {
     }
 
     @Test
-    @Config(qualifiers = "de")
+    @Config(qualifiers = "+de")
     fun androidPresenceNoticeFormatterFormatsTransitionsAndAutoReplyEchoesInActiveLocale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val formatter = AndroidPresenceNoticeFormatter(app)

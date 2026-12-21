@@ -38,7 +38,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class DrawerMuteAndControlCuesComposeTest {
 
     @get:Rule
@@ -248,7 +247,7 @@ class DrawerMuteAndControlCuesComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h800dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun notificationBellAndDrawerControlsEmitExpectedSemanticCues() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -326,7 +325,7 @@ class DrawerMuteAndControlCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), captured)
 
         // Ensure ALL filter is active, then verify re-tapping active tab emits nothing
-        // and switching tabs emits SELECTION_TICK.
+        // and switching tabs emits TAB_SWITCH.
         val _ = composeRule.onNodeWithTag("notification_filter_all")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -340,17 +339,17 @@ class DrawerMuteAndControlCuesComposeTest {
         val _ = composeRule.onNodeWithTag("notification_filter_actionable")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
 
         val _ = composeRule.onNodeWithTag("notification_filter_actionable")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
 
         val _ = composeRule.onNodeWithTag("notification_filter_alerts")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH, UiInteractionSound.TAB_SWITCH), captured)
     }
 
     @Test
