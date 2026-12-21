@@ -64,7 +64,6 @@ import org.robolectric.shadow.api.Shadow
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class KeywordAlertsUiTest {
 
     @get:Rule
@@ -380,11 +379,7 @@ class KeywordAlertsUiTest {
     }
 
     @Test
-    @Config(
-        sdk = [35],
-        application = TestLinkpointApp::class,
-        shadows = [ShadowPreviewRingtoneManager::class, ShadowPreviewRingtone::class],
-    )
+    @Config(shadows = [ShadowPreviewRingtoneManager::class, ShadowPreviewRingtone::class])
     fun keywordAlertsTonePreviewRoutesThroughViewerHostPolicyAndStopsOnDispose() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
