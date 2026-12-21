@@ -441,6 +441,18 @@ internal enum class MoreScreen(
     ),
 }
 
+private fun syncMoreSubscreenState(
+    host: ViewerHost,
+    backStack: List<String>,
+    screen: MoreScreen?,
+) {
+    val currentScreen = MoreRouteStack.decode(backStack, MoreScreen.entries).lastOrNull()
+    if (currentScreen == screen && host.pendingMoreNavigation.value == null) {
+        host.reportMoreSubscreen(screen?.name)
+    }
+    host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
+}
+
 @Composable
 fun MoreScreen(
     host: ViewerHost,
@@ -507,17 +519,9 @@ fun MoreScreen(
         host.consumeMoreNavigation(req.first)
     }
     LaunchedEffect(screen) {
-        host.reportMoreSubscreen(screen?.name)
-        host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
+        syncMoreSubscreenState(host, backStack, screen)
     }
     val s = screen
-    var collapsedSectionNames by rememberSaveable(
-        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-    ) {
-        mutableStateOf(
-            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-        )
-    }
     val navigateBack: () -> Unit = {
         val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)

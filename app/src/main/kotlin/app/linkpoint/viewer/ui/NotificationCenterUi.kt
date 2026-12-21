@@ -271,7 +271,11 @@ fun ScriptCautionModal(
     }
 
     val cautionAnnouncement = stringResource(
-        R.string.social_script_caution_announcement, title, objectLabel, ownerLabel, warningBody,
+        R.string.social_script_caution_announcement,
+        title,
+        objectLabel,
+        ownerLabel,
+        warningBody,
     )
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
     val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)

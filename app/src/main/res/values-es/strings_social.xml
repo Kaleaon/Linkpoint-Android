@@ -7,6 +7,27 @@
     <string name="chat_action_back_cd">Atrás</string>
     <string name="chat_action_block">Bloque</string>
     <string name="chat_action_unblock">Desbloqueo</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="one">%1$d pregunta</item>
+        <item quantity="many">%1$d preguntas</item>
+        <item quantity="other">%1$d preguntas</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="one">%1$d participante</item>
+        <item quantity="many">%1$d participantes</item>
+        <item quantity="other">%1$d participantes</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="one">%1$d sin leer (%2$s)</item>
+        <item quantity="many">%1$d sin leer (%2$s)</item>
+        <item quantity="other">%1$d sin leer (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">Mención de %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">Pregunta de %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">TP/Ubicación de %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">Ubicación/TP de %1$s (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">Contraer resumen</string>
     <string name="chat_ai_digest_dismiss_cd">Descartar resumen</string>
     <string name="chat_ai_digest_expand_cd">Expandir resumen</string>
@@ -29,6 +50,31 @@
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">SLURLs compartidos</string>
+    <string name="chat_ai_resident_fallback">Residente</string>
+    <string name="chat_ai_smart_reply_anytime">¡Cuando quieras!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">Llego en un minuto</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">¡Entendido, gracias!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">Encantado de ayudar</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">¡Hola! Qué gusto verte</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">¡Hola! ¿Cómo va todo?</string>
+    <string name="chat_ai_smart_reply_hi_there">¡Hola!</string>
+    <string name="chat_ai_smart_reply_just_landed">Acabo de llegar</string>
+    <string name="chat_ai_smart_reply_let_me_check">Déjame revisar</string>
+    <string name="chat_ai_smart_reply_no_rush">¡Sin prisa!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">Ahora no puedo, perdón</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">Vale, tómate tu tiempo</string>
+    <string name="chat_ai_smart_reply_on_my_way">Voy en camino</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">¡Voy en camino!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">Un segundo, revisando</string>
+    <string name="chat_ai_smart_reply_ready">¡Listo!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">¡Nos vemos pronto!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">Envía TP por favor</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">Enviando TP ahora</string>
+    <string name="chat_ai_smart_reply_sounds_good">Me parece bien</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">¡Me parece bien!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">Genial, nos vemos pronto</string>
+    <string name="chat_ai_smart_reply_yes_im_here">¡Sí, aquí estoy!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">¡De nada!</string>
     <string name="chat_ai_thread_opt_out">Pausar ayuda de IA en este chat</string>
     <string name="chat_ai_thread_resume">Reanudar ayuda de IA en este chat</string>
     <string name="chat_ai_tier_aicore">Resumen de IA en el dispositivo</string>
@@ -200,6 +246,16 @@
     <string name="inventory_create_new_script">Nuevo script</string>
     <string name="inventory_create_upload_local_asset">Subir recurso local</string>
     <string name="inventory_create_wearable_notice">Se creó \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">Pruebas</string>
+    <string name="inventory_demo_filter_toggle">Solo demos</string>
+    <string name="inventory_demo_trash_action">Mover demos (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">¿Mover %1$d elemento demo a la papelera? Se omiten el atuendo actual, la biblioteca y las carpetas del sistema. Nada se elimina permanentemente.</item>
+        <item quantity="many">¿Mover %1$d elementos demo a la papelera? Se omiten el atuendo actual, la biblioteca y las carpetas del sistema. Nada se elimina permanentemente.</item>
+        <item quantity="other">¿Mover %1$d elementos demo a la papelera? Se omiten el atuendo actual, la biblioteca y las carpetas del sistema. Nada se elimina permanentemente.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Mover a la papelera</string>
+    <string name="inventory_demo_trash_dialog_title">¿Mover demos a la papelera?</string>
     <string name="inventory_filter_more_types_helper">Seleccionar un tipo adicional borra el filtro de categoría.</string>
     <string name="inventory_filter_section_category">Categoría (selección única)</string>
     <string name="inventory_filter_section_more_types">Más tipos (selección múltiple)</string>
@@ -912,6 +968,7 @@
     <string name="social_people_detail_section_moderation">Moderación</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilidades</string>
+    <string name="social_people_follow">Seguir</string>
     <string name="social_people_friends_list_empty">La red no envió ninguna lista de amigos.</string>
     <string name="social_people_friends_offline_empty">No hay amigos desconectados.</string>
     <string name="social_people_friends_online_empty">No hay amigos en línea en este momento.</string>
@@ -967,6 +1024,7 @@
     <string name="social_people_save_contact">Guardar contacto</string>
     <string name="social_people_saved_contact">Guardado</string>
     <string name="social_people_see_online">Ver en línea</string>
+    <string name="social_people_status_unknown">Estado desconocido</string>
     <string name="social_people_stop">Para.</string>
     <string name="social_people_tap_radar_teleport">Tocar radar: Teletransportar</string>
     <string name="social_people_tap_radar_walk_to">Tocar radar: Caminar hacia</string>

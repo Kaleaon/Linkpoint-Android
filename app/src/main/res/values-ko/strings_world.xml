@@ -313,13 +313,31 @@
     <string name="enum_weather_preset_misty_fog">안개</string>
     <string name="enum_weather_preset_northern_lights">오로라</string>
     <string name="enum_weather_preset_thunderstorm">뇌우</string>
+    <string name="hud_layout_cluster_action_cluster">액션 클러스터</string>
     <string name="hud_layout_cluster_action_cluster_label">액션 클러스터</string>
+    <string name="hud_layout_cluster_chat_bar">채팅 바</string>
     <string name="hud_layout_cluster_chat_bar_label">채팅 바</string>
+    <string name="hud_layout_cluster_hidden_placeholder">%1$s (숨김)</string>
+    <string name="hud_layout_cluster_minimap">미니맵</string>
     <string name="hud_layout_cluster_minimap_label">미니맵</string>
+    <string name="hud_layout_cluster_movement_pad">이동 패드</string>
     <string name="hud_layout_cluster_movement_pad_label">이동 패드</string>
+    <string name="hud_layout_cluster_perf_lag">성능 및 지연</string>
     <string name="hud_layout_cluster_perf_overlay_label">성능 오버레이</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 클러스터 배율</string>
+    <string name="hud_layout_cluster_top_essentials">상단 필수 바</string>
     <string name="hud_layout_cluster_top_essentials_label">상단 필수 바</string>
+    <string name="hud_layout_edit_2d_banner_announce">2D HUD 레이아웃을 편집하는 중입니다. 클러스터 핸들을 드래그해 안전 영역 격자에 맞추거나 접근성 작업으로 미세 이동하세요.</string>
+    <string name="hud_layout_edit_2d_banner_hint">핸들을 드래그하여 격자에 맞추기</string>
+    <string name="hud_layout_edit_2d_banner_title">2D HUD 레이아웃 편집 중</string>
+    <string name="hud_layout_edit_2d_button">2D HUD 레이아웃 편집</string>
+    <string name="hud_layout_edit_2d_handle_cd">%1$s 드래그 핸들 (격자 열 %2$d, 행 %3$d)</string>
+    <string name="hud_layout_edit_2d_nudge_down">%1$s을(를) 격자 한 칸 아래로 이동</string>
+    <string name="hud_layout_edit_2d_nudge_left">%1$s을(를) 격자 한 칸 왼쪽으로 이동</string>
+    <string name="hud_layout_edit_2d_nudge_right">%1$s을(를) 격자 한 칸 오른쪽으로 이동</string>
+    <string name="hud_layout_edit_2d_nudge_up">%1$s을(를) 격자 한 칸 위로 이동</string>
+    <string name="hud_layout_edit_2d_reset_button">레이아웃 초기화</string>
+    <string name="hud_layout_edit_2d_reset_cluster">%1$s을(를) 기본 위치로 초기화</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
     <string name="hud_layout_padding_bottom_label">하단 여백</string>
@@ -336,6 +354,20 @@
     <string name="hud_layout_preview_cd">배율 %1$d%%, 가로 여백 %2$d%%, 상단 여백 %3$d%%, 하단 여백 %4$d%%를 표시하는 HUD 오버레이 레이아웃 미리보기</string>
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
+    <string name="hud_visibility_action_cluster_summary">비행, 카메라 및 착용 HUD 제어</string>
+    <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">로컬 채팅 입력기 및 빠른 기록</string>
+    <string name="hud_visibility_bottom_chat_bar_title">하단 채팅 표시줄</string>
+    <string name="hud_visibility_minimap_summary">플로팅 3D 지역 미니맵 오버레이</string>
+    <string name="hud_visibility_minimap_title">미니맵</string>
+    <string name="hud_visibility_movement_pad_summary">화면 조이스틱 또는 방향 버튼</string>
+    <string name="hud_visibility_movement_pad_title">이동 패드</string>
+    <string name="hud_visibility_performance_summary">렌더 통계, FPS 모니터 및 지연 측정기</string>
+    <string name="hud_visibility_performance_title">성능 오버레이</string>
+    <string name="hud_visibility_section_title">2D HUD 표시 설정</string>
+    <string name="hud_visibility_show_all_button">모든 HUD 표시</string>
+    <string name="hud_visibility_top_bar_summary">오디오, 음성, 빠른 설정 및 도구 버튼</string>
+    <string name="hud_visibility_top_bar_title">상단 필수 표시줄</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
@@ -377,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s이(가) %2$d단계(%3$s)에서 실패함: %4$s</string>
     <string name="quick_routines_kill_switch_notice">긴급 차단 스위치가 켜져 있는 동안 빠른 루틴이 일시 중지됩니다.</string>
     <string name="quick_routines_mcp_card_summary">MCP 서버를 시작하지 않고 로컬에서 실행되는 원탭 다단계 자동화.</string>
+    <string name="quick_routines_preview_cancel_button">취소</string>
+    <string name="quick_routines_preview_run_button">실행</string>
+    <string name="quick_routines_preview_steps_heading">단계</string>
+    <string name="quick_routines_preview_undo_note">설정 변경 사항은 상태 배너에서 실행 취소할 수 있습니다. 포즈나 이동 중지 같은 일시적인 동작은 되돌려지지 않습니다.</string>
+    <string name="quick_routines_reset_kill_switch_button">재설정</string>
+    <string name="quick_routines_retry_button">다시 시도</string>
     <string name="quick_routines_running_banner">%1$s 실행 중 · %3$d단계 중 %2$d단계: %4$s</string>
     <string name="quick_routines_section_title">빠른 루틴</string>
     <plurals name="quick_routines_step_count">
@@ -386,6 +424,7 @@
         <item quantity="other">%1$d단계 · 실행 중</item>
     </plurals>
     <string name="quick_routines_stop_button">중지</string>
+    <string name="quick_routines_undo_button">실행 취소</string>
     <string name="render_auto_reason_driver_denylisted">이 GPU 드라이버(%1$s)가 Vulkan 안정성 제외 목록에 있어 자동 모드가 OpenGL ES를 선택했습니다.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">이 기기의 GPU 드라이버가 Vulkan 안정성 제외 목록에 있어 자동 모드가 OpenGL ES를 선택했습니다.</string>
     <string name="render_auto_reason_gpu_unverified">GPU 드라이버 이름을 아직 확인할 수 없어 자동 모드가 OpenGL ES를 선택했습니다.</string>
@@ -1771,8 +1810,11 @@
     <string name="world_hud_panel_close_cd">착용 중인 HUD 닫기</string>
     <string name="world_hud_panel_title">착용 중인 HUD</string>
     <string name="world_hud_quick_chip">빠른 설정</string>
+    <string name="world_hud_quick_prefs_restore_cd">빠른 설정 및 HUD 표시 설정 열기</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
+    <string name="world_hud_restore_chip">HUD 표시</string>
+    <string name="world_hud_restore_chip_cd">숨겨진 모든 HUD 패널 복원</string>
     <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD 크기 축소</string>

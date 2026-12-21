@@ -62,6 +62,8 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -78,12 +80,14 @@ fun QuickRoutinesSection(
     showSectionTitle: Boolean = true,
 ) {
     val status by host.quickRoutineStatus.collectAsState()
+    val canUndoQuickRoutine by host.canUndoQuickRoutine.collectAsState()
     val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
     val allRoutines by host.allRoutines.collectAsState()
     val cs = MaterialTheme.colorScheme
     val running = status as? QuickRoutineStatus.Running
     val isAnyRunning = running != null
     var showStudio by remember { mutableStateOf(false) }
+    var previewRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
 
     Column(
         modifier = modifier
@@ -138,14 +142,15 @@ fun QuickRoutinesSection(
                     routine = routine,
                     isRunning = isThisRunning,
                     enabled = !isAnyRunning && !killSwitchEngaged,
-                    onClick = { host.startQuickRoutine(routine) },
+                    onClick = { previewRoutine = routine },
                 )
             }
         }
 
-        if (killSwitchEngaged && status is QuickRoutineStatus.Idle) {
+        if (killSwitchEngaged) {
+            val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
             Surface(
-                color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
+                color = errorColors.container,
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                 modifier = Modifier
@@ -153,12 +158,35 @@ fun QuickRoutinesSection(
                     .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
                     .testTag("quick_routines_kill_switch_notice"),
             ) {
-                Text(
-                    text = stringResource(R.string.quick_routines_kill_switch_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_routines_kill_switch_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = errorColors.content,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedButton(
+                        onClick = { host.resetMcpKillSwitch() },
+                        variant = ThemedButtonVariant.TEXT,
+                        colors = ButtonDefaults.textButtonColors(contentColor = errorColors.content),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_routines_kill_switch_reset_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quick_routines_reset_kill_switch_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         }
 
@@ -231,6 +259,7 @@ fun QuickRoutinesSection(
             }
 
             is QuickRoutineStatus.Completed -> {
+                val showUndo = canUndoQuickRoutine && st.stepsExecuted > 0
                 Surface(
                     color = cs.subtleContainerTint(ContainerTone.SECONDARY),
                     shape = MaterialTheme.shapes.medium,
@@ -240,36 +269,57 @@ fun QuickRoutinesSection(
                         .linkpointPoliteStatus(st.summary)
                         .testTag("quick_routine_status_banner"),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = st.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemedButton(
-                            onClick = { host.dismissQuickRoutineStatus() },
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("quick_routine_dismiss_button"),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.quick_routines_dismiss_button))
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = st.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        ThemedFlowActionRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            if (showUndo) {
+                                ThemedButton(
+                                    onClick = { host.undoLastQuickRoutine() },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_routine_undo_button"),
+                                ) {
+                                    Text(stringResource(R.string.quick_routines_undo_button))
+                                }
+                            }
+                            ThemedButton(
+                                onClick = { host.dismissQuickRoutineStatus() },
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_routine_dismiss_button"),
+                            ) {
+                                Text(stringResource(R.string.quick_routines_dismiss_button))
+                            }
                         }
                     }
                 }
@@ -281,6 +331,9 @@ fun QuickRoutinesSection(
                     LocalizedQuickRoutines.localizedName(context, st.routineId, st.routineName),
                     st.reason,
                 )
+                val targetRoutine = allRoutines.firstOrNull { it.id == st.routineId }
+                val showRetry = targetRoutine != null && !killSwitchEngaged
+                val showUndo = canUndoQuickRoutine && st.completedSteps > 0
                 Surface(
                     color = cs.subtleContainerTint(ContainerTone.ERROR),
                     shape = MaterialTheme.shapes.medium,
@@ -290,36 +343,69 @@ fun QuickRoutinesSection(
                         .linkpointPoliteStatus(cancelledText)
                         .testTag("quick_routine_status_banner"),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ErrorOutline,
-                            contentDescription = null,
-                            tint = cs.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = cancelledText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemedButton(
-                            onClick = { host.dismissQuickRoutineStatus() },
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("quick_routine_dismiss_button"),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.quick_routines_dismiss_button))
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = cancelledText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        ThemedFlowActionRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            if (showRetry) {
+                                ThemedButton(
+                                    onClick = { host.startQuickRoutine(targetRoutine) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_routine_retry_button"),
+                                ) {
+                                    Text(stringResource(R.string.quick_routines_retry_button))
+                                }
+                            }
+                            if (showUndo) {
+                                ThemedButton(
+                                    onClick = { host.undoLastQuickRoutine() },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_routine_undo_button"),
+                                ) {
+                                    Text(stringResource(R.string.quick_routines_undo_button))
+                                }
+                            }
+                            ThemedButton(
+                                onClick = { host.dismissQuickRoutineStatus() },
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_routine_dismiss_button"),
+                            ) {
+                                Text(stringResource(R.string.quick_routines_dismiss_button))
+                            }
                         }
                     }
                 }
@@ -338,6 +424,9 @@ fun QuickRoutinesSection(
                     ),
                     st.errorMessage,
                 )
+                val targetRoutine = allRoutines.firstOrNull { it.id == st.routineId }
+                val showRetry = targetRoutine != null && !killSwitchEngaged
+                val showUndo = canUndoQuickRoutine && st.failedStepIndex > 1
                 Surface(
                     color = cs.subtleContainerTint(ContainerTone.ERROR),
                     shape = MaterialTheme.shapes.medium,
@@ -347,36 +436,69 @@ fun QuickRoutinesSection(
                         .linkpointPoliteStatus(failedText)
                         .testTag("quick_routine_status_banner"),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ErrorOutline,
-                            contentDescription = null,
-                            tint = cs.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = failedText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemedButton(
-                            onClick = { host.dismissQuickRoutineStatus() },
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("quick_routine_dismiss_button"),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.quick_routines_dismiss_button))
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = failedText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        ThemedFlowActionRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            if (showRetry) {
+                                ThemedButton(
+                                    onClick = { host.startQuickRoutine(targetRoutine) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_routine_retry_button"),
+                                ) {
+                                    Text(stringResource(R.string.quick_routines_retry_button))
+                                }
+                            }
+                            if (showUndo) {
+                                ThemedButton(
+                                    onClick = { host.undoLastQuickRoutine() },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_routine_undo_button"),
+                                ) {
+                                    Text(stringResource(R.string.quick_routines_undo_button))
+                                }
+                            }
+                            ThemedButton(
+                                onClick = { host.dismissQuickRoutineStatus() },
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_routine_dismiss_button"),
+                            ) {
+                                Text(stringResource(R.string.quick_routines_dismiss_button))
+                            }
                         }
                     }
                 }
@@ -384,11 +506,117 @@ fun QuickRoutinesSection(
         }
     }
 
+    val selectedPreviewRoutine = previewRoutine
+    if (selectedPreviewRoutine != null) {
+        QuickRoutinePreviewDialog(
+            routine = selectedPreviewRoutine,
+            canRun = !isAnyRunning && !killSwitchEngaged,
+            onDismiss = { previewRoutine = null },
+            onConfirmRun = {
+                previewRoutine = null
+                host.startQuickRoutine(selectedPreviewRoutine)
+            },
+        )
+    }
+
     if (showStudio) {
         RoutinesAndRulesDialog(
             host = host,
             onDismiss = { showStudio = false },
         )
+    }
+}
+
+@Composable
+private fun QuickRoutinePreviewDialog(
+    routine: QuickRoutine,
+    canRun: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmRun: () -> Unit,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val localizedName = LocalizedQuickRoutines.localizedName(context, routine)
+    val localizedSummary = LocalizedQuickRoutines.localizedSummary(context, routine)
+    val routineIdForSteps = routine.id.takeIf { routine.isBuiltIn }
+
+    ThemedDialog(
+        title = localizedName,
+        onDismissRequest = onDismiss,
+        showCloseButton = true,
+        closeTestTag = "quick_routine_preview_close_button",
+        modifier = Modifier.testTag("quick_routine_preview_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quick_routine_preview_cancel_button"),
+            ) {
+                Text(stringResource(R.string.quick_routines_preview_cancel_button))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirmRun,
+                enabled = canRun,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quick_routine_preview_run_button"),
+            ) {
+                Text(stringResource(R.string.quick_routines_preview_run_button))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (localizedSummary.isNotBlank()) {
+                Text(
+                    text = localizedSummary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("quick_routine_preview_summary"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.quick_routines_preview_steps_heading),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                routine.steps.forEachIndexed { index, step ->
+                    val stepLabel = LocalizedQuickRoutines.localizedStepLabel(
+                        context = context,
+                        step = step,
+                        routineId = routineIdForSteps,
+                        stepIndex = index,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.quick_routines_preview_step_item,
+                            index + 1,
+                            stepLabel,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("quick_routine_preview_step_$index"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.quick_routines_preview_undo_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("quick_routine_preview_undo_note"),
+            )
+        }
     }
 }
 

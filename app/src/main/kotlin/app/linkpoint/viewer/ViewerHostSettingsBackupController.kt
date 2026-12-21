@@ -56,7 +56,8 @@ internal class ViewerHostSettingsBackupController(
         host.customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedPack.key
         host._activeLayoutPack.value = resolvedPack
-        val _ = host.layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
+        val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
+        host.zenModeActive.value = reloadedLayout.zen
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
@@ -171,6 +172,7 @@ internal class ViewerHostSettingsBackupController(
             paddingTop = reloadedHudLayout.topPadding,
             paddingBottom = reloadedHudLayout.bottomPadding,
         )
+        host.reloadHudClusterVisibilityFromPrefs()
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled

@@ -2191,58 +2191,75 @@ private fun NotificationToneChannelRow(
             onCheckedChange = onEnabledChange,
             modifier = Modifier.testTag("sound_notif_${channelId}_switch"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        NotificationChannelActionRow(
+            channelId = channelId,
+            enabled = enabled,
+            previewEnabled = enabled && !isSilent,
+            previewContentDescription = previewCd,
+            onChooseTone = { onChooseTone(pickerTitle) },
+            onPreview = onPreviewTone,
+            onOpenOsSettings = onOpenChannelSettings,
+        )
+    }
+}
+
+@Composable
+private fun NotificationChannelActionRow(
+    channelId: String,
+    enabled: Boolean,
+    previewEnabled: Boolean,
+    previewContentDescription: String,
+    onChooseTone: () -> Unit,
+    onPreview: () -> Unit,
+    onOpenOsSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedFlowActionRow(modifier = modifier) {
+        ThemedButton(
+            onClick = onChooseTone,
+            enabled = enabled,
+            variant = ThemedButtonVariant.OUTLINED,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
         ) {
-            ThemedButton(
-                onClick = { onChooseTone(pickerTitle) },
-                enabled = enabled,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
-            ) {
-                Text(
-                    text = stringResource(R.string.sound_notif_choose_tone),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onPreviewTone,
-                enabled = enabled && !isSilent,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                playInteractionSound = false,
-                modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = previewCd,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.sound_notif_preview),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            ThemedButton(
-                onClick = onOpenChannelSettings,
-                enabled = enabled,
-                variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
-            ) {
-                Text(
-                    text = stringResource(R.string.sound_notif_os_settings),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = stringResource(R.string.sound_notif_choose_tone),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onPreview,
+            enabled = previewEnabled,
+            variant = ThemedButtonVariant.OUTLINED,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            playInteractionSound = false,
+            modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = previewContentDescription,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.sound_notif_preview),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onOpenOsSettings,
+            enabled = enabled,
+            variant = ThemedButtonVariant.TEXT,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
+        ) {
+            Text(
+                text = stringResource(R.string.sound_notif_os_settings),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

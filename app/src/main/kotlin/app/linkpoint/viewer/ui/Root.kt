@@ -464,6 +464,28 @@ private suspend fun showViewerErrorNotice(
     }
 }
 
+@Composable
+private fun SyncPersistedZenMode(
+    host: ViewerHost,
+    zenMode: Boolean,
+    onZenModeSync: (Boolean) -> Unit,
+) {
+    val persistedLayoutState by host.layoutState.collectAsStateWithLifecycle()
+    var skipInitialZenReport by remember { mutableStateOf(true) }
+    LaunchedEffect(persistedLayoutState.zen) {
+        if (zenMode != persistedLayoutState.zen) onZenModeSync(persistedLayoutState.zen)
+    }
+    LaunchedEffect(zenMode) {
+        if (skipInitialZenReport) {
+            skipInitialZenReport = false
+            return@LaunchedEffect
+        }
+        if (zenMode != host.layoutState.value.zen) {
+            host.reportZenMode(zenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -484,7 +506,7 @@ private fun Main(
         resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    var zenMode by rememberSaveable { mutableStateOf(false) }
+    var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
@@ -494,6 +516,7 @@ private fun Main(
     // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
     var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
+    SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
     val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
@@ -513,7 +536,7 @@ private fun Main(
                 splitCockpitEnabled = true
                 splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
-            if (nav.exitZenMode) zenMode = false
+            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
@@ -529,7 +552,7 @@ private fun Main(
                 splitCockpitEnabled = true
                 splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
-            if (nav.exitZenMode) zenMode = false
+            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
@@ -545,14 +568,13 @@ private fun Main(
                 splitCockpitEnabled = true
                 splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
-            if (nav.exitZenMode) zenMode = false
+            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
             destination = NavDestination.CHAT
-            zenMode = false
         }
     }
     val debugTab by host.debugTab.collectAsStateWithLifecycle()
@@ -563,7 +585,6 @@ private fun Main(
                     host.peopleHubTab.value = PeopleHubTab.NEARBY
                 }
                 destination = target
-                if (target != NavDestination.WORLD) zenMode = false
             }
         }
     }
@@ -575,7 +596,6 @@ private fun Main(
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
             }
             destination = target
-            if (target != NavDestination.WORLD) zenMode = false
         }
         host.consumeTabNavigation(req.first)
     }
@@ -595,15 +615,12 @@ private fun Main(
         destination = NavDestination.WORLD
     }
     LaunchedEffect(destination) {
-        if (destination != NavDestination.WORLD && zenMode) zenMode = false
         if (destination != NavDestination.MORE && returnDestination != null) returnDestination = null
-        host.reportAppTab(destination.toTelemetryTabName())
+        val reportedTab = if (destination == NavDestination.RADAR) "RADAR" else destination.toTelemetryTabName()
+        host.reportAppTab(reportedTab)
         if (destination != NavDestination.MORE) {
             host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
         }
-    }
-    LaunchedEffect(zenMode) {
-        host.reportZenMode(zenMode)
     }
 
     val context = LocalContext.current

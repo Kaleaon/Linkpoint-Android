@@ -307,6 +307,7 @@ fun McpPermissionProfile.labelRes(): Int = when (this) {
     McpPermissionProfile.SAFE_DEFAULT -> R.string.enum_mcp_permission_profile_safe_default
     McpPermissionProfile.INTERACTIVE_ASK -> R.string.enum_mcp_permission_profile_interactive_ask
     McpPermissionProfile.FULL_APP_TEST -> R.string.enum_mcp_permission_profile_full_app_test
+    McpPermissionProfile.FULL_CONTROL -> R.string.enum_mcp_permission_profile_full_control
 }
 
 @StringRes
@@ -314,6 +315,7 @@ fun McpPermissionProfile.descriptionRes(): Int = when (this) {
     McpPermissionProfile.SAFE_DEFAULT -> R.string.enum_mcp_permission_profile_safe_default_description
     McpPermissionProfile.INTERACTIVE_ASK -> R.string.enum_mcp_permission_profile_interactive_ask_description
     McpPermissionProfile.FULL_APP_TEST -> R.string.enum_mcp_permission_profile_full_app_test_description
+    McpPermissionProfile.FULL_CONTROL -> R.string.enum_mcp_permission_profile_full_control_description
 }
 
 @StringRes

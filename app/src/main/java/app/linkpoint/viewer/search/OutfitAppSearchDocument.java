@@ -3,6 +3,9 @@ package app.linkpoint.viewer.search;
 import androidx.annotation.NonNull;
 import androidx.appsearch.annotation.Document;
 import androidx.appsearch.app.AppSearchSchema.StringPropertyConfig;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * AppSearch document schema for a cached Second Life / OpenSimulator outfit folder, scoped to an
@@ -37,6 +40,10 @@ public final class OutfitAppSearchDocument {
     @NonNull
     private final String deepLinkUri;
 
+    @Document.StringProperty(indexingType = StringPropertyConfig.INDEXING_TYPE_PREFIXES)
+    @NonNull
+    private final List<String> tags;
+
     public OutfitAppSearchDocument(
             @NonNull String namespace,
             @NonNull String id,
@@ -44,7 +51,8 @@ public final class OutfitAppSearchDocument {
             @NonNull String folderId,
             long itemCount,
             boolean pinned,
-            @NonNull String deepLinkUri) {
+            @NonNull String deepLinkUri,
+            @NonNull List<String> tags) {
         this.namespace = namespace;
         this.id = id;
         this.name = name;
@@ -52,6 +60,7 @@ public final class OutfitAppSearchDocument {
         this.itemCount = itemCount;
         this.pinned = pinned;
         this.deepLinkUri = deepLinkUri;
+        this.tags = Collections.unmodifiableList(new ArrayList<>(tags));
     }
 
     @NonNull
@@ -85,5 +94,10 @@ public final class OutfitAppSearchDocument {
     @NonNull
     public String getDeepLinkUri() {
         return deepLinkUri;
+    }
+
+    @NonNull
+    public List<String> getTags() {
+        return tags;
     }
 }

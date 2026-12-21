@@ -81,6 +81,7 @@ fun QuickPrefsDrawer(
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
@@ -186,6 +187,14 @@ fun QuickPrefsDrawer(
                     }
                 },
                 tagPrefix = "quick_prefs_hud_layout",
+                visibility = hudClusterVisibility,
+                onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                onMiniMapVisibleChange = host::setMiniMapVisible,
+                onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                onShowAllClusters = host::showAllHudClusters,
             )
 
             ThemedHorizontalDivider()

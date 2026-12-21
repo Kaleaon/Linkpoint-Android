@@ -495,7 +495,12 @@ fun VoiceCockpitPill(
                         }
                     }
                 },
-                modifier = Modifier.testTag("voice_cockpit_pill"),
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .testTag("voice_cockpit_pill"),
             )
         }
         if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED) {
@@ -503,7 +508,12 @@ fun VoiceCockpitPill(
                 label = stringResource(R.string.social_voice_pill_mixer),
                 icon = Icons.Filled.Tune,
                 onClick = onOpenControls,
-                modifier = Modifier.testTag("voice_mixer_open"),
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .testTag("voice_mixer_open"),
             )
         }
     }

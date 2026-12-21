@@ -226,7 +226,7 @@ private fun defaultCameraSessionBinder(
                                                 rotationDegrees = rotation,
                                                 maxDimension = clampedCap,
                                                 decodeFailureMessage =
-                                                    ctx.getString(R.string.upload_camera_decode_failed),
+                                                ctx.getString(R.string.upload_camera_decode_failed),
                                             )
                                         }
                                         image.close()
@@ -367,9 +367,9 @@ internal fun CameraTextureCaptureDialog(
                                                                         rotationDegrees = rotation,
                                                                         maxDimension = clampedCap,
                                                                         decodeFailureMessage =
-                                                                            ctx.getString(
-                                                                                R.string.upload_camera_decode_failed,
-                                                                            ),
+                                                                        ctx.getString(
+                                                                            R.string.upload_camera_decode_failed,
+                                                                        ),
                                                                     )
                                                                 }
                                                                 image.close()

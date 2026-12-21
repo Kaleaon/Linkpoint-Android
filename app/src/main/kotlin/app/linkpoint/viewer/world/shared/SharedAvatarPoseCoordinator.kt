@@ -53,6 +53,7 @@ class SharedAvatarPoseCoordinator(
         var cachedMaterialVersion: Long = Long.MIN_VALUE,
         var cachedReadyAttachmentsVersion: Long = Long.MIN_VALUE,
         var cachedMeshDecodeVersion: Long = Long.MIN_VALUE,
+        var cachedBomMeshDecodeVersion: Long = Long.MIN_VALUE,
         var hasMeshAttachments: Boolean = false,
         var wasInFrustum: Boolean = true,
         var wasBeyondSkinDistance: Boolean = false,
@@ -357,6 +358,7 @@ class SharedAvatarPoseCoordinator(
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -402,6 +404,7 @@ class SharedAvatarPoseCoordinator(
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
+                faceCountLookup = faceCountLookup,
             )
         }
 
@@ -451,6 +454,7 @@ class SharedAvatarPoseCoordinator(
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -479,6 +483,7 @@ class SharedAvatarPoseCoordinator(
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
+                faceCountLookup = faceCountLookup,
             )
         }
 
@@ -650,6 +655,7 @@ class SharedAvatarPoseCoordinator(
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
@@ -666,6 +672,7 @@ class SharedAvatarPoseCoordinator(
         val effectiveReadyVer = if (readyAttachmentIds == null) NO_READY_FILTER_VERSION else readyAttachmentsVersion
         val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
         val effectiveMeshDecodeVer = if (triangleLookup == null) NO_MESH_TRIANGLE_VERSION else meshDecodeVersion
+        val effectiveBomMeshDecodeVer = if (faceCountLookup == null) NO_MESH_FACE_COUNT_VERSION else meshDecodeVersion
         val effectiveTriangleLookup = triangleLookup ?: DEFAULT_TRIANGLE_LOOKUP
         val inFrustum = if (isSelf || frustumCuller == null) {
             true
@@ -684,6 +691,7 @@ class SharedAvatarPoseCoordinator(
                 pbrResolver = pbrResolver,
                 baseColorResolver = baseColorResolver,
                 hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
+                faceCountLookup = faceCountLookup,
             )
             val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
             val guard = griefGuard
@@ -792,6 +800,7 @@ class SharedAvatarPoseCoordinator(
                 cachedMaterialVersion = effectiveMatVer,
                 cachedReadyAttachmentsVersion = effectiveReadyVer,
                 cachedMeshDecodeVersion = effectiveMeshDecodeVer,
+                cachedBomMeshDecodeVersion = effectiveBomMeshDecodeVer,
                 hasMeshAttachments = hasMeshAttachments,
                 wasInFrustum = inFrustum,
                 wasBeyondSkinDistance = !isSelf && cameraPos != null && distanceSquared(pos, cameraPos) > maxSkinDistSq,
@@ -808,7 +817,12 @@ class SharedAvatarPoseCoordinator(
                 (triangleLookup != null && meshDecodeVersion < 0L) ||
                     effectiveMeshDecodeVer != existing.cachedMeshDecodeVersion
                 )
-            val bomDirty = structuralVer != existing.cachedBomStructuralVersion || readyDirty || matDirty
+            val bomMeshDecodeDirty = existing.hasMeshAttachments && (
+                (faceCountLookup != null && meshDecodeVersion < 0L) ||
+                    effectiveBomMeshDecodeVer != existing.cachedBomMeshDecodeVersion
+                )
+            val bomDirty = structuralVer != existing.cachedBomStructuralVersion ||
+                readyDirty || matDirty || bomMeshDecodeDirty
             val effectiveMaxArcChanged = effectiveMaxAvatarComplexity != existing.cachedEffectiveMaxAvatarComplexity
             val arcDirty = structuralVer != existing.cachedArcStructuralVersion ||
                 settingsVer != existing.cachedComplexitySettingsVersion ||
@@ -826,10 +840,12 @@ class SharedAvatarPoseCoordinator(
                         pbrResolver = pbrResolver,
                         baseColorResolver = baseColorResolver,
                         hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
+                        faceCountLookup = faceCountLookup,
                     )
                     existing.cachedBomStructuralVersion = structuralVer
                     existing.cachedReadyAttachmentsVersion = effectiveReadyVer
                     existing.cachedMaterialVersion = effectiveMatVer
+                    existing.cachedBomMeshDecodeVersion = effectiveBomMeshDecodeVer
                 }
                 if (arcDirty) {
                     val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
@@ -1106,6 +1122,7 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): Set<Long> {
         val changed = HashSet<Long>()
         val structuralVer = scene.structuralVersion
@@ -1123,6 +1140,7 @@ class SharedAvatarPoseCoordinator(
                 pbrResolver = pbrResolver,
                 baseColorResolver = baseColorResolver,
                 hasPbrOverrides = hasOverrides,
+                faceCountLookup = faceCountLookup,
             )
             st.cachedBomStructuralVersion = structuralVer
             st.cachedReadyAttachmentsVersion = readyAttachmentsVersion
@@ -1147,6 +1165,7 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): Set<Long> {
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
         for (o in all) {
@@ -1173,6 +1192,7 @@ class SharedAvatarPoseCoordinator(
                 pbrResolver = pbrResolver,
                 baseColorResolver = baseColorResolver,
                 hasPbrOverrides = hasOverrides,
+                faceCountLookup = faceCountLookup,
             )
             st.cachedBomStructuralVersion = structuralVer
             st.cachedReadyAttachmentsVersion = readyAttachmentsVersion
@@ -1659,6 +1679,7 @@ class SharedAvatarPoseCoordinator(
         private const val NO_READY_FILTER_VERSION = -2L
         private const val NO_PBR_VERSION = -3L
         private const val NO_MESH_TRIANGLE_VERSION = -4L
+        private const val NO_MESH_FACE_COUNT_VERSION = -5L
         private const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
         private const val SELF_BATTERY_SAVER_SKIN_INTERVAL_NS = 33_000_000L
         private const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L

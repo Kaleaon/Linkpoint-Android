@@ -872,6 +872,13 @@ class ViewerSession(
         )
     }
 
+    /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
+    val eventQueueLatencyMs: Long? get() = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
+
+    internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
+        eventQueueElapsedLastMs.set(latencyMs)
+    }
+
     @Volatile private var currentCircuitCode: Int = 0
 
     @Volatile private var lastRebindStartedAt: Long = 0L
@@ -7418,6 +7425,7 @@ class ViewerSession(
             }
             clearFollowCamObjects(killed.allFullIds)
             reconcileAttachmentLifecycle()
+            clearFollowCamObjects(killed.allFullIds)
             checkObjectMedia(killed.allFullIds)
             checkWaterPrimMarkers(killed.allFullIds)
             return

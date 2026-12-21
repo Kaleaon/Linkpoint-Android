@@ -1637,7 +1637,10 @@ fun ThemedHudChip(
                 .then(semanticsModifier)
                 .then(interactionModifier)
                 .minimumInteractiveComponentSize()
-                .defaultMinSize(minHeight = 36.dp)
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
                 .then(skinSurfaceModifier)
                 .clip(shape)
                 .then(

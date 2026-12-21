@@ -18,6 +18,8 @@ string:appearance_grid_hover_step_minus
 string:appearance_grid_hover_step_plus
 string:automation_trigger_network_wifi
 string:blacklist_summary_counts
+string:chat_ai_catchup_line
+string:chat_ai_digest_bullet_speaker_turn
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
 string:commerce_grid_search_maturity_m_short
@@ -74,6 +76,8 @@ string:presence_widget_quick_link_with_badge
 string:qr_summary_slurl
 string:qr_summary_tls
 string:qs_tile_content_description
+string:service_live_update_chip_region_restart_mins
+string:service_live_update_chip_region_restart_soon
 string:service_title_connected_grid
 string:settings_cache_size_gb
 string:settings_cache_size_mb
@@ -159,7 +163,9 @@ string:world_shared_media_badge_status
 string:world_tools_rlva_count
 string:world_unit_meters_format
 string:world_world_action_uuid
+string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
+string:world_world_performance_source_frame_metrics
 [values-es]
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
@@ -182,8 +188,6 @@ string:login_disconnect_chat_tab_local
 string:notecard_asset_type_material
 string:parcel_audio_bar_badge_error
 string:parcel_prim_usage_label
-string:service_live_update_chip_region_restart_mins
-string:service_live_update_chip_region_restart_soon
 string:settings_graphics_aa_title
 string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
@@ -220,10 +224,8 @@ string:world_touch_cockpit_tab_chat
 string:world_touch_cockpit_tab_radar
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
-string:world_world_performance_source_frame_metrics
 [values-pt-rBR]
 plurals:inventory_clipboard_count[one]
 plurals:social_inventory_bulk_succeeded[one]
@@ -248,8 +250,6 @@ string:notif_offer_inventory_item_fallback
 string:parcel_prim_usage_label
 string:presence_widget_status_badge_cd
 string:qr_summary_endpoint
-string:service_live_update_chip_region_restart_mins
-string:service_live_update_chip_region_restart_soon
 string:settings_graphics_aa_title
 string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
@@ -288,13 +288,14 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_world_menu
 string:world_world_objs_fps_mb
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
-string:world_world_performance_source_frame_metrics
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
+plurals:chat_ai_catchup_questions[many]
+plurals:chat_ai_catchup_questions[one]
+plurals:chat_ai_catchup_questions[other]
 plurals:chat_ai_digest_mentions_badge[many]
 plurals:chat_ai_digest_mentions_badge[one]
 plurals:chat_ai_digest_mentions_badge[other]
@@ -353,8 +354,6 @@ string:notecard_asset_type_script
 string:notecard_asset_type_texture
 string:parcel_prim_usage_label
 string:qr_summary_destination
-string:service_live_update_chip_region_restart_mins
-string:service_live_update_chip_region_restart_soon
 string:settings_appearance_picker_active
 string:settings_cellular_data_saver_preset_strict
 string:settings_controller_mapping_dia_actions
@@ -421,12 +420,10 @@ string:world_touch_cockpit_tab_radar
 string:world_world_cam
 string:world_world_menu
 string:world_world_objs_fps_mb
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 string:world_world_performance_phases_sync_skin_ui_swap
-string:world_world_performance_source_frame_metrics
 [values-de]
 plurals:social_radar_meters[one]
 plurals:social_radar_meters[other]
@@ -483,8 +480,6 @@ string:presence_widget_status_badge_cd
 string:presence_widget_unread_im_badge
 string:radar_band_chat
 string:service_live_update_chip_event
-string:service_live_update_chip_region_restart_mins
-string:service_live_update_chip_region_restart_soon
 string:service_live_update_chip_upload
 string:service_status_region
 string:settings_backup_cat_grids_navigation
@@ -559,12 +554,10 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 string:world_world_performance_source_fallback
-string:world_world_performance_source_frame_metrics
 [values-it]
 plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
@@ -595,8 +588,6 @@ string:presence_status_offline
 string:presence_status_online
 string:presence_widget_unread_im_badge
 string:qr_summary_endpoint
-string:service_live_update_chip_region_restart_mins
-string:service_live_update_chip_region_restart_soon
 string:settings_graphics_aa_title
 string:settings_graphics_game_mode_standard
 string:settings_lovense_status_offline
@@ -663,17 +654,13 @@ string:world_touch_cockpit_tab_radar
 string:world_touch_cockpit_tab_trackpad
 string:world_world_cam
 string:world_world_menu
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_source_fallback
-string:world_world_performance_source_frame_metrics
 string:world_world_performance_vram_mb_sync_csm_ibl
 [values-ru]
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
-string:world_world_performance_source_frame_metrics
 [values-ja]
 
 string:diagnostics_sim_fps_label
@@ -681,7 +668,6 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
-string:world_world_performance_source_frame_metrics
 [values-ko]
 
 string:diagnostics_sim_fps_label
@@ -689,16 +675,10 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
-string:world_world_performance_source_frame_metrics
 [values-zh-rCN]
 
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
-string:world_world_performance_source_frame_metrics
 [values-ar]
-string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
-string:world_world_performance_source_frame_metrics

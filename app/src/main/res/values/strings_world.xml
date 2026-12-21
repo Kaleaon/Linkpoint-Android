@@ -353,6 +353,20 @@
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
+    <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
+    <string name="hud_visibility_action_cluster_title">Action Cluster</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Local chat composer and quick history</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Bottom Chat Bar</string>
+    <string name="hud_visibility_minimap_summary">Floating 3D region mini-map overlay</string>
+    <string name="hud_visibility_minimap_title">Mini-Map</string>
+    <string name="hud_visibility_movement_pad_summary">On-screen joystick or directional buttons</string>
+    <string name="hud_visibility_movement_pad_title">Movement Pad</string>
+    <string name="hud_visibility_performance_summary">Render stats, FPS monitor, and lag meter</string>
+    <string name="hud_visibility_performance_title">Performance Overlays</string>
+    <string name="hud_visibility_section_title">2D HUD Visibility</string>
+    <string name="hud_visibility_show_all_button">Show All HUD</string>
+    <string name="hud_visibility_top_bar_summary">Audio, Voice, Quick Prefs, and Tools pills</string>
+    <string name="hud_visibility_top_bar_title">Top Essentials Bar</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
@@ -394,6 +408,13 @@
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
     <string name="quick_routines_mcp_card_summary">One-tap multi-step automation running locally without starting the MCP server.</string>
+    <string name="quick_routines_preview_cancel_button">Cancel</string>
+    <string name="quick_routines_preview_run_button">Run</string>
+    <string name="quick_routines_preview_step_item" translatable="false">%1$d. %2$s</string>
+    <string name="quick_routines_preview_steps_heading">Steps</string>
+    <string name="quick_routines_preview_undo_note">Settings changes can be undone from the status banner. Transient actions like poses or stopping movement are not rolled back.</string>
+    <string name="quick_routines_reset_kill_switch_button">Reset</string>
+    <string name="quick_routines_retry_button">Retry</string>
     <string name="quick_routines_running_banner">Running %1$s · Step %2$d of %3$d: %4$s</string>
     <string name="quick_routines_section_title">Quick Routines</string>
     <plurals name="quick_routines_step_count">
@@ -405,6 +426,7 @@
         <item quantity="other">%1$d steps · Running</item>
     </plurals>
     <string name="quick_routines_stop_button">Stop</string>
+    <string name="quick_routines_undo_button">Undo</string>
     <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
@@ -1849,8 +1871,11 @@
     <string name="world_hud_panel_close_cd">Close Worn HUDs</string>
     <string name="world_hud_panel_title">Worn HUDs</string>
     <string name="world_hud_quick_chip">Quick</string>
+    <string name="world_hud_quick_prefs_restore_cd">Open Quick Prefs and HUD visibility controls</string>
     <string name="world_hud_reattach_unavailable">Re-attach unavailable (not in inventory)</string>
     <string name="world_hud_recenter_xr_chip">Recenter XR</string>
+    <string name="world_hud_restore_chip">Show HUD</string>
+    <string name="world_hud_restore_chip_cd">Restore all hidden HUD panels</string>
     <string name="world_hud_rlva_hidden_notice">RLVa restriction active: worn HUDs are hidden (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa restriction active: HUD interaction is locked (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Decrease HUD scale</string>
@@ -3093,6 +3118,7 @@
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
     <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
+    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">GPU: %1$s · Sim: %2$s (TD %3$s) · Net: %4$s / %5$s · EQ: %6$s · J2K: %7$s (%8$s)</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
