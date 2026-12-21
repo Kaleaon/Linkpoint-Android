@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -76,6 +77,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -607,14 +609,46 @@ internal fun PanelSpineContainer(
     content: @Composable (Modifier) -> Unit,
 ) {
     if (spine != PanelSpineStyle.NONE) {
-        val spineRowModifier = if (fillHeight) {
-            modifier.fillMaxSize()
+        if (fillHeight) {
+            Row(modifier = modifier.fillMaxSize()) {
+                PanelSpineDecoration(spine = spine, accentColor = accentColor)
+                content(Modifier.weight(1f).fillMaxHeight())
+            }
         } else {
-            modifier.fillMaxWidth().height(IntrinsicSize.Min)
-        }
-        Row(modifier = spineRowModifier) {
-            PanelSpineDecoration(spine = spine, accentColor = accentColor)
-            content(if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f))
+            // Measure panel content first and size the spine decoration to match its measured
+            // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
+            // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+            val spineWidthDp = when (spine) {
+                PanelSpineStyle.LCARS_ELBOW -> 14.dp
+                PanelSpineStyle.ART_DECO_RULE -> 3.dp
+                PanelSpineStyle.NONE -> 0.dp
+            }
+            Layout(
+                modifier = modifier.fillMaxWidth(),
+                content = {
+                    PanelSpineDecoration(spine = spine, accentColor = accentColor)
+                    content(Modifier)
+                },
+            ) { measurables, constraints ->
+                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
+                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
+                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
+                val contentConstraints = constraints.copy(
+                    minWidth = contentMinWidth,
+                    maxWidth = contentMaxWidth,
+                )
+                val contentPlaceable = measurables[1].measure(contentConstraints)
+                val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                val spinePlaceable = measurables[0].measure(
+                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
+                )
+                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
+                    .coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(totalWidth, totalHeight) {
+                    spinePlaceable.placeRelative(0, 0)
+                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
+                }
+            }
         }
     } else {
         content(if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth())

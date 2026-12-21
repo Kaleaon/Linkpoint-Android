@@ -1807,6 +1807,22 @@
     <string name="world_grief_guard_action_restore">復元</string>
     <string name="world_grief_guard_action_turn_off">オフにする</string>
     <string name="world_grief_guard_action_undo">元に戻す</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">アタッチメント %1$s 件</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s（アタッチメント %2$s 件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">スプライト %1$s 個</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">スプライト %1$s 個（上限の %2$s%%）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">再生 %1$s 回/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
     <string name="world_grief_guard_incidents_header">検出されたインシデント (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">パーティクル停止・3D音声ミュート・周囲アバター簡易表示</string>

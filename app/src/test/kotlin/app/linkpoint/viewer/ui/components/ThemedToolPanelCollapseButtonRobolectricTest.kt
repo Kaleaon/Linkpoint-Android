@@ -35,7 +35,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Behavioral Robolectric Compose tests for [ThemedToolPanelCollapseButton] and the world tool
@@ -43,7 +42,6 @@ import org.robolectric.annotation.Config
  * expand/collapse content descriptions, and toggle callbacks.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ThemedToolPanelCollapseButtonRobolectricTest {
 
     @get:Rule

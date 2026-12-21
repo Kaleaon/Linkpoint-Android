@@ -10,7 +10,6 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,7 +29,6 @@ import kotlin.math.abs
  * [decodeAndCropCapturedJpeg], and [buildCameraCaptureResolutionSelector].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalTextureBitmapHelperTest {
 

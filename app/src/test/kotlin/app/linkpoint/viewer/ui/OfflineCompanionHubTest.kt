@@ -58,7 +58,6 @@ import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w412dp-h915dp", application = TestLinkpointApp::class)
 class OfflineCompanionHubTest {
 
     @get:Rule

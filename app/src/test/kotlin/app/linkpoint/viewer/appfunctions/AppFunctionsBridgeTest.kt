@@ -20,7 +20,6 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -51,7 +50,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.RejectedExecutionException
@@ -63,7 +61,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class AppFunctionsBridgeTest {
 
     private class RecordingBridge(
