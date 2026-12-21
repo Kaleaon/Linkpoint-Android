@@ -92,12 +92,16 @@ internal class WifiLockController(
         }
     }
 
-    fun stop() {
+    fun stop(releaseLock: Boolean = true) {
         if (started) {
             val _ = runCatching { unregisterListener(prefListener) }
             started = false
         }
-        releaseLock()
+        if (releaseLock) {
+            releaseLock()
+        } else {
+            lock = null
+        }
     }
 
     private fun releaseLock() {
@@ -320,9 +324,12 @@ open class ViewerService : Service() {
         lastMediaActive = false
         lastNowPlaying = null
         this.timedOutFgsTypes = 0
-        isRunning = false
-        if (activeInstance === this) {
-            activeInstance = null
+        if (activeInstance === this || activeInstance == null) {
+            isRunning = false
+            clearStopPending()
+            if (activeInstance === this) {
+                activeInstance = null
+            }
         }
         currentFgsType = 0
         clearCachedLiveUpdateStates()
@@ -339,23 +346,31 @@ open class ViewerService : Service() {
     }
 
     override fun onDestroy() {
+        val keepHostSessionState = isHostSessionActiveOrReconnecting()
         cancelDisconnectFallback()
         incomingCallRinging = false
         cancelIncomingCallNotification()
         cancelMediaNotification()
         releaseMediaSession()
-        wifiLockController?.stop()
+        wifiLockController?.stop(releaseLock = !keepHostSessionState)
         wifiLockController = null
         prefs = null
         timedOutFgsTypes = 0
-        isRunning = false
-        if (activeInstance === this) {
-            activeInstance = null
+        if (activeInstance === this || activeInstance == null) {
+            isRunning = false
+            clearStopPending()
+            if (activeInstance === this) {
+                activeInstance = null
+            }
         }
         currentFgsType = 0
         clearCachedLiveUpdateStates()
-        publishOfflinePresence()
-        releaseLocks()
+        if (!keepHostSessionState) {
+            publishOfflinePresence()
+            releaseLocks()
+        } else {
+            fallbackLockManager?.releaseAll()
+        }
         fallbackLockManager = null
         super.onDestroy()
     }
@@ -418,6 +433,8 @@ open class ViewerService : Service() {
     private fun resolveHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
 
     internal open fun resolveHostEffectiveConnectionState(): ConnectionState? = resolveHost()?.effectiveConnectionState()
+
+    internal open fun isHostSessionActiveOrReconnecting(): Boolean = resolveHost()?.isAnySessionActiveOrReconnecting() == true
 
     private fun resolveLockManager(): PowerAndWifiLockManager? {
         resolveHost()?.let { return it.powerAndWifiLocks }
@@ -787,9 +804,12 @@ open class ViewerService : Service() {
                 }
         }
         timedOutFgsTypes = 0
-        isRunning = false
-        if (activeInstance === this) {
-            activeInstance = null
+        if (activeInstance === this || activeInstance == null) {
+            isRunning = false
+            clearStopPending()
+            if (activeInstance === this) {
+                activeInstance = null
+            }
         }
         currentFgsType = 0
         clearCachedLiveUpdateStates()
@@ -1053,6 +1073,7 @@ open class ViewerService : Service() {
                 )
                 if (promoted) {
                     isRunning = true
+                    clearStopPending()
                     activeInstance = this
                     syncWifiLock()
                 } else {
@@ -1136,6 +1157,7 @@ open class ViewerService : Service() {
         }
 
         if (isRunning && incomingCallRinging) {
+            clearStopPending()
             syncWifiLock()
             publishCurrentPresenceSnapshot(forceImmediate = true)
             return START_NOT_STICKY
@@ -1165,6 +1187,7 @@ open class ViewerService : Service() {
         )
         if (promoted || isRunning) {
             isRunning = true
+            clearStopPending()
             activeInstance = this
             syncWifiLock()
             publishCurrentPresenceSnapshot(forceImmediate = true)
@@ -1224,7 +1247,18 @@ open class ViewerService : Service() {
             internal set
 
         @Volatile
+        internal var stopPending: Boolean = false
+
+        @Volatile
         internal var activeInstance: ViewerService? = null
+
+        internal fun markStopPending() {
+            stopPending = true
+        }
+
+        internal fun clearStopPending() {
+            stopPending = false
+        }
 
         fun clearTimedOutTypes() {
             activeInstance?.clearTimedOutFgsTypes()

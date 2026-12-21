@@ -1340,6 +1340,14 @@ internal class PlanetMaterials(
             it.uploadImage(engine, 0, px, Texture.Format.RGBA, Texture.Type.UBYTE)
         }
 
+    private val whiteCubemap: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_CUBEMAP)
+        .format(Texture.InternalFormat.RGBA8).build(engine).also { tex ->
+            for (face in 0 until 6) {
+                val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
+                tex.uploadImage(engine, 0, 0, 0, face, 1, 1, 1, px, Texture.Format.RGBA, Texture.Type.UBYTE)
+            }
+        }
+
     private val sampler = TextureSampler(
         TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
         TextureSampler.MagFilter.LINEAR,
@@ -1352,8 +1360,18 @@ internal class PlanetMaterials(
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
 
+    private val cubemapClampSampler = TextureSampler(
+        TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+        TextureSampler.MagFilter.LINEAR,
+        TextureSampler.WrapMode.CLAMP_TO_EDGE,
+    )
+
     private val shadowParamCaps: ProjectorShadowBindingLogic.ShadowParamCaps by lazy {
         ProjectorShadowBindingLogic.ShadowParamCaps.resolve { name -> primLit.hasParameter(name) }
+    }
+
+    private val localBoxProbeParamCaps: LocalBoxProbeBindingLogic.BoxProbeParamCaps by lazy {
+        LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { name -> primLit.hasParameter(name) }
     }
 
     private val retiredInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -1391,56 +1409,23 @@ internal class PlanetMaterials(
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                val uColor = LitMaterial.resolveLitColor(app, pbr)
-                val uEmissive = LitMaterial.resolveLitEmissive(pbr)
-                mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
-                mi.setParameter("uRoughness", pbr.roughness)
-                mi.setParameter("uMetallic", pbr.metallic)
-                mi.setParameter("uEmissive", uEmissive[0], uEmissive[1], uEmissive[2])
-                mi.setParameter("uEmissiveMask", 0f)
-                mi.setParameter("uUseTexture", 0f)
-                mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-                mi.setParameter("uRotation", app.rotation)
-                mi.setParameter("uKhrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-                mi.setParameter("uKhrRotation", identityKhr.rotation)
-                mi.setParameter("uTexture", white, sampler)
-                mi.setParameter("uUseNormalMap", 0f)
-                mi.setParameter("uNormalScale", pbr.normalScale)
-                mi.setParameter("uLegacyNormalUv", 0f)
-                mi.setParameter("uKhrNormalXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-                mi.setParameter("uKhrNormalRotation", identityKhr.rotation)
-                mi.setParameter("uNormalMap", white, sampler)
-                mi.setParameter("uUseMetallicRoughnessMap", 0f)
-                mi.setParameter("uUseOcclusionMap", 0f)
-                mi.setParameter("uOcclusionStrength", pbr.occlusionStrength)
-                mi.setParameter("uLegacySpecularMode", 0f)
-                mi.setParameter("uSpecColor", 1f, 1f, 1f)
-                mi.setParameter("uSpecExp", 0f)
-                mi.setParameter("uEnvIntensity", 0f)
-                mi.setParameter("uKhrMrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-                mi.setParameter("uKhrMrRotation", identityKhr.rotation)
-                mi.setParameter("uMetallicRoughnessMap", white, sampler)
-                mi.setParameter("uKhrOcclusionXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-                mi.setParameter("uKhrOcclusionRotation", identityKhr.rotation)
-                mi.setParameter("uOcclusionMap", white, sampler)
-                mi.setParameter("uUseEmissiveMap", 0f)
-                mi.setParameter("uKhrEmissiveXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-                mi.setParameter("uKhrEmissiveRotation", identityKhr.rotation)
-                mi.setParameter("uEmissiveMap", white, sampler)
-                mi.setParameter("uUseProjector", 0f)
-                ProjectorShadowBindingLogic.applyShadowParams(
-                    shadowTexture = null,
-                    fallbackTexture = white,
-                    lightSpaceMatrix = null,
-                    caps = shadowParamCaps,
-                    delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
+                applyFaceLitParameters(
+                    app = app,
+                    pbr = pbr,
+                    identityKhr = identityKhr,
+                    fallbackTexture2d = white,
+                    fallbackCubemap = whiteCubemap,
+                    shadowParamCaps = shadowParamCaps,
+                    localBoxProbeParamCaps = localBoxProbeParamCaps,
                     setFloat = { name, value -> mi.setParameter(name, value) },
+                    setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
+                    setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
                     setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
-                    setTexture = { name, tex -> mi.setParameter(name, tex, shadowMapSampler) },
+                    setTexture2d = { name, tex -> mi.setParameter(name, tex, sampler) },
+                    setShadowTexture2d = { name, tex -> mi.setParameter(name, tex, shadowMapSampler) },
+                    setCubemap = { name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+                    setDoubleSided = { doubleSided -> mi.setDoubleSided(doubleSided) },
                 )
-                mi.setParameter("uProjMap", white, sampler)
-                mi.setDoubleSided(pbr.doubleSided)
-                mi.setParameter("uGlow", app.glow)
             }
         }
     }
@@ -1463,19 +1448,20 @@ internal class PlanetMaterials(
     fun destroy() {
         if (destroyed) return
         destroyed = true
-        val allInstances = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
-        allInstances.addAll(litInstances.values)
-        allInstances.addAll(retiredInstances)
-        for (mi in allInstances) {
-            if (mi.nativeObject != 0L) {
-                engine.destroyMaterialInstance(mi)
-            }
-        }
-        litInstances.clear()
-        retiredInstances.clear()
-        engine.destroyTexture(white)
-        engine.destroyMaterial(primLit)
-        engine.destroyMaterial(flat)
+        destroyResources(
+            activeInstances = litInstances.values,
+            retiredInstances = retiredInstances,
+            clearCaches = {
+                litInstances.clear()
+                retiredInstances.clear()
+            },
+            isInstanceAlive = { it.nativeObject != 0L },
+            destroyInstance = { engine.destroyMaterialInstance(it) },
+            destroyWhiteTexture = { engine.destroyTexture(white) },
+            destroyWhiteCubemap = { engine.destroyTexture(whiteCubemap) },
+            destroyPrimLit = { engine.destroyMaterial(primLit) },
+            destroyFlat = { engine.destroyMaterial(flat) },
+        )
     }
 
     companion object {
@@ -1490,5 +1476,110 @@ internal class PlanetMaterials(
 
         /** Tier-bounded lit [MaterialInstance] cache ceiling for [PlanetMaterials]. */
         fun litCacheCapFor(deviceTier: DeviceTier): Int = Materials.cacheCapsFor(deviceTier).maxLit
+
+        internal inline fun <T2D : Any, TCube : Any> applyFaceLitParameters(
+            app: FaceAppearance,
+            pbr: ResolvedPbr,
+            identityKhr: TextureTransform,
+            fallbackTexture2d: T2D,
+            fallbackCubemap: TCube,
+            shadowParamCaps: ProjectorShadowBindingLogic.ShadowParamCaps,
+            localBoxProbeParamCaps: LocalBoxProbeBindingLogic.BoxProbeParamCaps,
+            setFloat: (String, Float) -> Unit,
+            setFloat3: (String, Float, Float, Float) -> Unit,
+            setFloat4: (String, Float, Float, Float, Float) -> Unit,
+            setMat4: (String, FloatArray) -> Unit,
+            setTexture2d: (String, T2D) -> Unit,
+            setShadowTexture2d: (String, T2D) -> Unit,
+            setCubemap: (String, TCube) -> Unit,
+            setDoubleSided: (Boolean) -> Unit,
+        ) {
+            val uColor = LitMaterial.resolveLitColor(app, pbr)
+            val uEmissive = LitMaterial.resolveLitEmissive(pbr)
+            setFloat4("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
+            setFloat("uRoughness", pbr.roughness)
+            setFloat("uMetallic", pbr.metallic)
+            setFloat3("uEmissive", uEmissive[0], uEmissive[1], uEmissive[2])
+            setFloat("uEmissiveMask", 0f)
+            setFloat("uUseTexture", 0f)
+            setFloat4("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+            setFloat("uRotation", app.rotation)
+            setFloat4("uKhrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrRotation", identityKhr.rotation)
+            setTexture2d("uTexture", fallbackTexture2d)
+            setFloat("uUseNormalMap", 0f)
+            setFloat("uNormalScale", pbr.normalScale)
+            setFloat("uLegacyNormalUv", 0f)
+            setFloat4("uKhrNormalXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrNormalRotation", identityKhr.rotation)
+            setTexture2d("uNormalMap", fallbackTexture2d)
+            setFloat("uUseMetallicRoughnessMap", 0f)
+            setFloat("uUseOcclusionMap", 0f)
+            setFloat("uOcclusionStrength", pbr.occlusionStrength)
+            setFloat("uLegacySpecularMode", 0f)
+            setFloat3("uSpecColor", 1f, 1f, 1f)
+            setFloat("uSpecExp", 0f)
+            setFloat("uEnvIntensity", 0f)
+            setFloat4("uKhrMrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrMrRotation", identityKhr.rotation)
+            setTexture2d("uMetallicRoughnessMap", fallbackTexture2d)
+            setFloat4("uKhrOcclusionXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrOcclusionRotation", identityKhr.rotation)
+            setTexture2d("uOcclusionMap", fallbackTexture2d)
+            setFloat("uUseEmissiveMap", 0f)
+            setFloat4("uKhrEmissiveXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
+            setFloat("uKhrEmissiveRotation", identityKhr.rotation)
+            setTexture2d("uEmissiveMap", fallbackTexture2d)
+            setFloat("uUseProjector", 0f)
+            ProjectorShadowBindingLogic.applyShadowParams(
+                shadowTexture = null,
+                fallbackTexture = fallbackTexture2d,
+                lightSpaceMatrix = null,
+                caps = shadowParamCaps,
+                delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
+                setFloat = setFloat,
+                setMat4 = setMat4,
+                setTexture = setShadowTexture2d,
+            )
+            setTexture2d("uProjMap", fallbackTexture2d)
+            LocalBoxProbeBindingLogic.applyBoxProbeParams(
+                probeTexture = null,
+                fallbackCubemap = fallbackCubemap,
+                uniforms = null,
+                caps = localBoxProbeParamCaps,
+                setFloat = setFloat,
+                setFloat3 = setFloat3,
+                setFloat4 = setFloat4,
+                setCubemap = setCubemap,
+            )
+            setDoubleSided(pbr.doubleSided)
+            setFloat("uGlow", app.glow)
+        }
+
+        internal inline fun <MI> destroyResources(
+            activeInstances: Iterable<MI>,
+            retiredInstances: Iterable<MI>,
+            clearCaches: () -> Unit,
+            isInstanceAlive: (MI) -> Boolean,
+            destroyInstance: (MI) -> Unit,
+            destroyWhiteTexture: () -> Unit,
+            destroyWhiteCubemap: () -> Unit,
+            destroyPrimLit: () -> Unit,
+            destroyFlat: () -> Unit,
+        ) {
+            val allInstances = Collections.newSetFromMap(IdentityHashMap<MI, Boolean>())
+            allInstances.addAll(activeInstances)
+            allInstances.addAll(retiredInstances)
+            for (mi in allInstances) {
+                if (isInstanceAlive(mi)) {
+                    destroyInstance(mi)
+                }
+            }
+            clearCaches()
+            destroyWhiteTexture()
+            destroyWhiteCubemap()
+            destroyPrimLit()
+            destroyFlat()
+        }
     }
 }

@@ -231,8 +231,10 @@ private fun AsyncFailureCard(
 /**
  * Reusable inline status banner for [AsyncActionFeedback].
  *
- * Announces status updates politely to TalkBack via [linkpointPoliteStatus] and enforces
- * 48.dp minimum touch targets on optional Retry and Dismiss actions.
+ * Announces [AsyncActionFeedback.Error] updates assertively to TalkBack via
+ * [linkpointAssertiveAlert] and [AsyncActionFeedback.Success] updates politely via
+ * [linkpointPoliteStatus], and enforces 48.dp minimum touch targets on optional Retry and
+ * Dismiss actions.
  */
 @Composable
 fun LinkpointInlineStatusBanner(
@@ -306,7 +308,13 @@ fun LinkpointInlineStatusBanner(
                         color = contentColor,
                         modifier = Modifier
                             .weight(1f)
-                            .linkpointPoliteStatus(),
+                            .then(
+                                if (isError) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            ),
                     )
                     if (isError && onRetry != null) {
                         ThemedButton(
