@@ -3,9 +3,12 @@ import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.mock.FaceSpec
 import app.linkpoint.core.mock.Wire
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.renderMaterialPayload
@@ -361,7 +364,7 @@ private fun bundledResource(name: String): ByteArray = object {}.javaClass.getRe
 private fun proceduralJ2kTexture(
     seed: Long,
     tag: String,
-    size: Int = 64,
+    size: Int = 256,
     components: Int = 3,
 ): ByteArray {
     val rng = Random(seed xor (tag.hashCode().toLong() * 0x9E3779B97F4A7C15UL.toLong()))
@@ -679,7 +682,8 @@ private fun buildSparseBaselineSpec(
     val texIds =
         List(3) { i ->
             val u = deterministicUuid("$ns-tex-$i")
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = 256)
+            val size = if (i == 0) 512 else 256
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = size)
             u
         }
     val face0 = Wire.textureEntry(FaceSpec(texIds[0], repeatU = 2f, repeatV = 2f))
@@ -735,13 +739,13 @@ private fun buildDensePbrSpec(
     val ns = "dense-pbr-$seed-$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
-    // 18 procedural J2K textures (used across TextureEntry and PBR material slots)
+    // 18 procedural J2K textures (realistic 256x256 and 512x512 across TextureEntry and PBR material slots)
     val texIds =
         List(18) { i ->
             val u = deterministicUuid("$ns-tex-$i")
             val comps = if (i % 6 == 5) 4 else 3
-            val texSize = if (i % 3 == 0) 512 else 256
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = texSize, components = comps)
+            val size = if (i % 3 == 0) 512 else 256
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = size, components = comps)
             u
         }
 
@@ -948,13 +952,71 @@ private fun buildCrowdedAvatarsSpec(
     val ns = "crowded-avatars-$seed-$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
-    // 10 deterministic textures (plaza surfaces + BoM/wearable skin/clothing bake textures)
+    // 10 deterministic textures (realistic 256x256 and 512x512 plaza surfaces + BoM/wearable skin/clothing bake textures)
     val texIds =
         List(10) { i ->
             val u = deterministicUuid("$ns-bom-tex-$i")
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-bom-tex-$i", size = 256)
+            val size = if (i % 2 == 0) 512 else 256
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-bom-tex-$i", size = size)
             u
         }
+
+    // 4 deterministic LLWearable v22 BoM wearable assets (skin bodypart + shirt, pants, tattoo clothing layers)
+    val bomWearables =
+        listOf(
+            Triple(
+                "$ns-bom-skin",
+                "bodypart.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.SKIN,
+                    name = "Benchmark BoM Skin",
+                    description = "Deterministic BoM skin wearable for crowded-avatars workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, texIds[4])
+                    .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, texIds[5])
+                    .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, texIds[6]),
+            ),
+            Triple(
+                "$ns-bom-shirt",
+                "clothing.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.SHIRT,
+                    name = "Benchmark BoM Shirt",
+                    description = "Deterministic BoM shirt wearable for crowded-avatars workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.UPPER_SHIRT, texIds[7]),
+            ),
+            Triple(
+                "$ns-bom-pants",
+                "clothing.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.PANTS,
+                    name = "Benchmark BoM Pants",
+                    description = "Deterministic BoM pants wearable for crowded-avatars workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.LOWER_PANTS, texIds[8]),
+            ),
+            Triple(
+                "$ns-bom-tattoo",
+                "clothing.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.TATTOO,
+                    name = "Benchmark BoM Tattoo",
+                    description = "Deterministic BoM tattoo overlay for crowded-avatars workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.HEAD_TATTOO, texIds[2])
+                    .withTexture(AvatarTextureSlots.UPPER_TATTOO, texIds[3])
+                    .withTexture(AvatarTextureSlots.LOWER_TATTOO, texIds[9]),
+            ),
+        )
+    for ((key, suffix, wearable) in bomWearables) {
+        val u = deterministicUuid(key)
+        assets["assets/${u}_$suffix"] = wearable.serializeBytes()
+    }
 
     // 4 rigged LLMesh assets using standard Second Life skeleton joints
     val jointSets =
@@ -1081,11 +1143,12 @@ private fun buildTeleportChurnSpec(
     val ns = "teleport-churn-$seed-r$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
-    // 28 distinct region-disjoint procedural J2K textures per region (regionIndex is baked into UUID + pixels)
+    // 28 distinct region-disjoint procedural J2K textures per region (realistic 256x256 and 512x512)
     val texIds =
         List(28) { i ->
             val u = deterministicUuid("$ns-tex-$i")
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L, "$ns-tex-$i", size = 256)
+            val size = if (i % 4 == 0) 512 else 256
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L, "$ns-tex-$i", size = size)
             u
         }
 

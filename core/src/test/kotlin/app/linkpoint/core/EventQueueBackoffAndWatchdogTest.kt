@@ -1358,6 +1358,79 @@ class EventQueueBackoffAndWatchdogTest {
             assertEquals(180L, snap.lastPollMs)
             assertEquals(300L, snap.maxPollMs)
             assertEquals(200f, snap.avgPollMs ?: -1f, 0.01f)
+            assertEquals(0L, snap.idleTimeoutCount)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun held499And502IdleTimeoutsAreExcludedFromPollLatencyAndTrackedSeparately(): Unit = runBlocking {
+        val nowMs = AtomicLong(1_000L)
+        val calls = AtomicInteger(0)
+        val http = FakeHttp { _, _ ->
+            when (calls.incrementAndGet()) {
+                1 -> {
+                    nowMs.addAndGet(80L)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                    )
+                }
+
+                2 -> {
+                    nowMs.addAndGet(30_000L)
+                    HttpResponse(499, ByteArray(0))
+                }
+
+                3 -> {
+                    nowMs.addAndGet(25_000L)
+                    HttpResponse(502, ByteArray(0))
+                }
+
+                4 -> {
+                    nowMs.addAndGet(120L)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("id" to 2, "events" to emptyList<Any>())).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val reportedElapsed = CopyOnWriteArrayList<Long>()
+        val idleTimeouts = AtomicInteger(0)
+        try {
+            val eq = EventQueue(
+                http = http,
+                url = "http://caps.test/eq",
+                baseBackoffMs = 5L,
+                clock = { nowMs.get() },
+                minHeldPollMs = 5_000L,
+            )
+            val exit = withTimeout(5_000L) {
+                eq.run(
+                    scope = sc,
+                    onEvent = {},
+                    onPollElapsed = { elapsed, _ ->
+                        val _ = reportedElapsed.add(elapsed)
+                    },
+                    onIdleTimeout = { _, _ ->
+                        val _ = idleTimeouts.incrementAndGet()
+                    },
+                )
+            }
+            assertEquals(EventQueueExit.GONE_404, exit)
+            assertEquals("Held 499/502 idle timeouts must not invoke onPollElapsed", listOf(80L, 120L), reportedElapsed.toList())
+            assertEquals("Held 499/502 idle timeouts must invoke onIdleTimeout twice", 2, idleTimeouts.get())
+            val snap = eq.pollLatencySnapshot()
+            assertEquals(2L, snap.pollCount)
+            assertEquals(120L, snap.lastPollMs)
+            assertEquals(120L, snap.maxPollMs)
+            assertEquals(100f, snap.avgPollMs ?: -1f, 0.01f)
+            assertEquals(2L, snap.idleTimeoutCount)
         } finally {
             sc.cancel()
         }

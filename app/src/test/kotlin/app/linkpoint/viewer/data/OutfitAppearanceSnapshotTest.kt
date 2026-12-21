@@ -20,6 +20,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -304,5 +305,119 @@ class OutfitAppearanceSnapshotTest {
         val gridCacheKey = GridCacheKey.fromGrid(customGrid)
         assertEquals(1, cappedStore.clearGrid(gridCacheKey))
         assertFalse(cappedStore.hasAppearanceSnapshot(scopeB, bobOutfit))
+    }
+
+    @Test
+    fun decodeToleratesUnknownKeysLegacyPayloadsAndSkipsMalformedEntries() {
+        val folderId = UUID.randomUUID()
+        val avatarId = UUID.randomUUID()
+        val headTexId = UUID.randomUUID()
+        val validAnimId = UUID.randomUUID()
+        val validMatId = UUID.randomUUID()
+        val attachItemId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+
+        // Legacy payload: omits persistedVisualParams (must fall back to visualParams copy),
+        // includes unknown fields at root/attachment/prim levels, malformed Base64, short/bad
+        // vec3/quat arrays, and malformed sibling items in bakedSlots, animations, attachments, mats.
+        val legacyJson = """
+            {
+              "v": 1,
+              "futureTopLevelFlag": true,
+              "folderId": "$folderId",
+              "gridKey": "  agni  ",
+              "capturedAtMs": 1700000123456,
+              "avatarId": "$avatarId",
+              "avatarScale": [0.45, 0.6, 1.9],
+              "appearanceVersion": 3,
+              "cofVersion": 11,
+              "hoverHeight": [0.1],
+              "visualParams": "AQID",
+              "textureEntry": "%%%not-valid-base64%%%",
+              "bakedSlots": {
+                "${AvatarTextureSlots.HEAD_BAKED}": "$headTexId",
+                "notAnInt": "$headTexId",
+                "9": "not-a-uuid",
+                "10": null
+              },
+              "animations": [
+                "$validAnimId",
+                "bad-uuid",
+                123,
+                null
+              ],
+              "attachments": [
+                "not-an-object",
+                {"localId": 0, "parentId": 0},
+                {
+                  "localId": 42,
+                  "parentId": 10,
+                  "fullId": "not-a-uuid",
+                  "attachPt": 5,
+                  "attachItemId": "$attachItemId",
+                  "pos": [1.0, "bad", 3.0],
+                  "rot": [0.0, 0.0],
+                  "scale": [0.25, 0.5, 0.75],
+                  "sculptId": "$sculptId",
+                  "sculptType": 5,
+                  "te": "!!!invalid!!!",
+                  "mats": ["$validMatId", "bad-mat-uuid", null],
+                  "prim": {
+                    "pc": 32,
+                    "prc": 2,
+                    "prh": 0.5,
+                    "futurePrimField": "ignored"
+                  },
+                  "animesh": true,
+                  "unknownAttachmentMeta": {"nested": 1}
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = OutfitAppearanceSnapshotCodec.decode(legacyJson)
+        assertNotNull(decoded)
+        val snapshot = decoded!!
+        assertEquals(folderId, snapshot.folderId)
+        assertEquals(avatarId, snapshot.avatarId)
+        assertEquals("agni", snapshot.gridKey)
+        assertEquals(SnapshotVec3(0.45f, 0.6f, 1.9f), snapshot.avatarScale)
+        assertEquals(SnapshotVec3.ZERO, snapshot.hoverHeight)
+        assertArrayEquals(byteArrayOf(1, 2, 3), snapshot.visualParams)
+        assertArrayEquals(byteArrayOf(1, 2, 3), snapshot.persistedVisualParams)
+        assertArrayEquals(ByteArray(0), snapshot.textureEntryBytes)
+        assertEquals(mapOf(AvatarTextureSlots.HEAD_BAKED to headTexId), snapshot.bakedSlotTextures)
+        assertEquals(listOf(validAnimId), snapshot.animations)
+
+        assertEquals(1, snapshot.attachments.size)
+        val att = snapshot.attachments[0]
+        assertEquals(42L, att.localId)
+        assertEquals(10L, att.parentId)
+        assertNull(att.fullId)
+        assertEquals(5, att.attachmentPoint)
+        assertEquals(attachItemId, att.attachItemId)
+        assertEquals(SnapshotVec3(1f, 0f, 3f), att.position)
+        assertEquals(SnapshotQuat.IDENTITY, att.rotation)
+        assertEquals(SnapshotVec3(0.25f, 0.5f, 0.75f), att.scale)
+        assertEquals(sculptId, att.sculptAssetId)
+        assertEquals(5, att.sculptType)
+        assertArrayEquals(ByteArray(0), att.textureEntryBytes)
+        assertEquals(listOf(validMatId), att.materialIds)
+        assertEquals(32, att.primParams.pathCurve)
+        assertEquals(2, att.primParams.profileCurve)
+        assertEquals(0.5f, att.primParams.profileHollow, 1e-5f)
+        assertTrue(att.isAnimesh)
+    }
+
+    @Test
+    fun decodeFailsClosedOnCorruptUnsupportedOrMissingRequiredFields() {
+        val validUuid = UUID.randomUUID()
+        assertNull(OutfitAppearanceSnapshotCodec.decode(null))
+        assertNull(OutfitAppearanceSnapshotCodec.decode("   "))
+        assertNull(OutfitAppearanceSnapshotCodec.decode("{not valid json"))
+        assertNull(OutfitAppearanceSnapshotCodec.decode("[]"))
+        assertNull(OutfitAppearanceSnapshotCodec.decode("""{"v":99,"folderId":"$validUuid","avatarId":"$validUuid"}"""))
+        assertNull(OutfitAppearanceSnapshotCodec.decode("""{"v":1,"avatarId":"$validUuid"}"""))
+        assertNull(OutfitAppearanceSnapshotCodec.decode("""{"v":1,"folderId":"$validUuid","avatarId":"bad"}"""))
     }
 }
