@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.Dispatchers
@@ -572,7 +573,7 @@ object McpUiAutomation {
                 text = if (isPassword && text != null) "••••••" else text,
                 contentDescription = config.getOrNull(SemanticsProperties.ContentDescription)
                     ?.joinToString(" "),
-                className = role?.name,
+                className = role?.toString(),
                 viewIdResourceName = config.getOrNull(SemanticsProperties.TestTag),
                 hintText = null,
                 bounds = bounds,
@@ -789,6 +790,8 @@ object McpUiAutomation {
                 }
                 val chatApplied = redactions.any { it.reason == "chat" }
                 val limitations = ArrayList<String>()
+                limitations += "Activity window only: Compose Dialog/Popup windows " +
+                    "(separate windows) are not included in the capture or tree."
                 if (redactChat && !chatApplied) {
                     limitations += "redactChat was requested but no chat-like nodes " +
                         "(testTag/contentDescription mentioning chat/message/conversation) were " +

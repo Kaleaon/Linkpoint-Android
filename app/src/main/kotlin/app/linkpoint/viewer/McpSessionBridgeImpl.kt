@@ -365,7 +365,18 @@ class McpSessionBridgeImpl(
         "linkpoint://chat/recent" -> McpExecutionResult(text = buildRecentChatJson(25))
         "linkpoint://rlva/restrictions" -> McpExecutionResult(text = buildRlvaJson())
         "linkpoint://weather/current" -> McpExecutionResult(text = buildWeatherAndLookJson())
-        "linkpoint://app/ui-tree" -> getUiTreeTool(buildJsonObject { put("includeDiagnostics", true) })
+        "linkpoint://app/ui-tree" -> if (
+            host.mcpPolicy.permissionFor("get_ui_tree") == McpToolPermission.ALLOW
+        ) {
+            getUiTreeTool(buildJsonObject { put("includeDiagnostics", true) })
+        } else {
+            McpExecutionResult(
+                isError = true,
+                text = "Blocked: get_ui_tree permission is " +
+                    host.mcpPolicy.permissionFor("get_ui_tree").name +
+                    " (not ALLOW); the ui-tree resource honors the same gate as the tool.",
+            )
+        }
         "linkpoint://app/mcp-status" -> McpExecutionResult(text = buildMcpStatusJson())
         else -> McpExecutionResult(isError = true, text = "Unknown resource URI: $uri")
     }
@@ -1536,7 +1547,12 @@ class McpSessionBridgeImpl(
         }
         var treeJson: JsonObject? = null
         var treeError: String? = null
-        if (arguments.argBoolean("treeAfter") == true) {
+        if (arguments.argBoolean("treeAfter") == true &&
+            host.mcpPolicy.permissionFor("get_ui_tree") != McpToolPermission.ALLOW
+        ) {
+            treeError = "treeAfter omitted: get_ui_tree permission is " +
+                host.mcpPolicy.permissionFor("get_ui_tree").name + " (not ALLOW)."
+        } else if (arguments.argBoolean("treeAfter") == true) {
             try {
                 delay(150L)
                 treeJson = McpUiAutomation.uiTree(
