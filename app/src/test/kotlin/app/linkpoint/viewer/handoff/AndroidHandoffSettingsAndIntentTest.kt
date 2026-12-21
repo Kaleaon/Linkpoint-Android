@@ -109,7 +109,7 @@ class AndroidHandoffSettingsAndIntentTest {
         assertNull(HandoffPayloadCodec.parseFromIntent(intent))
 
         host.handleIncomingHandoff(parsed)
-        assertEquals("MAP", host.activeAppTab.value)
+        assertEquals("MAP", host.pendingTabNavigation.value?.second)
         assertEquals("Ahern", host.pendingLoginDestination.value?.region)
         assertEquals("Ahern", host.pendingHandoffSession.value?.regionName)
         assertEquals("lp-ho-a1b2c3d4", host.pendingHandoffSession.value?.localServiceId)

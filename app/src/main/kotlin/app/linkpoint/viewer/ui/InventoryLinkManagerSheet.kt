@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,6 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -656,7 +657,7 @@ internal fun InventoryLinkManagerSheetContent(
                 )
             }
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // 2. Three-option Segmented Tab Bar
         LinkManagerSegmentedTabs(
@@ -1044,7 +1045,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
         // Delete links only switch (FIRE-17695)
         item(key = "replace_delete_only_toggle") {
             Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1079,7 +1080,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                         modifier = Modifier.testTag("link_manager_delete_only_switch"),
                     )
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
         }
 
@@ -1114,7 +1115,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                                 onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
                             )
                             if (index < mutableMatches.lastIndex) {
-                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                             }
                         }
                     }
@@ -2004,7 +2005,7 @@ private fun StickySheetFooter(
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Box(
             modifier = Modifier
                 .fillMaxWidth()

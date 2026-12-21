@@ -830,7 +830,19 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         steps = json.loads(proc.stdout)
 
         expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        expected_key = "gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}"
+        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}"
+
+        setup_gradle_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1, "Expected exactly one setup-gradle step")
+        self.assertIs(
+            setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
+            True,
+            "publish.yml build job must set setup-gradle cache-read-only: true",
+        )
 
         restore_steps = [
             s for s in steps
@@ -845,7 +857,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
         ]
         self.assertEqual(len(restore_steps), 1, "Expected exactly one build-cache-1 restore step")
-        self.assertEqual(len(save_steps), 1, "Expected exactly one build-cache-1 save step")
+        self.assertEqual(len(save_steps), 0, "publish.yml build job must not save build-cache-1")
 
         # Must not use combined actions/cache@ for build-cache-1 or cache .gradle/configuration-cache.
         for step in steps:
@@ -864,28 +876,17 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             )
 
         restore = restore_steps[0]
-        save = save_steps[0]
         self.assertEqual(restore.get("id"), "restore-build-cache")
         self.assertEqual(restore["with"]["key"], expected_key)
-        self.assertEqual(save["with"]["key"], expected_key)
 
         restore_keys = [line.strip() for line in restore["with"]["restore-keys"].splitlines() if line.strip()]
         self.assertEqual(
             restore_keys,
             [
-                "gradle-build-cache-v2-${{ runner.os }}-release-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-lint-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-test-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
         )
-
-        save_if = str(save.get("if") or "")
-        self.assertIn("always()", save_if)
-        self.assertIn("!cancelled()", save_if)
-        self.assertIn("github.event_name != 'pull_request'", save_if)
-        self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
 
         ccache_restores = [
             s for s in steps
@@ -1094,6 +1095,29 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 path,
                 "publish.yml build-wear job runs with production signing secrets and must not cache .gradle/configuration-cache",
             )
+
+        setup_gradle_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1)
+        self.assertIs(
+            setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
+            True,
+            "publish.yml build-wear job must set setup-gradle cache-read-only: true",
+        )
+        wear_build_cache_saves = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/save@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(
+            len(wear_build_cache_saves),
+            0,
+            "publish.yml build-wear job must not save build-cache-1",
+        )
 
     def test_build_and_release_jobs_target_production_release_environment(self) -> None:
         ruby_script = (

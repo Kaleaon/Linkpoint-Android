@@ -2006,6 +2006,7 @@
     <string name="world_map_bookmark_save">保存</string>
     <string name="world_map_canvas_cd">ワールドマップ</string>
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
+    <string name="world_map_center_badge_you">あなた</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2022,11 +2023,23 @@
     <string name="world_map_fwd">フィフッド</string>
     <string name="world_map_go">ふるさと</string>
     <string name="world_map_grid_coords_fallback">グリッド %1$d, %2$d</string>
+    <string name="world_map_grid_description">現在のリージョン %1$s を中心とした 5×5 リージョンマップ</string>
     <string name="world_map_ground_default_hint">地表既定 (%1$d m)</string>
     <string name="world_map_home_set_failed">ホーム地点を設定できませんでした</string>
     <string name="world_map_home_set_success">現在地をホームに設定しました</string>
     <string name="world_map_hud_coords">グリッド %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">無効な数値</string>
+    <string name="world_map_item_type_adult_event">アダルトイベント</string>
+    <string name="world_map_item_type_adult_land_for_sale">販売中のアダルト土地</string>
+    <string name="world_map_item_type_classified">クラシファイド</string>
+    <string name="world_map_item_type_general_event">一般イベント</string>
+    <string name="world_map_item_type_infohub">インフォハブ</string>
+    <string name="world_map_item_type_land_for_sale">販売中の土地</string>
+    <string name="world_map_item_type_moderate_event">モデレートイベント</string>
+    <string name="world_map_item_type_popular_place">人気スポット</string>
+    <string name="world_map_item_type_residents">住民</string>
+    <string name="world_map_item_type_telehub">テレハブ</string>
+    <string name="world_map_item_type_unknown">マップ項目</string>
     <string name="world_map_jump_dialog_title">グリッド座標へ移動</string>
     <string name="world_map_jump_go">移動</string>
     <string name="world_map_jump_grid_x">グリッド X（0–65535）</string>
@@ -2138,6 +2151,10 @@
     <string name="world_map_teleport_to_region_or_slurl">地域またはSLurlへの通信</string>
     <string name="world_map_teleporting_to">%1$s へテレポート中</string>
     <string name="world_map_teleporting_to_friend">%2$s の %1$s へテレポート中</string>
+    <string name="world_map_tile_current_region">%1$s、現在のリージョン</string>
+    <string name="world_map_tile_named">%1$s、グリッド %2$d、%3$d</string>
+    <string name="world_map_tile_offline_water">%1$d、%2$d のオフライン水タイル</string>
+    <string name="world_map_tile_unnamed">グリッド %1$d、%2$d のリージョン</string>
     <string name="world_map_waiting_region_data">リージョンデータを待機しています。</string>
     <string name="world_minimap_about_land">土地情報</string>
     <string name="world_minimap_action_inspect_target">%1$sを調べる</string>
@@ -2711,6 +2728,7 @@
     <string name="world_shared_media_detail_state">メディアの状態</string>
     <string name="world_shared_media_details_heading">オブジェクトとメディアの詳細</string>
     <string name="world_shared_media_dismiss_banner_cd">ステータス通知を閉じる</string>
+    <string name="world_shared_media_error_https_downgrade">安全なHTTPSページから暗号化されていないHTTPアドレスへの移動はブロックされました。</string>
     <string name="world_shared_media_error_navigation_blocked">このオブジェクトのメディア権限または許可リストによりナビゲーションがブロックされました。</string>
     <string name="world_shared_media_error_navigation_disabled">このオブジェクトのメディア権限によりナビゲーションが無効になっています。</string>
     <string name="world_shared_media_error_no_browser">このリンクを開くためのブラウザアプリがありません。</string>
@@ -2720,6 +2738,7 @@
     <string name="world_shared_media_error_touch_rlva">%1$.1f m を超えるタッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">この距離では、タッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_unsupported_scheme">このリンクは非対応のアドレス形式を使用しているためブロックされました。</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">このメディアストリームは暗号化されていないHTTPを使用しているため、セキュリティポリシーによりブロックされています。</string>
     <string name="world_shared_media_error_video_generic">このメディアストリームを再生できませんでした。再試行をタップしてください。</string>
     <string name="world_shared_media_error_video_http_auth">このメディアストリームには権限が必要か、アクセスが拒否されました（HTTP %1$d）。</string>
     <string name="world_shared_media_error_video_http_not_found">このメディアストリームが見つかりませんでした（HTTP %1$d）。</string>
@@ -3110,7 +3129,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">タップ:ウォーク・ホールド:TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s・%5$sPS%6$s・%7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">アバター:%1$s・アット:%2$s・GPU-Skin:%3$s・ゼリー:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s・UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s・HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">描画: %1$s コール・%2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s)・PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s・Jank: %4$s</string>
@@ -3118,8 +3137,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">フェーズ: sync %1$s・skin %2$s・ui %3$s・swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">キュー: %1$sm/%2$st(%3$s 失敗)・Ptcl: %4$s・プリロード: %5$s/%6$s・3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">シーン: %1$s/%2$s 描画(%3$s culled)・%4$s ライト・%5$s 水</string>
-    <string name="world_world_performance_source_fallback">フォールバック</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">レンダーループ</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB・Sync: %3$s・CSM=%4$s・IBL=%5$s</string>
     <string name="world_world_sit">シット</string>
     <string name="world_world_tap_any_3d_object_or">任意の3Dオブジェクトまたは添付ファイルをタップして、検査</string>
