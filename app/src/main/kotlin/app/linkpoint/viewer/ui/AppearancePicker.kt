@@ -1187,8 +1187,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1206,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),
@@ -1887,6 +1891,21 @@ private fun LayoutPackTile(
     }
 }
 
+internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when (chrome) {
+    NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
+    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
+    NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
+    NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
+    NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
+    NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    else -> CornerRadius(2f, 2f)
+}
+
+internal fun macAquaWireframeTrafficLightColors(
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 private fun LayoutWireframePreview(
@@ -1895,23 +1914,17 @@ private fun LayoutWireframePreview(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
     val surface = cs.surfaceVariant
+    val aquaTrafficLights = macAquaWireframeTrafficLightColors(cs, lp)
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val r = when (chrome) {
-            NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-            NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-            NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> CornerRadius(9f, 9f)
-            NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
-            NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
-            else -> CornerRadius(2f, 2f)
-        }
+        val r = wireframeOuterCornerRadius(chrome)
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
@@ -2049,10 +2062,22 @@ private fun LayoutWireframePreview(
             NavChrome.MAC_AQUA -> {
                 // Brushed pinstripe header with 3 traffic lights + floating bottom Aqua dock
                 drawRoundRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
-                drawCircle(color = cs.error, radius = 1.6f, center = Offset(6f, 5f))
-                drawCircle(color = cs.tertiary, radius = 1.6f, center = Offset(10.5f, 5f))
-                drawCircle(color = cs.primary, radius = 1.6f, center = Offset(15f, 5f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(4f, 4f))
+                drawCircle(color = aquaTrafficLights[0], radius = 1.6f, center = Offset(6f, 5f))
+                drawCircle(color = aquaTrafficLights[1], radius = 1.6f, center = Offset(10.5f, 5f))
+                drawCircle(color = aquaTrafficLights[2], radius = 1.6f, center = Offset(15f, 5f))
+                val viewportTop = 10f
+                val viewportHeight = h - 17f
+                drawRoundRect(color = surface, topLeft = Offset(3f, viewportTop), size = Size(w - 6f, viewportHeight), cornerRadius = CornerRadius(4f, 4f))
+                val pinstripeColor = muted.copy(alpha = 0.28f)
+                for (fraction in floatArrayOf(0.28f, 0.52f, 0.76f)) {
+                    val y = viewportTop + viewportHeight * fraction
+                    drawLine(
+                        color = pinstripeColor,
+                        start = Offset(4f, y),
+                        end = Offset(w - 4f, y),
+                        strokeWidth = 0.8f,
+                    )
+                }
                 drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
             }
 
