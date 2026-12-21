@@ -6094,6 +6094,7 @@ class ViewerSession(
         }
         AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
         agentUpdateCoordinator.clearCameraPose()
+        clearLookAtTargets()
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
         val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
@@ -8970,6 +8971,8 @@ class ViewerSession(
                     _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Preload(allowed.map { it.third }.distinct()))
                 }
             }
+
+            is Incoming.ViewerEffect -> onViewerEffect(m)
 
             is Incoming.ParcelMediaUpdate -> {
                 val id = m.mediaId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
@@ -35356,6 +35359,7 @@ class ViewerSession(
             lastSentAlwaysRun = false
             lastTeleportRequest = null
             agentUpdateCoordinator.clearCameraPose()
+            clearLookAtTargets()
             _state.value = ConnectionState.DISCONNECTED
         } finally {
             val _ = teardownDepth.decrementAndGet()
@@ -35553,6 +35557,104 @@ class ViewerSession(
     }
 
     private val agentUpdateCoordinator = AgentUpdateCoordinator(clock = clock)
+
+    private val _lookAtPrivacyPolicy = MutableStateFlow(LookAtPrivacyPolicy())
+
+    /** Active outgoing LookAt privacy policy (`dontSendLookAtToOthers`, `dontSendAnyLookAt`). */
+    val lookAtPrivacyPolicy: StateFlow<LookAtPrivacyPolicy> = _lookAtPrivacyPolicy.asStateFlow()
+
+    private val lookAtEffectId: UUID = UUID.randomUUID()
+    private val lookAtTargetsLock = Any()
+    private val lookAtTargetsBySource = LinkedHashMap<UUID, LookAtTargetState>()
+    private val _lookAtTargets = MutableStateFlow<List<LookAtTargetState>>(emptyList())
+
+    /** Bounded, expiration-pruned list of active incoming `EffectLookAt` targets per source avatar. */
+    val lookAtTargets: StateFlow<List<LookAtTargetState>> = _lookAtTargets.asStateFlow()
+
+    /** Update outgoing LookAt privacy policy and immediately sync to the simulator when connected. */
+    fun setLookAtPrivacyPolicy(policy: LookAtPrivacyPolicy) {
+        if (_lookAtPrivacyPolicy.value == policy) return
+        _lookAtPrivacyPolicy.value = policy
+        if (_state.value == ConnectionState.CONNECTED) {
+            sendAgentUpdate()
+        }
+    }
+
+    /** Record incoming `ViewerEffect` `EffectLookAt` blocks with bounded storage and staleness eviction. */
+    internal fun onViewerEffect(m: Incoming.ViewerEffect) {
+        val now = clock()
+        var changed = false
+        synchronized(lookAtTargetsLock) {
+            if (pruneExpiredLookAtTargetsLocked(now)) {
+                changed = true
+            }
+            for (effect in m.effects) {
+                if (effect.type != app.linkpoint.core.net.ViewerEffectType.LOOK_AT) continue
+                val lookAt = effect.lookAt ?: continue
+                if (lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.CLEAR ||
+                    lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.NONE
+                ) {
+                    if (lookAtTargetsBySource.remove(lookAt.sourceId) != null) {
+                        changed = true
+                    }
+                } else {
+                    lookAtTargetsBySource.remove(lookAt.sourceId)
+                    lookAtTargetsBySource[lookAt.sourceId] = LookAtTargetState(
+                        sourceId = lookAt.sourceId,
+                        targetId = lookAt.targetId,
+                        targetOffsetX = lookAt.targetOffsetX,
+                        targetOffsetY = lookAt.targetOffsetY,
+                        targetOffsetZ = lookAt.targetOffsetZ,
+                        lookAtType = lookAt.lookAtType,
+                        colorArgb = effect.colorArgb,
+                        updatedAtMs = now,
+                    )
+                    while (lookAtTargetsBySource.size > MAX_TRACKED_LOOKAT_TARGETS) {
+                        val oldestKey = lookAtTargetsBySource.keys.firstOrNull() ?: break
+                        lookAtTargetsBySource.remove(oldestKey)
+                    }
+                    changed = true
+                }
+            }
+            if (changed) {
+                _lookAtTargets.value = lookAtTargetsBySource.values.toList()
+            }
+        }
+    }
+
+    /** Remove expired incoming LookAt targets older than [LOOKAT_TARGET_EXPIRY_MS]. */
+    fun pruneExpiredLookAtTargets(nowMs: Long = clock()) {
+        synchronized(lookAtTargetsLock) {
+            if (pruneExpiredLookAtTargetsLocked(nowMs)) {
+                _lookAtTargets.value = lookAtTargetsBySource.values.toList()
+            }
+        }
+    }
+
+    private fun pruneExpiredLookAtTargetsLocked(nowMs: Long): Boolean {
+        if (lookAtTargetsBySource.isEmpty()) return false
+        val iter = lookAtTargetsBySource.entries.iterator()
+        var removed = false
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (nowMs - entry.value.updatedAtMs > LOOKAT_TARGET_EXPIRY_MS) {
+                iter.remove()
+                removed = true
+            }
+        }
+        return removed
+    }
+
+    private fun clearLookAtTargets() {
+        synchronized(lookAtTargetsLock) {
+            if (lookAtTargetsBySource.isNotEmpty()) {
+                lookAtTargetsBySource.clear()
+            }
+            if (_lookAtTargets.value.isNotEmpty()) {
+                _lookAtTargets.value = emptyList()
+            }
+        }
+    }
 
     @Volatile private var controlFlags = 0L
 
@@ -36309,7 +36411,37 @@ class ViewerSession(
 
     private fun currentAgentCameraSnapshot(): AgentCameraSnapshot {
         val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
-        return agentUpdateCoordinator.resolveSnapshot(fallbackPos, bodyYaw)
+        return agentUpdateCoordinator.resolveSnapshot(
+            fallbackPosition = fallbackPos,
+            bodyYaw = bodyYaw,
+            lookAtPrivacy = _lookAtPrivacyPolicy.value,
+        )
+    }
+
+    internal fun buildOutgoingLookAtPacket(
+        agentId: UUID,
+        sessionId: UUID,
+    ): Outgoing? {
+        val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        val spec = agentUpdateCoordinator.resolveOutgoingLookAt(
+            selfId = agentId,
+            fallbackPosition = fallbackPos,
+            bodyYaw = bodyYaw,
+            regionHandle = currentRootRegionHandle(),
+            lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            mouselook = (controlFlags and AgentControl.MOUSELOOK) != 0L,
+        ) ?: return null
+        return Messages.viewerEffectLookAt(
+            agentId = agentId,
+            sessionId = sessionId,
+            effectId = lookAtEffectId,
+            sourceId = spec.sourceId,
+            targetId = spec.targetId,
+            targetOffsetX = spec.targetOffsetX,
+            targetOffsetY = spec.targetOffsetY,
+            targetOffsetZ = spec.targetOffsetZ,
+            lookAtType = spec.lookAtType,
+        )
     }
 
     private fun buildAgentUpdate(
@@ -36365,6 +36497,7 @@ class ViewerSession(
         val root = circuit ?: return
         val snapshot = currentAgentCameraSnapshot()
         root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
+        buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
         if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
             val rootHandle = currentRootRegionHandle()
             for (child in children.values) {
@@ -36575,6 +36708,12 @@ class ViewerSession(
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255
+
+        /** Maximum tracked incoming `EffectLookAt` targets retained simultaneously (LRU-evicted). */
+        const val MAX_TRACKED_LOOKAT_TARGETS = 64
+
+        /** Staleness window (ms) after which unrefreshed incoming LookAt targets expire. */
+        const val LOOKAT_TARGET_EXPIRY_MS = 15_000L
 
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6

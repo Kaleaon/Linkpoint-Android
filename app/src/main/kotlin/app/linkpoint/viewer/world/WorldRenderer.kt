@@ -61,6 +61,7 @@ import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
@@ -2462,6 +2463,7 @@ class WorldRenderer(
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
+    override val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> get() = projectedLabels.projectedLookAtCrosshairs
 
     private val gizmoController = ViewportGizmoController(
         scene = session.scene,
@@ -2496,6 +2498,30 @@ class WorldRenderer(
         get() = projectedLabels.allowAvatarNameplateLabels
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
+        }
+
+    override var showLookAtCrosshairs: Boolean
+        get() = projectedLabels.showLookAtCrosshairs
+        set(value) {
+            projectedLabels.showLookAtCrosshairs = value
+        }
+
+    override var showLookAtNames: Boolean
+        get() = projectedLabels.showLookAtNames
+        set(value) {
+            projectedLabels.showLookAtNames = value
+        }
+
+    override var hideOwnLookAtCrosshair: Boolean
+        get() = projectedLabels.hideOwnLookAtCrosshair
+        set(value) {
+            projectedLabels.hideOwnLookAtCrosshair = value
+        }
+
+    override var showLookAtLines: Boolean
+        get() = projectedLabels.showLookAtLines
+        set(value) {
+            projectedLabels.showLookAtLines = value
         }
 
     override var showChatBubbleLabels: Boolean

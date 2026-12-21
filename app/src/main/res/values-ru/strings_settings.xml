@@ -1983,6 +1983,7 @@
     <string name="settings_parcel_script_info_toggle_show">Скрипты участка</string>
     <string name="settings_parcel_script_info_unavailable">Сведения о скриптах участка недоступны в этой сети или без подключения.</string>
     <string name="settings_parcel_terraform_mode_tab">Кисть терраформирования</string>
+    <string name="settings_privacy_lookat_section_title">Приватность LookAt и прицелы</string>
     <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
     <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>
     <string name="settings_privacy_system_search_title">Индексация в системном поиске</string>
