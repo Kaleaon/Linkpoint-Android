@@ -10647,6 +10647,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_detail_state">Estado de medios</string>
     <string name="world_shared_media_details_heading">Detalles de objeto y medios</string>
     <string name="world_shared_media_dismiss_banner_cd">Descartar aviso de estado</string>
+    <string name="world_shared_media_error_https_downgrade">Se bloqueó la navegación desde una página HTTPS segura a una dirección HTTP sin cifrar.</string>
     <string name="world_shared_media_error_navigation_blocked">La navegación fue bloqueada por los permisos de medios o la lista permitida de este objeto.</string>
     <string name="world_shared_media_error_navigation_disabled">La navegación está desactivada por los permisos de medios de este objeto.</string>
     <string name="world_shared_media_error_no_browser">No hay ninguna aplicación de navegador disponible para abrir este enlace.</string>
@@ -10656,6 +10657,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_error_touch_rlva">El toque está bloqueado por RLVa más allá de %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">El toque está bloqueado por RLVa a esta distancia.</string>
     <string name="world_shared_media_error_unsupported_scheme">Este enlace usa un tipo de dirección no compatible y fue bloqueado.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Esta transmisión multimedia utiliza HTTP sin cifrar y está bloqueada por la política de seguridad.</string>
     <string name="world_shared_media_error_video_generic">No se pudo reproducir esta transmisión de medios. Pulsa Reintentar para intentarlo de nuevo.</string>
     <string name="world_shared_media_error_video_http_auth">Esta transmisión de medios requiere permiso o se denegó el acceso (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">No se pudo encontrar esta transmisión de medios (HTTP %1$d).</string>

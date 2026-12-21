@@ -10047,6 +10047,7 @@
     <string name="world_shared_media_detail_state">媒体状态</string>
     <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
     <string name="world_shared_media_dismiss_banner_cd">关闭状态提示</string>
+    <string name="world_shared_media_error_https_downgrade">已阻止从安全 HTTPS 页面跳转到未加密的 HTTP 地址。</string>
     <string name="world_shared_media_error_navigation_blocked">此对象的媒体权限或白名单阻止了导航。</string>
     <string name="world_shared_media_error_navigation_disabled">此对象的媒体权限已禁用导航。</string>
     <string name="world_shared_media_error_no_browser">没有可用于打开此链接的浏览器应用。</string>
@@ -10056,6 +10057,7 @@
     <string name="world_shared_media_error_touch_rlva">超过 %1$.1f 米的触碰已被 RLVa 阻止。</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">在此距离下，触碰已被 RLVa 阻止。</string>
     <string name="world_shared_media_error_unsupported_scheme">此链接使用了不受支持的地址类型，已被阻止。</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">此媒体流使用未加密的 HTTP，已被安全策略阻止。</string>
     <string name="world_shared_media_error_video_generic">无法播放此媒体流。请点击重试。</string>
     <string name="world_shared_media_error_video_http_auth">此媒体流需要权限或访问被拒绝（HTTP %1$d）。</string>
     <string name="world_shared_media_error_video_http_not_found">找不到此媒体流（HTTP %1$d）。</string>
