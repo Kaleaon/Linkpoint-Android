@@ -1757,8 +1757,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Diese Region unterstützt das Hochladen von Gesten nicht.</string>
     <string name="world_gesture_editor_error_create_timeout">Zeitüberschreitung beim Warten auf die Erstellung der Geste \"%1$s\" durch den Simulator. Bitte versuche es erneut.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Gesten sind deaktiviert. Aktiviere Gesten, um die Live-Vorschau zu senden.</string>
+    <string name="world_gesture_editor_error_in_trash">Stelle diese Geste vor dem Bearbeiten aus dem Papierkorb wieder her.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">Die Region hat eine ungültige Gesten-Asset-ID zurückgegeben.</string>
     <string name="world_gesture_editor_error_library_folder">In der Bibliothek können keine Gesten erstellt werden.</string>
     <string name="world_gesture_editor_error_library_readonly">Bibliotheksgesten sind schreibgeschützt. Kopiere die Geste vor dem Bearbeiten in dein Inventar.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">Das Originalobjekt dieser verknüpften Geste ist noch nicht geladen.</string>
     <string name="world_gesture_editor_error_load_animations">Ordner „Animationen“ konnte nicht geladen werden.</string>
     <string name="world_gesture_editor_error_load_metadata">Inventar-Metadaten für „%1$s“ konnten nicht geladen werden.</string>
     <string name="world_gesture_editor_error_load_sounds">Ordner „Klänge“ konnte nicht geladen werden.</string>
@@ -1767,6 +1770,7 @@
     <string name="world_gesture_editor_error_preview_failed">Vorschau der Geste fehlgeschlagen.</string>
     <string name="world_gesture_editor_error_save_failed">Geste konnte nicht gespeichert werden.</string>
     <string name="world_gesture_editor_error_save_state">Speichern der Geste fehlgeschlagen (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Gesten können nicht im Papierkorb erstellt werden.</string>
     <string name="world_gesture_editor_error_update_request_http">Anfrage zum Aktualisieren der Geste fehlgeschlagen (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Hochladen der Geste von der Region abgelehnt.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Hochladen der Geste von der Region abgelehnt: %1$s</string>
@@ -2778,6 +2782,8 @@
     <string name="world_poser_section_quick_presets">Schnellposen-Vorlagen</string>
     <string name="world_posture_controls_cd">Haltungssteuerung</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · Größe %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s steht nicht zum Verkauf</string>
+    <string name="world_quick_buy_sale_details_failed">Verkaufsdetails für %1$s konnten nicht geladen werden</string>
     <string name="world_quick_prefs_always_run">Immer rennen</string>
     <string name="world_quick_prefs_audio_camera">Kamera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
