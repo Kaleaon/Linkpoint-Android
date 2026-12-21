@@ -2030,6 +2030,64 @@ object SnapshotCapture {
     }
 
     /**
+     * Frame [bitmap] with [resolution] and [framingMode], optionally apply the visual location
+     * overlay badge, clamp to [maxDimension], and compress to PNG (Profile Feed) or JPEG (Postcard)
+     * off the main thread on [Dispatchers.Default].
+     */
+    suspend fun encodeBitmapForSocialUpload(
+        bitmap: Bitmap,
+        resolution: SnapshotResolution,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        compressFormat: Bitmap.CompressFormat,
+        quality: Int = 90,
+        includePostcardBadge: Boolean = false,
+        metadata: SnapshotMetadata? = null,
+        is360Panorama: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        customSize: CustomSnapshotSize? = null,
+        maxDimension: Int = 1920,
+    ): ByteArray = withContext(Dispatchers.Default) {
+        require(!bitmap.isRecycled) { "Snapshot bitmap has already been recycled" }
+        val (targetW, targetH) = computeTargetDimensions(
+            bitmap.width,
+            bitmap.height,
+            if (is360Panorama) SnapshotResolution.NATIVE else resolution,
+            deviceTier,
+            customSize,
+        )
+        val clampedMax = maxDimension.coerceAtLeast(64)
+        val longest = max(targetW, targetH)
+        val (outW, outH) = if (longest > clampedMax) {
+            val scale = clampedMax.toDouble() / longest.toDouble()
+            (targetW * scale).roundToInt().coerceIn(1, clampedMax) to
+                (targetH * scale).roundToInt().coerceIn(1, clampedMax)
+        } else {
+            targetW to targetH
+        }
+        val framed = frameBitmapToDimensions(bitmap, outW, outH, framingMode)
+        val badged = if (includePostcardBadge && !is360Panorama && metadata != null) {
+            applyPostcardBadge(framed, metadata)
+        } else {
+            framed
+        }
+        try {
+            val out = ByteArrayOutputStream()
+            val ok = badged.compress(compressFormat, quality.coerceIn(1, 100), out)
+            if (!ok || out.size() == 0) {
+                throw IOException("Failed to encode snapshot image")
+            }
+            out.toByteArray()
+        } finally {
+            if (badged !== framed && badged !== bitmap && !badged.isRecycled) {
+                badged.recycle()
+            }
+            if (framed !== bitmap && !framed.isRecycled) {
+                framed.recycle()
+            }
+        }
+    }
+
+    /**
      * Decode an existing [CapturedSnapshot.jpegBytes] buffer and encode it into a power-of-two
      * `.j2c` codestream via [encodeBitmapToJ2c] and [J2kEncoder], reusing the canonical snapshot
      * encoding pipeline without introducing a duplicate capture path.

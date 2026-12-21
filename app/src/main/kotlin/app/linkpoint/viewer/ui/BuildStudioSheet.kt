@@ -4739,6 +4739,18 @@ internal fun BuildStudioContentsTab(
         }
     }
     if (!items.isNullOrEmpty()) {
+        val bulkUnpackEligibility =
+            remember(inspectInfo, selectedObject.ownerId, items, session.selfId, activeGroupId) {
+                ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+                    objectProperties = inspectInfo,
+                    objectOwnerId = selectedObject.ownerId,
+                    items = items,
+                    agentId = session.selfId,
+                    activeGroupId = activeGroupId,
+                )
+            }
+        val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
+        val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
         val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -4746,7 +4758,7 @@ internal fun BuildStudioContentsTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
-                enabled = isConnected && !copyingContents,
+                enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
                     if (runConnectedSessionAction(
@@ -4760,7 +4772,10 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                         }
                     ) {
-                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_items, items.size, items.size), false)
+                        onStatus(
+                            resources.getQuantityString(R.plurals.world_build_studio_copying_items, eligibleCopyCount, eligibleCopyCount),
+                            false,
+                        )
                     }
                 },
                 modifier =
@@ -4772,7 +4787,7 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
             }
             ThemedButton(
-                enabled = isConnected && !copyingContents,
+                enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
                     if (runConnectedSessionAction(
@@ -4786,7 +4801,14 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                         }
                     ) {
-                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_wearing_items, items.size, items.size), false)
+                        onStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_build_studio_copying_wearing_items,
+                                eligibleCopyCount,
+                                eligibleCopyCount,
+                            ),
+                            false,
+                        )
                     }
                 },
                 modifier =
