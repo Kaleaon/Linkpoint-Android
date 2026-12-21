@@ -1708,6 +1708,10 @@ internal fun ObjectDetailsSummary(
     costState: ResourceLoadState<ObjectCostData>? = null,
     onRefreshCost: (() -> Unit)? = null,
     onEditPermissions: (() -> Unit)? = null,
+    compactSingleColumn: Boolean = true,
+    primCount: Int? = null,
+    scriptCount: Int? = null,
+    groupName: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
@@ -1725,10 +1729,6 @@ internal fun ObjectDetailsSummary(
             sculptLabel = stringResource(R.string.world_object_kind_sculpt),
             primLabel = stringResource(R.string.world_object_kind_prim),
         )
-    val permModifyLabel = stringResource(R.string.world_build_studio_perm_modify)
-    val permCopyLabel = stringResource(R.string.world_build_studio_perm_copy)
-    val permTransferLabel = stringResource(R.string.world_build_studio_perm_transfer)
-    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val traitChildOf = stringResource(R.string.world_object_trait_child_of, obj.parentId)
     val traitRoot = stringResource(R.string.world_object_trait_root)
     val traitParticles = stringResource(R.string.world_object_trait_particles)
@@ -1754,133 +1754,54 @@ internal fun ObjectDetailsSummary(
             if (resolvedMedia != null) add(traitSharedMedia)
             if (traitForSale != null) add(traitForSale)
         }.joinToString(" · ")
-
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag("world_object_details_section"),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        DetailRow(stringResource(R.string.world_object_detail_description), description)
-        DetailRow(stringResource(R.string.world_object_detail_owner), ownerName)
-        DetailRow(stringResource(R.string.world_object_detail_creator), creatorName)
-        if (props != null) {
-            DetailRow(
-                stringResource(R.string.world_object_detail_your_perms),
-                formatPermMask(props.ownerMask, permModifyLabel, permCopyLabel, permTransferLabel, permNoneLabel),
-            )
-            DetailRow(
-                stringResource(R.string.world_object_detail_next_owner),
-                formatPermMask(props.nextOwnerMask, permModifyLabel, permCopyLabel, permTransferLabel, permNoneLabel),
-            )
-            if (onEditPermissions != null) {
-                ThemedButton(
-                    onClick = onEditPermissions,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_details_edit_permissions"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(stringResource(R.string.world_build_studio_edit_permissions))
-                }
-            }
-            DetailRow(
-                stringResource(R.string.world_object_detail_sale),
-                if (props.isForSale) {
-                    "${stringResource(formatSaleTypeLabel(props.saleType))} — " +
-                        LocaleFormatters.isolateLtr("L$${props.salePrice}")
-                } else {
-                    stringResource(R.string.world_object_detail_not_for_sale)
-                },
-            )
-        }
-        DetailRow(
-            stringResource(R.string.world_object_detail_distance),
-            stringResource(
-                R.string.world_unit_meters_format,
-                LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
-            ),
-        )
-        DetailRow(
-            stringResource(R.string.world_object_detail_hit_face),
-            stringResource(
-                R.string.world_action_sheet_hit_face_uv_st,
-                hit.faceIndex,
-                LocaleFormatters.formatDecimal(hit.uv.x, decimals = 2),
-                LocaleFormatters.formatDecimal(hit.uv.y, decimals = 2),
-                LocaleFormatters.formatDecimal(hit.st.x, decimals = 2),
-                LocaleFormatters.formatDecimal(hit.st.y, decimals = 2),
-            ),
-        )
-        if (resolvedMedia != null) {
+    val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
+    val mediaDetailsContent: (@Composable () -> Unit)? = if (resolvedMedia != null) {
+        {
             val currentMediaUrl = SharedMediaLogic.activeUrlFor(resolvedMedia.entry, mediaImpl)
             DetailRow(stringResource(R.string.world_shared_media_detail_face), stringResource(R.string.world_shared_media_face_chip, resolvedMedia.faceIndex))
             DetailRow(stringResource(R.string.world_shared_media_url_label), currentMediaUrl.ifBlank { "—" })
             DetailRow(stringResource(R.string.world_shared_media_detail_home_url), resolvedMedia.entry.homeUrl.ifBlank { "—" })
             DetailRow(stringResource(R.string.world_shared_media_detail_state), stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state)))
         }
-        DetailRow(
-            stringResource(R.string.world_object_detail_geometry),
-            stringResource(
-                R.string.world_action_sheet_geometry_dimensions,
-                kind,
-                LocaleFormatters.formatDecimal(obj.scale.x, decimals = 2),
-                LocaleFormatters.formatDecimal(obj.scale.y, decimals = 2),
-                LocaleFormatters.formatDecimal(obj.scale.z, decimals = 2),
-            ),
+    } else {
+        null
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ObjectInspectorCategorizedGrid(
+            hit = hit,
+            props = props,
+            ownerName = ownerName,
+            creatorName = creatorName,
+            groupName = groupName,
+            description = description,
+            kind = kind,
+            traits = traits,
+            effectiveCostState = effectiveCostState,
+            showWeightsBreakdown = showWeightsBreakdown,
+            onToggleWeightsBreakdown = { showWeightsBreakdown = !showWeightsBreakdown },
+            onRefreshCost = onRefreshCost,
+            onEditPermissions = onEditPermissions,
+            compactSingleColumn = compactSingleColumn,
+            primCount = primCount,
+            scriptCount = scriptCount,
+            mediaDetailsContent = mediaDetailsContent,
         )
-        DetailRow(
-            stringResource(R.string.world_object_detail_position),
-            LocaleFormatters.format(
-                "(%1\$s, %2\$s, %3\$s)",
-                LocaleFormatters.formatDecimal(hit.worldPoint.x, decimals = 1),
-                LocaleFormatters.formatDecimal(hit.worldPoint.y, decimals = 1),
-                LocaleFormatters.formatDecimal(hit.worldPoint.z, decimals = 1),
-            ),
-        )
-        DetailRow(stringResource(R.string.world_object_detail_traits), traits)
-        val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
-        if (effectiveCostState != null) {
-            val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
-            DetailRow(
-                label = stringResource(R.string.world_object_weights_land_impact),
-                value = loadedCost?.landImpact?.toString() ?: "—",
+        if (compactSingleColumn) {
+            Text(
+                text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
             )
-            ThemedButton(
-                onClick = { showWeightsBreakdown = !showWeightsBreakdown },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("world_details_weights_toggle"),
-            ) {
-                Text(
-                    stringResource(
-                        if (showWeightsBreakdown) {
-                            R.string.world_object_weights_less_info
-                        } else {
-                            R.string.world_object_weights_more_info
-                        },
-                    ),
-                )
-            }
-            if (showWeightsBreakdown) {
-                ObjectWeightsBreakdownCard(
-                    state = effectiveCostState,
-                    onRefresh = onRefreshCost,
-                    cardTestTag = "world_details_weights_card",
-                    refreshTestTag = "world_details_weights_refresh",
-                )
-            }
         }
-        Text(
-            text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
     }
 }
 
 @Composable
-private fun DetailRow(
+internal fun DetailRow(
     label: String,
     value: String,
 ) {
@@ -2245,22 +2166,6 @@ fun ObjectDetailsDialog(
             },
         )
     }
-}
-
-private fun formatPermMask(
-    mask: Long,
-    modifyLabel: String = "Modify",
-    copyLabel: String = "Copy",
-    transferLabel: String = "Transfer",
-    noneLabel: String = "None",
-): String {
-    val parts =
-        buildList {
-            if ((mask and 0x00004000L) != 0L) add(modifyLabel)
-            if ((mask and 0x00008000L) != 0L) add(copyLabel)
-            if ((mask and 0x00002000L) != 0L) add(transferLabel)
-        }
-    return if (parts.isEmpty()) noneLabel else parts.joinToString(" · ")
 }
 
 @Composable

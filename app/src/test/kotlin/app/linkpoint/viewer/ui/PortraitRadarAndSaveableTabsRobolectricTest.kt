@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -350,23 +351,26 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
             listBounds.height > 320.dp,
         )
 
-        // Mutate search query and all five boolean filter toggles, then simulate configuration change.
+        // Mutate search query and promoted inline filter toggles, then simulate configuration change.
         composeRule.onNodeWithTag("area_search_input").performTextInput("Lamp")
-        val _ = composeRule.onNodeWithTag("area_filter_objects").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_avatars").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_scripted").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_hover").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_lights").performClick()
+        val filterTags = listOf(
+            "area_filter_scripted",
+            "area_filter_mine",
+            "area_filter_physical",
+            "area_filter_phantom",
+            "area_filter_temp",
+        )
+        for (tag in filterTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+        }
         composeRule.waitForIdle()
 
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("area_search_input").assertTextContains("Lamp")
-        val _ = composeRule.onNodeWithTag("area_filter_objects").assertIsNotSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_avatars").assertIsNotSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_scripted").assertIsSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_hover").assertIsSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_lights").assertIsSelected()
+        for (tag in filterTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsSelected()
+        }
     }
 }
