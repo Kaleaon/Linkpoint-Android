@@ -338,21 +338,19 @@ object UiEffectsPolicy {
     fun defaultEffectsEnabled(hardwareTier: DeviceHardwareTier): Boolean = hardwareTier != DeviceHardwareTier.CONSTRAINED
 
     /**
-     * True when live in-app Battery Saver, OS Battery Saver, or thermal throttling should
-     * temporarily suspend optional AGSL shaders, CRT scanlines, and continuous decorative loops.
+     * True when live in-app Battery Saver, OS Battery Saver, Android Game Mode Battery, or thermal
+     * throttling should temporarily suspend optional AGSL shaders, CRT scanlines, and continuous
+     * decorative loops.
      */
     fun isPowerOrThermalSuspended(
         appBatterySaver: Boolean,
         osPowerSaveMode: Boolean,
         thermalThrottling: Boolean,
-    ): Boolean = appBatterySaver || osPowerSaveMode || thermalThrottling
+        gameModeBattery: Boolean = false,
+    ): Boolean = appBatterySaver || osPowerSaveMode || gameModeBattery || thermalThrottling
 
     /** Convenience overload evaluating [isPowerOrThermalSuspended] from [DevicePowerState]. */
-    fun isPowerOrThermalSuspended(powerState: DevicePowerState): Boolean = isPowerOrThermalSuspended(
-        appBatterySaver = powerState.appBatterySaver,
-        osPowerSaveMode = powerState.osPowerSaveMode,
-        thermalThrottling = powerState.isThermalProtectionActive,
-    )
+    fun isPowerOrThermalSuspended(powerState: DevicePowerState): Boolean = powerState.effectiveBatterySaver || powerState.isThermalProtectionActive
 
     /**
      * Resolves effective UI effects from optional persisted preferences (`null` = unset),
@@ -368,6 +366,7 @@ object UiEffectsPolicy {
         thermalThrottling: Boolean = false,
         reducedMotion: Boolean = false,
         motionProfile: MotionProfile = MotionProfile.STANDARD,
+        gameModeBattery: Boolean = false,
     ): UiEffectsState {
         val defaultOn = defaultEffectsEnabled(hardwareTier)
         val desiredCrt = crtPreference ?: defaultOn
@@ -376,6 +375,7 @@ object UiEffectsPolicy {
             appBatterySaver = appBatterySaver,
             osPowerSaveMode = osPowerSaveMode,
             thermalThrottling = thermalThrottling,
+            gameModeBattery = gameModeBattery,
         )
         val effectiveCrt = desiredCrt && !suspended
         val effectiveGlass = desiredGlass && !suspended
@@ -412,5 +412,6 @@ object UiEffectsPolicy {
         thermalThrottling = powerState.isThermalProtectionActive,
         reducedMotion = reducedMotion,
         motionProfile = motionProfile,
+        gameModeBattery = powerState.isGameModeBattery,
     )
 }
