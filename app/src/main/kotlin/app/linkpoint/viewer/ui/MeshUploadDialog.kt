@@ -73,11 +73,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kDecoder
@@ -1292,7 +1290,7 @@ fun AssetUploadScreen(
                     val quote = when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error("Mesh packaging incomplete")
+                                ?: error(ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete))
                             val resources = MeshUploadEncoder.buildAssetResources(
                                 model = mesh.parsedModel,
                                 llMeshBytes = mesh.llMeshBytes,
@@ -2083,7 +2081,7 @@ private fun UploadStudioHeaderBalancePill(
                     AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
                 ),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontFeatureSettings = "tnum",
                     fontWeight = FontWeight.SemiBold,
                 ),

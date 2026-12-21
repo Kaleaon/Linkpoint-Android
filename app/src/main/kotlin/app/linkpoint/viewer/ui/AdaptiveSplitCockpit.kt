@@ -69,6 +69,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -326,16 +328,15 @@ fun AdaptiveSplitCockpitPane(
                         onDismissRequest = { toolsMenuExpanded = false },
                         properties = PopupProperties(focusable = true),
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
                             shape = look.panelShape,
-                            color = look.panelSurface,
+                            containerColor = look.panelSurface,
                             contentColor = cs.onSurface,
                             border = BorderStroke(
                                 width = look.controlBorderWidth.coerceAtLeast(1.dp),
                                 color = look.controlBorder,
                             ),
-                            tonalElevation = look.cardElevation.coerceAtLeast(4.dp),
-                            shadowElevation = 8.dp,
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
                                 .accessibleOverlayPane(toolsCd)

@@ -55,7 +55,7 @@ class OutfitActionResultTest {
         circuitCode = 101,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Outfit",
         lastName = "Tester",
         regionX = 256000,

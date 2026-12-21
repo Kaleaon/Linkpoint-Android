@@ -613,7 +613,6 @@ fun FavoritesBar(
             .fillMaxWidth()
             .testTag("favorites_bar"),
         containerColor = cs.surfaceContainerLow,
-        tonalElevation = 1.dp,
         useDefaultBorder = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2493,6 +2492,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
                 gridCacheKey = GridCacheKey.fromGrid(activeGrid),
                 webViewStorage = host.webViewStorage,
+                audioFocusCoordinator = host.audioFocusCoordinator,
                 controller = destinationsWebController,
                 contentDescription = stringResource(
                     R.string.shell_grid_destinations_webview_cd,
@@ -2973,9 +2973,7 @@ private fun PlacesDrawerModalOverlay(
         }
         LinkpointSnackbarHost(
             hostState = snack,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .safeAreaChromePadding(),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

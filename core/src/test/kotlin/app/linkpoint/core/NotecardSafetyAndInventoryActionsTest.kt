@@ -6,9 +6,12 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -19,10 +22,12 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -150,12 +155,12 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -176,7 +181,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
 
             try {
@@ -221,12 +226,12 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = if (folderId == notecardsId && fetchCount.incrementAndGet() == 1) {
@@ -275,7 +280,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
 
             val created = session.createNotecardAsync(
@@ -317,12 +322,12 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -384,7 +389,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
 
             session.fetchInventoryFolder(objectsId)
@@ -433,12 +438,12 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -501,7 +506,7 @@ class NotecardSafetyAndInventoryActionsTest {
 
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(outfitFolderId)
 
@@ -668,7 +673,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = ViewerSession(scope = scope, http = http, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val notecardItemId = UUID.randomUUID()
             val embeddedItemId = UUID.randomUUID()
             val copiedItemId = UUID.randomUUID()
@@ -764,12 +769,12 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -802,7 +807,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = ViewerSession(scope = scope, http = http, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val notecardItemId = UUID.randomUUID()
             val embeddedItemId = UUID.randomUUID()
             val embedded = NotecardEmbeddedItem(
@@ -854,17 +859,17 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "UpdateNotecardAgentInventory" to "http://sim.test/update-notecard",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "UpdateNotecardAgentInventory" to "https://sim.test/update-notecard",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -901,12 +906,12 @@ class NotecardSafetyAndInventoryActionsTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                "http://sim.test/update-notecard" -> HttpResponse(
+                "https://sim.test/update-notecard" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("uploader" to "http://sim.test/notecard-upload")).toByteArray(),
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/notecard-upload")).toByteArray(),
                 )
 
-                "http://sim.test/notecard-upload" -> {
+                "https://sim.test/notecard-upload" -> {
                     uploadedPayloads += (body ?: ByteArray(0))
                     val asset = if (uploadCounter.incrementAndGet() == 1) uploadedAssetId1 else uploadedAssetId2
                     HttpResponse(
@@ -920,7 +925,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = createTestViewerSession(http = http, scope = scope)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "UpdateNotecardAgentInventory cap") {
                 "UpdateNotecardAgentInventory" in it
             }
@@ -1049,17 +1054,17 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "ViewerAsset" to "http://sim.test/asset",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "ViewerAsset" to "https://sim.test/asset",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -1109,7 +1114,7 @@ class NotecardSafetyAndInventoryActionsTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/asset?notecard_id=") -> {
+                url.startsWith("https://sim.test/asset?notecard_id=") -> {
                     val _ = assetRequests.add(url)
                     if (url.endsWith(targetAssetId.toString())) {
                         HttpResponse(200, encodedBody)
@@ -1123,7 +1128,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = createTestViewerSession(http = http, scope = scope)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "ViewerAsset cap") {
                 "ViewerAsset" in it && "FetchInventoryDescendents2" in it
             }
@@ -1134,7 +1139,7 @@ class NotecardSafetyAndInventoryActionsTest {
 
             val parsed = session.fetchNotecard(resolvedLink)
             assertEquals("Hello from linked target!", parsed.bodyText)
-            assertEquals(listOf("http://sim.test/asset?notecard_id=$targetAssetId"), assetRequests)
+            assertEquals(listOf("https://sim.test/asset?notecard_id=$targetAssetId"), assetRequests)
 
             try {
                 val _ = session.fetchNotecard(unresolvedLink)
@@ -1267,19 +1272,19 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "ViewerAsset" to "http://sim.test/asset",
-                            "UpdateNotecardAgentInventory" to "http://sim.test/update_notecard",
-                            "UpdateScriptAgent" to "http://sim.test/update_script",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "ViewerAsset" to "https://sim.test/asset",
+                            "UpdateNotecardAgentInventory" to "https://sim.test/update_notecard",
+                            "UpdateScriptAgent" to "https://sim.test/update_script",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val reqMap = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val requestedFolders = (reqMap["folders"] as? List<*>).orEmpty()
                     val responses = requestedFolders.mapNotNull { entry ->
@@ -1297,35 +1302,35 @@ class NotecardSafetyAndInventoryActionsTest {
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to responses)).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/asset?notecard_id=") -> {
+                url.startsWith("https://sim.test/asset?notecard_id=") -> {
                     val _ = assetRequests.add(url)
                     HttpResponse(200, NotecardParser.encodeLindenNotecard("Original target body"))
                 }
 
-                url == "http://sim.test/update_notecard" -> {
+                url == "https://sim.test/update_notecard" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val itemId = req["item_id"] as? UUID
                     if (itemId != null) {
                         val _ = notecardUpdateItemIds.add(itemId)
                     }
-                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "http://sim.test/upload_notecard")).toByteArray())
+                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "https://sim.test/upload_notecard")).toByteArray())
                 }
 
-                url == "http://sim.test/upload_notecard" -> HttpResponse(
+                url == "https://sim.test/upload_notecard" -> HttpResponse(
                     200,
                     Llsd.toXml(mapOf("state" to "complete", "new_asset" to newNotecardAssetId)).toByteArray(),
                 )
 
-                url == "http://sim.test/update_script" -> {
+                url == "https://sim.test/update_script" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val itemId = req["item_id"] as? UUID
                     if (itemId != null) {
                         val _ = scriptUpdateItemIds.add(itemId)
                     }
-                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "http://sim.test/upload_script")).toByteArray())
+                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "https://sim.test/upload_script")).toByteArray())
                 }
 
-                url == "http://sim.test/upload_script" -> HttpResponse(
+                url == "https://sim.test/upload_script" -> HttpResponse(
                     200,
                     Llsd.toXml(mapOf("state" to "complete", "compiled" to true, "new_asset" to newScriptAssetId)).toByteArray(),
                 )
@@ -1334,7 +1339,7 @@ class NotecardSafetyAndInventoryActionsTest {
             }
         }
 
-        val login = buildLogin(sim, "http://sim.test/seed").copy(
+        val login = buildLogin(sim, "https://sim.test/seed").copy(
             inventorySkeleton = listOf(
                 InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
                 InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
@@ -1379,7 +1384,7 @@ class NotecardSafetyAndInventoryActionsTest {
             // Saving a resolved modifiable link fetches the target asset and uploads against resolved.id.
             val savedNoteAsset = session.saveNotecardText(resolvedNoteLink, "Saved through link")
             assertEquals(newNotecardAssetId, savedNoteAsset)
-            assertEquals(listOf("http://sim.test/asset?notecard_id=$modNotecardAssetId"), assetRequests)
+            assertEquals(listOf("https://sim.test/asset?notecard_id=$modNotecardAssetId"), assetRequests)
             assertEquals(listOf(modNotecardId), notecardUpdateItemIds)
             assertEquals(newNotecardAssetId, session.inventory.value.findItem(modNotecardId)?.assetId)
 
@@ -1432,12 +1437,12 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     fetchCount.incrementAndGet()
                     val resp = mapOf(
                         "folders" to listOf(
@@ -1463,7 +1468,7 @@ class NotecardSafetyAndInventoryActionsTest {
             udpInventoryFallbackPollDelayMs = 15L
         }
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
                 "FetchInventoryDescendents2" in it
             }
@@ -1512,24 +1517,24 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "UpdateNotecardAgentInventory" to "http://sim.test/update-notecard",
+                            "UpdateNotecardAgentInventory" to "https://sim.test/update-notecard",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/update-notecard" -> {
+                "https://sim.test/update-notecard" -> {
                     val _ = uploadRequests.incrementAndGet()
                     HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/notecard-upload")).toByteArray(),
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/notecard-upload")).toByteArray(),
                     )
                 }
 
-                "http://sim.test/notecard-upload" -> {
+                "https://sim.test/notecard-upload" -> {
                     val _ = uploadRequests.incrementAndGet()
                     HttpResponse(
                         200,
@@ -1542,7 +1547,7 @@ class NotecardSafetyAndInventoryActionsTest {
         }
         val session = createTestViewerSession(http = http, scope = scope)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "UpdateNotecardAgentInventory cap") {
                 "UpdateNotecardAgentInventory" in it
             }
@@ -1666,19 +1671,19 @@ class NotecardSafetyAndInventoryActionsTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch-descendents",
-                            "UpdateNotecardAgentInventory" to "http://sim.test/update-notecard",
-                            "UpdateScriptAgent" to "http://sim.test/update-script",
-                            "ViewerAsset" to "http://sim.test/viewer-asset",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch-descendents",
+                            "UpdateNotecardAgentInventory" to "https://sim.test/update-notecard",
+                            "UpdateScriptAgent" to "https://sim.test/update-script",
+                            "ViewerAsset" to "https://sim.test/viewer-asset",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/fetch-descendents" -> {
+                url == "https://sim.test/fetch-descendents" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val folders = (req["folders"] as? List<*>)
                         ?.mapNotNull { it.asLlsdMap()?.get("folder_id") as? UUID }
@@ -1702,17 +1707,17 @@ class NotecardSafetyAndInventoryActionsTest {
                     )
                 }
 
-                url.startsWith("http://sim.test/viewer-asset") -> HttpResponse(
+                url.startsWith("https://sim.test/viewer-asset") -> HttpResponse(
                     200,
                     NotecardParser.encodeLindenNotecard("Original body", null),
                 )
 
-                url == "http://sim.test/update-script" -> HttpResponse(
+                url == "https://sim.test/update-script" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-script")).toByteArray(),
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-script")).toByteArray(),
                 )
 
-                url == "http://sim.test/upload-script" -> HttpResponse(
+                url == "https://sim.test/upload-script" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -1724,12 +1729,12 @@ class NotecardSafetyAndInventoryActionsTest {
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/update-notecard" -> HttpResponse(
+                url == "https://sim.test/update-notecard" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-notecard")).toByteArray(),
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-notecard")).toByteArray(),
                 )
 
-                url == "http://sim.test/upload-notecard" -> HttpResponse(
+                url == "https://sim.test/upload-notecard" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -1743,7 +1748,7 @@ class NotecardSafetyAndInventoryActionsTest {
             }
         }
 
-        val login = buildLogin(sim, "http://sim.test/seed").copy(
+        val login = buildLogin(sim, "https://sim.test/seed").copy(
             inventorySkeleton = listOf(
                 InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
                 InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
@@ -1847,6 +1852,72 @@ class NotecardSafetyAndInventoryActionsTest {
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun createNotecardAsyncRejectsTrashAndTrashSubfoldersBeforeSendingUdpCreate() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000094")
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val login = buildLogin(sim, "https://sim.test/seed").copy(
+            inventorySkeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                InventoryFolder(trashSubfolderId, trashId, "Old Notes", -1, 1),
+            ),
+        )
+        val session = createTestViewerSession(http = http, scope = scope)
+        val notices = mutableListOf<ViewerNotice>()
+        val noticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            session.notices.collect { notices += it }
+        }
+        try {
+            session.connect(login)
+
+            for (blockedFolder in listOf(trashId, trashSubfolderId)) {
+                try {
+                    val _ = session.createNotecardAsync(
+                        folderId = blockedFolder,
+                        name = "Blocked Trash Note",
+                        bodyText = "Should fail before UDP create",
+                    )
+                    fail("Expected IllegalArgumentException for createNotecardAsync in $blockedFolder")
+                } catch (e: IllegalArgumentException) {
+                    assertTrue(
+                        "Error message should mention Trash: ${e.message}",
+                        e.message.orEmpty().contains("Trash", ignoreCase = true),
+                    )
+                }
+            }
+
+            assertEquals(
+                "Expected CannotCreateInTrash(NOTECARD) notice for both Trash and Trash subfolder",
+                listOf(
+                    SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD),
+                    SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD),
+                ),
+                notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+            )
+            assertTrue(
+                "Blocked Trash notecard creations must not send CreateInventoryItem",
+                sim.received.none { it == Msg.CreateInventoryItem },
+            )
+        } finally {
+            noticeJob.cancel()
+            session.logout()
+            sim.close()
+            scope.cancel()
         }
     }
 }

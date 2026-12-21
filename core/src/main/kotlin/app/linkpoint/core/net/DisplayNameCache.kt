@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdDate
 import app.linkpoint.core.llsd.asLlsdList
@@ -37,17 +38,27 @@ class DisplayNameCache(
     private val clock: () -> Long = System::currentTimeMillis,
     private val delayFn: suspend (Long) -> Unit = { ms -> delay(ms) },
     private val defaultTtlMs: Long = DEFAULT_TTL_MS,
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
     init {
         require(maxEntries > 0) { "maxEntries must be positive" }
     }
+
+    @Volatile
+    private var maxEntries: Int = maxEntries
+    private val evictionLock = Any()
     private val entries = ConcurrentHashMap<UUID, AvatarName>()
     private val inFlight = ConcurrentHashMap<UUID, Long>()
     private val backoffUntilMs = AtomicLong(0L)
     private val consecutiveThrottleCount = AtomicInteger(0)
     private val generation = AtomicLong(0L)
     private val activeJobs = ConcurrentHashMap.newKeySet<Job>()
+
+    /** Current maximum number of cached resident entries before eviction. */
+    val capacity: Int get() = maxEntries
+
+    /** Current number of cached resident entries. */
+    val size: Int get() = entries.size
 
     /** Return the cached [AvatarName] if present and not expired, else null. */
     fun get(agentId: UUID): AvatarName? {
@@ -64,6 +75,76 @@ class DisplayNameCache(
     /** Remove a single resident entry from the cache (e.g. on invalidation). */
     fun invalidate(agentId: UUID) {
         entries.remove(agentId)
+    }
+
+    /**
+     * Update the maximum cached resident capacity in place and immediately evict expired or
+     * oldest-expiring entries above the new limit while preserving [protectedIds] where possible.
+     * Returns `true` when at least one entry was evicted.
+     */
+    fun updateMaxEntries(
+        newMaxEntries: Int,
+        protectedIds: Set<UUID> = emptySet(),
+    ): Boolean {
+        require(newMaxEntries > 0) { "maxEntries must be positive" }
+        return synchronized(evictionLock) {
+            maxEntries = newMaxEntries
+            evictIfNeededLocked(now = clock(), protectedIds = protectedIds)
+        }
+    }
+
+    /**
+     * Evict expired or cold resident entries in response to Android memory pressure while
+     * preserving pinned active resident IDs in [protectedIds].
+     * Returns `true` when at least one entry was evicted.
+     */
+    fun trimMemory(
+        tier: MemoryTrimTier,
+        protectedIds: Set<UUID> = emptySet(),
+    ): Boolean = synchronized(evictionLock) {
+        val now = clock()
+        var evicted = false
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                for ((key, value) in entries.entries) {
+                    if (key !in protectedIds && value.isExpired(now) && entries.remove(key, value)) {
+                        evicted = true
+                    }
+                }
+                val target = (maxEntries / 2).coerceAtLeast(1)
+                val overflow = entries.size - target
+                if (overflow > 0) {
+                    val victims = entries.entries
+                        .asSequence()
+                        .filter { it.key !in protectedIds }
+                        .sortedBy { it.value.expiresAtMs }
+                        .take(overflow)
+                        .toList()
+                    for ((key, value) in victims) {
+                        if (entries.remove(key, value)) {
+                            evicted = true
+                        }
+                    }
+                }
+            }
+
+            MemoryTrimTier.NORMAL -> {
+                for ((key, value) in entries.entries) {
+                    if (key !in protectedIds && entries.remove(key, value)) {
+                        evicted = true
+                    }
+                }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                for ((key, value) in entries.entries) {
+                    if ((key !in protectedIds || value.isExpired(now)) && entries.remove(key, value)) {
+                        evicted = true
+                    }
+                }
+            }
+        }
+        evicted
     }
 
     /** Clear all cached entries, cancel active batch fetches, and reset backoff state (on disconnect/session teardown). */
@@ -328,19 +409,46 @@ class DisplayNameCache(
 
     private fun evictIfNeeded(now: Long) {
         if (entries.size <= maxEntries) return
+        val _ = synchronized(evictionLock) {
+            evictIfNeededLocked(now = now, protectedIds = emptySet())
+        }
+    }
+
+    private fun evictIfNeededLocked(now: Long, protectedIds: Set<UUID>): Boolean {
+        val cap = maxEntries
+        if (entries.size <= cap) return false
+        var evicted = false
         for ((key, value) in entries.entries) {
-            if (value.isExpired(now)) {
-                entries.remove(key, value)
+            if (value.isExpired(now) && entries.remove(key, value)) {
+                evicted = true
             }
         }
-        val overflow = entries.size - maxEntries
-        if (overflow <= 0) return
+        var overflow = entries.size - cap
+        if (overflow <= 0) return evicted
+        if (protectedIds.isNotEmpty()) {
+            val coldVictims = entries.entries
+                .asSequence()
+                .filter { it.key !in protectedIds }
+                .sortedBy { it.value.expiresAtMs }
+                .take(overflow)
+                .toList()
+            for ((key, value) in coldVictims) {
+                if (entries.remove(key, value)) {
+                    evicted = true
+                }
+            }
+            overflow = entries.size - cap
+            if (overflow <= 0) return evicted
+        }
         val victims = entries.entries
             .sortedBy { it.value.expiresAtMs }
             .take(overflow)
         for ((key, value) in victims) {
-            entries.remove(key, value)
+            if (entries.remove(key, value)) {
+                evicted = true
+            }
         }
+        return evicted
     }
 
     data class ParsedBatch(

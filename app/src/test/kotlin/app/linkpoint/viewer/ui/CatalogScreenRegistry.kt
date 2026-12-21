@@ -180,15 +180,10 @@ object CatalogScreenRegistry {
             id = "notices",
             displayName = "Notices",
             tier = "secondary",
-            composableName = "NotificationCenterDrawer",
-            primaryRootTag = "notification_center_drawer",
+            composableName = "NoticesScreen",
+            primaryRootTag = "notices_screen",
             splitDestination = NavDestination.MORE,
-            content = { host ->
-                NotificationCenterDrawer(
-                    host = host,
-                    onDismiss = {},
-                )
-            },
+            content = { host -> NoticesScreen(host = host) },
         ),
         CatalogScreenEntry(
             id = "teleport",
@@ -454,6 +449,7 @@ object CatalogScreenRegistry {
                                 posture = posture,
                                 containerOriginInWindow = Offset.Zero,
                                 containerWidthPx = viewportWidthPx.toFloat(),
+                                containerHeightPx = viewportHeightPx.toFloat(),
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
@@ -484,6 +480,7 @@ object CatalogScreenRegistry {
                                 posture = posture,
                                 containerOriginInWindow = Offset.Zero,
                                 containerWidthPx = viewportWidthPx.toFloat(),
+                                containerHeightPx = viewportHeightPx.toFloat(),
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},

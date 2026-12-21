@@ -88,6 +88,21 @@ class SharedEffectsBudgetResolverTest {
                 assertTrue(balancedBudget.maxWeatherDrops >= conserveBudget.maxWeatherDrops)
                 assertTrue(fullBudget.weatherShelterCheckIntervalNs <= balancedBudget.weatherShelterCheckIntervalNs)
                 assertTrue(balancedBudget.weatherShelterCheckIntervalNs <= conserveBudget.weatherShelterCheckIntervalNs)
+                assertTrue(fullBudget.worldLabelUpdateIntervalNs <= balancedBudget.worldLabelUpdateIntervalNs)
+                assertTrue(balancedBudget.worldLabelUpdateIntervalNs <= conserveBudget.worldLabelUpdateIntervalNs)
+                assertTrue(fullBudget.maxVisibleWorldLabels >= balancedBudget.maxVisibleWorldLabels)
+                assertTrue(balancedBudget.maxVisibleWorldLabels >= conserveBudget.maxVisibleWorldLabels)
+                assertTrue(conserveBudget.maxVisibleWorldLabels >= SharedEffectsBudgetResolver.MIN_VISIBLE_WORLD_LABELS)
+                assertTrue(fullBudget.maxVisibleScriptErrorBadges >= balancedBudget.maxVisibleScriptErrorBadges)
+                assertTrue(balancedBudget.maxVisibleScriptErrorBadges >= conserveBudget.maxVisibleScriptErrorBadges)
+                assertTrue(
+                    conserveBudget.maxVisibleScriptErrorBadges >=
+                        SharedEffectsBudgetResolver.MIN_VISIBLE_SCRIPT_ERROR_BADGES,
+                )
+                assertTrue(fullBudget.maxWorldLabelDistanceMeters >= balancedBudget.maxWorldLabelDistanceMeters)
+                assertTrue(balancedBudget.maxWorldLabelDistanceMeters >= conserveBudget.maxWorldLabelDistanceMeters)
+                assertTrue(fullBudget.worldLabelPositionThresholdPx <= balancedBudget.worldLabelPositionThresholdPx)
+                assertTrue(balancedBudget.worldLabelPositionThresholdPx <= conserveBudget.worldLabelPositionThresholdPx)
 
                 // Light range is always clamped to drawDistanceMeters and LIGHT_FAR_CLIP (256m).
                 assertTrue(fullBudget.maxLightRangeMeters <= preset.drawDistanceMeters)
@@ -156,6 +171,18 @@ class SharedEffectsBudgetResolverTest {
                 assertEquals(
                     SharedEffectsBudgetResolver.DEFAULT_WEATHER_SHELTER_CHECK_INTERVAL_NS,
                     resolved.weatherShelterCheckIntervalNs,
+                )
+                assertEquals(WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS, resolved.worldLabelUpdateIntervalNs)
+                assertEquals(WorldLabelProjector.MAX_VISIBLE_LABELS, resolved.maxVisibleWorldLabels)
+                assertEquals(
+                    WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
+                    resolved.maxVisibleScriptErrorBadges,
+                )
+                assertEquals(WorldLabelProjector.MAX_DISTANCE_METERS, resolved.maxWorldLabelDistanceMeters, 0.001f)
+                assertEquals(
+                    WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
+                    resolved.worldLabelPositionThresholdPx,
+                    0.001f,
                 )
             }
         }
@@ -275,5 +302,113 @@ class SharedEffectsBudgetResolverTest {
         assertEquals(1, decoded.size)
         assertEquals("Legacy Low", decoded[0].name)
         assertEquals(GraphicsPreset.LOW, WorldRenderOptimization.matchingPreset(decoded[0].snapshot))
+    }
+
+    @Test
+    fun `world label budgets step down monotonically for constrained tier governor battery saver and thermal throttling`() {
+        val fullGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.FULL)
+        val balancedGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.BALANCED)
+        val conserveGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.CONSERVE)
+
+        val standardFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        val standardBalanced = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = balancedGov,
+        )
+        val standardConserve = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = conserveGov,
+        )
+        val constrainedFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        val constrainedConserve = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.LOW,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.LOW.drawDistanceMeters,
+            governorBudget = conserveGov,
+            batterySaverEnabled = true,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        val batterySaver = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            batterySaverEnabled = true,
+        )
+        val thermalThrottling = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+
+        // Standard at FULL preserves defaults.
+        assertEquals(WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS, standardFull.worldLabelUpdateIntervalNs)
+        assertEquals(WorldLabelProjector.MAX_VISIBLE_LABELS, standardFull.maxVisibleWorldLabels)
+        assertEquals(WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES, standardFull.maxVisibleScriptErrorBadges)
+        assertEquals(WorldLabelProjector.MAX_DISTANCE_METERS, standardFull.maxWorldLabelDistanceMeters, 0.001f)
+        assertEquals(WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX, standardFull.worldLabelPositionThresholdPx, 0.001f)
+
+        // Constrained tier applies hardware step-down even at FULL governor budget.
+        assertTrue(constrainedFull.worldLabelUpdateIntervalNs > standardFull.worldLabelUpdateIntervalNs)
+        assertTrue(constrainedFull.maxVisibleWorldLabels < standardFull.maxVisibleWorldLabels)
+        assertTrue(constrainedFull.maxVisibleScriptErrorBadges < standardFull.maxVisibleScriptErrorBadges)
+        assertTrue(constrainedFull.maxWorldLabelDistanceMeters < standardFull.maxWorldLabelDistanceMeters)
+        assertTrue(constrainedFull.worldLabelPositionThresholdPx > standardFull.worldLabelPositionThresholdPx)
+
+        // Strict monotonic step-down FULL -> BALANCED -> CONSERVE.
+        assertTrue(standardFull.worldLabelUpdateIntervalNs < standardBalanced.worldLabelUpdateIntervalNs)
+        assertTrue(standardBalanced.worldLabelUpdateIntervalNs < standardConserve.worldLabelUpdateIntervalNs)
+        assertTrue(standardFull.maxVisibleWorldLabels > standardBalanced.maxVisibleWorldLabels)
+        assertTrue(standardBalanced.maxVisibleWorldLabels > standardConserve.maxVisibleWorldLabels)
+        assertTrue(standardFull.maxVisibleScriptErrorBadges > standardBalanced.maxVisibleScriptErrorBadges)
+        assertTrue(standardBalanced.maxVisibleScriptErrorBadges > standardConserve.maxVisibleScriptErrorBadges)
+        assertTrue(standardFull.maxWorldLabelDistanceMeters > standardBalanced.maxWorldLabelDistanceMeters)
+        assertTrue(standardBalanced.maxWorldLabelDistanceMeters > standardConserve.maxWorldLabelDistanceMeters)
+        assertTrue(standardFull.worldLabelPositionThresholdPx < standardBalanced.worldLabelPositionThresholdPx)
+        assertTrue(standardBalanced.worldLabelPositionThresholdPx < standardConserve.worldLabelPositionThresholdPx)
+
+        // Battery Saver and ThermalPressure.THROTTLING immediately step down to CONSERVE-level budgets.
+        for (throttled in listOf(batterySaver, thermalThrottling)) {
+            assertEquals(standardConserve.worldLabelUpdateIntervalNs, throttled.worldLabelUpdateIntervalNs)
+            assertEquals(standardConserve.maxVisibleWorldLabels, throttled.maxVisibleWorldLabels)
+            assertEquals(standardConserve.maxVisibleScriptErrorBadges, throttled.maxVisibleScriptErrorBadges)
+            assertEquals(
+                standardConserve.maxWorldLabelDistanceMeters,
+                throttled.maxWorldLabelDistanceMeters,
+                0.001f,
+            )
+            assertEquals(
+                standardConserve.worldLabelPositionThresholdPx,
+                throttled.worldLabelPositionThresholdPx,
+                0.001f,
+            )
+        }
+
+        // Minimum floors keep nearby hover text and script errors visible even under worst-case throttling.
+        assertTrue(constrainedConserve.maxVisibleWorldLabels >= SharedEffectsBudgetResolver.MIN_VISIBLE_WORLD_LABELS)
+        assertTrue(
+            constrainedConserve.maxVisibleScriptErrorBadges >=
+                SharedEffectsBudgetResolver.MIN_VISIBLE_SCRIPT_ERROR_BADGES,
+        )
+        assertTrue(
+            constrainedConserve.maxWorldLabelDistanceMeters >=
+                SharedEffectsBudgetResolver.MIN_WORLD_LABEL_DISTANCE_METERS,
+        )
     }
 }

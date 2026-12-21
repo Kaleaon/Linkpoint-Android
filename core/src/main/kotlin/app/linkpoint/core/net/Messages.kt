@@ -106,6 +106,77 @@ object ChatType {
     const val DEBUG_MSG = 6
 }
 
+/** Second Life `ViewerEffect` (`Medium 17`) effect type codes (`LLHUDEffect::EViewerEffectType`). */
+object ViewerEffectType {
+    const val LOOK_AT = 8
+    const val POINT_AT = 9
+}
+
+/** Second Life `EffectLookAt` target type codes (`ELookAtType`). */
+object LookAtTargetType {
+    const val NONE = 0
+    const val IDLE = 1
+    const val AUTO_LISTEN = 2
+    const val FREELOOK = 3
+    const val RESPOND = 4
+    const val HOVER = 5
+    const val CONVERSATION = 6
+    const val SELECT = 7
+    const val FOCUS = 8
+    const val MOUSELOOK = 9
+    const val CLEAR = 10
+}
+
+/** Fixed payload length of `EffectLookAt` `TypeData`: SourceID(16) + TargetID(16) + Offset(24) + LookAtType(1). */
+internal const val LOOK_AT_TYPE_DATA_BYTES = 57
+
+/** Default white opaque ARGB color for outgoing `ViewerEffect` blocks. */
+internal const val DEFAULT_VIEWER_EFFECT_COLOR_ARGB = 0xFFFFFFFF.toInt()
+
+/** Decoded `EffectLookAt` (`type = 8`) `TypeData` payload. */
+data class ViewerEffectLookAtData(
+    val sourceId: UUID,
+    val targetId: UUID,
+    val targetOffsetX: Double,
+    val targetOffsetY: Double,
+    val targetOffsetZ: Double,
+    val lookAtType: Int,
+)
+
+/** Single `Effect` block inside a `ViewerEffect` (`Medium 17`) UDP message. */
+data class ViewerEffectEntry(
+    val effectId: UUID,
+    val agentId: UUID,
+    val type: Int,
+    val duration: Float,
+    val colorArgb: Int,
+    val typeData: ByteArray,
+    val lookAt: ViewerEffectLookAtData? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ViewerEffectEntry) return false
+        return effectId == other.effectId &&
+            agentId == other.agentId &&
+            type == other.type &&
+            duration == other.duration &&
+            colorArgb == other.colorArgb &&
+            typeData.contentEquals(other.typeData) &&
+            lookAt == other.lookAt
+    }
+
+    override fun hashCode(): Int {
+        var result = effectId.hashCode()
+        result = 31 * result + agentId.hashCode()
+        result = 31 * result + type
+        result = 31 * result + duration.hashCode()
+        result = 31 * result + colorArgb
+        result = 31 * result + typeData.contentHashCode()
+        result = 31 * result + (lookAt?.hashCode() ?: 0)
+        return result
+    }
+}
+
 /** A message ready to be sent on a circuit. */
 class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean, val zeroCoded: Boolean = false)
 
@@ -343,6 +414,16 @@ sealed class Incoming {
 
     /** (objectId, ownerId, soundId) triples the simulator suggests fetching before they are needed. */
     data class PreloadSound(val entries: List<Triple<UUID, UUID, UUID>>) : Incoming()
+
+    /**
+     * Decoded `ViewerEffect` (`Medium 17`, NotTrusted, Zerocoded) packet carrying one or more
+     * effect blocks (such as `EffectLookAt`, `type = 8`).
+     */
+    data class ViewerEffect(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val effects: List<ViewerEffectEntry>,
+    ) : Incoming()
     data class ParcelMediaUpdate(
         val url: String,
         val mediaId: UUID,
@@ -897,6 +978,49 @@ object Messages {
             .vec3(camUp.x, camUp.y, camUp.z)
             .f32(farMeters).u32(controlFlags).u8(0)
         return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
+    }
+
+    /**
+     * Encode a `ViewerEffect` (`Medium 17`, NotTrusted, Zerocoded) packet containing a single
+     * `EffectLookAt` (`type = 8`) block.
+     *
+     * When [targetId] is [NULL_UUID], `(targetOffsetX, targetOffsetY, targetOffsetZ)` represents
+     * global coordinates; otherwise it is a local offset relative to the target object/avatar
+     * (e.g. `(2.5, 0.0, 0.0)` relative to `agentId` for neutral privacy spoofing).
+     */
+    fun viewerEffectLookAt(
+        agentId: UUID,
+        sessionId: UUID,
+        effectId: UUID,
+        sourceId: UUID = agentId,
+        targetId: UUID = NULL_UUID,
+        targetOffsetX: Double = 0.0,
+        targetOffsetY: Double = 0.0,
+        targetOffsetZ: Double = 0.0,
+        lookAtType: Int = LookAtTargetType.FREELOOK,
+        duration: Float = 0f,
+        colorArgb: Int = DEFAULT_VIEWER_EFFECT_COLOR_ARGB,
+    ): Outgoing {
+        val typeData = WireWriter()
+            .uuid(sourceId)
+            .uuid(targetId)
+            .vec3d(targetOffsetX, targetOffsetY, targetOffsetZ)
+            .u8(lookAtType)
+            .toByteArray()
+        val r = (colorArgb ushr 16) and 0xFF
+        val g = (colorArgb ushr 8) and 0xFF
+        val b = colorArgb and 0xFF
+        val a = (colorArgb ushr 24) and 0xFF
+        val w = agentData(agentId, sessionId)
+            .u8(1) // Effect block count
+            .uuid(effectId)
+            .uuid(agentId)
+            .u8(ViewerEffectType.LOOK_AT)
+            .f32(duration)
+            .u8(r).u8(g).u8(b).u8(a)
+            .u8(typeData.size)
+            .bytes(typeData)
+        return Outgoing(Msg.ViewerEffect, w.toByteArray(), reliable = false, zeroCoded = true)
     }
 
     /** chatType: 0 whisper, 1 normal, 2 shout, 4 start typing, 5 stop typing (see [ChatType]). */
@@ -4562,6 +4686,60 @@ object Messages {
             Msg.AttachedSoundGainChange -> Incoming.AttachedSoundGainChange(r.uuid(), r.f32())
 
             Msg.PreloadSound -> Incoming.PreloadSound(List(r.u8()) { Triple(r.uuid(), r.uuid(), r.uuid()) })
+
+            Msg.ViewerEffect -> {
+                if (r.remaining < 33) {
+                    Incoming.ViewerEffect(NULL_UUID, NULL_UUID, emptyList())
+                } else {
+                    val agentId = r.uuid()
+                    val sessionId = r.uuid()
+                    val count = r.u8()
+                    val effects = ArrayList<ViewerEffectEntry>(count.coerceAtMost(16))
+                    for (i in 0 until count) {
+                        // Minimum per-block size: ID(16) + AgentID(16) + Type(1) + Duration(4) + Color(4) + TypeDataLen(1) = 42 bytes
+                        if (r.remaining < 42) break
+                        val effectId = r.uuid()
+                        val effectAgentId = r.uuid()
+                        val type = r.u8()
+                        val duration = r.f32()
+                        val cr = r.u8()
+                        val cg = r.u8()
+                        val cb = r.u8()
+                        val ca = r.u8()
+                        val colorArgb = (ca shl 24) or (cr shl 16) or (cg shl 8) or cb
+                        val typeDataLen = r.u8()
+                        if (r.remaining < typeDataLen) break
+                        val typeData = if (typeDataLen > 0) r.bytes(typeDataLen) else ByteArray(0)
+                        val lookAt = if (type == ViewerEffectType.LOOK_AT && typeData.size >= LOOK_AT_TYPE_DATA_BYTES) {
+                            val td = WireReader(typeData)
+                            val sourceId = td.uuid()
+                            val targetId = td.uuid()
+                            val offset = td.vec3d()
+                            val lookAtType = td.u8()
+                            ViewerEffectLookAtData(
+                                sourceId = sourceId,
+                                targetId = targetId,
+                                targetOffsetX = offset[0],
+                                targetOffsetY = offset[1],
+                                targetOffsetZ = offset[2],
+                                lookAtType = lookAtType,
+                            )
+                        } else {
+                            null
+                        }
+                        effects += ViewerEffectEntry(
+                            effectId = effectId,
+                            agentId = effectAgentId,
+                            type = type,
+                            duration = duration,
+                            colorArgb = colorArgb,
+                            typeData = typeData,
+                            lookAt = lookAt,
+                        )
+                    }
+                    Incoming.ViewerEffect(agentId = agentId, sessionId = sessionId, effects = effects)
+                }
+            }
 
             Msg.ParcelMediaUpdate -> {
                 val url = r.str1()

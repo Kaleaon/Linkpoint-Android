@@ -94,7 +94,7 @@ class SessionRobustnessTest {
                         url.endsWith("/seed") -> {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         }
 
@@ -115,7 +115,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             val notices = s.notices.recordIn(sc)
-            s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/seed"))
+            s.connect(login(origin.socket.localPort, origin.agent, "https://caps.test/seed"))
             val _ = s.region.awaitState(timeoutMs = 8_000) { it?.name == "Testville" }
             val original = s.currentCircuit
 
@@ -279,7 +279,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             val notices = s.notices.recordIn(sc)
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val err = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
             assertTrue(err.text, err.text.contains("capabilities"))
             assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -306,7 +306,7 @@ class SessionRobustnessTest {
                                 200,
                                 Llsd
                                     .toXml(
-                                        mapOf("FetchInventoryDescendents2" to "http://caps.test/inv"),
+                                        mapOf("FetchInventoryDescendents2" to "https://caps.test/inv"),
                                     ).toByteArray(),
                             )
                         }
@@ -378,7 +378,7 @@ class SessionRobustnessTest {
                     errorRecoveryManager = recovery,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId) // must not throw
             val items =
@@ -415,7 +415,7 @@ class SessionRobustnessTest {
                                 200,
                                 Llsd
                                     .toXml(
-                                        mapOf("FetchInventoryDescendents2" to "http://caps.test/inv"),
+                                        mapOf("FetchInventoryDescendents2" to "https://caps.test/inv"),
                                     ).toByteArray(),
                             )
                         }
@@ -482,7 +482,7 @@ class SessionRobustnessTest {
                     errorRecoveryManager = recovery,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId)
             val items =
@@ -516,7 +516,7 @@ class SessionRobustnessTest {
                         url.endsWith("/seed") -> {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
+                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://caps.test/inv")).toByteArray(),
                             )
                         }
 
@@ -608,7 +608,7 @@ class SessionRobustnessTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             s.connect(
-                login(sim.socket.localPort, sim.agent, "http://caps.test/seed").copy(
+                login(sim.socket.localPort, sim.agent, "https://caps.test/seed").copy(
                     inventoryRootId = rootId.toString(),
                     inventorySkeleton = listOf(
                         app.linkpoint.core.model.InventoryFolder(
@@ -662,7 +662,7 @@ class SessionRobustnessTest {
                         url.endsWith("/seed") -> {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
+                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://caps.test/inv")).toByteArray(),
                             )
                         }
 
@@ -727,7 +727,7 @@ class SessionRobustnessTest {
                 errorRecoveryManager = recovery,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             val beforeFolderCount = s.inventory.value.folders.size
             s.fetchInventoryFolders(listOf(rootId, knownSiblingId))
@@ -779,7 +779,7 @@ class SessionRobustnessTest {
                         url.endsWith("/seed") -> {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
+                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://caps.test/inv")).toByteArray(),
                             )
                         }
 
@@ -849,7 +849,7 @@ class SessionRobustnessTest {
                 errorRecoveryManager = recovery,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             val beforeFolderCount = s.inventory.value.folders.size
             s.fetchInventoryFolder(rootId)
@@ -908,7 +908,7 @@ class SessionRobustnessTest {
                                 200,
                                 Llsd
                                     .toXml(
-                                        mapOf("FetchInventoryDescendents2" to "http://caps.test/inv"),
+                                        mapOf("FetchInventoryDescendents2" to "https://caps.test/inv"),
                                     ).toByteArray(),
                             )
                         }
@@ -923,7 +923,7 @@ class SessionRobustnessTest {
                     }
                 }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             var caught: Throwable? = null
             try {
@@ -951,7 +951,7 @@ class SessionRobustnessTest {
                 FakeHttp { url, _ ->
                     if (url.endsWith("/seed")) {
                         seedFetches.incrementAndGet()
-                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                     } else {
                         HttpResponse(404, ByteArray(0))
                     }
@@ -964,7 +964,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             val notices = s.notices.recordIn(sc)
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val disconnected =
                 notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertTrue(
@@ -1002,7 +1002,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             val notices = s.notices.recordIn(sc)
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val d = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertTrue(d.reason, d.reason.contains("capabilities expired"))
             val _ = s.state.awaitState(timeoutMs = 8_000) { it == ConnectionState.DISCONNECTED }
@@ -1034,7 +1034,7 @@ class SessionRobustnessTest {
                             } else {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             }
                         }
@@ -1061,9 +1061,9 @@ class SessionRobustnessTest {
                 )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val eqUrl = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
-                assertEquals("http://caps.test/eq", eqUrl)
+                assertEquals("https://caps.test/eq", eqUrl)
                 assertEquals(2, seedFetches.get())
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 assertNull("recovered seed probe must not raise activeError", recovery.activeError.value)
@@ -1092,7 +1092,7 @@ class SessionRobustnessTest {
                             if (seedFetches.incrementAndGet() == 1) {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             } else {
                                 // Second Life Agni: single-use seed returns 404 after consumption.
@@ -1121,7 +1121,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             val notices = s.notices.recordIn(sc)
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val disconnected =
                 notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertTrue(disconnected.reason, disconnected.reason.contains("capabilities expired"))
@@ -1155,8 +1155,8 @@ class SessionRobustnessTest {
                                 Llsd
                                     .toXml(
                                         mapOf(
-                                            "EventQueueGet" to "http://caps.test/eq",
-                                            "ExtEnvironment" to "http://caps.test/env",
+                                            "EventQueueGet" to "https://caps.test/eq",
+                                            "ExtEnvironment" to "https://caps.test/env",
                                         ),
                                     ).toByteArray(),
                             )
@@ -1187,7 +1187,7 @@ class SessionRobustnessTest {
                     eventQueueBaseBackoffMs = 5L,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ =
                 recovery.telemetryLogs.awaitStateValue(timeoutMs = 8_000) {
                     it.firstOrNull { entry -> entry.code == "ENV_FETCH_GONE" }
@@ -1270,7 +1270,7 @@ class SessionRobustnessTest {
             }
         val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
         var gone: String? = null
-        EventQueue(http, "http://caps.test/eq").run(sc, { seen += it.message }, { gone = it })
+        EventQueue(http, "https://caps.test/eq").run(sc, { seen += it.message }, { gone = it })
         assertEquals(listOf("Hello"), seen.toList())
         assertEquals(3, bodies.size)
         assertFalse(bodies[0].contains("<integer>")) // first poll: no ack yet (undef)
@@ -1807,7 +1807,7 @@ class SessionRobustnessTest {
             val notices = s.notices.recordIn(sc)
             try {
                 // Connect with source circuitCode = 99 and a single-use seed capability.
-                s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/origin/seed"))
+                s.connect(login(origin.socket.localPort, origin.agent, "https://caps.test/origin/seed"))
                 val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "OriginRollbackStateSim" }
                 kotlinx.coroutines.withTimeout(5_000) { seedRequested.await() }
                 // Wait briefly for Caps.fetchWithFeatures to finish setting seedCapabilityConsumed.
@@ -1826,7 +1826,7 @@ class SessionRobustnessTest {
                                     mapOf(
                                         "SimIP" to loopback,
                                         "SimPort" to silent.localPort,
-                                        "SeedCapability" to "http://caps.test/dest/seed",
+                                        "SeedCapability" to "https://caps.test/dest/seed",
                                         "CircuitCode" to 777,
                                     ),
                                 ),

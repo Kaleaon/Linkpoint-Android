@@ -14,6 +14,9 @@ REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
 )
+PSS_SOAK_BASELINE_REFRESH_YML = (
+    REPO_ROOT / ".github" / "workflows" / "pss-soak-baseline-refresh.yml"
+)
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
@@ -491,14 +494,42 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         instrumentation_job = self._jobs["app-instrumentation"]
         self.assertEqual(
             instrumentation_job.get("outputs", {}).get("instrumentation_outcome"),
-            "${{ steps.app-instrumentation-tests.outcome }}",
+            "${{ (steps.app-instrumentation-tests.outcome == 'failure' || "
+            "steps.pss-soak-report.outcome == 'failure' || "
+            "steps.thermal-stability-report.outcome == 'failure') && "
+            "'failure' || steps.app-instrumentation-tests.outcome }}",
         )
 
         steps = instrumentation_job["steps"]
         by_id = {s.get("id"): s for s in steps if isinstance(s, dict) and s.get("id")}
-        self.assertEqual(
-            by_id["app-instrumentation-tests"].get("continue-on-error"),
-            "${{ inputs.instrumentation_non_blocking }}",
+        for step_id in (
+            "app-instrumentation-tests",
+            "pss-soak-report",
+            "thermal-stability-report",
+        ):
+            self.assertIn(step_id, by_id)
+            self.assertEqual(
+                by_id[step_id].get("continue-on-error"),
+                "${{ inputs.instrumentation_non_blocking }}",
+            )
+
+        thermal_idx = next(
+            idx
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "thermal-stability-report"
+        )
+        warn_indices = [
+            idx
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name")
+            == "Warn that instrumentation failure was overridden for this manual Publish"
+        ]
+        self.assertEqual(len(warn_indices), 1)
+        self.assertGreater(
+            warn_indices[0],
+            thermal_idx,
+            "Override warning must run after thermal-stability-report",
         )
 
         upload_steps = [
@@ -552,15 +583,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "app-instrumentation",
                 "app-instrumentation-tests",
+                "thermal-stability-report",
                 60,
                 55,
                 "Warn that instrumentation failure was overridden for this manual Publish",
                 "${{ inputs.instrumentation_non_blocking && "
-                "steps.app-instrumentation-tests.outcome == 'failure' }}",
+                "(steps.app-instrumentation-tests.outcome == 'failure' || "
+                "steps.pss-soak-report.outcome == 'failure' || "
+                "steps.thermal-stability-report.outcome == 'failure') }}",
             ),
             (
                 "app-macrobenchmark",
                 "app-macrobenchmark-tests",
+                "macrobenchmark-report",
                 90,
                 80,
                 "Warn that macrobenchmark failure was overridden for this manual Publish",
@@ -569,18 +604,20 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "steps.macrobenchmark-report.outcome == 'failure') }}",
             ),
         ]
-        for job_id, step_id, job_timeout, step_timeout, warn_name, warn_if in cases:
+        for job_id, step_id, last_report_id, job_timeout, step_timeout, warn_name, warn_if in cases:
             with self.subTest(job=job_id):
                 job = self._jobs[job_id]
                 self.assertEqual(int(job.get("timeout-minutes", 0)), job_timeout)
                 steps = job["steps"]
                 by_id = {
-                    s.get("id"): s
-                    for s in steps
+                    s.get("id"): (idx, s)
+                    for idx, s in enumerate(steps)
                     if isinstance(s, dict) and s.get("id")
                 }
                 self.assertIn(step_id, by_id)
-                step = by_id[step_id]
+                self.assertIn(last_report_id, by_id)
+                _, step = by_id[step_id]
+                last_report_idx, _ = by_id[last_report_id]
                 self.assertEqual(int(step.get("timeout-minutes", 0)), step_timeout)
                 self.assertLess(step_timeout, job_timeout)
                 self.assertGreaterEqual(job_timeout - step_timeout, 5)
@@ -589,11 +626,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     "${{ inputs.instrumentation_non_blocking }}",
                 )
                 warn_steps = [
-                    s for s in steps
+                    (idx, s) for idx, s in enumerate(steps)
                     if isinstance(s, dict) and s.get("name") == warn_name
                 ]
                 self.assertEqual(len(warn_steps), 1)
-                self.assertEqual(warn_steps[0].get("if"), warn_if)
+                warn_idx, warn_step = warn_steps[0]
+                self.assertGreater(warn_idx, last_report_idx)
+                self.assertEqual(warn_step.get("if"), warn_if)
 
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
         preflight_steps = self._jobs["preflight"]["steps"]
@@ -727,7 +766,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         tests_run = str(tests_step.get("run") or "")
         self.assertIn(":macrobenchmark:assembleBenchmark", tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_run)
-        self.assertIn("linkpoint.benchmark.iterations=3", tests_run)
+        self.assertIn("linkpoint.benchmark.iterations=5", tests_run)
         self.assertIn("linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}", tests_run)
         self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
@@ -895,6 +934,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             and "verify_thermal_stability_report.py" in str(s.get("run") or "")
         )
         self.assertEqual(verify_idx, upload_idx + 1)
+        verify_step = steps[verify_idx]
+        self.assertEqual(verify_step.get("id"), "thermal-stability-report")
+        self.assertEqual(
+            verify_step.get("if"),
+            "${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}",
+        )
+        self.assertEqual(
+            verify_step.get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         upload_step = steps[upload_idx]
         self.assertEqual(
             upload_step.get("uses"),
@@ -904,10 +953,102 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             upload_step.get("with", {}).get("name"),
             "app-instrumentation-thermal-stability-reports-${{ github.run_attempt }}",
         )
+        verify_run = str(verify_step.get("run") or "")
         self.assertIn(
             "--results-dir app/build/outputs/managed_device_android_test_additional_output",
-            str(steps[verify_idx].get("run") or ""),
+            verify_run,
         )
+        self.assertIn(
+            "--baseline tools/ci/thermal_stability_baseline.json",
+            verify_run,
+        )
+
+    def test_pss_soak_baseline_refresh_workflow_is_read_only_and_records_provenance(self) -> None:
+        self.assertTrue(PSS_SOAK_BASELINE_REFRESH_YML.is_file())
+        workflow = _load_workflow(PSS_SOAK_BASELINE_REFRESH_YML)
+        self.assertEqual(workflow.get("permissions"), {"contents": "read"})
+        triggers = workflow.get("on") or workflow.get("true") or workflow.get(True) or {}
+        self.assertIn("schedule", triggers)
+        self.assertIn("workflow_dispatch", triggers)
+
+        job = workflow["jobs"]["refresh-pss-soak-baseline"]
+        steps = job["steps"]
+        gradle_run = next(
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        )
+        self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
+        self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
+        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("--dependency-verification=strict", gradle_run)
+
+        report_run = next(
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "report_pss_soak.py" in str(s.get("run") or "")
+        )
+        self.assertIn("--write-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
+        self.assertIn("--provenance-commit-sha", report_run)
+        self.assertIn("--provenance-timestamp-utc", report_run)
+        self.assertIn("--provenance-device-profile pixel6Api34Atd", report_run)
+        self.assertIn("--provenance-gpu-mode swiftshader_indirect", report_run)
+        self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertIn(
+            "build/reports/pss_soak_baseline_candidate.json",
+            str(upload_steps[0].get("with", {}).get("path") or ""),
+        )
+
+    def test_benchmark_baseline_refresh_includes_macrobenchmark_and_baseline_profile_jobs(self) -> None:
+        wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        jobs = wf["jobs"]
+
+        self.assertIn("refresh-macrobenchmark-baseline", jobs)
+        macro_job = jobs["refresh-macrobenchmark-baseline"]
+        macro_steps = macro_job["steps"]
+        macro_runs = "\n".join(str(s.get("run") or "") for s in macro_steps if isinstance(s, dict))
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macro_runs)
+        self.assertIn("linkpoint.benchmark.iterations=5", macro_runs)
+        self.assertIn("linkpoint.benchmark.suiteTier=full", macro_runs)
+        self.assertIn("--dependency-verification=strict", macro_runs)
+        self.assertIn("tools/ci/report_benchmarks.py", macro_runs)
+        self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", macro_runs)
+        macro_uploads = [
+            s for s in macro_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(macro_uploads), 1)
+        self.assertEqual(
+            macro_uploads[0]["with"]["name"],
+            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+        )
+        self.assertIn("build/reports/macrobenchmark_baseline_candidate.json", macro_uploads[0]["with"]["path"])
+
+        self.assertIn("refresh-baseline-profile", jobs)
+        prof_job = jobs["refresh-baseline-profile"]
+        prof_steps = prof_job["steps"]
+        prof_runs = "\n".join(str(s.get("run") or "") for s in prof_steps if isinstance(s, dict))
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", prof_runs)
+        self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", prof_runs)
+        self.assertIn("--dependency-verification=strict", prof_runs)
+        self.assertIn("build/reports/baseline-prof.txt", prof_runs)
+        prof_uploads = [
+            s for s in prof_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(prof_uploads), 1)
+        self.assertEqual(
+            prof_uploads[0]["with"]["name"],
+            "baseline-profile-candidate-${{ github.run_attempt }}",
+        )
+        self.assertIn("build/reports/baseline-prof.txt", prof_uploads[0]["with"]["path"])
 
     def test_preflight_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
         steps = self._jobs["preflight"]["steps"]

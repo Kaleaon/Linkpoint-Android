@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -216,11 +215,11 @@ fun SearchableTeleportHistoryDropdown(
             exit = if (effectiveMotion.isMotionCollapsed) ExitTransition.None else effectiveMotion.shrinkExitTransition(),
             label = "teleport_history_dropdown_body",
         ) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                color = cs.surfaceContainerLow,
+                containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                tonalElevation = 2.dp,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .fillMaxWidth()

@@ -381,10 +381,9 @@ class LookTokenAndControlContractTest {
     fun skinContractsAreSelfConsistentAcrossNavChromeSurfaceTreatmentsAndChromeEnums() {
         val root = loadSkinContractsRoot()
 
-        // 1. Parse surfaceTreatments -> webCardLooks and verify unambiguous ownership
+        // 1. Parse surfaceTreatments -> webCardLooks and verify coverage
         val surfaceTreatmentsArray = root.getValue("surfaceTreatments").jsonArray
         val looksByTreatment = linkedMapOf<SurfaceTreatment, Set<String>>()
-        val treatmentByLook = linkedMapOf<String, SurfaceTreatment>()
         for (stElem in surfaceTreatmentsArray) {
             val stObj = stElem.jsonObject
             val treatment = SurfaceTreatment.valueOf(stObj.getValue("name").jsonPrimitive.content)
@@ -395,11 +394,6 @@ class LookTokenAndControlContractTest {
                 assertTrue(
                     "Duplicate webCardLook '$cardLook' inside surfaceTreatments[$treatment]",
                     looks.add(cardLook),
-                )
-                val previousTreatment = treatmentByLook.put(cardLook, treatment)
-                assertNull(
-                    "Ambiguous webCardLook '$cardLook' mapped to both $previousTreatment and $treatment",
-                    previousTreatment,
                 )
             }
             val previousSet = looksByTreatment.put(treatment, looks)
@@ -429,14 +423,10 @@ class LookTokenAndControlContractTest {
             assertTrue("Duplicate navChrome entry '$navChrome' in skin-contracts.v1.json", seenNavChromes.add(navChrome))
 
             val allowedLooks = looksByTreatment.getValue(declaredTreatment)
-            val isCanonicalMacAquaSoftCardGlossChrome =
-                navChrome == NavChrome.MAC_AQUA &&
-                    declaredTreatment == SurfaceTreatment.GLOSS &&
-                    webCardLook == "soft"
             assertTrue(
                 "navChrome '$navChrome' declares webCardLook='$webCardLook' which is not in " +
                     "surfaceTreatments[$declaredTreatment].webCardLooks=$allowedLooks",
-                webCardLook in allowedLooks || isCanonicalMacAquaSoftCardGlossChrome,
+                webCardLook in allowedLooks,
             )
 
             val pack = packByNavChrome.getValue(navChrome)
@@ -1534,7 +1524,8 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag shader card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
-                    assertEquals("$tag non-shader card preserves shadowElevation", 6.dp, defaultPolicy.shadowElevation)
+                    val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+                    assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
                     assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
                 }
 

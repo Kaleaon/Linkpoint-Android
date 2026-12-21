@@ -2169,4 +2169,156 @@ class CameraRigCouplingTest {
         assertEquals(0.3f, nanDeltaRig.yaw, 1e-5f)
         assertEquals(0.2f, nanDeltaRig.pitch, 1e-5f)
     }
+
+    @Test
+    fun clearSitCameraExitsSitForcedMouselookAndRestoresPriorModeAndDistance() {
+        // Without sit offsets: ORBIT -> forced mouselook -> clearSitCamera restores ORBIT, pitch, and distance >= 4.5f
+        val orbitRig = CameraRig().apply {
+            mode = CameraMode.ORBIT
+            pitch = 0.32f
+            distance = 1.5f
+        }
+        orbitRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, orbitRig.mode)
+        assertEquals(-0.32f, orbitRig.pitch, 1e-4f)
+
+        orbitRig.clearSitCamera()
+        assertEquals(CameraMode.ORBIT, orbitRig.mode)
+        assertEquals(0.32f, orbitRig.pitch, 1e-4f)
+        assertEquals(0f, orbitRig.lockedYawOffset, 1e-5f)
+        assertNull(orbitRig.focusTarget)
+        assertEquals(Vec3.ZERO, orbitRig.freeOffset)
+        assertTrue("Expected orbit distance >= 4.5f after exiting sit-forced mouselook", orbitRig.distance >= 4.5f)
+
+        // With non-zero sit offsets: FOCUS -> forced mouselook -> clearSitCamera clears offsets and restores FOCUS
+        val eyeOffset = Vec3(0f, -2f, 1f)
+        val atOffset = Vec3(0f, 2f, 0f)
+        val focusRig = CameraRig().apply {
+            mode = CameraMode.FOCUS
+            distance = 2.0f
+        }
+        focusRig.applySitCamera(eyeOffset, atOffset, forceMouselook = true)
+        focusRig.updateSitFrame(Vec3(10f, 20f, 30f), Quat.IDENTITY)
+        assertEquals(CameraMode.MOUSELOOK, focusRig.mode)
+        assertEquals(eyeOffset, focusRig.sitEyeOffset)
+        assertEquals(atOffset, focusRig.sitAtOffset)
+
+        focusRig.clearSitCamera()
+        assertEquals(CameraMode.FOCUS, focusRig.mode)
+        assertNull(focusRig.sitEyeOffset)
+        assertNull(focusRig.sitAtOffset)
+        assertNull(focusRig.sitFrameOrigin)
+        assertNull(focusRig.sitFrameRotation)
+        assertNull(focusRig.sitTargetId)
+        assertTrue("Expected distance >= 4.5f after exiting sit-forced mouselook", focusRig.distance >= 4.5f)
+
+        // Prior FREE_PAN mode is also restored on stand-up
+        val panRig = CameraRig().apply {
+            mode = CameraMode.FREE_PAN
+            distance = 2.2f
+        }
+        panRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, panRig.mode)
+        panRig.clearSitCamera()
+        assertEquals(CameraMode.FREE_PAN, panRig.mode)
+        assertTrue("Expected distance >= 4.5f after exiting sit-forced mouselook", panRig.distance >= 4.5f)
+    }
+
+    @Test
+    fun applySitCameraForceMouselookIdempotentAndPreservedAcrossCopyFrom() {
+        val rig = CameraRig().apply {
+            mode = CameraMode.FOCUS
+            pitch = 0.25f
+            distance = 1.8f
+        }
+        rig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.25f, rig.pitch, 1e-4f)
+
+        // Repeated applySitCamera calls with zero offsets must not exit/re-enter MOUSELOOK or wipe sitPreviousMode.
+        rig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.25f, rig.pitch, 1e-4f)
+
+        // Copying the rig during a renderer backend swap must preserve stand-up restoration state.
+        val swappedRig = CameraRig()
+        swappedRig.copyFrom(rig)
+        assertEquals(CameraMode.MOUSELOOK, swappedRig.mode)
+
+        swappedRig.clearSitCamera()
+        assertEquals(CameraMode.FOCUS, swappedRig.mode)
+        assertEquals(0.25f, swappedRig.pitch, 1e-4f)
+        assertTrue("Expected distance >= 4.5f after clearSitCamera on copied rig", swappedRig.distance >= 4.5f)
+    }
+
+    @Test
+    fun clearSitCameraRetainsUserInitiatedAndManuallyReenteredMouselook() {
+        // User already in MOUSELOOK before sitting must stay in MOUSELOOK after standing up.
+        val preMouselookRig = CameraRig().apply {
+            mode = CameraMode.MOUSELOOK
+            pitch = -0.2f
+        }
+        preMouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, preMouselookRig.mode)
+        preMouselookRig.clearSitCamera()
+        assertEquals(CameraMode.MOUSELOOK, preMouselookRig.mode)
+        assertEquals(-0.2f, preMouselookRig.pitch, 1e-4f)
+
+        // User forced into MOUSELOOK by seat, manually toggles out, then manually toggles back in: must retain MOUSELOOK.
+        val manualReenterRig = CameraRig().apply {
+            mode = CameraMode.ORBIT
+        }
+        manualReenterRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, manualReenterRig.mode)
+        manualReenterRig.toggleMouselook()
+        assertEquals(CameraMode.ORBIT, manualReenterRig.mode)
+        manualReenterRig.toggleMouselook()
+        assertEquals(CameraMode.MOUSELOOK, manualReenterRig.mode)
+        manualReenterRig.clearSitCamera()
+        assertEquals(CameraMode.MOUSELOOK, manualReenterRig.mode)
+
+        // Seat update with forceMouselook = false clears sit-forced tracking.
+        val nonForcedUpdateRig = CameraRig().apply {
+            mode = CameraMode.ORBIT
+        }
+        nonForcedUpdateRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, nonForcedUpdateRig.mode)
+        nonForcedUpdateRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = false)
+        nonForcedUpdateRig.clearSitCamera()
+        assertEquals(CameraMode.MOUSELOOK, nonForcedUpdateRig.mode)
+    }
+
+    @Test
+    fun clearSitCameraRespectsRlvaMouselookForcedAndCameraUnlockRestrictions() {
+        // RLVa @camdistmax forcing MOUSELOOK must keep MOUSELOOK on clearSitCamera.
+        val rlvaForcedRig = CameraRig().apply {
+            mode = CameraMode.ORBIT
+        }
+        rlvaForcedRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, rlvaForcedRig.mode)
+        rlvaForcedRig.applyDistanceLimits(minMeters = null, maxMeters = 0.05f)
+        assertTrue(rlvaForcedRig.isMouselookForced())
+
+        rlvaForcedRig.clearSitCamera()
+        assertEquals(CameraMode.MOUSELOOK, rlvaForcedRig.mode)
+
+        // RLVa @camunlock=n active when restoring a decoupled prior mode must fall back to ORBIT instead of staying in MOUSELOOK.
+        for (priorDecoupled in listOf(CameraMode.FOCUS, CameraMode.FREE_PAN)) {
+            val lockedUnlockRig = CameraRig().apply {
+                mode = priorDecoupled
+                distance = 2.0f
+            }
+            lockedUnlockRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+            assertEquals(CameraMode.MOUSELOOK, lockedUnlockRig.mode)
+            lockedUnlockRig.applyDistanceLimits(minMeters = null, maxMeters = null, allowCameraUnlock = false)
+
+            lockedUnlockRig.clearSitCamera()
+            assertEquals(
+                "clearSitCamera with !cameraUnlockAllowed and prior $priorDecoupled must fall back to ORBIT",
+                CameraMode.ORBIT,
+                lockedUnlockRig.mode,
+            )
+            assertTrue("Expected distance >= 4.5f after fallback to ORBIT", lockedUnlockRig.distance >= 4.5f)
+        }
+    }
 }

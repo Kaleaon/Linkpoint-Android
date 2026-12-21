@@ -12,6 +12,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.handleWindowFocusChanged
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.KeyChord
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.WorldToolPresentationMode
@@ -1335,5 +1337,382 @@ class DesktopMousePipelineTest {
         assertNotEquals(0f, baseRig.pitch)
         assertEquals(-baseRig.yaw * 1.75f, configuredRig.yaw, 1e-5f)
         assertEquals(-baseRig.pitch * 1.75f, configuredRig.pitch, 1e-5f)
+    }
+
+    @Test
+    fun externalCaptureLossInUnforcedMouselookExitsToOrbitAndIsIdempotent() {
+        val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
+        val tracker = PointerCaptureStateTracker()
+
+        fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen,
+            textInputFocused = input.textInputFocused,
+        )
+
+        var exitCount = 0
+        input.onPointerCaptureChangedListener = { hasCapture ->
+            val action = tracker.onPointerCaptureChanged(
+                hasCapture = hasCapture,
+                shouldCapture = shouldCaptureNow(),
+                isMouselookForced = rig.isMouselookForced(),
+            )
+            if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+                exitCount++
+                rig.selectMode(CameraMode.ORBIT)
+            }
+        }
+
+        // Enter mouselook and acquire OS pointer capture.
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+        assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(0, exitCount)
+
+        // OS drops pointer capture externally while window keeps focus.
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(1, exitCount)
+        assertFalse(tracker.isCaptured)
+        assertFalse(tracker.awaitingClickRecapture)
+
+        // Duplicate callback (e.g. both Window.Callback and WorldSurfaceView) is idempotent.
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(1, exitCount)
+    }
+
+    @Test
+    fun escapeWithReboundResetCameraReleasesCaptureAndExitsUnforcedMouselook() {
+        val reboundConfig = InputConfig.DEFAULT.copy(
+            keyBindings = InputConfig.DEFAULT.keyBindings +
+                (WorldAction.RESET_CAMERA to listOf(KeyChord(KeyEvent.KEYCODE_R))),
+        )
+        val input = WorldInputController(reboundConfig).apply { worldActive = true }
+        val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tracker = PointerCaptureStateTracker()
+
+        fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen,
+            textInputFocused = input.textInputFocused,
+        )
+
+        input.onPointerCaptureChangedListener = { hasCapture ->
+            val action = tracker.onPointerCaptureChanged(
+                hasCapture = hasCapture,
+                shouldCapture = shouldCaptureNow(),
+                isMouselookForced = rig.isMouselookForced(),
+            )
+            if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+                rig.selectMode(CameraMode.ORBIT)
+            }
+        }
+
+        val baseCallback = Proxy.newProxyInstance(
+            Window.Callback::class.java.classLoader,
+            arrayOf(Window.Callback::class.java),
+        ) { _, method, _ ->
+            when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                java.lang.Integer.TYPE -> 0
+                else -> null
+            }
+        } as Window.Callback
+
+        val wrapped = wrapKeyInterceptingWindowCallback(
+            baseCallback = baseCallback,
+            onPointerCaptureChanged = { hasCapture -> input.setPointerCaptured(hasCapture) },
+            onKeyEvent = { false },
+        )
+
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        wrapped.onPointerCaptureChanged(true)
+        assertTrue(input.pointerCaptured.value)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Pressing Escape with RESET_CAMERA rebound is not consumed by WorldInput,
+        // while MainActivity still releases pointer capture and Window.Callback reports capture loss.
+        assertFalse(input.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true))
+        wrapped.onPointerCaptureChanged(false)
+
+        assertFalse(input.pointerCaptured.value)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertFalse(
+            tracker.shouldShowRecaptureHint(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+                isMouselookForced = rig.isMouselookForced(),
+            ),
+        )
+    }
+
+    @Test
+    fun rlvaForcedMouselookKeepsModeShowsRecaptureHintAndRecapturesOnClick() {
+        val rig = CameraRig().apply {
+            applyDistanceLimits(minMeters = 0f, maxMeters = 0f)
+        }
+        assertTrue(rig.isMouselookForced())
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
+        val tracker = PointerCaptureStateTracker()
+
+        fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen,
+            textInputFocused = input.textInputFocused,
+        )
+
+        var lastAction: PointerCaptureLossAction? = null
+        input.onPointerCaptureChangedListener = { hasCapture ->
+            val action = tracker.onPointerCaptureChanged(
+                hasCapture = hasCapture,
+                shouldCapture = shouldCaptureNow(),
+                isMouselookForced = rig.isMouselookForced(),
+            )
+            lastAction = action
+            if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+                rig.selectMode(CameraMode.ORBIT)
+            }
+        }
+
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+        assertTrue(input.pointerCaptured.value)
+        assertFalse(
+            tracker.shouldShowRecaptureHint(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+                isMouselookForced = rig.isMouselookForced(),
+            ),
+        )
+
+        // Escape / OS capture loss under RLVa forced mouselook keeps MOUSELOOK and shows recapture cue.
+        input.setPointerCaptured(false)
+        assertEquals(PointerCaptureLossAction.KEEP_MOUSELOOK_AWAIT_RECAPTURE, lastAction)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertTrue(
+            tracker.shouldShowRecaptureHint(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+                isMouselookForced = rig.isMouselookForced(),
+            ),
+        )
+        assertTrue(
+            tracker.shouldRecaptureOnViewportClick(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+            ),
+        )
+
+        // Clicking viewport requests recapture; once Android grants capture again, hint clears.
+        input.setPointerCaptured(true)
+        assertEquals(PointerCaptureLossAction.NONE, lastAction)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertFalse(
+            tracker.shouldShowRecaptureHint(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+                isMouselookForced = rig.isMouselookForced(),
+            ),
+        )
+        assertFalse(
+            tracker.shouldRecaptureOnViewportClick(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+            ),
+        )
+    }
+
+    @Test
+    fun primaryMouseClickRecaptureConsumesEventWithoutPickOrDrag() {
+        val rig = CameraRig().apply {
+            applyDistanceLimits(minMeters = 0f, maxMeters = 0f)
+            yaw = 0.4f
+            pitch = 0.1f
+        }
+        val view = RecordingView()
+        var recaptureNeeded = true
+        var recaptureRequests = 0
+        var fallbackTaps = 0
+        var hudGrabs = 0
+        var gizmoGrabs = 0
+        var secondaryClicks = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onHudGrabDown = { _, _, _ ->
+                hudGrabs++
+                false
+            },
+            onGizmoGrabDown = { _, _, _, _ ->
+                gizmoGrabs++
+                false
+            },
+            onFallbackTap = { _, _, _ -> fallbackTaps++ },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+            shouldConsumePrimaryMouseClickForRecapture = { recaptureNeeded },
+            onPrimaryMouseRecapture = {
+                recaptureRequests++
+                recaptureNeeded = false
+            },
+        )
+
+        // First primary mouse click recaptures without firing pick, HUD grab, gizmo grab, or camera drag.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 400f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = 0,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        assertEquals(1, recaptureRequests)
+
+        controller.dispatchMouseMove(450f, 320f)
+        controller.dispatchMouseUp(view, pointerId = 0, x = 450f, y = 320f)
+
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals("Recapture click must not invoke performClick()", 0, view.performClickCount)
+        assertEquals("Recapture click must not invoke fallback tap", 0, fallbackTaps)
+        assertEquals("Recapture click must not start HUD grab", 0, hudGrabs)
+        assertEquals("Recapture click must not start gizmo grab", 0, gizmoGrabs)
+        assertEquals("Recapture click must not trigger secondary click", 0, secondaryClicks)
+        assertEquals("Recapture click must not drag camera yaw", 0.4f, rig.yaw, 1e-5f)
+        assertEquals("Recapture click must not drag camera pitch", 0.1f, rig.pitch, 1e-5f)
+
+        // Once recaptured (recaptureNeeded == false), plain primary mouse click is no longer consumed.
+        assertFalse(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 400f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = 0,
+            ),
+        )
+        assertEquals(1, recaptureRequests)
+
+        // Touch-only press (buttonState == 0) is never consumed even when recaptureNeeded == true.
+        recaptureNeeded = true
+        assertFalse(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 400f,
+                y = 300f,
+                buttonState = 0,
+                metaState = 0,
+            ),
+        )
+        assertEquals(1, recaptureRequests)
+    }
+
+    @Test
+    fun policyDrivenCaptureReleasePreservesMouselookAndRestoresCaptureWhenCleared() {
+        val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
+        val tracker = PointerCaptureStateTracker()
+        var dockedPanelOpen = false
+        var isInPip = false
+        var theaterCockpitActive = false
+
+        fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen,
+            textInputFocused = input.textInputFocused,
+            isInPip = isInPip,
+            dockedPanelOpen = dockedPanelOpen,
+            theaterCockpitActive = theaterCockpitActive,
+        )
+
+        input.onPointerCaptureChangedListener = { hasCapture ->
+            val action = tracker.onPointerCaptureChanged(
+                hasCapture = hasCapture,
+                shouldCapture = shouldCaptureNow(),
+                isMouselookForced = rig.isMouselookForced(),
+            )
+            if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+                rig.selectMode(CameraMode.ORBIT)
+            }
+        }
+
+        // Acquire capture in unforced mouselook.
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+
+        // 1. Opening a Compose overlay releases capture without exiting MOUSELOOK.
+        input.overlayOpen = true
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertFalse(tracker.awaitingClickRecapture)
+
+        // Closing the overlay re-enables policy capture.
+        input.overlayOpen = false
+        assertTrue(shouldCaptureNow())
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+
+        // 2. Opening a docked panel preserves MOUSELOOK.
+        dockedPanelOpen = true
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        dockedPanelOpen = false
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+
+        // 3. Focusing chat/IME preserves MOUSELOOK.
+        input.textInputFocused = true
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        input.textInputFocused = false
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+
+        // 4. Losing window focus preserves MOUSELOOK and regaining focus restores shouldCapture.
+        handleWindowFocusChanged(
+            hasFocus = false,
+            worldInput = input,
+            releasePointerCapture = { input.setPointerCaptured(false) },
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertFalse(shouldCaptureNow())
+        handleWindowFocusChanged(hasFocus = true, worldInput = input)
+        assertTrue(shouldCaptureNow())
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+
+        // 5. Entering PiP or Theater cockpit preserves MOUSELOOK.
+        isInPip = true
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        isInPip = false
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(true)
+
+        theaterCockpitActive = true
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
     }
 }

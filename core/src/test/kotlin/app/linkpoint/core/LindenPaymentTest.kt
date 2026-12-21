@@ -638,22 +638,22 @@ class LindenPaymentTest {
 
         val http = FakeHttp { url, _ ->
             when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "NewFileAgentInventory" to "http://sim.test/cap/upload",
-                            "MeshUploadFlag" to "http://sim.test/cap/mesh_flag",
+                            "NewFileAgentInventory" to "https://sim.test/cap/upload",
+                            "MeshUploadFlag" to "https://sim.test/cap/mesh_flag",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/cap/upload" -> HttpResponse(
+                "https://sim.test/cap/upload" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
                             "state" to "upload",
-                            "uploader" to "http://sim.test/cap/uploader/once",
+                            "uploader" to "https://sim.test/cap/uploader/once",
                             "upload_price" to nextQuotePrice,
                             "resource_cost" to 3.5,
                             "mesh_streaming_cost" to 2.1,
@@ -662,7 +662,7 @@ class LindenPaymentTest {
                     ).toByteArray(),
                 )
 
-                "http://sim.test/cap/uploader/once" -> if (uploaderStatus == 200) {
+                "https://sim.test/cap/uploader/once" -> if (uploaderStatus == 200) {
                     HttpResponse(
                         200,
                         Llsd.toXml(
@@ -691,7 +691,7 @@ class LindenPaymentTest {
                     circuitCode = 102,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://sim.test/seed",
+                    seedCapability = "https://sim.test/seed",
                     firstName = "Mesh",
                     lastName = "Builder",
                     regionX = 256000,
@@ -709,23 +709,23 @@ class LindenPaymentTest {
             val meshBytes = byteArrayOf(1, 2, 3, 4, 5)
             val quote = s.requestMeshUploadQuote(name = "Sculpted Chair", llMeshBytes = meshBytes)
             assertEquals(27, quote.uploadPrice)
-            assertEquals("http://sim.test/cap/uploader/once", quote.uploaderUrl)
+            assertEquals("https://sim.test/cap/uploader/once", quote.uploaderUrl)
             assertEquals(3.5, quote.resourceCost ?: 0.0, 1e-6)
             assertEquals(2.1, quote.downloadCost ?: 0.0, 1e-6)
             assertEquals(1.4, quote.physicsCost ?: 0.0, 1e-6)
             assertFalse(
                 "Quoting must not POST raw bytes to uploader URL yet",
-                http.requests.any { it.first == "http://sim.test/cap/uploader/once" },
+                http.requests.any { it.first == "https://sim.test/cap/uploader/once" },
             )
-            val quoteReqBody = http.requests.last { it.first == "http://sim.test/cap/upload" }.second
+            val quoteReqBody = http.requests.last { it.first == "https://sim.test/cap/upload" }.second
             val quoteReqMap = Llsd.parseXml(quoteReqBody.toByteArray(Charsets.UTF_8)).asLlsdMap()!!
             assertNull("Mesh quote must not hardcode expected_upload_cost = 10", quoteReqMap["expected_upload_cost"])
 
             // 2. Confirmed upload commits directly to the quoted uploaderUrl without re-quoting
             val uploaded = s.uploadMeshModel(name = "Sculpted Chair", llMeshBytes = meshBytes, quote = quote)
             assertEquals(expectedAssetId, uploaded.assetId)
-            assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/upload" })
-            assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/uploader/once" })
+            assertEquals(1, http.requests.count { it.first == "https://sim.test/cap/upload" })
+            assertEquals(1, http.requests.count { it.first == "https://sim.test/cap/uploader/once" })
 
             // 3. Free OpenSimulator grid returning upload_price = 0 preserves 0 instead of falling back to 10
             nextQuotePrice = 0

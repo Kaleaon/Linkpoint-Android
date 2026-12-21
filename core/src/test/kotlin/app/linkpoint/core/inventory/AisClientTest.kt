@@ -25,7 +25,7 @@ class AisClientTest {
         }
 
         try {
-            transport405.execute("MOVE", "http://grid.example/ais/category/123")
+            transport405.execute("MOVE", "https://grid.example/ais/category/123")
             fail("Expected AisCapabilityUnavailableException for HTTP 405")
         } catch (e: AisCapabilityUnavailableException) {
             assertEquals(405, e.statusCode)
@@ -33,7 +33,7 @@ class AisClientTest {
         }
 
         try {
-            transport501.execute("COPY", "http://grid.example/ais/category/123")
+            transport501.execute("COPY", "https://grid.example/ais/category/123")
             fail("Expected AisCapabilityUnavailableException for HTTP 501")
         } catch (e: AisCapabilityUnavailableException) {
             assertEquals(501, e.statusCode)
@@ -48,7 +48,7 @@ class AisClientTest {
             transportCalls++
             AisHttpResponse(405, "Method Not Allowed")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
 
         try {
             aisClient.copyCategory("folder-1", "folder-2")
@@ -92,12 +92,12 @@ class AisClientTest {
             capturedHeaders = headers
             AisHttpResponse(200, jsonResponseBody)
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
 
         val resultId = aisClient.postInventory("folder-1", """{"name":"New Item"}""")
         assertEquals("item-uuid-9999", resultId)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, capturedHeaders["Content-Type"])
-        assertTrue(capturedUrl.startsWith("http://grid.example/ais/category/folder-1?tid="))
+        assertTrue(capturedUrl.startsWith("https://grid.example/ais/category/folder-1?tid="))
         UUID.fromString(capturedUrl.substringAfter("?tid="))
         val parsed = Llsd.parseXml(capturedBody!!).asLlsdMap()!!
         assertEquals("New Item", parsed["name"])
@@ -121,7 +121,7 @@ class AisClientTest {
         val transport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(200, jsonResponseBody)
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
 
         val resultId = aisClient.postInventory("folder-1", """{"target":"6666"}""")
         assertEquals("link-item-uuid-7777", resultId)
@@ -144,7 +144,7 @@ class AisClientTest {
         val transport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(200, jsonResponseBody)
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
 
         val resultId = aisClient.postInventory("folder-1", """{"name":"Custom"}""")
         assertEquals("custom-vendor-id-1234", resultId)
@@ -167,14 +167,14 @@ class AisClientTest {
                 else -> AisHttpResponse(200, """{"id":"ok-id"}""")
             }
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val aisClient = AisClient(transport, "https://grid.example/ais/")
         val parentUuid = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val targetUuid = UUID.fromString("00000000-0000-4000-8000-000000000009")
 
         val createdId = aisClient.createFolder(parentUuid.toString(), """Quotes " & <Folder>""", -1)
         assertEquals("created-cat-001", createdId)
         assertEquals("POST", calls[0].first)
-        assertTrue(calls[0].second.startsWith("http://grid.example/ais/category/$parentUuid?tid="))
+        assertTrue(calls[0].second.startsWith("https://grid.example/ais/category/$parentUuid?tid="))
         UUID.fromString(calls[0].second.substringAfter("?tid="))
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[0]["Content-Type"])
         val createMap = Llsd.parseXml(calls[0].third!!).asLlsdMap()!!
@@ -188,33 +188,33 @@ class AisClientTest {
 
         aisClient.renameFolder("created-cat-001", "Renamed Folder")
         assertEquals("PATCH", calls[1].first)
-        assertEquals("http://grid.example/ais/category/created-cat-001", calls[1].second)
+        assertEquals("https://grid.example/ais/category/created-cat-001", calls[1].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[1]["Content-Type"])
         assertEquals(mapOf("name" to "Renamed Folder"), Llsd.parseXml(calls[1].third!!).asLlsdMap())
 
         aisClient.renameItem("item-42", "Renamed Notecard")
         assertEquals("PATCH", calls[2].first)
-        assertEquals("http://grid.example/ais/item/item-42", calls[2].second)
+        assertEquals("https://grid.example/ais/item/item-42", calls[2].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[2]["Content-Type"])
         assertEquals(mapOf("name" to "Renamed Notecard"), Llsd.parseXml(calls[2].third!!).asLlsdMap())
 
         aisClient.moveCategory("created-cat-001", targetUuid.toString())
         assertEquals("PATCH", calls[3].first)
-        assertEquals("http://grid.example/ais/category/created-cat-001", calls[3].second)
+        assertEquals("https://grid.example/ais/category/created-cat-001", calls[3].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[3]["Content-Type"])
         assertNull(headersSeen[3]["Destination"])
         assertEquals(mapOf("parent_id" to targetUuid), Llsd.parseXml(calls[3].third!!).asLlsdMap())
 
         aisClient.moveItem("item-42", targetUuid.toString())
         assertEquals("PATCH", calls[4].first)
-        assertEquals("http://grid.example/ais/item/item-42", calls[4].second)
+        assertEquals("https://grid.example/ais/item/item-42", calls[4].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[4]["Content-Type"])
         assertNull(headersSeen[4]["Destination"])
         assertEquals(mapOf("parent_id" to targetUuid), Llsd.parseXml(calls[4].third!!).asLlsdMap())
 
         aisClient.moveItem("item-42", targetUuid.toString(), "Moved & Renamed")
         assertEquals("PATCH", calls[5].first)
-        assertEquals("http://grid.example/ais/item/item-42", calls[5].second)
+        assertEquals("https://grid.example/ais/item/item-42", calls[5].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[5]["Content-Type"])
         assertNull(headersSeen[5]["Destination"])
         assertEquals(
@@ -225,7 +225,7 @@ class AisClientTest {
         val linkTargetUuid = UUID.fromString("10000000-0000-4000-8000-000000000042")
         aisClient.createLink(parentUuid.toString(), linkTargetUuid.toString(), 24, 18, "Outfit Link", "Linked shirt")
         assertEquals("POST", calls[6].first)
-        assertTrue(calls[6].second.startsWith("http://grid.example/ais/category/$parentUuid?tid="))
+        assertTrue(calls[6].second.startsWith("https://grid.example/ais/category/$parentUuid?tid="))
         UUID.fromString(calls[6].second.substringAfter("?tid="))
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[6]["Content-Type"])
         val links = Llsd.parseXml(calls[6].third!!).asLlsdMap()!!["links"].asLlsdList()!!
@@ -238,7 +238,7 @@ class AisClientTest {
 
         aisClient.postInventory(parentUuid.toString(), """{"name":"Posted Item","type":7}""")
         assertEquals("POST", calls[7].first)
-        assertTrue(calls[7].second.startsWith("http://grid.example/ais/category/$parentUuid?tid="))
+        assertTrue(calls[7].second.startsWith("https://grid.example/ais/category/$parentUuid?tid="))
         UUID.fromString(calls[7].second.substringAfter("?tid="))
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[7]["Content-Type"])
         val postedMap = Llsd.parseXml(calls[7].third!!).asLlsdMap()!!
@@ -247,7 +247,7 @@ class AisClientTest {
 
         assertTrue(aisClient.purgeFolder("trash-folder-14"))
         assertEquals("DELETE", calls[8].first)
-        assertEquals("http://grid.example/ais/category/trash-folder-14/children", calls[8].second)
+        assertEquals("https://grid.example/ais/category/trash-folder-14/children", calls[8].second)
         assertTrue("AisClient must never send WebDAV MOVE", calls.none { it.first == "MOVE" })
     }
 
@@ -259,7 +259,7 @@ class AisClientTest {
         )
         val client = AisClient(
             FakeAisTransport { _, _, _, _ -> responses.removeAt(0) },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
 
         repeat(2) {
@@ -394,7 +394,7 @@ class AisClientTest {
         val responses = ArrayDeque(listOf(mapCategoryJson, linkJson, itemJson))
         val client = AisClient(
             FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, responses.removeFirst()) },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
 
         assertEquals("cat-child-map", client.createFolder(parentId, "Subfolder"))
@@ -479,7 +479,7 @@ class AisClientTest {
             transportCalls++
             AisHttpResponse(200, """{"_embedded":{"items":[{"item_id":"copied-item-5555"}]}}""")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val aisClient = AisClient(transport, "https://grid.example/ais/")
 
         try {
             aisClient.copyItem("item-42", "target-folder-9", "Denim Jacket Copy")
@@ -504,7 +504,7 @@ class AisClientTest {
             seenHeaders = headers
             AisHttpResponse(200, """{"item_id":"item-42"}""")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val aisClient = AisClient(transport, "https://grid.example/ais/")
 
         val resultId = aisClient.updateItemProperties(
             itemId = "item-42",
@@ -523,7 +523,7 @@ class AisClientTest {
 
         assertEquals("item-42", resultId)
         assertEquals("PATCH", seenMethod)
-        assertEquals("http://grid.example/ais/item/item-42", seenUrl)
+        assertEquals("https://grid.example/ais/item/item-42", seenUrl)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, seenHeaders["Content-Type"])
         assertTrue("group_id must be encoded as LLSD <uuid>", seenBody.contains("<key>group_id</key><uuid>$groupUuid</uuid>"))
 
@@ -562,7 +562,7 @@ class AisClientTest {
                 """.trimIndent(),
             )
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val aisClient = AisClient(transport, "https://grid.example/ais/")
         val requests = listOf(
             AisLinkRequest(targetId = "target-1", assetType = 24, invType = 18, name = "Shirt", description = "Blue"),
             AisLinkRequest(targetId = "target-2", assetType = 24, invType = 6, name = "Ring"),
@@ -573,7 +573,7 @@ class AisClientTest {
         assertEquals(listOf("link-1", "link-2", "link-3"), ids)
         assertEquals(1, calls.size)
         assertEquals("POST", calls[0].first)
-        assertTrue(calls[0].second.startsWith("http://grid.example/ais/category/cof-1?tid="))
+        assertTrue(calls[0].second.startsWith("https://grid.example/ais/category/cof-1?tid="))
         UUID.fromString(calls[0].second.substringAfter("?tid="))
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, calls[0].third.second["Content-Type"])
         val parsed = Llsd.parseXml(calls[0].third.first!!).asLlsdMap()!!
@@ -615,7 +615,7 @@ class AisClientTest {
             </llsd>
         """.trimIndent()
         val transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(201, llsdXml) }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
         val ids = aisClient.createLinks(
             "cof-1",
             listOf(
@@ -637,7 +637,7 @@ class AisClientTest {
         val posTransport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"pos-1"},{"item_id":"pos-2"}]}}""")
         }
-        val posClient = AisClient(posTransport, "http://grid.example/ais")
+        val posClient = AisClient(posTransport, "https://grid.example/ais")
         assertEquals(
             listOf("pos-1", "pos-2"),
             posClient.createLinks(
@@ -658,7 +658,7 @@ class AisClientTest {
             postCount++
             AisHttpResponse(201, "")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais", maxLinksPerBatch = 50)
+        val aisClient = AisClient(transport, "https://grid.example/ais", maxLinksPerBatch = 50)
 
         assertTrue(aisClient.createLinks("cof-1", emptyList()).isEmpty())
         assertEquals(0, postCount)
@@ -681,13 +681,13 @@ class AisClientTest {
             calls += Triple(method, url, headers)
             AisHttpResponse(200, llsdBody)
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val aisClient = AisClient(transport, "https://grid.example/ais/")
 
         val body = aisClient.getItem("11111111-2222-3333-4444-555555555555")
         assertEquals(llsdBody, body)
         assertEquals(1, calls.size)
         assertEquals("GET", calls[0].first)
-        assertEquals("http://grid.example/ais/item/11111111-2222-3333-4444-555555555555", calls[0].second)
+        assertEquals("https://grid.example/ais/item/11111111-2222-3333-4444-555555555555", calls[0].second)
         assertEquals("application/llsd+xml", calls[0].third["Accept"])
     }
 
@@ -696,7 +696,7 @@ class AisClientTest {
         val transport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(404, "Not Found")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
 
         try {
             aisClient.getItem("missing-item-id")
@@ -718,7 +718,7 @@ class AisClientTest {
         )
         val client = AisClient(
             FakeAisTransport { _, _, _, _ -> responses.removeAt(0) },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
 
         val created = client.createLink("cof-folder-1", targetId, name = "Red Shirt")
@@ -751,7 +751,7 @@ class AisClientTest {
             capturedHeaders = headers
             AisHttpResponse(200, """{"item_id":"$itemId"}""")
         }
-        val client = AisClient(transport, "http://grid.example/ais/")
+        val client = AisClient(transport, "https://grid.example/ais/")
         val update = app.linkpoint.core.model.InventoryItemPropertiesUpdate(
             name = "Mesh Jacket <v2> & Trim",
             description = "Tailored jacket",
@@ -768,7 +768,7 @@ class AisClientTest {
 
         assertEquals(itemId, result)
         assertEquals("PATCH", capturedMethod)
-        assertEquals("http://grid.example/ais/item/$itemId", capturedUrl)
+        assertEquals("https://grid.example/ais/item/$itemId", capturedUrl)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, capturedHeaders["Content-Type"])
         val parsed = Llsd.parseXml(capturedBody!!).asLlsdMap()!!
         assertEquals("Mesh Jacket <v2> & Trim", parsed["name"])
@@ -834,7 +834,7 @@ class AisClientTest {
         }
         val client = AisClient(
             transport = HttpAisTransport(fakeHttp),
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 3,
             baseBackoffMs = 250L,
             maxRetryDelayMs = 10_000L,
@@ -859,7 +859,7 @@ class AisClientTest {
         val exhaustedDelays = mutableListOf<Long>()
         val exhaustedClient = AisClient(
             transport = exhaustedTransport,
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 1,
             baseBackoffMs = 250L,
             maxRetryDelayMs = 1_500L, // caps 4_000L down to 1_500L
@@ -898,7 +898,7 @@ class AisClientTest {
                     AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"link-ok","target_id":"target-1"}]}}""")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 3,
             baseBackoffMs = 100L,
             maxRetryDelayMs = 5_000L,
@@ -927,7 +927,7 @@ class AisClientTest {
                     AisHttpResponse(201, """{"_embedded":{"categories":[{"category_id":"new-folder-1"}]}}""")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 2,
             baseBackoffMs = 50L,
             clockMs = { nowMs },
@@ -949,7 +949,7 @@ class AisClientTest {
                     AisHttpResponse(201, """{"_embedded":{"items":[{"item_id":"posted-item-1"}]}}""")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 2,
             baseBackoffMs = 50L,
             clockMs = { nowMs },
@@ -975,7 +975,7 @@ class AisClientTest {
                     AisHttpResponse(404, "Not Found")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 2,
             baseBackoffMs = 50L,
             clockMs = { nowMs },
@@ -994,7 +994,7 @@ class AisClientTest {
                 initial404Calls++
                 AisHttpResponse(404, "Not Found")
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 3,
             baseBackoffMs = 50L,
             clockMs = { nowMs },
@@ -1041,7 +1041,7 @@ class AisClientTest {
 
         val client = AisClient(
             transport = transport,
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 2,
             baseBackoffMs = 250L,
             maxRetryDelayMs = 10_000L,
@@ -1087,7 +1087,7 @@ class AisClientTest {
                     calls++
                     AisHttpResponse(status, "Client Error $status")
                 },
-                capabilityUrl = "http://grid.example/ais",
+                capabilityUrl = "https://grid.example/ais",
                 maxRetryAttempts = 3,
                 delayFn = { fail("Permanent HTTP $status must not trigger retry delay") },
             )
@@ -1108,7 +1108,7 @@ class AisClientTest {
                 cancelCalls++
                 AisHttpResponse(429, "Rate limited", headers = mapOf("Retry-After" to "5"))
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxRetryAttempts = 3,
             delayFn = {
                 val _ = enteredDelay.complete(Unit)
@@ -1137,7 +1137,7 @@ class AisClientTest {
                 recordedRequests += Triple(method, url, body)
                 AisHttpResponse(200, """{"category_id":"$folderId","_updated_category_versions":{"$folderId":7}}""")
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
         )
 
         val setRes = client.updateCategoryThumbnailWithVersions(folderId, thumbId)
@@ -1151,12 +1151,12 @@ class AisClientTest {
 
         assertEquals(2, recordedRequests.size)
         assertEquals("PATCH", recordedRequests[0].first)
-        assertEquals("http://grid.example/ais/category/$folderId", recordedRequests[0].second)
+        assertEquals("https://grid.example/ais/category/$folderId", recordedRequests[0].second)
         val setMap = Llsd.parseXml(recordedRequests[0].third!!).asLlsdMap()!!
         assertEquals(thumbId, setMap["thumbnail"].asLlsdMap()?.get("asset_id"))
 
         assertEquals("PATCH", recordedRequests[1].first)
-        assertEquals("http://grid.example/ais/category/$folderId", recordedRequests[1].second)
+        assertEquals("https://grid.example/ais/category/$folderId", recordedRequests[1].second)
         val clearMap = Llsd.parseXml(recordedRequests[1].third!!).asLlsdMap()!!
         val clearedThumb = clearMap["thumbnail"].asLlsdMap()
         assertNotNull("Clear thumbnail must serialize an empty thumbnail map", clearedThumb)
@@ -1172,12 +1172,12 @@ class AisClientTest {
         val client = AisClient(
             transport = FakeAisTransport { method, url, body, headers ->
                 assertEquals("PATCH", method)
-                assertEquals("http://grid.example/ais/item/$itemId", url)
+                assertEquals("https://grid.example/ais/item/$itemId", url)
                 assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headers["Content-Type"])
                 recordedBodies += body!!
                 AisHttpResponse(200, """{"item_id":"$itemId"}""")
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
         )
 
         val setResult = client.updateItemPropertiesWithVersions(
@@ -1215,7 +1215,7 @@ class AisClientTest {
                 recordedRequests += Triple(method, url, body)
                 AisHttpResponse(200, """{"item_id":"$itemId","_categories_versions":{"$parentFolderId":12}}""")
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             onFolderVersionsUpdated = { notifiedVersions += it },
         )
 
@@ -1235,7 +1235,7 @@ class AisClientTest {
         assertEquals(3, recordedRequests.size)
         for (req in recordedRequests) {
             assertEquals("PATCH", req.first)
-            assertEquals("http://grid.example/ais/item/$itemId", req.second)
+            assertEquals("https://grid.example/ais/item/$itemId", req.second)
         }
         val setMap = Llsd.parseXml(recordedRequests[0].third!!).asLlsdMap()!!
         assertEquals(thumbId, setMap["thumbnail"].asLlsdMap()?.get("asset_id"))
@@ -1265,7 +1265,7 @@ class AisClientTest {
             transport = FakeAisTransport { _, _, _, _ ->
                 AisHttpResponse(200, """{"version":9}""")
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             onFolderVersionsUpdated = { jsonNotified += it },
         )
         val jsonRes = jsonClient.updateCategoryThumbnailWithVersions(folderId, thumbId)
@@ -1280,7 +1280,7 @@ class AisClientTest {
             transport = FakeAisTransport { _, _, _, _ ->
                 AisHttpResponse(200, Llsd.toXml(mapOf("version" to 11)))
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             onFolderVersionsUpdated = { xmlNotified += it },
         )
         val xmlRes = xmlClient.updateCategoryThumbnailWithVersions(folderId, null)
@@ -1288,5 +1288,195 @@ class AisClientTest {
         assertTrue(xmlRes.usedAis)
         assertEquals(mapOf(folderId to 11), xmlRes.categoryVersions)
         assertEquals(listOf(mapOf(folderId to 11)), xmlNotified)
+    }
+
+    @Test
+    fun testMoveCategoryAttributesRootOnlyVersionToMovedFolderIdInJsonAndLlsdXml() = runBlocking {
+        val movedFolderId = "11111111-1111-4111-8111-111111111111"
+        val targetFolderId = "22222222-2222-4222-8222-222222222222"
+
+        val jsonNotified = mutableListOf<Map<String, Int>>()
+        val jsonClient = AisClient(
+            transport = FakeAisTransport { method, url, _, _ ->
+                assertEquals("PATCH", method)
+                assertEquals("https://grid.example/ais/category/$movedFolderId", url)
+                AisHttpResponse(200, """{"version":15}""")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { jsonNotified += it },
+        )
+        assertEquals(movedFolderId, jsonClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(listOf(mapOf(movedFolderId to 15)), jsonNotified)
+
+        val xmlNotified = mutableListOf<Map<String, Int>>()
+        val xmlClient = AisClient(
+            transport = FakeAisTransport { method, url, _, _ ->
+                assertEquals("PATCH", method)
+                assertEquals("https://grid.example/ais/category/$movedFolderId", url)
+                AisHttpResponse(200, Llsd.toXml(mapOf("version" to 19)))
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { xmlNotified += it },
+        )
+        assertEquals(movedFolderId, xmlClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(listOf(mapOf(movedFolderId to 19)), xmlNotified)
+    }
+
+    @Test
+    fun testMoveCategoryPreservesExplicitCategoriesVersionsMap() = runBlocking {
+        val movedFolderId = "11111111-1111-4111-8111-111111111111"
+        val sourceParentId = "22222222-2222-4222-8222-222222222222"
+        val targetFolderId = "33333333-3333-4333-8333-333333333333"
+
+        val jsonNotified = mutableListOf<Map<String, Int>>()
+        val jsonClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                AisHttpResponse(
+                    200,
+                    """
+                    {
+                      "category_id": "$movedFolderId",
+                      "version": 4,
+                      "_categories_versions": {
+                        "$sourceParentId": 7,
+                        "$targetFolderId": 12,
+                        "$movedFolderId": 9
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { jsonNotified += it },
+        )
+        assertEquals(movedFolderId, jsonClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(
+            listOf(
+                mapOf(
+                    sourceParentId to 7,
+                    targetFolderId to 12,
+                    movedFolderId to 9,
+                ),
+            ),
+            jsonNotified,
+        )
+
+        val xmlNotified = mutableListOf<Map<String, Int>>()
+        val xmlClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                AisHttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "id" to UUID.fromString(movedFolderId),
+                            "version" to 4,
+                            "_categories_versions" to mapOf(
+                                sourceParentId to 8,
+                                targetFolderId to 13,
+                            ),
+                        ),
+                    ),
+                )
+            },
+            capabilityUrl = "https://grid.example/ais",
+            onFolderVersionsUpdated = { xmlNotified += it },
+        )
+        assertEquals(movedFolderId, xmlClient.moveCategory(movedFolderId, targetFolderId))
+        assertEquals(
+            listOf(
+                mapOf(
+                    sourceParentId to 8,
+                    targetFolderId to 13,
+                    movedFolderId to 4,
+                ),
+            ),
+            xmlNotified,
+        )
+    }
+
+    @Test
+    fun testExtractCategoryVersionsFromLlsdXmlResolvesRootIdAndIgnoresBlankKeys() {
+        val client = AisClient(
+            transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, "") },
+            capabilityUrl = "https://grid.example/ais",
+        )
+        val rootUuid = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val rootId = rootUuid.toString()
+        val folderId = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
+        val fallbackId = "99999999-9999-4999-8999-999999999999"
+
+        // Root id as LLSD <uuid> takes precedence over defaultFolderId.
+        val uuidIdXml = Llsd.toXml(mapOf("id" to rootUuid, "version" to 21))
+        assertEquals(
+            mapOf(rootId to 21),
+            client.extractCategoryVersions(uuidIdXml, defaultFolderId = fallbackId),
+        )
+
+        // Root id as LLSD <string> takes precedence over defaultFolderId.
+        val stringIdXml = Llsd.toXml(mapOf("id" to rootId, "version" to 22))
+        assertEquals(
+            mapOf(rootId to 22),
+            client.extractCategoryVersions(stringIdXml, defaultFolderId = fallbackId),
+        )
+
+        // Blank category_id and folder_id must not mask root id.
+        val blankLeadingKeysXml = Llsd.toXml(
+            mapOf(
+                "category_id" to "   ",
+                "folder_id" to "",
+                "id" to rootUuid,
+                "version" to 23,
+            ),
+        )
+        assertEquals(
+            mapOf(rootId to 23),
+            client.extractCategoryVersions(blankLeadingKeysXml, defaultFolderId = fallbackId),
+        )
+
+        // Non-blank folder_id takes precedence over id when category_id is blank.
+        val folderIdOverIdXml = Llsd.toXml(
+            mapOf(
+                "category_id" to "",
+                "folder_id" to folderId,
+                "id" to rootId,
+                "version" to 24,
+            ),
+        )
+        assertEquals(
+            mapOf(folderId to 24),
+            client.extractCategoryVersions(folderIdOverIdXml, defaultFolderId = fallbackId),
+        )
+
+        // Blank root id falls back to defaultFolderId.
+        val blankAllKeysXml = Llsd.toXml(
+            mapOf(
+                "category_id" to "",
+                "folder_id" to " ",
+                "id" to "   ",
+                "version" to 25,
+            ),
+        )
+        assertEquals(
+            mapOf(fallbackId to 25),
+            client.extractCategoryVersions(blankAllKeysXml, defaultFolderId = fallbackId),
+        )
+
+        // Explicit _categories_versions and _embedded.categories take precedence over root version.
+        val explicitPrecedenceXml = Llsd.toXml(
+            mapOf(
+                "id" to rootUuid,
+                "version" to 5,
+                "_categories_versions" to mapOf(rootId to 30),
+                "_embedded" to mapOf(
+                    "categories" to listOf(
+                        mapOf("id" to folderId, "version" to 31),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            mapOf(rootId to 30, folderId to 31),
+            client.extractCategoryVersions(explicitPrecedenceXml, defaultFolderId = fallbackId),
+        )
     }
 }

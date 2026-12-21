@@ -175,6 +175,7 @@ internal class ViewerSessionGestureHandler(
                 detail = serverDetail,
             )
         }
+        session.validateUploaderUrl(uploader)
         val payload = GestureEngine.serializeAsset(asset)
         val step2 = session.http.post(
             uploader,

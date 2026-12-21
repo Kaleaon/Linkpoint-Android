@@ -79,7 +79,7 @@ class EventQueueBackoffAndWatchdogTest {
                 val exit = withTimeout(5_000L) {
                     EventQueue(
                         http = http,
-                        url = "http://caps.test/eq",
+                        url = "https://caps.test/eq",
                         maxTransientFailures = 4,
                         baseBackoffMs = 30L,
                         clock = { nowMs.get() },
@@ -123,7 +123,7 @@ class EventQueueBackoffAndWatchdogTest {
                 val exit = withTimeout(5_000L) {
                     EventQueue(
                         http = http,
-                        url = "http://caps.test/eq",
+                        url = "https://caps.test/eq",
                         maxTransientFailures = 3,
                         baseBackoffMs = 5L,
                         clock = { nowMs.get() },
@@ -181,7 +181,7 @@ class EventQueueBackoffAndWatchdogTest {
                 val exit = withTimeout(5_000L) {
                     EventQueue(
                         http = http,
-                        url = "http://caps.test/eq",
+                        url = "https://caps.test/eq",
                         maxTransientFailures = 5,
                         baseBackoffMs = 5L,
                         clock = { nowMs.get() },
@@ -229,7 +229,7 @@ class EventQueueBackoffAndWatchdogTest {
                         } else {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         }
                     }
@@ -273,9 +273,9 @@ class EventQueueBackoffAndWatchdogTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 val _ = s.capabilities.awaitStateValue(timeoutMs = 15_000L, what = "EventQueueGet capability") {
-                    it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/eq" }
+                    it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/eq" }
                 }
                 val _ = httpSignal.awaitValue(timeoutMs = 5_000L, what = "first EQ poll") { eqPolls.get().takeIf { it >= 1 } }
                 val elapsed = System.nanoTime() / 1_000_000L - firstSeedAttemptAt.get()
@@ -314,7 +314,7 @@ class EventQueueBackoffAndWatchdogTest {
                         } else if (allowSeedSuccess.get()) {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         } else {
                             HttpResponse(503, ByteArray(0))
@@ -340,7 +340,7 @@ class EventQueueBackoffAndWatchdogTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 val _ = httpSignal.awaitValue(what = "first seed attempt") { seedAttempts.get().takeIf { it == 1 } }
                 // Stay offline for 200ms; no additional retries should fire while offline.
                 delay(200)
@@ -383,7 +383,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
                     list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
@@ -429,7 +429,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -488,7 +488,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 withTimeout(5_000L) { firstPollComplete.await() }
                 val _ = eqSignal.awaitValue(what = "second EQ poll") { eqPolls.get().takeIf { it >= 2 } }
 
@@ -538,7 +538,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -605,7 +605,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 withTimeout(5_000L) { stalledPollStarted.await() }
 
                 val notice = notices.awaitStateValue(timeoutMs = 5_000L, what = "stall recovery notice") { list ->
@@ -646,7 +646,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -678,7 +678,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
                     list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
@@ -749,7 +749,7 @@ class EventQueueBackoffAndWatchdogTest {
             val exit = withTimeout(5_000L) {
                 EventQueue(
                     http = http,
-                    url = "http://caps.test/eq",
+                    url = "https://caps.test/eq",
                     maxTransientFailures = 4,
                     baseBackoffMs = 30L,
                     initialAck = 42,
@@ -799,7 +799,7 @@ class EventQueueBackoffAndWatchdogTest {
             sc.launch {
                 val exit = EventQueue(
                     http = http,
-                    url = "http://caps.test/eq",
+                    url = "https://caps.test/eq",
                     isOnline = online,
                     maxTransientFailures = 1,
                     baseBackoffMs = 5L,
@@ -847,7 +847,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -917,7 +917,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 // Wait until the watchdog fires at least one recovery after repeated read timeouts.
                 val _ = recovery.telemetryLogs.awaitStateValue(timeoutMs = 5_000L, what = "EVENT_QUEUE_WATCHDOG_RECOVERY") { logs ->
                     logs.firstOrNull { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
@@ -959,7 +959,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -990,7 +990,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
                     list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
@@ -1049,7 +1049,7 @@ class EventQueueBackoffAndWatchdogTest {
             val exit = withTimeout(5_000L) {
                 EventQueue(
                     http = http,
-                    url = "http://caps.test/eq",
+                    url = "https://caps.test/eq",
                     maxTransientFailures = 3,
                     baseBackoffMs = 10L,
                 ).run(
@@ -1091,7 +1091,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -1127,7 +1127,7 @@ class EventQueueBackoffAndWatchdogTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 withTimeout(5_000L) { firstPollStarted.await() }
 
                 assertTrue("rebindActiveTransport must succeed", s.rebindActiveTransport())
@@ -1170,7 +1170,7 @@ class EventQueueBackoffAndWatchdogTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> {
                         if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray())
                         } else {
                             HttpResponse(404, ByteArray(0))
                         }
@@ -1216,7 +1216,7 @@ class EventQueueBackoffAndWatchdogTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 withTimeout(5_000L) { firstPollStarted.await() }
                 withTimeout(5_000L) { restartedPollStarted.await() }
 
@@ -1271,7 +1271,7 @@ class EventQueueBackoffAndWatchdogTest {
             )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim, "http://caps.test/seed"))
+                s.connect(login(sim, "https://caps.test/seed"))
                 val _ = seedSignal.awaitValue(timeoutMs = 5_000L, what = "seed attempt 1") {
                     seedAttempts.get().takeIf { it >= 1 }
                 }
@@ -1338,7 +1338,7 @@ class EventQueueBackoffAndWatchdogTest {
         try {
             val eq = EventQueue(
                 http = http,
-                url = "http://caps.test/eq",
+                url = "https://caps.test/eq",
                 baseBackoffMs = 5L,
                 clock = { nowMs.get() },
             )
@@ -1358,6 +1358,79 @@ class EventQueueBackoffAndWatchdogTest {
             assertEquals(180L, snap.lastPollMs)
             assertEquals(300L, snap.maxPollMs)
             assertEquals(200f, snap.avgPollMs ?: -1f, 0.01f)
+            assertEquals(0L, snap.idleTimeoutCount)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun held499And502IdleTimeoutsAreExcludedFromPollLatencyAndTrackedSeparately(): Unit = runBlocking {
+        val nowMs = AtomicLong(1_000L)
+        val calls = AtomicInteger(0)
+        val http = FakeHttp { _, _ ->
+            when (calls.incrementAndGet()) {
+                1 -> {
+                    nowMs.addAndGet(80L)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                    )
+                }
+
+                2 -> {
+                    nowMs.addAndGet(30_000L)
+                    HttpResponse(499, ByteArray(0))
+                }
+
+                3 -> {
+                    nowMs.addAndGet(25_000L)
+                    HttpResponse(502, ByteArray(0))
+                }
+
+                4 -> {
+                    nowMs.addAndGet(120L)
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("id" to 2, "events" to emptyList<Any>())).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val reportedElapsed = CopyOnWriteArrayList<Long>()
+        val idleTimeouts = AtomicInteger(0)
+        try {
+            val eq = EventQueue(
+                http = http,
+                url = "http://caps.test/eq",
+                baseBackoffMs = 5L,
+                clock = { nowMs.get() },
+                minHeldPollMs = 5_000L,
+            )
+            val exit = withTimeout(5_000L) {
+                eq.run(
+                    scope = sc,
+                    onEvent = {},
+                    onPollElapsed = { elapsed, _ ->
+                        val _ = reportedElapsed.add(elapsed)
+                    },
+                    onIdleTimeout = { _, _ ->
+                        val _ = idleTimeouts.incrementAndGet()
+                    },
+                )
+            }
+            assertEquals(EventQueueExit.GONE_404, exit)
+            assertEquals("Held 499/502 idle timeouts must not invoke onPollElapsed", listOf(80L, 120L), reportedElapsed.toList())
+            assertEquals("Held 499/502 idle timeouts must invoke onIdleTimeout twice", 2, idleTimeouts.get())
+            val snap = eq.pollLatencySnapshot()
+            assertEquals(2L, snap.pollCount)
+            assertEquals(120L, snap.lastPollMs)
+            assertEquals(120L, snap.maxPollMs)
+            assertEquals(100f, snap.avgPollMs ?: -1f, 0.01f)
+            assertEquals(2L, snap.idleTimeoutCount)
         } finally {
             sc.cancel()
         }

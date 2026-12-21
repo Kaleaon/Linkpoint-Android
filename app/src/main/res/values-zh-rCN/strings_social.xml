@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
+    <string name="camera_permission_recovery_live_face_title">用于实时面部驱动的相机权限</string>
+    <string name="camera_permission_recovery_passthrough_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在摄影工具中使用相机透视。</string>
+    <string name="camera_permission_recovery_passthrough_title">用于相机透视的相机权限</string>
     <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
     <string name="camera_permission_recovery_pose_title">用于姿势捕捉的相机权限</string>
     <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
@@ -296,6 +300,7 @@
         <item quantity="other">%1$d 个对话</item>
     </plurals>
     <string name="notif_dialog_message_fallback">脚本菜单等待响应</string>
+    <string name="notif_direct_reply_blocked_text">未发送回复 — 已被隐私保护盾或 RLVa 阻止。</string>
     <string name="notif_direct_reply_disconnected_action">重新连接</string>
     <string name="notif_direct_reply_disconnected_text">未发送回复 —— 已断开 。 连接 。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -348,6 +353,8 @@
     <string name="outfits_worn_attachment_touch_desc">触发附件脚本或缩放菜单</string>
     <string name="outfits_worn_attachment_touch_failed">无法触摸 %1$s。</string>
     <string name="outfits_worn_attachment_touched">已触摸 %1$s。</string>
+    <string name="outfits_worn_layer">%1$s · 图层 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 必需身体部位</string>
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
@@ -621,6 +628,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">传送分组</string>
     <string name="social_contact_sets_title">联系人分组</string>
+    <string name="social_contacts_delete_cd">删除联系人 %1$s</string>
     <string name="social_contacts_empty_hint">从“人员”选项卡保存好友以便在此保留。</string>
     <string name="social_contacts_no_note_or_links">无备注或链接</string>
     <string name="social_contacts_open_profile_cd">打开 %1$s 的个人资料</string>
@@ -927,6 +935,7 @@
     <string name="social_people_see_online">见在线</string>
     <string name="social_people_status_unknown">状态未知</string>
     <string name="social_people_stop">停下来</string>
+    <string name="social_people_stopped_following">已停止跟随</string>
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>
     <string name="social_people_this_resident_fallback">该居民</string>
@@ -999,6 +1008,7 @@
     <string name="social_presence_status_chip_action">在线状态：%1$s。点按更改。</string>
     <string name="social_presence_status_chip_action_auto_response">在线状态：%1$s，自动回复已启用。点按更改。</string>
     <string name="social_presence_status_section">在线状态</string>
+    <string name="social_profile_action_im">私聊</string>
     <string name="social_profile_add_pick_here">将当前位置添加到精选</string>
     <string name="social_profile_born_on">注册日期：%1$s</string>
     <string name="social_profile_card_groups">群组</string>

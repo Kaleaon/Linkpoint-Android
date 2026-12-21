@@ -4,6 +4,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import java.util.UUID
+import kotlin.math.atan2
 import kotlin.math.sqrt
 
 /** Filter criteria for Firestorm-style in-region **Area Search**. */
@@ -87,6 +88,14 @@ data class AreaSearchItem(
     val saleType: Int = 0,
     val salePrice: Int = 0,
     val isForSale: Boolean = false,
+    val isPhysical: Boolean = false,
+    val isTemporary: Boolean = false,
+    val isPhantom: Boolean = false,
+    val primCount: Int = 1,
+    val landImpact: Int? = null,
+    val ownerId: UUID? = null,
+    val bearingDegrees: Float = 0f,
+    val altitudeDeltaMeters: Float = 0f,
 )
 
 /** Active 3D in-world beacon target (rendered as a translucent vertical beam in `WorldRenderer`). */
@@ -273,6 +282,15 @@ object AreaSearchEngine {
                 if (needle !in hay) return@forEachObject
             }
 
+            val primCount = if (isAv) 0 else scene.linksetMembers(obj).size.coerceAtLeast(1)
+            val landImpact = if (!isAv) obj.costData?.landImpact else null
+            val bearingDegrees = if (dx == 0f && dy == 0f) {
+                0f
+            } else {
+                val rawDeg = Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())).toFloat()
+                ((rawDeg % 360f) + 360f) % 360f
+            }
+
             out += AreaSearchItem(
                 localId = obj.localId,
                 fullId = obj.fullId,
@@ -291,6 +309,14 @@ object AreaSearchEngine {
                 saleType = saleType,
                 salePrice = salePrice,
                 isForSale = isForSale,
+                isPhysical = physical,
+                isTemporary = temporary,
+                isPhantom = phantom,
+                primCount = primCount,
+                landImpact = landImpact,
+                ownerId = ownerId,
+                bearingDegrees = bearingDegrees,
+                altitudeDeltaMeters = dz,
             )
         }
 

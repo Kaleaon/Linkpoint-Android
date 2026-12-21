@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -68,7 +70,6 @@ import org.robolectric.annotation.Config
  *    other destinations.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ResponsiveLayoutsComposeRobolectricTest {
 
     @get:Rule
@@ -177,7 +178,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun notecardReaderRendersAsBottomSheetAt412dp() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -254,7 +254,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun appearancePickerRendersAsBottomSheetAt412dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -411,6 +410,176 @@ class ResponsiveLayoutsComposeRobolectricTest {
             secondaryBounds.left.value >= hingeBounds.right.value - 1.5f,
         )
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun persistentRadarMapPaneModeChipsStayWithinBoundsOnNarrowBookPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 290, top = 0, right = 310, bottom = 900),
+            isSeparating = true,
+        )
+        var observedMode = PersistentSidePaneMode.BOTH
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    var paneMode by remember { mutableStateOf(PersistentSidePaneMode.BOTH) }
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 900f,
+                        paneMode = paneMode,
+                        onCyclePaneMode = {
+                            paneMode = paneMode.next()
+                            observedMode = paneMode
+                        },
+                        onSelectPaneMode = {
+                            paneMode = it
+                            observedMode = it
+                        },
+                    ) {
+                        Text("More Primary")
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val paneBounds = composeRule.onNodeWithTag("persistent_radar_map_pane").getUnclippedBoundsInRoot()
+        for (tag in listOf("persistent_pane_mode_chip", "persistent_pane_mode_radar", "persistent_pane_mode_map")) {
+            val chip = composeRule.onNodeWithTag(tag)
+            val _ = chip.assertIsDisplayed()
+            val _ = chip.assertWidthIsAtLeast(48.dp)
+            val _ = chip.assertHeightIsAtLeast(48.dp)
+            val chipBounds = chip.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $tag left (${chipBounds.left.value} dp) >= pane left (${paneBounds.left.value} dp)",
+                chipBounds.left.value >= paneBounds.left.value - 1f,
+            )
+            assertTrue(
+                "Expected $tag right (${chipBounds.right.value} dp) <= pane right (${paneBounds.right.value} dp)",
+                chipBounds.right.value <= paneBounds.right.value + 1f,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_map").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.MAP, observedMode)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h900dp-land")
+    fun persistentRadarMapPaneModeChipsWrapWithinBoundsAt200PercentFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var observedMode = PersistentSidePaneMode.BOTH
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    var paneMode by remember { mutableStateOf(PersistentSidePaneMode.BOTH) }
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 840f,
+                        containerHeightPx = 900f,
+                        paneMode = paneMode,
+                        onCyclePaneMode = {
+                            paneMode = paneMode.next()
+                            observedMode = paneMode
+                        },
+                        onSelectPaneMode = {
+                            paneMode = it
+                            observedMode = it
+                        },
+                    ) {
+                        Text("More Primary")
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val paneBounds = composeRule.onNodeWithTag("persistent_radar_map_pane").getUnclippedBoundsInRoot()
+        for (tag in listOf("persistent_pane_mode_chip", "persistent_pane_mode_radar", "persistent_pane_mode_map")) {
+            val chip = composeRule.onNodeWithTag(tag)
+            val _ = chip.assertIsDisplayed()
+            val _ = chip.assertWidthIsAtLeast(48.dp)
+            val _ = chip.assertHeightIsAtLeast(48.dp)
+            val chipBounds = chip.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $tag left (${chipBounds.left.value} dp) >= pane left (${paneBounds.left.value} dp)",
+                chipBounds.left.value >= paneBounds.left.value - 1f,
+            )
+            assertTrue(
+                "Expected $tag right (${chipBounds.right.value} dp) <= pane right (${paneBounds.right.value} dp)",
+                chipBounds.right.value <= paneBounds.right.value + 1f,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.RADAR, observedMode)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHostRoutesMapToDetailPaneInsteadOfPersistentRadarMapPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.MAP,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                ) {
+                    Text("Map Primary")
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertExists()
+        assertTrue(
+            "Expected NavDestination.MAP to omit persistent_radar_map_pane",
+            composeRule.onAllNodesWithTag("persistent_radar_map_pane").fetchSemanticsNodes().isEmpty(),
+        )
     }
 
     @Test
@@ -723,7 +892,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun m3ExpressiveShellNavigationBarClearsDisplayCutoutInsets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         lateinit var hostView: View
@@ -933,7 +1101,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
     fun privacyShieldScreenshotBannerClearsTopAndHorizontalDisplayCutouts() {
         lateinit var hostView: View
         composeRule.setContent {

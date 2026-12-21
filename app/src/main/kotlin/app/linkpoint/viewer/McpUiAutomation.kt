@@ -40,6 +40,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.math.max
 import kotlin.math.min
@@ -318,15 +320,37 @@ data class McpUiSelector(
         get() = text.isNullOrBlank() && contentDescription.isNullOrBlank() && testTag.isNullOrBlank()
 }
 
+private const val PROTECTED_APPROVAL_TAG_PREFIX = "mcp_approve_"
+
+/** True when [testTag] targets a human-only MCP approval control (`mcp_approve_*`). */
+fun isProtectedMcpApprovalTag(testTag: String?): Boolean = testTag?.trim()?.startsWith(PROTECTED_APPROVAL_TAG_PREFIX, ignoreCase = true) == true
+
+/**
+ * True when [node] (or any of its ancestors in [nodes]) is a human-only MCP approval
+ * control (`mcp_approve_*`).
+ */
+fun isProtectedMcpApprovalNode(
+    node: McpUiNodeSnapshot,
+    nodes: List<McpUiNodeSnapshot> = emptyList(),
+): Boolean {
+    if (isProtectedMcpApprovalTag(node.testTag)) return true
+    return nodes.any { ancestor ->
+        isProtectedMcpApprovalTag(ancestor.testTag) && ancestor.isAncestorOf(node)
+    }
+}
+
 /**
  * Finds a node matching every supplied selector criterion: exact (case-insensitive) matches
  * first, then substring matches. Ties prefer visible, enabled, clickable, then smaller area.
+ * Human-only MCP approval controls (`mcp_approve_*`) are never matched.
  */
 fun findMcpUiNode(
     nodes: List<McpUiNodeSnapshot>,
     selector: McpUiSelector,
 ): McpUiNodeSnapshot? {
-    if (selector.isEmpty) return null
+    if (selector.isEmpty || isProtectedMcpApprovalTag(selector.testTag)) return null
+    val eligibleNodes = nodes.filterNot { node -> isProtectedMcpApprovalNode(node, nodes) }
+    if (eligibleNodes.isEmpty()) return null
     fun criteria(node: McpUiNodeSnapshot): List<Pair<String?, String>> {
         val out = ArrayList<Pair<String?, String>>()
         selector.text?.takeIf { it.isNotBlank() }?.let { out += node.text to it }
@@ -340,11 +364,11 @@ fun findMcpUiNode(
         .thenByDescending { it.enabled }
         .thenByDescending { it.clickable }
         .thenBy { if (it.bounds.areaPx == 0L) Long.MAX_VALUE else it.bounds.areaPx }
-    val exact = nodes.filter { node ->
+    val exact = eligibleNodes.filter { node ->
         criteria(node).all { (value, query) -> value?.trim().equals(query.trim(), ignoreCase = true) }
     }
     if (exact.isNotEmpty()) return exact.sortedWith(rank).first()
-    val substring = nodes.filter { node ->
+    val substring = eligibleNodes.filter { node ->
         criteria(node).all { (value, query) -> value?.contains(query.trim(), ignoreCase = true) == true }
     }
     return substring.sortedWith(rank).firstOrNull()
@@ -610,6 +634,25 @@ object McpUiAutomation {
     @Volatile
     private var activityRef: WeakReference<Activity>? = null
 
+    private val activeSyntheticDispatchDepth = AtomicInteger(0)
+
+    /**
+     * True while [McpUiAutomation] is actively dispatching synthetic semantics,
+     * accessibility, back, or touch input in-process. Human-only controls (such as
+     * MCP approval buttons) check this flag to ignore automated taps.
+     */
+    val isSyntheticInputActive: Boolean
+        get() = activeSyntheticDispatchDepth.get() > 0
+
+    internal fun <T> withSyntheticInputDispatch(block: () -> T): T {
+        val _ = activeSyntheticDispatchDepth.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            val _ = activeSyntheticDispatchDepth.decrementAndGet()
+        }
+    }
+
     fun register(activity: Activity) {
         activityRef = WeakReference(activity)
     }
@@ -636,8 +679,8 @@ object McpUiAutomation {
         /** In-process action dispatch (semantics action or View accessibility action). */
         val perform: (action: Int, arguments: Bundle?) -> Boolean,
     ) {
-        fun performAction(action: Int): Boolean = perform(action, null)
-        fun performAction(action: Int, arguments: Bundle): Boolean = perform(action, arguments)
+        fun performAction(action: Int): Boolean = withSyntheticInputDispatch { perform(action, null) }
+        fun performAction(action: Int, arguments: Bundle): Boolean = withSyntheticInputDispatch { perform(action, arguments) }
     }
 
     private class CollectedTree(
@@ -1122,23 +1165,40 @@ object McpUiAutomation {
 
     private suspend fun pixelCopyWindow(activity: Activity, width: Int, height: Int): Bitmap? {
         val bitmap = createBitmap(width, height)
+        val recycled = AtomicBoolean(false)
+        fun recycleOnce() {
+            if (recycled.compareAndSet(false, true)) bitmap.recycle()
+        }
         val result = withTimeoutOrNull(3_000L) {
             suspendCancellableCoroutine<Int> { continuation ->
                 PixelCopy.request(
                     activity.window,
                     bitmap,
                     { copyResult ->
-                        if (continuation.isActive) continuation.resume(copyResult)
+                        if (continuation.isActive) {
+                            continuation.resume(copyResult)
+                        } else {
+                            // Timed out or cancelled while PixelCopy was still
+                            // writing: the listener owns recycling now, exactly once.
+                            recycleOnce()
+                        }
                     },
                     Handler(Looper.getMainLooper()),
                 )
             }
         }
-        return if (result == PixelCopy.SUCCESS) {
-            bitmap
-        } else {
-            bitmap.recycle()
-            null
+        return when {
+            result == PixelCopy.SUCCESS -> bitmap
+            result == null -> {
+                // Timeout: PixelCopy may still write into the bitmap, so do not
+                // recycle here; the listener above recycles when it fires.
+                null
+            }
+            else -> {
+                // Failure code: the listener already fired, so recycling is safe.
+                recycleOnce()
+                null
+            }
         }
     }
 
@@ -1153,6 +1213,13 @@ object McpUiAutomation {
     /** Executes one UI automation action. All view/accessibility work runs on the main thread. */
     suspend fun interact(request: McpUiInteractRequest): McpUiInteractResult {
         val action = request.action.trim().lowercase()
+        if (isProtectedMcpApprovalTag(request.selector.testTag)) {
+            return McpUiInteractResult(
+                success = false,
+                action = action,
+                message = "Refusing automated '$action' targeting protected MCP approval control '${request.selector.testTag}'.",
+            )
+        }
         return when (action) {
             "wait_for" -> waitFor(request)
 
@@ -1235,7 +1302,9 @@ object McpUiAutomation {
                 message = "Foreground activity does not expose an OnBackPressedDispatcher.",
             )
         } else {
-            component.onBackPressedDispatcher.onBackPressed()
+            withSyntheticInputDispatch {
+                component.onBackPressedDispatcher.onBackPressed()
+            }
             McpUiInteractResult(
                 success = true,
                 action = action,
@@ -1691,15 +1760,20 @@ object McpUiAutomation {
             translateToWindowLocal(px, py, target.offsetX, target.offsetY)
         }
         val downTime = SystemClock.uptimeMillis()
-        dispatchTouch(target.rootView, MotionEvent.ACTION_DOWN, localPoints.first(), downTime)
-        if (localPoints.size == 1 && holdMs > 0L) {
-            delay(holdMs)
+        val _ = activeSyntheticDispatchDepth.incrementAndGet()
+        try {
+            dispatchTouch(target.rootView, MotionEvent.ACTION_DOWN, localPoints.first(), downTime)
+            if (localPoints.size == 1 && holdMs > 0L) {
+                delay(holdMs)
+            }
+            for (point in localPoints.drop(1)) {
+                delay(16L)
+                dispatchTouch(target.rootView, MotionEvent.ACTION_MOVE, point, downTime)
+            }
+            dispatchTouch(target.rootView, MotionEvent.ACTION_UP, localPoints.last(), downTime)
+        } finally {
+            val _ = activeSyntheticDispatchDepth.decrementAndGet()
         }
-        for (point in localPoints.drop(1)) {
-            delay(16L)
-            dispatchTouch(target.rootView, MotionEvent.ACTION_MOVE, point, downTime)
-        }
-        dispatchTouch(target.rootView, MotionEvent.ACTION_UP, localPoints.last(), downTime)
         return null
     }
 
@@ -1719,7 +1793,9 @@ object McpUiAutomation {
                 0,
             )
             try {
-                val _ = targetRoot.dispatchTouchEvent(event)
+                withSyntheticInputDispatch {
+                    val _ = targetRoot.dispatchTouchEvent(event)
+                }
             } finally {
                 event.recycle()
             }
