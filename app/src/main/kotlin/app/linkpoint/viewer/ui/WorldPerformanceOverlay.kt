@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -294,7 +295,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     gameModeText,
                     gpuOverloadText,
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
             )
@@ -467,7 +468,7 @@ private fun PerfOverlayAssetSection(
                 meshHttpText,
                 matHttpText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_http_row"),
         )
@@ -639,7 +640,7 @@ private fun PerfOverlayNetworkSection(
                 simAgentMsText,
                 simImageMsText,
             ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
         )
