@@ -406,8 +406,11 @@
         <item quantity="other">%1$d fotos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Remover do diário</string>
+    <string name="offline_hub_journal_remove_confirm_body">Remover esta entrada do seu diário de viagem? A foto original na galeria do dispositivo não será excluída.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Remover do diário de viagem?</string>
     <string name="offline_hub_journal_search_label">Pesquisar diário</string>
     <string name="offline_hub_journal_search_placeholder">Filtrar por região ou terreno</string>
+    <string name="offline_hub_journal_share_failed">Não foi possível compartilhar a SLURL neste dispositivo.</string>
     <string name="offline_hub_journal_share_slurl">Compartilhar SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Limpar pesquisa de marcos</string>
@@ -1478,6 +1481,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Procure por atualizações.</string>
     <string name="shell_update_checking">Verificando as atualizações…</string>
     <string name="shell_update_dismiss">Dispensar</string>
+    <string name="shell_update_download_detail_checksum">O download falhou na verificação de soma de verificação SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">O download excedeu o tamanho máximo permitido de %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds">O download excede o tamanho máximo permitido de %1$d bytes</string>
+    <string name="shell_update_download_detail_http">Falha no download (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incompleto: recebidos %1$d de %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Baixando Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Baixando atualização</string>

@@ -2,7 +2,9 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
@@ -15,9 +17,12 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
@@ -25,7 +30,9 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
@@ -48,6 +55,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2139,6 +2147,301 @@ class GlesHudPassTest {
     }
 
     @Test
+    fun uploadHudFacesKeysCachesAndMirrorsPlanarHudMeshesAndSculpts() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val session = ViewerSession(stubHttp, scope)
+        val meshes = MeshFetcher(stubHttp, scope, { null })
+        val sculpts = SculptFetcher(stubHttp, scope, { null })
+        val materials = MaterialFetcher(stubHttp, scope, { null })
+        val texFetcher = TextureFetcher(stubHttp, scope, { null })
+        val textures = GlesTextureCache(
+            fetcher = texFetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(glId = 102, hasAlpha = data.hasAlpha, width = data.width, height = data.height)
+            },
+            deleteOverride = { _ -> },
+            clockNs = { 1_000_000L },
+        )
+
+        val meshAssetId = UUID.randomUUID()
+        val sculptAssetId = UUID.randomUUID()
+        val rawMeshFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0.5f, -0.5f, -0.5f,
+                0.5f, 0.5f, -0.5f,
+                0.5f, 0.5f, 0.5f,
+                0.5f, -0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val sculptImg = J2kImage(
+            width = 16,
+            height = 16,
+            components = 3,
+            data = ByteArray(16 * 16 * 3) { i -> ((i * 31) and 0xFF).toByte() },
+        )
+        val coordinator = SharedHudPassCoordinator(
+            scene = session.scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { id, lod ->
+                if (id == meshAssetId) LlMesh.Decoded(lod = lod, faces = listOf(rawMeshFace), hasSkin = false, skin = null) else null
+            },
+            hasMeshFailure = { false },
+            requestSculpt = { it == sculptAssetId },
+            peekSculpt = { if (it == sculptAssetId) sculptImg else null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2f },
+            geometrySignature = { it.localId.toInt() },
+        )
+        val uploadedStatic = ArrayList<MeshFace>()
+        val hudPass = GlesHudPass(
+            session = session,
+            meshes = meshes,
+            sculpts = sculpts,
+            textures = textures,
+            isEs3 = true,
+            sharedPool = pool,
+            materialFetcher = materials,
+            drawOps = RecordingHudDrawOps(),
+            uniformUploader = RecordingUniformUploader(),
+            drawMeshOverride = { _, _ -> },
+            uploadPackedFace = { packed, _, _ ->
+                GlesMeshBuffer(
+                    vbo = 0,
+                    ibo = 0,
+                    indexCount = packed.indexCount,
+                    indexType = 0,
+                    vertexCount = packed.vertexCount,
+                    faceIndex = packed.faceIndex,
+                    isRigged = false,
+                    boundsCenter = packed.boundsCenter,
+                    boundsHalfExtents = packed.boundsHalfExtents,
+                )
+            },
+            uploadStaticFace = { face, _, _ ->
+                uploadedStatic += face
+                GlesMeshBuffer(
+                    vbo = 0,
+                    ibo = 0,
+                    indexCount = face.indices.size,
+                    indexType = 0,
+                    vertexCount = face.vertexCount,
+                    faceIndex = face.faceIndex,
+                    isRigged = false,
+                    boundsCenter = Vec3.ZERO,
+                    boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                )
+            },
+            passCoordinatorOverride = coordinator,
+        )
+        try {
+            hudPass.setViewport(1080, 1920)
+            val program = createResolvedHudProgram()
+            val texId = UUID.randomUUID()
+            pool.putTexture(texId, sampleRgbaTexture())
+            val _ = textures.get(texId, highPriority = true)
+
+            val planarApp = FaceAppearance(
+                textureId = texId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            )
+            val defaultApp = planarApp.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+            val planarTe = TextureEntry(default = planarApp, faces = emptyMap())
+            val defaultTe = TextureEntry(default = defaultApp, faces = emptyMap())
+
+            val posScale = Vec3(0.05f, 0.8f, 0.25f)
+            val negScale = Vec3(-0.4f, 0.8f, 0.25f)
+            val negMask = Geometry.mirrorMask(negScale.x, negScale.y, negScale.z)
+            assertTrue("Expected non-zero mirrorMask for negative scale", negMask != 0)
+
+            val planarMeshObj = SimObject(
+                localId = 801L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = posScale,
+                sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                textures = planarTe,
+            )
+            val defaultMeshObj = planarMeshObj.copy(
+                localId = 802L,
+                fullId = UUID.randomUUID(),
+                textures = defaultTe,
+            )
+            val mirroredPlanarMeshObj = planarMeshObj.copy(
+                localId = 803L,
+                fullId = UUID.randomUUID(),
+                scale = negScale,
+            )
+            val planarSculptObj = SimObject(
+                localId = 804L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = posScale,
+                sculpt = SculptInfo(assetId = sculptAssetId, type = 1),
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                textures = planarTe,
+            )
+            val defaultSculptObj = planarSculptObj.copy(
+                localId = 805L,
+                fullId = UUID.randomUUID(),
+                textures = defaultTe,
+            )
+            val mirroredPlanarSculptObj = planarSculptObj.copy(
+                localId = 806L,
+                fullId = UUID.randomUUID(),
+                scale = negScale,
+            )
+            for (obj in listOf(
+                planarMeshObj,
+                defaultMeshObj,
+                mirroredPlanarMeshObj,
+                planarSculptObj,
+                defaultSculptObj,
+                mirroredPlanarSculptObj,
+            )) {
+                session.scene.putForTest(obj)
+            }
+
+            // 1. Pinned pool caches planar HUD mesh and sculpt under non-null planarKey (never planarKey = null).
+            pool.beginBackendSwapPin()
+            val meshLod = coordinator.selectMeshLodName(planarMeshObj)
+            val meshPlanarKey = PlanarUvProjector.cacheKey(planarMeshObj.textures, planarMeshObj.scale)
+            assertNotNull(meshPlanarKey)
+            val sharedPlanarMeshKey = SharedGeometryKey.Mesh(meshAssetId, meshLod, mirrorMask = 0, planarKey = meshPlanarKey)
+            val sharedDefaultMeshKey = SharedGeometryKey.Mesh(meshAssetId, meshLod, mirrorMask = 0, planarKey = null)
+            val sharedPlanarSculptKey = SharedGeometryKey.Sculpt(sculptAssetId, type = 1, mirrorMask = 0, planarKey = meshPlanarKey)
+            val sharedDefaultSculptKey = SharedGeometryKey.Sculpt(sculptAssetId, type = 1, mirrorMask = 0, planarKey = null)
+
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(801L, 804L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+            val cachedPlanarMesh = pool.getGeometry(sharedPlanarMeshKey)
+            assertNotNull("Planar HUD mesh must cache under SharedGeometryKey.Mesh with planarKey", cachedPlanarMesh)
+            assertNull("Planar HUD mesh must not populate planarKey=null entry", pool.getGeometry(sharedDefaultMeshKey))
+            val expectedPlanarMesh = PlanarUvProjector.applyIfNeeded(listOf(rawMeshFace), posScale, planarTe).single()
+            for (i in expectedPlanarMesh.uvs.indices) {
+                assertEquals(expectedPlanarMesh.uvs[i], cachedPlanarMesh!!.faces.single().uvs[i], 1e-5f)
+            }
+
+            val cachedPlanarSculpt = pool.getGeometry(sharedPlanarSculptKey)
+            assertNotNull("Planar HUD sculpt must cache under SharedGeometryKey.Sculpt with planarKey", cachedPlanarSculpt)
+            assertNull("Planar HUD sculpt must not populate planarKey=null entry", pool.getGeometry(sharedDefaultSculptKey))
+            val rawSculpt = Sculpt.build(sculptImg, 1)
+            val expectedPlanarSculpt = PlanarUvProjector.applyIfNeeded(listOf(rawSculpt), posScale, planarTe).single()
+            for (i in expectedPlanarSculpt.uvs.indices) {
+                assertEquals(expectedPlanarSculpt.uvs[i], cachedPlanarSculpt!!.faces.single().uvs[i], 1e-5f)
+            }
+
+            // 2. Non-planar HUD mesh and sculpt cache under planarKey = null with original UVs.
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(802L, 805L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 2L,
+            )
+            val cachedDefaultMesh = pool.getGeometry(sharedDefaultMeshKey)
+            assertNotNull("Non-planar HUD mesh must cache under planarKey=null", cachedDefaultMesh)
+            for (i in rawMeshFace.uvs.indices) {
+                assertEquals(rawMeshFace.uvs[i], cachedDefaultMesh!!.faces.single().uvs[i], 1e-5f)
+            }
+            val cachedDefaultSculpt = pool.getGeometry(sharedDefaultSculptKey)
+            assertNotNull("Non-planar HUD sculpt must cache under planarKey=null", cachedDefaultSculpt)
+            for (i in rawSculpt.uvs.indices) {
+                assertEquals(rawSculpt.uvs[i], cachedDefaultSculpt!!.faces.single().uvs[i], 1e-5f)
+            }
+
+            // 3. Mirrored negative-scale planar HUD mesh and sculpt mirror before planar UV projection.
+            pool.endBackendSwapPin()
+            uploadedStatic.clear()
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(803L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 3L,
+            )
+            val expectedMirroredMesh = PlanarUvProjector.applyIfNeeded(
+                listOf(Geometry.mirrorFace(rawMeshFace, negMask)),
+                negScale,
+                planarTe,
+            ).single()
+            val wrongOrderMesh = Geometry.mirrorFace(
+                PlanarUvProjector.applyIfNeeded(listOf(rawMeshFace), negScale, planarTe).single(),
+                negMask,
+            )
+            assertEquals(1, uploadedStatic.size)
+            for (i in expectedMirroredMesh.uvs.indices) {
+                assertEquals(expectedMirroredMesh.uvs[i], uploadedStatic.single().uvs[i], 1e-5f)
+            }
+            assertTrue(
+                "Mirrored planar HUD mesh UVs must differ from project-before-mirror order",
+                kotlin.math.abs(expectedMirroredMesh.uvs[0] - wrongOrderMesh.uvs[0]) > 1e-3f,
+            )
+
+            uploadedStatic.clear()
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(806L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 4L,
+            )
+            val expectedMirroredSculpt = PlanarUvProjector.applyIfNeeded(
+                listOf(Geometry.mirrorFace(rawSculpt, negMask)),
+                negScale,
+                planarTe,
+            ).single()
+            val wrongOrderSculpt = Geometry.mirrorFace(
+                PlanarUvProjector.applyIfNeeded(listOf(rawSculpt), negScale, planarTe).single(),
+                negMask,
+            )
+            assertEquals(1, uploadedStatic.size)
+            var anySculptDiff = false
+            for (i in expectedMirroredSculpt.uvs.indices) {
+                assertEquals(expectedMirroredSculpt.uvs[i], uploadedStatic.single().uvs[i], 1e-5f)
+                if (kotlin.math.abs(expectedMirroredSculpt.uvs[i] - wrongOrderSculpt.uvs[i]) > 1e-3f) {
+                    anySculptDiff = true
+                }
+            }
+            assertTrue(
+                "Mirrored planar HUD sculpt UVs must differ from project-before-mirror order",
+                anySculptDiff,
+            )
+        } finally {
+            hudPass.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun plannerPreloadsEmissiveTexturePopulatesEmissiveAndGlowAndSkipsInvisibleSentinels() {
         val baseTexId = UUID.randomUUID()
         val emissiveTexId = UUID.randomUUID()
@@ -2325,6 +2628,168 @@ class GlesHudPassTest {
             assertTrue("$label HUD shader must declare uGlow", "uniform float uGlow;" in fs)
             assertTrue("$label HUD shader must add linear glow and emissive before linearToSrgb", "baseLinear + baseLinear * uGlow + emissiveLinear" in fs)
             assertTrue("$label HUD shader must convert back via linearToSrgb", "linearToSrgb(finalLinear)" in fs)
+        }
+    }
+
+    @Test
+    fun collectActiveTexturesIncludesPbrEmissiveAndFiltersNullInvisibleAndBomSentinels() {
+        val harness = createHudPassHarness(facesPerPrim = 5)
+        try {
+            val baseTexId = UUID.randomUUID()
+            val pbrBaseTexId = UUID.randomUUID()
+            val pbrEmissiveTexId = UUID.randomUUID()
+            val fallbackBaseTexId = UUID.randomUUID()
+
+            putHudPrim(harness, 801L, baseTexId, AttachmentPoint.HUD_TOP_LEFT)
+            putHudPrim(harness, 802L, fallbackBaseTexId, AttachmentPoint.HUD_BOTTOM_RIGHT)
+            harness.session.scene.applyOverride(
+                OverridePayload(
+                    localId = 801,
+                    faces = listOf(
+                        // Face 0: valid PBR base color + valid PBR emissive texture.
+                        0 to MaterialOverride(
+                            textures = listOf(pbrBaseTexId, null, null, pbrEmissiveTexId),
+                        ),
+                        // Face 1: null UUID in emissive slot -> ignored.
+                        1 to MaterialOverride(
+                            textures = listOf(null, null, null, FaceAppearance.NULL_ID),
+                        ),
+                        // Face 2: IMG_INVISIBLE sentinel in emissive slot -> ignored.
+                        2 to MaterialOverride(
+                            textures = listOf(null, null, null, AvatarTextureSlots.IMG_INVISIBLE),
+                        ),
+                        // Face 3: IMG_TRANSPARENT sentinel in emissive slot -> ignored.
+                        3 to MaterialOverride(
+                            textures = listOf(null, null, null, AvatarTextureSlots.IMG_TRANSPARENT),
+                        ),
+                        // Face 4: unowned BoM sentinel in emissive slot -> ignored.
+                        4 to MaterialOverride(
+                            textures = listOf(null, null, null, AvatarTextureSlots.BOM_UPPER),
+                        ),
+                    ),
+                ),
+            )
+
+            val _ = harness.hudPass.syncAndDraw(
+                program = null,
+                visibleHudIds = listOf(801L, 802L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+
+            val active = HashSet<UUID>()
+            harness.hudPass.collectActiveTextures(active)
+            assertEquals(
+                "collectActiveTextures must include both base and PBR emissive textures and omit invalid/sentinel emissive UUIDs",
+                setOf(baseTexId, pbrBaseTexId, pbrEmissiveTexId, fallbackBaseTexId),
+                active,
+            )
+
+            // Verify every BoM channel sentinel is ignored when placed in the emissive slot.
+            for (channel in AvatarTextureSlots.BOM_CHANNELS) {
+                harness.session.scene.applyOverride(
+                    OverridePayload(
+                        localId = 802,
+                        faces = listOf(
+                            0 to MaterialOverride(
+                                textures = listOf(null, null, null, channel.sentinelUuid),
+                            ),
+                        ),
+                    ),
+                )
+                active.clear()
+                harness.hudPass.collectActiveTextures(active)
+                assertFalse(
+                    "Unowned BoM sentinel ${channel.label} in emissive slot must not enter active set",
+                    channel.sentinelUuid in active,
+                )
+            }
+
+            // When PBR materials are disabled, PBR base and emissive textures are omitted and legacy diffuse remains.
+            harness.hudPass.pbrMaterialsEnabled = false
+            active.clear()
+            harness.hudPass.collectActiveTextures(active)
+            assertEquals(
+                "Disabling PBR materials must omit PBR base and emissive textures from collectActiveTextures",
+                setOf(baseTexId, fallbackBaseTexId),
+                active,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun collectActiveTexturesProtectsHudPbrEmissiveTextureFromCacheEviction() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val data = sampleRgbaTexture(size = 32)
+            val singleTexBytes = TextureEviction.gpuBytes(data)
+
+            val baseTexId = UUID.randomUUID()
+            val emissiveTexId = UUID.randomUUID()
+            val staleTexId = UUID.randomUUID()
+            val incomingTexId = UUID.randomUUID()
+
+            harness.pool.putTexture(baseTexId, data)
+            harness.pool.putTexture(emissiveTexId, data)
+            harness.pool.putTexture(staleTexId, data)
+            harness.pool.putTexture(incomingTexId, data)
+
+            putHudPrim(harness, 803L, baseTexId, AttachmentPoint.HUD_TOP_LEFT)
+            harness.session.scene.applyOverride(
+                OverridePayload(
+                    localId = 803,
+                    faces = listOf(
+                        0 to MaterialOverride(
+                            textures = listOf(null, null, null, emissiveTexId),
+                        ),
+                    ),
+                ),
+            )
+
+            val _ = harness.hudPass.syncAndDraw(
+                program = null,
+                visibleHudIds = listOf(803L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+
+            // Budget holds 3 textures: base + emissive (both active) + 1 evictable slot.
+            harness.textures.budgetBytes = singleTexBytes * 3L
+            harness.textures.collectActiveTextureIds = {
+                HashSet<UUID>().also { harness.hudPass.collectActiveTextures(it) }
+            }
+
+            // Upload emissiveTexId oldest, then baseTexId, then staleTexId so emissiveTexId would be
+            // the LRU victim if collectActiveTextures did not protect it.
+            harness.textures.beginFrame()
+            assertNotNull(harness.textures.get(emissiveTexId, highPriority = true))
+            harness.textures.beginFrame()
+            assertNotNull(harness.textures.get(baseTexId, highPriority = true))
+            harness.textures.beginFrame()
+            assertNotNull(harness.textures.get(staleTexId, highPriority = true))
+
+            // Advance past the recent-frame protection window and upload a 4th texture.
+            repeat(4) { harness.textures.beginFrame() }
+            assertNotNull(harness.textures.get(incomingTexId, highPriority = true))
+
+            assertNotNull(
+                "Active HUD PBR emissive texture must survive LRU cache eviction",
+                harness.textures.peekResident(emissiveTexId),
+            )
+            assertNotNull(
+                "Active HUD base texture must survive LRU cache eviction",
+                harness.textures.peekResident(baseTexId),
+            )
+            assertNull(
+                "Unreferenced stale texture must be evicted instead of active HUD emissive texture",
+                harness.textures.peekResident(staleTexId),
+            )
+        } finally {
+            harness.close()
         }
     }
 }

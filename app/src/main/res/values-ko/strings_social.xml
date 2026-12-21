@@ -628,6 +628,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">세트 텔레포트</string>
     <string name="social_contact_sets_title">연락처 세트</string>
+    <string name="social_contacts_delete_cd">연락처 %1$s 삭제</string>
     <string name="social_contacts_empty_hint">사람 탭에서 친구를 저장해 여기에 보관하세요.</string>
     <string name="social_contacts_no_note_or_links">메모 또는 링크 없음</string>
     <string name="social_contacts_open_profile_cd">%1$s 프로필 열기</string>

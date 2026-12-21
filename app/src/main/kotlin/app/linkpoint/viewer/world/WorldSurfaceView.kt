@@ -113,6 +113,9 @@ class WorldSurfaceView @JvmOverloads constructor(
     /** Invoked whenever hardware pointer capture is acquired or released on this surface view. */
     var onPointerCaptureStateChanged: ((hasCapture: Boolean) -> Unit)? = null
 
+    /** Supplies whether a plain primary mouse click should be consumed to recapture mouselook pointer capture. */
+    var shouldConsumePrimaryMouseClickForRecapture: (() -> Boolean)? = null
+
     private val exploreByTouchHelper = ExploreByTouchHelper(this)
     private val stylusHoverTracker = StylusHoverTracker()
     private val mouseHoverThrottle = MouseHoverThrottle()

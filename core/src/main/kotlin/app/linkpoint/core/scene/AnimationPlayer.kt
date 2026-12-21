@@ -675,7 +675,7 @@ class AnimationPlayer {
      * pruning finished non-looping / fully-eased-out tracks.
      *
      * [baseRotations] is the underlying procedural pose (see
-     * [AvatarRig.proceduralLocalRotations]): animation tracks accumulate strictly in descending
+     * [AvatarRig.writeProceduralLocalRotationsInto]): animation tracks accumulate strictly in descending
      * `(jointPriority, sequenceId)` order, and only the leftover `remaining` weight after all
      * active tracks is blended from [baseRotations] (falling back to [Quat.IDENTITY]).
      */

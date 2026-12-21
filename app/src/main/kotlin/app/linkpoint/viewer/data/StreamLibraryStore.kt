@@ -3,8 +3,15 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.util.UUID
 
@@ -41,7 +48,8 @@ data class StreamLibrarySnapshot(
 )
 
 /**
- * Clean-room `org.json` codec and pure journal/bookmark transformation helpers for [StreamLibraryStore].
+ * Clean-room `kotlinx.serialization.json` codec and pure journal/bookmark transformation helpers for
+ * [StreamLibraryStore].
  *
  * Enforces fail-closed decoding: malformed JSON, unsupported schema versions, or non-object roots
  * return `null` instead of throwing. Bookmark URLs are validated with
@@ -69,37 +77,71 @@ object StreamLibraryCodec {
     private const val FIELD_CREATED_AT_MS = "createdAtMs"
     private const val FIELD_LAST_PLAYED_AT_MS = "lastPlayedAtMs"
 
+    @OptIn(ExperimentalSerializationApi::class)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+        prettyPrint = true
+        prettyPrintIndent = "  "
+    }
+
+    @Serializable
+    private data class TrackJournalEntryDto(
+        val id: String,
+        val title: String,
+        val station: String? = null,
+        val streamUrl: String,
+        val recordedAtMs: Long,
+        val parcelName: String? = null,
+        val regionName: String? = null,
+    )
+
+    @Serializable
+    private data class StreamBookmarkDto(
+        val id: String,
+        val label: String,
+        val url: String,
+        val createdAtMs: Long,
+        val lastPlayedAtMs: Long? = null,
+    )
+
+    @Serializable
+    private data class StreamLibrarySnapshotDto(
+        val schemaVersion: Int,
+        val trackJournal: List<TrackJournalEntryDto>,
+        val bookmarks: List<StreamBookmarkDto>,
+    )
+
     fun encode(snapshot: StreamLibrarySnapshot): String {
-        val root = JSONObject()
-        val _ = root.put(FIELD_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
-
-        val journalArray = JSONArray()
-        for (entry in snapshot.trackJournal.take(MAX_JOURNAL_ENTRIES)) {
-            val obj = JSONObject()
-            val _ = obj.put(FIELD_ID, entry.id)
-            val _ = obj.put(FIELD_TITLE, entry.title)
-            entry.station?.let { val _ = obj.put(FIELD_STATION, it) }
-            val _ = obj.put(FIELD_STREAM_URL, entry.streamUrl)
-            val _ = obj.put(FIELD_RECORDED_AT_MS, entry.recordedAtMs)
-            entry.parcelName?.let { val _ = obj.put(FIELD_PARCEL_NAME, it) }
-            entry.regionName?.let { val _ = obj.put(FIELD_REGION_NAME, it) }
-            val _ = journalArray.put(obj)
-        }
-        val _ = root.put(FIELD_TRACK_JOURNAL, journalArray)
-
-        val bookmarksArray = JSONArray()
-        for (bookmark in snapshot.bookmarks.take(MAX_BOOKMARKS)) {
-            val obj = JSONObject()
-            val _ = obj.put(FIELD_ID, bookmark.id)
-            val _ = obj.put(FIELD_LABEL, bookmark.label)
-            val _ = obj.put(FIELD_URL, bookmark.url)
-            val _ = obj.put(FIELD_CREATED_AT_MS, bookmark.createdAtMs)
-            bookmark.lastPlayedAtMs?.let { val _ = obj.put(FIELD_LAST_PLAYED_AT_MS, it) }
-            val _ = bookmarksArray.put(obj)
-        }
-        val _ = root.put(FIELD_BOOKMARKS, bookmarksArray)
-
-        return root.toString(2)
+        val dto = StreamLibrarySnapshotDto(
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            trackJournal = snapshot.trackJournal
+                .take(MAX_JOURNAL_ENTRIES)
+                .map { entry ->
+                    TrackJournalEntryDto(
+                        id = entry.id,
+                        title = entry.title,
+                        station = entry.station,
+                        streamUrl = entry.streamUrl,
+                        recordedAtMs = entry.recordedAtMs,
+                        parcelName = entry.parcelName,
+                        regionName = entry.regionName,
+                    )
+                },
+            bookmarks = snapshot.bookmarks
+                .take(MAX_BOOKMARKS)
+                .map { bookmark ->
+                    StreamBookmarkDto(
+                        id = bookmark.id,
+                        label = bookmark.label,
+                        url = bookmark.url,
+                        createdAtMs = bookmark.createdAtMs,
+                        lastPlayedAtMs = bookmark.lastPlayedAtMs,
+                    )
+                },
+        )
+        return json.encodeToString(StreamLibrarySnapshotDto.serializer(), dto)
     }
 
     /**
@@ -107,24 +149,25 @@ object StreamLibraryCodec {
      * payload is malformed, uses an unsupported schema version, or lacks valid top-level arrays.
      */
     fun decode(raw: String): StreamLibrarySnapshot? = runCatching {
-        val root = JSONObject(raw)
-        if (!root.has(FIELD_SCHEMA_VERSION)) return@runCatching null
-        val version = root.optInt(FIELD_SCHEMA_VERSION, -1)
+        val root = json.parseToJsonElement(raw) as? JsonObject ?: return@runCatching null
+        if (FIELD_SCHEMA_VERSION !in root) return@runCatching null
+        val version = (root[FIELD_SCHEMA_VERSION] as? JsonPrimitive)
+            ?.takeIf { it !is JsonNull }
+            ?.intOrNull
+            ?: -1
         if (version != CURRENT_SCHEMA_VERSION) return@runCatching null
 
-        val journalArray = root.optJSONArray(FIELD_TRACK_JOURNAL) ?: return@runCatching null
-        val bookmarksArray = root.optJSONArray(FIELD_BOOKMARKS) ?: return@runCatching null
+        val journalArray = root[FIELD_TRACK_JOURNAL] as? JsonArray ?: return@runCatching null
+        val bookmarksArray = root[FIELD_BOOKMARKS] as? JsonArray ?: return@runCatching null
 
         val journal = buildList {
-            for (i in 0 until journalArray.length()) {
+            for (elem in journalArray) {
                 if (size >= MAX_JOURNAL_ENTRIES) break
-                val obj = journalArray.optJSONObject(i) ?: continue
+                val obj = elem as? JsonObject ?: continue
                 val id = obj.optNonBlankString(FIELD_ID) ?: continue
                 val title = obj.optNonBlankString(FIELD_TITLE) ?: continue
-                val streamUrl = obj.optString(FIELD_STREAM_URL, "").trim()
-                if (!obj.has(FIELD_RECORDED_AT_MS)) continue
-                val recordedAtMs = obj.optLong(FIELD_RECORDED_AT_MS, Long.MIN_VALUE)
-                if (recordedAtMs == Long.MIN_VALUE) continue
+                val streamUrl = obj.optString(FIELD_STREAM_URL).trim()
+                val recordedAtMs = obj.optValidLong(FIELD_RECORDED_AT_MS) ?: continue
                 add(
                     TrackJournalEntry(
                         id = id,
@@ -140,21 +183,15 @@ object StreamLibraryCodec {
         }
 
         val bookmarks = buildList {
-            for (i in 0 until bookmarksArray.length()) {
+            for (elem in bookmarksArray) {
                 if (size >= MAX_BOOKMARKS) break
-                val obj = bookmarksArray.optJSONObject(i) ?: continue
+                val obj = elem as? JsonObject ?: continue
                 val id = obj.optNonBlankString(FIELD_ID) ?: continue
                 val label = obj.optNonBlankString(FIELD_LABEL) ?: continue
                 val url = obj.optNonBlankString(FIELD_URL) ?: continue
                 if (!isAllowedBookmarkUrl(url)) continue
-                if (!obj.has(FIELD_CREATED_AT_MS)) continue
-                val createdAtMs = obj.optLong(FIELD_CREATED_AT_MS, Long.MIN_VALUE)
-                if (createdAtMs == Long.MIN_VALUE) continue
-                val lastPlayedAtMs = if (obj.has(FIELD_LAST_PLAYED_AT_MS) && !obj.isNull(FIELD_LAST_PLAYED_AT_MS)) {
-                    obj.optLong(FIELD_LAST_PLAYED_AT_MS, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
-                } else {
-                    null
-                }
+                val createdAtMs = obj.optValidLong(FIELD_CREATED_AT_MS) ?: continue
+                val lastPlayedAtMs = obj.optValidLong(FIELD_LAST_PLAYED_AT_MS)
                 add(
                     StreamBookmark(
                         id = id,
@@ -219,10 +256,11 @@ object StreamLibraryCodec {
         return (listOf(entry) + journal).take(maxEntries.coerceAtLeast(1))
     }
 
-    private fun JSONObject.optNonBlankString(key: String): String? {
-        if (!has(key) || isNull(key)) return null
-        return optString(key, "").trim().takeIf { it.isNotEmpty() }
-    }
+    private fun JsonObject.optString(key: String): String = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content ?: ""
+
+    private fun JsonObject.optNonBlankString(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun JsonObject.optValidLong(key: String): Long? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull?.takeIf { it != Long.MIN_VALUE }
 }
 
 /**

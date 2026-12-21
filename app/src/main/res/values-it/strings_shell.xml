@@ -406,8 +406,11 @@
         <item quantity="other">%1$d foto</item>
     </plurals>
     <string name="offline_hub_journal_remove">Rimuovi dal diario</string>
+    <string name="offline_hub_journal_remove_confirm_body">Rimuovere questa voce dal tuo diario di viaggio? La foto originale nella galleria del dispositivo non verrà eliminata.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Rimuovere dal diario di viaggio?</string>
     <string name="offline_hub_journal_search_label">Cerca nel diario</string>
     <string name="offline_hub_journal_search_placeholder">Filtra per regione o parcella</string>
+    <string name="offline_hub_journal_share_failed">Impossibile condividere la SLURL su questo dispositivo.</string>
     <string name="offline_hub_journal_share_slurl">Condividi SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Cancella ricerca segnaposto</string>
@@ -1478,6 +1481,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Controlla aggiornamenti</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
+    <string name="shell_update_download_detail_checksum">Il download non ha superato il controllo del checksum SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Il download ha superato la dimensione massima consentita di %1$d byte</string>
+    <string name="shell_update_download_detail_exceeds">Il download supera la dimensione massima consentita di %1$d byte</string>
+    <string name="shell_update_download_detail_http">Download non riuscito (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incompleto: ricevuti %1$d di %2$d byte</string>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>

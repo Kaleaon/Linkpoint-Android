@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.world.WorldStats
@@ -76,6 +77,17 @@ class WorldScreenOverlayScopingTest {
         onChildComposed(nearbyAvatars.size)
     }
 
+    @Composable
+    private fun ScopedLagMeterGuardHarness(
+        showLagMeter: Boolean,
+        simTelemetryFlow: StateFlow<SimTelemetry>,
+        onChildComposed: (Long) -> Unit,
+    ) {
+        if (!showLagMeter) return
+        val simTelemetry by simTelemetryFlow.collectAsState()
+        onChildComposed(simTelemetry.updatedAtMs)
+    }
+
     private fun readWorldScreenSource(): String {
         val file =
             listOf(
@@ -96,14 +108,19 @@ class WorldScreenOverlayScopingTest {
         val nearbyFlow = MutableStateFlow<List<NearbyAvatar>>(emptyList())
         val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
         val latestWorldStatsFlow = MutableStateFlow(WorldStats())
+        val simTelemetryFlow = MutableStateFlow(SimTelemetry())
 
         var miniMapState by mutableStateOf(MiniMapState(visible = false))
         var perfMonitorEnabled by mutableStateOf(false)
         var showRenderStats by mutableStateOf(false)
+        var showLagMeter by mutableStateOf(false)
+        var lagMeterHarnessVisible by mutableStateOf(false)
 
         var rootRecompositions = 0
         var minimapChildRecompositions = 0
         var lastMinimapAvatarCount = -1
+        var lagMeterChildRecompositions = 0
+        var lastLagMeterUpdatedAtMs = -1L
 
         fun TestScope.flushCompose() {
             Snapshot.sendApplyNotifications()
@@ -125,6 +142,8 @@ class WorldScreenOverlayScopingTest {
                     vramBudgetMb = 256,
                     developerMode = false,
                     onDisablePerfMonitor = { perfMonitorEnabled = false },
+                    showLagMeter = showLagMeter,
+                    simTelemetryFlow = simTelemetryFlow,
                 )
                 ScopedMinimapGuardHarness(
                     miniMapState = miniMapState,
@@ -132,6 +151,14 @@ class WorldScreenOverlayScopingTest {
                     onChildComposed = { count ->
                         minimapChildRecompositions++
                         lastMinimapAvatarCount = count
+                    },
+                )
+                ScopedLagMeterGuardHarness(
+                    showLagMeter = lagMeterHarnessVisible,
+                    simTelemetryFlow = simTelemetryFlow,
+                    onChildComposed = { updatedAtMs ->
+                        lagMeterChildRecompositions++
+                        lastLagMeterUpdatedAtMs = updatedAtMs
                     },
                 )
             }
@@ -150,8 +177,13 @@ class WorldScreenOverlayScopingTest {
                 0,
                 latestWorldStatsFlow.subscriptionCount.value,
             )
+            assertEquals(
+                "Hidden lag meter must not subscribe to simTelemetryFlow",
+                0,
+                simTelemetryFlow.subscriptionCount.value,
+            )
 
-            // Emit multiple CoarseLocationUpdate nearby lists, preload telemetry updates, and world stats updates.
+            // Emit multiple CoarseLocationUpdate nearby lists, preload telemetry updates, world stats, and 1 Hz simTelemetry updates.
             repeat(5) { idx ->
                 nearbyFlow.value =
                     listOf(
@@ -173,15 +205,23 @@ class WorldScreenOverlayScopingTest {
                         lastPassTimestampMs = 1_000L + idx * 120L,
                     )
                 latestWorldStatsFlow.value = WorldStats(fps = 60 - idx, drawn = 100 + idx)
+                simTelemetryFlow.value =
+                    SimTelemetry(
+                        simFps = 45.0f - idx,
+                        timeDilation = 1.0f - idx * 0.02f,
+                        updatedAtMs = 1_000L + idx * 1_000L,
+                    )
                 flushCompose()
             }
 
             assertEquals(
-                "Root scope must not recompose when nearby, telemetry, or stats emit while overlays are hidden",
+                "Root scope must not recompose when nearby, telemetry, stats, or simTelemetry emit while overlays are hidden",
                 1,
                 rootRecompositions,
             )
             assertEquals(0, minimapChildRecompositions)
+            assertEquals(0, lagMeterChildRecompositions)
+            assertEquals(0, simTelemetryFlow.subscriptionCount.value)
 
             // Showing the minimap should subscribe only in the child scope; subsequent nearby emissions must not recompose root.
             miniMapState = MiniMapState(visible = true)
@@ -219,6 +259,30 @@ class WorldScreenOverlayScopingTest {
             )
             assertEquals(2, minimapChildRecompositions)
             assertEquals(2, lastMinimapAvatarCount)
+
+            // Showing the lag meter should subscribe to simTelemetryFlow only in the child scope; subsequent 1 Hz emissions must not recompose root.
+            lagMeterHarnessVisible = true
+            flushCompose()
+            val rootCountAfterLagMeterToggle = rootRecompositions
+            assertEquals(1, lagMeterChildRecompositions)
+            assertEquals(5_000L, lastLagMeterUpdatedAtMs)
+            assertEquals(1, simTelemetryFlow.subscriptionCount.value)
+
+            simTelemetryFlow.value =
+                SimTelemetry(
+                    simFps = 42.5f,
+                    timeDilation = 0.96f,
+                    updatedAtMs = 6_000L,
+                )
+            flushCompose()
+
+            assertEquals(
+                "Emitting to simTelemetryFlow while lag meter is visible must not recompose the root scope",
+                rootCountAfterLagMeterToggle,
+                rootRecompositions,
+            )
+            assertEquals(2, lagMeterChildRecompositions)
+            assertEquals(6_000L, lastLagMeterUpdatedAtMs)
         } finally {
             composition.dispose()
             recomposer.cancel()
@@ -233,32 +297,27 @@ class WorldScreenOverlayScopingTest {
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldScreen.kt", overlayHelpersStart >= 0)
         val rootBody = src.substring(0, overlayHelpersStart)
 
-        assertFalse(
-            "WorldScreen root must not collect host.session.nearby",
-            rootBody.contains("host.session.nearby.collectAsStateWithLifecycle()"),
-        )
-        assertFalse(
-            "WorldScreen root must not collect host.predictivePreloadTelemetry",
-            rootBody.contains("host.predictivePreloadTelemetry.collectAsStateWithLifecycle()"),
-        )
-        assertFalse(
-            "WorldScreen root must not collect host.latestWorldStats",
-            rootBody.contains("host.latestWorldStats.collectAsStateWithLifecycle()"),
-        )
-        assertFalse(
-            "WorldScreen root must not keep renderer.stats in a root MutableState",
-            rootBody.contains("var stats by remember { mutableStateOf(renderer.stats) }"),
-        )
-        assertTrue(
-            "WorldScreen must delegate stats/perf overlays to WorldStatsAndPerformanceOverlay",
-            rootBody.contains("WorldStatsAndPerformanceOverlay("),
-        )
-        assertTrue(
-            "WorldScreen 96ms polling loop must gate host.updateLatestWorldStats on active consumers",
-            rootBody.contains("val hasActiveStatsConsumer =") &&
-                rootBody.contains("if (hasActiveStatsConsumer)") &&
-                rootBody.contains("host.updateLatestWorldStats(renderer.stats)"),
-        )
+        val forbiddenRootSnippets =
+            listOf(
+                "host.session.nearby.collectAsStateWithLifecycle()",
+                "host.predictivePreloadTelemetry.collectAsStateWithLifecycle()",
+                "host.latestWorldStats.collectAsStateWithLifecycle()",
+                "host.session.simTelemetry.collectAsStateWithLifecycle()",
+                "var stats by remember { mutableStateOf(renderer.stats) }",
+            )
+        forbiddenRootSnippets.forEach { snippet ->
+            assertFalse("WorldScreen root must not contain $snippet", rootBody.contains(snippet))
+        }
+        val requiredRootSnippets =
+            listOf(
+                "WorldStatsAndPerformanceOverlay(",
+                "val hasActiveStatsConsumer =",
+                "if (hasActiveStatsConsumer)",
+                "host.updateLatestWorldStats(renderer.stats)",
+            )
+        requiredRootSnippets.forEach { snippet ->
+            assertTrue("WorldScreen root must contain $snippet", rootBody.contains(snippet))
+        }
 
         val hudStart = src.indexOf("fun BoxScope.WorldMinimapHud(")
         val hudEnd = src.indexOf("fun WorldAutopilotTopBanner(")
@@ -273,7 +332,9 @@ class WorldScreenOverlayScopingTest {
         )
 
         val statsOverlayEnd = src.indexOf("private fun WorldScopedPerformanceMonitorOverlay(")
+        val lagMeterOverlayStart = src.indexOf("private fun WorldScopedLagMeterOverlay(")
         assertTrue("WorldScopedPerformanceMonitorOverlay must exist in WorldScreen.kt", statsOverlayEnd > overlayHelpersStart)
+        assertTrue("WorldScopedLagMeterOverlay must follow WorldScopedPerformanceMonitorOverlay", lagMeterOverlayStart in statsOverlayEnd until hudStart)
         val statsOverlayBody = src.substring(overlayHelpersStart, statsOverlayEnd)
         val statsGuardIdx = statsOverlayBody.indexOf("if (!perfMonitorEnabled && !showRenderStats) return")
         val statsCollectIdx = statsOverlayBody.indexOf("val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()")
@@ -282,10 +343,20 @@ class WorldScreenOverlayScopingTest {
             statsGuardIdx >= 0 && statsCollectIdx > statsGuardIdx,
         )
 
-        val perfOverlayBody = src.substring(statsOverlayEnd, hudStart)
+        val perfOverlayBody = src.substring(statsOverlayEnd, lagMeterOverlayStart)
+        val lagMeterOverlayBody = src.substring(lagMeterOverlayStart, hudStart)
+        listOf(
+            "val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()",
+            "val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()",
+        ).forEach { snippet ->
+            assertTrue(
+                "WorldScopedPerformanceMonitorOverlay must collect $snippet inside the scoped child",
+                perfOverlayBody.contains(snippet),
+            )
+        }
         assertTrue(
-            "WorldScopedPerformanceMonitorOverlay must collect preloadTelemetryFlow inside the scoped child",
-            perfOverlayBody.contains("val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()"),
+            "WorldScopedLagMeterOverlay must collect simTelemetryFlow inside the scoped child",
+            lagMeterOverlayBody.contains("val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()"),
         )
     }
 }

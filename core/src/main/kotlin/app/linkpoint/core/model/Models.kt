@@ -465,6 +465,7 @@ enum class LibraryItemAction {
     MOVE_TO_TRASH,
     DELETE,
     ADD_TO_OBJECT,
+    CREATE_LINK,
 }
 
 /** Pure-JVM action blocked on items inside Current Outfit Folder. */
@@ -1739,6 +1740,16 @@ data class InventoryState(
     /** True when [item] belongs to the read-only grid Library. */
     fun isLibraryItem(item: InventoryItem): Boolean = isLibraryFolder(item.parentId) ||
         (item.parentId !in folders && libraryOwnerId != null && item.ownerId == libraryOwnerId)
+
+    /**
+     * True when [item] is eligible to be targeted by an `AT_LINK` inventory link:
+     * not a read-only Library item, not inside Current Outfit Folder, not in Trash,
+     * and not already an inventory link.
+     */
+    fun canCreateLinkTo(item: InventoryItem): Boolean = !isLibraryItem(item) &&
+        !isItemInCurrentOutfit(item) &&
+        !isItemInTrash(item) &&
+        !item.isLink
 
     /** Count of personal (non-Library) folders in [folders]. */
     fun personalFolderCount(): Int = folders.keys.count { !isLibraryFolder(it) }

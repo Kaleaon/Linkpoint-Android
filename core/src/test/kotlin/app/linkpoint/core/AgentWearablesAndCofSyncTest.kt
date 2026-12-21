@@ -286,9 +286,22 @@ class AgentWearablesAndCofSyncTest {
         }
     }
 
+    private fun installDefaultShapeResponder(sim: FakeSim, shapeAsset: UUID) {
+        val shapePayload = app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SHAPE, "Base Shape").serializeBytes()
+        sim.onTransferRequest = { fakeSim, transferId, assetId, assetType ->
+            if (assetId == shapeAsset && assetType == 13) {
+                fakeSim.inject(Messages.transferInfo(transferId, size = shapePayload.size, status = Messages.TRANSFER_STATUS_OK))
+                fakeSim.inject(Messages.transferPacket(transferId, packet = 0, status = Messages.TRANSFER_STATUS_DONE, data = shapePayload))
+            } else {
+                fakeSim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
+            }
+        }
+    }
+
     @Test
     fun wearItemAndRemoveWearableSendAgentWearablesUpdateSyncCofAisv3AndProtectBodyParts(): Unit = runBlocking {
         FakeSim().use { sim ->
+            installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
             val httpSignal = TestSignal()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -389,6 +402,7 @@ class AgentWearablesAndCofSyncTest {
     @Test
     fun wearOutfitFolderEquipsWearablesAndAttachmentsSyncsCofAndPreservesUnreplacedBodyParts() = runBlocking {
         FakeSim().use { sim ->
+            installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(

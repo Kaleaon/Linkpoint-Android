@@ -378,8 +378,11 @@
         <item quantity="other">%1$d 张</item>
     </plurals>
     <string name="offline_hub_journal_remove">从日志移除</string>
+    <string name="offline_hub_journal_remove_confirm_body">要从旅行日志中移除此条目吗？设备相册中的原始照片不会被删除。</string>
+    <string name="offline_hub_journal_remove_confirm_title">从旅行日志中移除？</string>
     <string name="offline_hub_journal_search_label">搜索日志</string>
     <string name="offline_hub_journal_search_placeholder">按区域或地块筛选</string>
+    <string name="offline_hub_journal_share_failed">无法在此设备上分享 SLURL。</string>
     <string name="offline_hub_journal_share_slurl">分享 SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
@@ -1376,6 +1379,11 @@
     <string name="shell_update_check_for_updates">检查更新</string>
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
+    <string name="shell_update_download_detail_checksum">下载未通过 SHA-256 校验和检查</string>
+    <string name="shell_update_download_detail_exceeded">下载超过了最大允许大小 %1$d 字节</string>
+    <string name="shell_update_download_detail_exceeds">下载超过最大允许大小 %1$d 字节</string>
+    <string name="shell_update_download_detail_http">下载失败 (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">下载不完整：已获取 %2$d 字节中的 %1$d 字节</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
