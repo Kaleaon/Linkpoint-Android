@@ -38,6 +38,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1177,4 +1179,62 @@ internal fun ShellTabSurface(
             content()
         }
     }
+}
+
+internal fun orbitalCanopySubtitleColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.primary,
+    bg = colorScheme.surfaceContainerHigh,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
