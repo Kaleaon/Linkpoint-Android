@@ -664,30 +664,86 @@ private class ThemedMacAquaPinstripeNode :
 }
 
 /**
+ * Resolved color stops for [drawMacAquaGel]. Extracted as an internal pure-value helper
+ * so JVM unit tests can assert exact alpha scaling and reduced-effects fallback without a GPU.
+ */
+@Immutable
+internal data class MacAquaGelPalette(
+    val bodyStops: List<Pair<Float, Color>>,
+    val specularStops: List<Color>,
+    val bottomBounceStops: List<Color>,
+    val flatFillColor: Color?,
+)
+
+internal fun macAquaGelColorStops(
+    base: Color,
+    highlight: Color,
+    glassEnabled: Boolean,
+): MacAquaGelPalette {
+    if (!glassEnabled) {
+        return MacAquaGelPalette(
+            bodyStops = emptyList(),
+            specularStops = emptyList(),
+            bottomBounceStops = emptyList(),
+            flatFillColor = base,
+        )
+    }
+    val baseAlpha = base.alpha.coerceIn(0f, 1f)
+    return MacAquaGelPalette(
+        bodyStops = listOf(
+            0.0f to base.copy(alpha = baseAlpha * 0.96f),
+            0.55f to base,
+            1.0f to base.copy(alpha = baseAlpha * 0.88f),
+        ),
+        specularStops = listOf(
+            highlight.copy(alpha = 0.46f * baseAlpha),
+            highlight.copy(alpha = 0.04f * baseAlpha),
+        ),
+        bottomBounceStops = listOf(
+            Color.Transparent,
+            highlight.copy(alpha = 0.18f * baseAlpha),
+        ),
+        flatFillColor = null,
+    )
+}
+
+/**
  * Renders an authentic Mac OS X Aqua liquid-gel capsule fill with top specular crescent
- * and bottom internal caustic sheen.
+ * and bottom internal caustic sheen, honoring [LocalGlassEffectsEnabled] in the draw phase.
  */
 fun Modifier.macAquaGel(
     base: Color,
     highlight: Color,
     cornerRadius: Dp = 999.dp,
-): Modifier = drawBehind {
-    drawMacAquaGel(base = base, highlight = highlight, cornerRadius = cornerRadius)
-}
+): Modifier = this then ThemedMacAquaGelElement(
+    tint = base,
+    highlight = highlight,
+    cornerRadius = cornerRadius,
+)
 
 private fun DrawScope.drawMacAquaGel(
     base: Color,
     highlight: Color,
     cornerRadius: Dp,
+    glassEnabled: Boolean = true,
 ) {
     val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
+    val palette = macAquaGelColorStops(
+        base = base,
+        highlight = highlight,
+        glassEnabled = glassEnabled,
+    )
+    val flatFill = palette.flatFillColor
+    if (flatFill != null) {
+        drawRoundRect(
+            color = flatFill,
+            cornerRadius = CornerRadius(r, r),
+        )
+        return
+    }
     drawRoundRect(
         brush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to base.copy(alpha = 0.96f),
-                0.55f to base,
-                1.0f to base.copy(alpha = 0.88f),
-            ),
+            colorStops = palette.bodyStops.toTypedArray(),
         ),
         cornerRadius = CornerRadius(r, r),
     )
@@ -695,9 +751,7 @@ private fun DrawScope.drawMacAquaGel(
     val insetX = (size.width * 0.08f).coerceAtLeast(3f)
     val capH = (size.height * 0.44f).coerceAtLeast(4f)
     drawRoundRect(
-        brush = Brush.verticalGradient(
-            listOf(highlight.copy(alpha = 0.46f), highlight.copy(alpha = 0.04f)),
-        ),
+        brush = Brush.verticalGradient(palette.specularStops),
         topLeft = Offset(insetX, 1.5.dp.toPx()),
         size = Size((size.width - insetX * 2f).coerceAtLeast(0f), capH),
         cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
@@ -705,7 +759,7 @@ private fun DrawScope.drawMacAquaGel(
     // Subtle bottom internal light bounce
     drawRoundRect(
         brush = Brush.verticalGradient(
-            listOf(Color.Transparent, highlight.copy(alpha = 0.18f)),
+            palette.bottomBounceStops,
             startY = size.height * 0.6f,
             endY = size.height,
         ),
@@ -721,22 +775,26 @@ fun Modifier.macAquaGel(
     cornerRadius: Dp = 999.dp,
 ): Modifier = this then ThemedMacAquaGelElement(
     tint = tint,
+    highlight = null,
     cornerRadius = cornerRadius,
 )
 
 private data class ThemedMacAquaGelElement(
     val tint: Color,
+    val highlight: Color?,
     val cornerRadius: Dp,
 ) : ModifierNodeElement<ThemedMacAquaGelNode>() {
 
     override fun create(): ThemedMacAquaGelNode = ThemedMacAquaGelNode(
         tint = tint,
+        highlight = highlight,
         cornerRadius = cornerRadius,
     )
 
     override fun update(node: ThemedMacAquaGelNode) {
         node.update(
             tint = tint,
+            highlight = highlight,
             cornerRadius = cornerRadius,
         )
     }
@@ -744,12 +802,16 @@ private data class ThemedMacAquaGelElement(
     override fun InspectorInfo.inspectableProperties() {
         name = "macAquaGel"
         properties["tint"] = tint
+        if (highlight != null) {
+            properties["highlight"] = highlight
+        }
         properties["cornerRadius"] = cornerRadius
     }
 }
 
 private class ThemedMacAquaGelNode(
     private var tint: Color,
+    private var highlight: Color?,
     private var cornerRadius: Dp,
 ) : Modifier.Node(),
     DrawModifierNode,
@@ -757,10 +819,14 @@ private class ThemedMacAquaGelNode(
 
     fun update(
         tint: Color,
+        highlight: Color?,
         cornerRadius: Dp,
     ) {
-        val changed = this.tint != tint || this.cornerRadius != cornerRadius
+        val changed = this.tint != tint ||
+            this.highlight != highlight ||
+            this.cornerRadius != cornerRadius
         this.tint = tint
+        this.highlight = highlight
         this.cornerRadius = cornerRadius
         if (changed && isAttached) {
             invalidateDraw()
@@ -768,11 +834,13 @@ private class ThemedMacAquaGelNode(
     }
 
     override fun ContentDrawScope.draw() {
-        val lp = currentValueOf(LocalLinkpoint)
+        val resolvedHighlight = highlight ?: currentValueOf(LocalLinkpoint).specularHighlight
+        val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         drawMacAquaGel(
             base = tint,
-            highlight = lp.specularHighlight,
+            highlight = resolvedHighlight,
             cornerRadius = cornerRadius,
+            glassEnabled = glassEnabled,
         )
         drawContent()
     }
