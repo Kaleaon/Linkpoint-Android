@@ -116,7 +116,7 @@ object WorldLabelProjector {
     private const val MAX_HOVER_LINES: Int = 8
     private const val MAX_HOVER_CHARS: Int = 256
     private const val NDC_MARGIN: Float = 1.05f
-    private const val POSITION_CHANGE_THRESHOLD_PX: Float = 0.75f
+    const val POSITION_CHANGE_THRESHOLD_PX: Float = 0.75f
     private const val ALPHA_CHANGE_THRESHOLD: Float = 0.02f
 
     /** Screen-space projection result for a single 3D world point. */
@@ -564,13 +564,15 @@ object WorldLabelProjector {
 
     /**
      * Returns true when [next] differs visually from [previous] (count, identity, text, color, or
-     * screen position delta >= [POSITION_CHANGE_THRESHOLD_PX]), preventing idle Compose redraws.
+     * screen position delta >= [positionChangeThresholdPx]), preventing idle Compose redraws.
      */
     fun labelsChanged(
         previous: List<ProjectedWorldLabel>,
         next: List<ProjectedWorldLabel>,
+        positionChangeThresholdPx: Float = POSITION_CHANGE_THRESHOLD_PX,
     ): Boolean {
         if (previous.size != next.size) return true
+        val thresholdPx = positionChangeThresholdPx.coerceAtLeast(0f)
         for (i in previous.indices) {
             val a = previous[i]
             val b = next[i]
@@ -582,8 +584,8 @@ object WorldLabelProjector {
             ) {
                 return true
             }
-            if (abs(a.screenX - b.screenX) >= POSITION_CHANGE_THRESHOLD_PX ||
-                abs(a.screenY - b.screenY) >= POSITION_CHANGE_THRESHOLD_PX ||
+            if (abs(a.screenX - b.screenX) >= thresholdPx ||
+                abs(a.screenY - b.screenY) >= thresholdPx ||
                 abs(a.alpha - b.alpha) >= ALPHA_CHANGE_THRESHOLD
             ) {
                 return true
@@ -733,16 +735,18 @@ object WorldLabelProjector {
     fun scriptErrorBadgesChanged(
         previous: List<ProjectedScriptErrorBadge>,
         next: List<ProjectedScriptErrorBadge>,
+        positionChangeThresholdPx: Float = POSITION_CHANGE_THRESHOLD_PX,
     ): Boolean {
         if (previous.size != next.size) return true
+        val thresholdPx = positionChangeThresholdPx.coerceAtLeast(0f)
         for (i in previous.indices) {
             val a = previous[i]
             val b = next[i]
             if (a.objectId != b.objectId || a.errorCount != b.errorCount || a.objectName != b.objectName) {
                 return true
             }
-            if (abs(a.screenX - b.screenX) >= POSITION_CHANGE_THRESHOLD_PX ||
-                abs(a.screenY - b.screenY) >= POSITION_CHANGE_THRESHOLD_PX
+            if (abs(a.screenX - b.screenX) >= thresholdPx ||
+                abs(a.screenY - b.screenY) >= thresholdPx
             ) {
                 return true
             }

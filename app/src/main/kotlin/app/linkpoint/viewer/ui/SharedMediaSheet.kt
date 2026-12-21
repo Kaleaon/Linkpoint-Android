@@ -675,6 +675,7 @@ internal fun applySharedMediaWebViewMute(
 
 @SuppressLint("SetJavaScriptEnabled")
 internal fun configureSharedMediaWebView(webView: WebView) {
+    webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
     webView.settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true

@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RefractionMode
+import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterPrimWind
 import app.linkpoint.viewer.world.NativeBufferPool
@@ -56,6 +58,12 @@ internal class GlesWaterPrimRenderer(
         var timeScale: Float = 1f,
         var dynamicWaves: Boolean = true,
         var wallAlpha: Float = 1f,
+        var refractionAbove: Float = 0.0299f,
+        var refractionBelow: Float = 0.2f,
+        var refractionMode: RefractionMode? = null,
+        var refractionDepth: Float? = null,
+        var refractionDispersion: Float? = null,
+        var caustics: Float = 0f,
     )
 
     private val prims = HashMap<UUID, GlesPrimWater>()
@@ -141,6 +149,12 @@ internal class GlesWaterPrimRenderer(
         pw.timeScale = wind.timeScale
         pw.dynamicWaves = p.dynamicWaves != false
         pw.wallAlpha = p.wallAlpha
+        pw.refractionAbove = p.refractionAbove
+        pw.refractionBelow = p.refractionBelow
+        pw.refractionMode = p.refractionMode
+        pw.refractionDepth = p.refractionDepth
+        pw.refractionDispersion = p.dispersion
+        pw.caustics = (p.caustics ?: 0f).let { if (it.isFinite()) it.coerceAtLeast(0f) else 0f }
     }
 
     private fun syncWall(pw: GlesPrimWater, walls: WaterPrimRender.WallGeometry, isEs3: Boolean) {
@@ -268,6 +282,22 @@ internal class GlesWaterPrimRenderer(
             0f, 1f, 0f, 0f,
             0f, 0f, 1f, 0f,
             0f, 0f, 0f, 1f,
+        )
+
+        /**
+         * Resolve the active [WaterPrimRefraction.RefractionPlan] for [prim] given the camera's
+         * world Z elevation [cameraZ].
+         */
+        internal fun resolveRefractionPlan(
+            prim: GlesPrimWater,
+            cameraZ: Float,
+        ): WaterPrimRefraction.RefractionPlan = WaterPrimRefraction.resolve(
+            refractionAbove = prim.refractionAbove,
+            refractionBelow = prim.refractionBelow,
+            mode = prim.refractionMode,
+            depth = prim.refractionDepth,
+            dispersion = prim.refractionDispersion,
+            eyeBelowWater = cameraZ < prim.waterLevel,
         )
 
         /**

@@ -1,26 +1,41 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -299,5 +314,226 @@ class GesturesScreenComposeRobolectricTest {
                 .fetchSemanticsNodes()
                 .isEmpty(),
         )
+    }
+
+    @Test
+    fun gestureRowsStaySilentOutsideSelectionModeAndEmitSelectionTickOnLongPressAndSelectionTap() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val spinId = active[1].itemId
+        val clapId = inv[1].id
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    GesturesScreenContent(
+                        activeGestures = active,
+                        inventoryGestures = inv,
+                        filterDispatcher = filterDispatcher,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tapping active or inventory rows outside selection mode is a no-op and stays silent.
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performClick()
+        val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Long-pressing an active row enters selection mode and emits SELECTION_TICK.
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+
+        // Tapping another active row and an inventory row in selection mode each emit SELECTION_TICK.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$spinId").performClick()
+        val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK),
+            captured,
+        )
+    }
+
+    @Test
+    fun mutedBannerEnableButtonInvokesOnSetGesturesEnabledTrue() {
+        val (active, inv) = sampleData()
+        var enabledCallbackValue: Boolean? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    gesturesEnabled = false,
+                    onSetGesturesEnabled = { enabledCallbackValue = it },
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_disabled_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gestures_enable_banner_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(true, enabledCallbackValue)
+    }
+
+    @Test
+    fun playButtonsDisabledWhenMutedWhileSelectionAndEditStayEnabled() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val clapId = inv[1].id
+        var gesturesEnabled by mutableStateOf(false)
+        var playedActiveId: UUID? = null
+        var playedInventoryId: UUID? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    gesturesEnabled = gesturesEnabled,
+                    onSetGesturesEnabled = { gesturesEnabled = it },
+                    onPlayActive = { playedActiveId = it.itemId },
+                    onPlayInventory = { playedInventoryId = it.id },
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // While muted, both active and inventory Play buttons are disabled while Edit stays enabled
+        val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_inv_edit_$clapId").assertIsEnabled()
+
+        // Enter selection mode while muted: checkboxes and Edit stay enabled, Play stays disabled
+        val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_select_checkbox_$waveId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_inv_select_checkbox_$clapId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_inv_edit_$clapId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
+
+        // Re-enable via the muted banner button: Play buttons become enabled and invoke callbacks
+        val _ = composeRule.onNodeWithTag("gestures_enable_banner_button").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(gesturesEnabled)
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_play_$waveId")
+            .assertIsEnabled()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(waveId, playedActiveId)
+        assertEquals(clapId, playedInventoryId)
+    }
+
+    @Test
+    fun narrowWidthAndLargeFontKeepHeaderUnclutteredAndControlsWrappingCleanly() {
+        val (active, inv) = sampleData()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        GesturesScreenContent(
+                            activeGestures = active,
+                            inventoryGestures = inv,
+                            gesturesEnabled = false,
+                            filterDispatcher = filterDispatcher,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithText("Gestures")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val controlBarBounds = composeRule.onNodeWithTag("gestures_control_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val masterSwitchBounds = composeRule.onNodeWithTag("gestures_master_switch")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val selectButtonBounds = composeRule.onNodeWithTag("gestures_select_toggle_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val newButtonBounds = composeRule.onNodeWithTag("gestures_new_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("gestures_disabled_banner")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val enableButtonBounds = composeRule.onNodeWithTag("gestures_enable_banner_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Header title width (${titleBounds.width}) should remain non-zero", titleBounds.width > 0.dp)
+        assertTrue(
+            "Control bar (${controlBarBounds.top}) should render below header title (${titleBounds.bottom})",
+            controlBarBounds.top >= titleBounds.bottom,
+        )
+        assertTrue(
+            "Muted banner (${bannerBounds.top}) should render below control bar (${controlBarBounds.bottom})",
+            bannerBounds.top >= controlBarBounds.bottom,
+        )
+
+        val controlBounds = mapOf(
+            "title" to titleBounds,
+            "masterSwitch" to masterSwitchBounds,
+            "selectButton" to selectButtonBounds,
+            "newButton" to newButtonBounds,
+            "enableButton" to enableButtonBounds,
+        )
+        for ((name, rect) in controlBounds) {
+            assertTrue("$name right (${rect.right}) must stay within 320.dp viewport", rect.right <= 320.dp)
+        }
+        val entries = controlBounds.entries.toList()
+        for (i in entries.indices) {
+            for (j in i + 1 until entries.size) {
+                val (nameA, rectA) = entries[i]
+                val (nameB, rectB) = entries[j]
+                assertFalse(
+                    "$nameA ($rectA) must not overlap $nameB ($rectB)",
+                    rectsOverlap(rectA, rectB),
+                )
+            }
+        }
+    }
+
+    private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
+        val horizontal = a.left < b.right && b.left < a.right
+        val vertical = a.top < b.bottom && b.top < a.bottom
+        return horizontal && vertical
     }
 }

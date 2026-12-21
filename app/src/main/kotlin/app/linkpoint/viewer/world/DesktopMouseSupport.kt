@@ -92,6 +92,94 @@ object PointerCapturePolicy {
 }
 
 /**
+ * Outcome returned when Android reports a pointer capture transition via
+ * `WorldSurfaceView.onPointerCaptureChange` or `Window.Callback.onPointerCaptureChanged`.
+ */
+enum class PointerCaptureLossAction {
+    /** No camera mode change required (capture acquired, policy-driven release, or duplicate callback). */
+    NONE,
+
+    /** External capture loss while unforced mouselook is active: exit `CameraMode.MOUSELOOK` to `CameraMode.ORBIT`. */
+    EXIT_MOUSELOOK,
+
+    /** External capture loss under RLVa forced mouselook: keep `CameraMode.MOUSELOOK` and wait for click-to-recapture. */
+    KEEP_MOUSELOOK_AWAIT_RECAPTURE,
+}
+
+/**
+ * Pure-Kotlin state tracker distinguishing policy-driven pointer capture releases (overlays,
+ * docked panels, IME/text input, window focus loss, PiP, Theater cockpit) from external OS or
+ * Escape-key capture drops while `PointerCapturePolicy.shouldCapture` remains true.
+ */
+class PointerCaptureStateTracker {
+    var policyShouldCapture: Boolean = false
+        private set
+
+    var isCaptured: Boolean = false
+        private set
+
+    var awaitingClickRecapture: Boolean = false
+        private set
+
+    /** Record the latest policy decision prior to calling `WorldSurfaceView.syncPointerCapture`. */
+    fun onPolicyUpdated(shouldCapture: Boolean) {
+        policyShouldCapture = shouldCapture
+        if (!shouldCapture) {
+            awaitingClickRecapture = false
+        }
+    }
+
+    /**
+     * Reconcile an Android pointer capture callback against the live [shouldCapture] policy and
+     * whether RLVa currently forces mouselook ([isMouselookForced]).
+     */
+    fun onPointerCaptureChanged(
+        hasCapture: Boolean,
+        shouldCapture: Boolean = policyShouldCapture,
+        isMouselookForced: Boolean,
+    ): PointerCaptureLossAction {
+        policyShouldCapture = shouldCapture
+        if (hasCapture) {
+            isCaptured = true
+            awaitingClickRecapture = false
+            return PointerCaptureLossAction.NONE
+        }
+
+        val wasCaptured = isCaptured
+        isCaptured = false
+        if (!shouldCapture) {
+            awaitingClickRecapture = false
+            return PointerCaptureLossAction.NONE
+        }
+        if (!wasCaptured) {
+            return PointerCaptureLossAction.NONE
+        }
+
+        return if (isMouselookForced) {
+            awaitingClickRecapture = true
+            PointerCaptureLossAction.KEEP_MOUSELOOK_AWAIT_RECAPTURE
+        } else {
+            awaitingClickRecapture = false
+            policyShouldCapture = false
+            PointerCaptureLossAction.EXIT_MOUSELOOK
+        }
+    }
+
+    /** True when clicking the 3D viewport should re-request hardware pointer capture. */
+    fun shouldRecaptureOnViewportClick(
+        shouldCapture: Boolean = policyShouldCapture,
+        pointerCaptured: Boolean = isCaptured,
+    ): Boolean = shouldCapture && !pointerCaptured
+
+    /** True when the non-blocking HUD recapture cue should be shown under RLVa forced mouselook. */
+    fun shouldShowRecaptureHint(
+        shouldCapture: Boolean = policyShouldCapture,
+        pointerCaptured: Boolean = isCaptured,
+        isMouselookForced: Boolean,
+    ): Boolean = isMouselookForced && shouldCapture && !pointerCaptured && awaitingClickRecapture
+}
+
+/**
  * Scales raw captured-pointer `(dx, dy)` deltas by [sensitivity] and applies horizontal/vertical
  * look inversion preferences so captured mouse look matches gamepad look in `WorldInputController`.
  */

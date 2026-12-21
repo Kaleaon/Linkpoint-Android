@@ -303,8 +303,46 @@ class LiveRegionsAndPanelFocusTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt" to listOf(
                 "fun ThemedInlineStatusText(",
                 "fun ThemedInlineStatusBanner(",
+                "if (tone == StatusBadgeTone.ERROR)",
+                "LiveRegionMode.Assertive",
                 "fun Modifier.linkpointPoliteStatus(",
                 "fun Modifier.linkpointAssertiveAlert(",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt" to listOf(
+                "fun LinkpointInlineStatusBanner(",
+                "Modifier.linkpointAssertiveAlert()",
+                "Modifier.linkpointPoliteStatus()",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt" to listOf(
+                "linkpointAssertiveAlert()",
+                "object_buy_contents_error",
+                "object_buy_balance_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt" to listOf(
+                "linkpointAssertiveAlert()",
+                "buy_land_shortfall_error",
+                "buy_land_balance_unavailable",
+                "buy_land_submission_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt" to listOf(
+                "linkpointAssertiveAlert()",
+                "payment_validation_error",
+                "payment_confirm_error",
+                "linkpointFieldError(customAmountError)",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to listOf(
+                "linkpointAssertiveAlert()",
+                "build_locked_notice",
+                "contents_error_banner",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to listOf(
+                "Modifier.linkpointAssertiveAlert()",
+                "Modifier.linkpointPoliteStatus()",
+                "lsl_status_banner",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt" to listOf(
+                "appearance_load_error_banner",
+                "Modifier.weight(1f).linkpointAssertiveAlert()",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt" to listOf(
                 "resolveThemedTextFieldSupportingText(",

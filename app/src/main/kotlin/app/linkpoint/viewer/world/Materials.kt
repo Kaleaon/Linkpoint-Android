@@ -2630,17 +2630,17 @@ class Materials(
         light: Lighting = lastLighting,
         outputLinear: Boolean = false,
     ): MaterialInstance = prim.createInstance().also { mi ->
-        mi.setParameter("uColor", colorR, colorG, colorB, colorA)
-        mi.setParameter("uBaseColorFactor", 1f, 1f, 1f, 1f)
-        mi.setParameter("uGlow", 0f)
-        mi.setParameter("uFullbright", 0f)
-        mi.setParameter("uUseTexture", 0f)
-        mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
-        mi.setParameter("uRotation", 0f)
-        mi.setParameter("uKhrXform", 0f, 0f, 1f, 1f)
-        mi.setParameter("uKhrRotation", 0f)
-        mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
-        mi.setParameter("uTexture", white, sampler)
+        applyUnlitTerrainBaseParams(
+            colorR = colorR,
+            colorG = colorG,
+            colorB = colorB,
+            colorA = colorA,
+            outputLinear = outputLinear,
+            setFloat = { name, value -> mi.setParameter(name, value) },
+            setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
+            setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
+            setFallbackSampler = { name -> mi.setParameter(name, white, sampler) },
+        )
         mi.setDoubleSided(false)
         applyLight(mi, light)
     }
@@ -4096,6 +4096,40 @@ class Materials(
                 maxLitBlend = minOf(maxLitBlend, tierCaps.maxLitBlend),
                 maxMirror = minOf(maxMirror, tierCaps.maxMirror),
             )
+        }
+
+        /**
+         * Initializes all base `prim.mat` uniforms and fallback samplers (including `uEmissiveMap`
+         * so Filament's `FMaterialInstance::commit()` never sees an unbound sampler) for a
+         * caller-owned unlit terrain instance.
+         */
+        internal fun applyUnlitTerrainBaseParams(
+            colorR: Float,
+            colorG: Float,
+            colorB: Float,
+            colorA: Float,
+            outputLinear: Boolean,
+            setFloat: (String, Float) -> Unit,
+            setFloat3: (String, Float, Float, Float) -> Unit,
+            setFloat4: (String, Float, Float, Float, Float) -> Unit,
+            setFallbackSampler: (String) -> Unit,
+        ) {
+            setFloat4("uColor", colorR, colorG, colorB, colorA)
+            setFloat4("uBaseColorFactor", 1f, 1f, 1f, 1f)
+            setFloat("uGlow", 0f)
+            setFloat("uFullbright", 0f)
+            setFloat("uUseTexture", 0f)
+            setFloat4("uUvXform", 1f, 1f, 0f, 0f)
+            setFloat("uRotation", 0f)
+            setFloat4("uKhrXform", 0f, 0f, 1f, 1f)
+            setFloat("uKhrRotation", 0f)
+            setFloat("uOutputLinear", if (outputLinear) 1f else 0f)
+            setFallbackSampler("uTexture")
+            setFloat3("uEmissive", 0f, 0f, 0f)
+            setFloat("uUseEmissiveMap", 0f)
+            setFloat4("uKhrEmissiveXform", 0f, 0f, 1f, 1f)
+            setFloat("uKhrEmissiveRotation", 0f)
+            setFallbackSampler("uEmissiveMap")
         }
 
         private const val NO_WATER_FOG_HEIGHT: Float = -1e6f
