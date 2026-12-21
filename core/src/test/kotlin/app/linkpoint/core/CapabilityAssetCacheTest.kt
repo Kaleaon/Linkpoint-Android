@@ -1372,7 +1372,11 @@ class CapabilityAssetCacheTest {
         } finally {
             app.linkpoint.core.diagnostics.DiagnosticsTrace.beginSection = prevBegin
             app.linkpoint.core.diagnostics.DiagnosticsTrace.endSection = prevEnd
+            scope.cancel()
+        }
+    }
 
+    @Test
     fun transientFailuresSuppressDuringCooldownAndRecoverWithBoundedExponentialBackoff() = runBlocking {
         val nowMs = AtomicLong(1_000_000L)
         val attempts = AtomicInteger(0)
