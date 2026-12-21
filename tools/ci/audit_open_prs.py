@@ -39,6 +39,10 @@ import sensitive_paths  # noqa: E402
 _sensitive_paths = sensitive_paths
 
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
+BRANCH_UPDATE_MARKER_PREFIX = "<!-- linkpoint-pr-audit-branch-update:"
+_BRANCH_UPDATE_MARKER_RE = re.compile(
+    r"<!--\s*linkpoint-pr-audit-branch-update:([^\s>@]+)(?:@([^\s>]+))?\s*-->"
+)
 DEPENDABOT_REBASE_MARKER_PREFIX = "<!-- linkpoint-pr-audit-dependabot-rebase:"
 _DEPENDABOT_REBASE_MARKER_RE = re.compile(
     r"<!--\s*linkpoint-pr-audit-dependabot-rebase:([^\s>]+)\s*-->"
@@ -89,8 +93,10 @@ DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
 
 DEFAULT_MERGE_METHOD = "MERGE"
 DEFAULT_STALE_THRESHOLD = 20
-DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS = 6.0
-DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN = 2
+DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS = 6.0
+DEFAULT_MAX_BRANCH_UPDATES_PER_RUN = 2
+DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS
+DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN = DEFAULT_MAX_BRANCH_UPDATES_PER_RUN
 MAX_PAGINATION_PAGES = 20
 
 OPEN_PRS_GRAPHQL_QUERY = """
@@ -517,6 +523,11 @@ class AuditActionPlan:
     request_dependabot_rebase: bool = False
     dependabot_rebase_comment_body: str | None = None
     dependabot_rebase_method: str = "none"  # "none" | "update-branch" | "comment"
+    request_branch_update: bool = False
+    branch_update_method: str = "none"  # "none" | "update-branch" | "comment"
+    branch_update_marker: str | None = None
+    comment_action_without_branch_update: str = "none"
+    comment_body_without_branch_update: str | None = None
 
 
 def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
@@ -613,14 +624,10 @@ def _context_sort_key(ctx: dict[str, Any]) -> tuple[int, str, str]:
     return (0, str(ctx.get("createdAt") or ""), "")
 
 
-def evaluate_required_checks(
-    required_checks: Sequence[str],
+def _latest_check_contexts_by_name(
     check_contexts: Sequence[dict[str, Any]],
-) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
-    """Evaluate required checks against statusCheckRollup contexts.
-
-    Returns ``(passing, failing, pending_or_missing)``.
-    """
+) -> dict[str, dict[str, Any]]:
+    """Return the latest CheckRun / StatusContext node per check name."""
     latest_by_name: dict[str, dict[str, Any]] = {}
     for ctx in check_contexts:
         if not isinstance(ctx, dict):
@@ -638,6 +645,52 @@ def evaluate_required_checks(
         existing = latest_by_name.get(name)
         if existing is None or _context_sort_key(ctx) >= _context_sort_key(existing):
             latest_by_name[name] = ctx
+    return latest_by_name
+
+
+_ACTIVE_CHECK_RUN_STATUSES: frozenset[str] = frozenset(
+    {"QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"}
+)
+
+
+def _is_check_context_actively_pending(ctx: dict[str, Any] | None) -> bool:
+    """Return True when a check context exists and is actively queued/in-progress without failure."""
+    if ctx is None:
+        return False
+    typename = ctx.get("__typename", "")
+    if typename == "StatusContext":
+        state = str(ctx.get("state") or "").upper()
+        return state in ("PENDING", "EXPECTED")
+    status = str(ctx.get("status") or "").upper()
+    conclusion = str(ctx.get("conclusion") or "").upper()
+    return status in _ACTIVE_CHECK_RUN_STATUSES and not conclusion
+
+
+def _has_active_checks(check_contexts: Sequence[dict[str, Any]]) -> bool:
+    """Return True if any latest check context is still queued or in progress."""
+    latest_by_name = _latest_check_contexts_by_name(check_contexts)
+    for ctx in latest_by_name.values():
+        typename = ctx.get("__typename", "")
+        if typename == "StatusContext":
+            state = str(ctx.get("state") or "").upper()
+            if state in ("PENDING", "EXPECTED", ""):
+                return True
+        else:
+            status = str(ctx.get("status") or "").upper()
+            if status != "COMPLETED":
+                return True
+    return False
+
+
+def evaluate_required_checks(
+    required_checks: Sequence[str],
+    check_contexts: Sequence[dict[str, Any]],
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """Evaluate required checks against statusCheckRollup contexts.
+
+    Returns ``(passing, failing, pending_or_missing)``.
+    """
+    latest_by_name = _latest_check_contexts_by_name(check_contexts)
 
     passing: list[str] = []
     failing: list[str] = []
@@ -870,10 +923,19 @@ def classify_pr(
         (SENSITIVE_PATH_GATE_CHECK,),
         pr.check_contexts,
     )
+    latest_gate_context = _latest_check_contexts_by_name(pr.check_contexts).get(
+        SENSITIVE_PATH_GATE_CHECK
+    )
     sensitive_path_gate_passed = (
         bool(pr.head_ref_oid.strip())
         and pr.check_contexts_complete
         and SENSITIVE_PATH_GATE_CHECK in gate_passing
+    )
+    sensitive_path_gate_pending = (
+        bool(pr.head_ref_oid.strip())
+        and pr.check_contexts_complete
+        and not sensitive_path_gate_passed
+        and _is_check_context_actively_pending(latest_gate_context)
     )
 
     if pr.is_cross_repository:
@@ -882,7 +944,7 @@ def classify_pr(
         exclusion_reasons.append(
             f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
         )
-    if protected_paths and not sensitive_path_gate_passed:
+    if protected_paths and not sensitive_path_gate_passed and not sensitive_path_gate_pending:
         exclusion_reasons.append(
             f"PR modifies protected path(s) awaiting passing '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
         )
@@ -900,6 +962,14 @@ def classify_pr(
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
 
     waiting_reasons: list[str] = []
+    if (
+        protected_paths
+        and sensitive_path_gate_pending
+        and SENSITIVE_PATH_GATE_CHECK not in pending_checks
+    ):
+        waiting_reasons.append(
+            f"PR modifies protected path(s) awaiting in-progress '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
+        )
     if is_empty_diff:
         waiting_reasons.append(
             f"PR has 0 changed files relative to `{pr.base_ref_name}` (changes may already be landed; close or rebase if obsolete)"
@@ -975,6 +1045,7 @@ def classify_pr(
     should_direct_merge = (
         not pr.is_draft
         and classification == "queue-eligible"
+        and (not protected_paths or sensitive_path_gate_passed)
         and merge_state in ("CLEAN", "UNSTABLE")
         and not pr.in_merge_queue
         and bool(pr.head_ref_oid)
@@ -1021,6 +1092,7 @@ def render_triage_comment(
     pr: PullRequestSnapshot,
     *,
     allowed_bot_logins: Iterable[str] | None = None,
+    branch_update_marker: str | None = None,
 ) -> str:
     """Render a deterministic Markdown triage comment containing ``COMMENT_MARKER``."""
     lines: list[str] = [
@@ -1138,6 +1210,10 @@ def render_triage_comment(
             f"for PR #{pr.number} if Gradle dependency verification metadata drift persists."
         )
 
+    if branch_update_marker:
+        lines.append("")
+        lines.append(branch_update_marker.strip())
+
     return "\n".join(lines) + "\n"
 
 
@@ -1176,6 +1252,39 @@ def is_dependabot_author(author_login: str) -> bool:
     """Return True when author_login matches Dependabot (`dependabot` or `dependabot[bot]`)."""
     cleaned = str(author_login or "").strip().lower()
     return cleaned in DEPENDABOT_AUTHOR_LOGINS
+
+
+def format_branch_update_marker(
+    head_ref_oid: str,
+    updated_at: datetime | None = None,
+) -> str:
+    """Build the hidden HTML marker embedding the PR head SHA and UTC timestamp for refresh cooldown."""
+    ts = (
+        updated_at.astimezone(timezone.utc)
+        if updated_at is not None and updated_at.tzinfo is not None
+        else (
+            updated_at.replace(tzinfo=timezone.utc)
+            if updated_at is not None
+            else datetime.now(timezone.utc)
+        )
+    )
+    iso_ts = ts.replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return f"{BRANCH_UPDATE_MARKER_PREFIX}{head_ref_oid}@{iso_ts} -->"
+
+
+def _extract_latest_branch_update_marker(
+    comments: Sequence[ExistingComment],
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> str | None:
+    """Return the latest durable branch-update marker from an allowed bot comment, if any."""
+    latest: str | None = None
+    for comment in comments:
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        for match in _BRANCH_UPDATE_MARKER_RE.finditer(comment.body):
+            latest = match.group(0)
+    return latest
 
 
 def format_dependabot_rebase_marker(head_ref_oid: str) -> str:
@@ -1240,6 +1349,92 @@ def detect_dependabot_rebase_rejection(
     return None
 
 
+def _normalize_utc_now(now: datetime | None) -> datetime:
+    if now is None:
+        return datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        return now.replace(tzinfo=timezone.utc)
+    return now.astimezone(timezone.utc)
+
+
+def _is_branch_refresh_suppressed(
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+    now: datetime | None = None,
+    cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
+) -> bool:
+    """Return True if a recent bot branch-update or rebase marker suppresses refreshing this PR."""
+    current_time = _normalize_utc_now(now)
+    cooldown = timedelta(hours=cooldown_hours) if cooldown_hours > 0 else timedelta(0)
+
+    for comment in pr.comments:
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        for match in _BRANCH_UPDATE_MARKER_RE.finditer(comment.body):
+            marker_sha = match.group(1)
+            marker_ts_raw = match.group(2)
+            if marker_sha == pr.head_ref_oid:
+                return True
+            if cooldown > timedelta(0):
+                marker_ts = (
+                    _parse_iso_timestamp(marker_ts_raw)
+                    if marker_ts_raw
+                    else _parse_iso_timestamp(comment.created_at)
+                )
+                if marker_ts is not None and (current_time - marker_ts) < cooldown:
+                    return True
+        rebase_match = _DEPENDABOT_REBASE_MARKER_RE.search(comment.body)
+        if rebase_match:
+            if rebase_match.group(1) == pr.head_ref_oid:
+                return True
+            if cooldown > timedelta(0):
+                comment_ts = _parse_iso_timestamp(comment.created_at)
+                if comment_ts is not None and (current_time - comment_ts) < cooldown:
+                    return True
+
+    return False
+
+
+def should_update_stale_branch(
+    pr: PullRequestSnapshot,
+    decision: AuditDecision,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+    now: datetime | None = None,
+    cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
+) -> bool:
+    """Return True if an open, non-draft, same-repo, MERGEABLE stale PR should be refreshed via update-branch."""
+    if pr.is_draft or pr.is_cross_repository:
+        return False
+    if not decision.is_stale:
+        return False
+    if (
+        decision.is_conflicting
+        or pr.mergeable.upper() != "MERGEABLE"
+        or pr.merge_state_status.upper() == "DIRTY"
+    ):
+        return False
+    if (
+        decision.pending_checks
+        or _has_active_checks(pr.check_contexts)
+        or pr.in_merge_queue
+        or not pr.check_contexts_complete
+    ):
+        return False
+    if decision.should_direct_merge:
+        return False
+    if not pr.head_ref_oid:
+        return False
+
+    return not _is_branch_refresh_suppressed(
+        pr,
+        allowed_bot_logins=allowed_bot_logins,
+        now=now,
+        cooldown_hours=cooldown_hours,
+    )
+
+
 def should_request_dependabot_rebase(
     pr: PullRequestSnapshot,
     decision: AuditDecision,
@@ -1249,43 +1444,35 @@ def should_request_dependabot_rebase(
     cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
     use_update_branch: bool = False,
 ) -> bool:
-    """Return True if a stale, failing Dependabot PR should be updated or rebased."""
+    """Return True if a stale PR should be updated via update-branch or rebased via @dependabot rebase."""
+    if use_update_branch:
+        return should_update_stale_branch(
+            pr,
+            decision,
+            allowed_bot_logins=allowed_bot_logins,
+            now=now,
+            cooldown_hours=cooldown_hours,
+        )
     if pr.is_draft or not is_dependabot_author(pr.author_login):
         return False
     if not decision.is_stale or not decision.failing_checks:
         return False
-    if decision.pending_checks or pr.in_merge_queue or not pr.check_contexts_complete:
+    if (
+        decision.pending_checks
+        or _has_active_checks(pr.check_contexts)
+        or pr.in_merge_queue
+        or not pr.check_contexts_complete
+    ):
         return False
     if not pr.head_ref_oid:
         return False
-    if use_update_branch and (
-        decision.is_conflicting
-        or pr.mergeable.upper() == "CONFLICTING"
-        or pr.merge_state_status.upper() == "DIRTY"
-    ):
-        return False
 
-    current_time = (
-        now.astimezone(timezone.utc)
-        if now is not None and now.tzinfo is not None
-        else (now.replace(tzinfo=timezone.utc) if now is not None else datetime.now(timezone.utc))
+    return not _is_branch_refresh_suppressed(
+        pr,
+        allowed_bot_logins=allowed_bot_logins,
+        now=now,
+        cooldown_hours=cooldown_hours,
     )
-    cooldown = timedelta(hours=cooldown_hours) if cooldown_hours > 0 else timedelta(0)
-
-    for comment in pr.comments:
-        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
-            continue
-        match = _DEPENDABOT_REBASE_MARKER_RE.search(comment.body)
-        if not match:
-            continue
-        if match.group(1) == pr.head_ref_oid:
-            return False
-        if cooldown > timedelta(0):
-            comment_ts = _parse_iso_timestamp(comment.created_at)
-            if comment_ts is not None and (current_time - comment_ts) < cooldown:
-                return False
-
-    return True
 
 
 def _extract_http_status_code(exc: Exception) -> int | None:
@@ -1312,11 +1499,23 @@ def plan_actions(
     *,
     allowed_bot_logins: Iterable[str] | None = None,
     allow_dependabot_rebase: bool = True,
+    allow_branch_update: bool | None = None,
     now: datetime | None = None,
-    rebase_cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+    rebase_cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
+    branch_update_cooldown_hours: float | None = None,
     use_update_branch: bool = True,
 ) -> AuditActionPlan:
-    """Compute idempotent label, comment, auto-merge, direct-merge, and Dependabot rebase mutations."""
+    """Compute idempotent label, comment, auto-merge, direct-merge, and branch refresh mutations."""
+    current_time = _normalize_utc_now(now)
+    effective_allow_refresh = (
+        allow_branch_update if allow_branch_update is not None else allow_dependabot_rebase
+    )
+    effective_cooldown_hours = (
+        branch_update_cooldown_hours
+        if branch_update_cooldown_hours is not None
+        else rebase_cooldown_hours
+    )
+
     current_labels = set(pr.labels)
     managed_names = set(MANAGED_LABELS.keys())
 
@@ -1331,6 +1530,10 @@ def plan_actions(
         if COMMENT_MARKER in c.body
         and is_allowed_bot_author(c.author_login, allowed_bot_logins=allowed_bot_logins)
     ]
+    existing_branch_update_marker = _extract_latest_branch_update_marker(
+        existing_bot_comments,
+        allowed_bot_logins=allowed_bot_logins,
+    )
     dependabot_rebase_rejected = (
         detect_dependabot_rebase_rejection(pr, allowed_bot_logins=allowed_bot_logins)
         is not None
@@ -1345,44 +1548,81 @@ def plan_actions(
         or dependabot_rebase_rejected
     )
 
-    comment_action = "none"
+    request_branch_update = False
+    branch_update_method = "none"
+    dependabot_rebase_comment_body: str | None = None
+    branch_update_marker: str | None = None
+
+    if effective_allow_refresh:
+        if (
+            not use_update_branch
+            and is_dependabot_author(pr.author_login)
+            and should_request_dependabot_rebase(
+                pr,
+                decision,
+                allowed_bot_logins=allowed_bot_logins,
+                now=current_time,
+                cooldown_hours=effective_cooldown_hours,
+                use_update_branch=False,
+            )
+        ):
+            request_branch_update = True
+            branch_update_method = "comment"
+            dependabot_rebase_comment_body = render_dependabot_rebase_comment(pr.head_ref_oid)
+        elif should_update_stale_branch(
+            pr,
+            decision,
+            allowed_bot_logins=allowed_bot_logins,
+            now=current_time,
+            cooldown_hours=effective_cooldown_hours,
+        ):
+            request_branch_update = True
+            branch_update_method = "update-branch"
+            branch_update_marker = format_branch_update_marker(pr.head_ref_oid, current_time)
+
+    base_comment_action = "none"
     comment_id: int | None = None
-    comment_body: str | None = None
+    base_comment_body: str | None = None
 
     if existing_bot_comments:
         target_comment = existing_bot_comments[-1]
-        rendered = render_triage_comment(
-            decision, pr, allowed_bot_logins=allowed_bot_logins
+        comment_id = target_comment.database_id
+        rendered_base = render_triage_comment(
+            decision,
+            pr,
+            allowed_bot_logins=allowed_bot_logins,
+            branch_update_marker=existing_branch_update_marker,
         )
         if _normalize_triage_comment_for_churn_check(
             target_comment.body
-        ) != _normalize_triage_comment_for_churn_check(rendered):
-            comment_action = "update"
-            comment_id = target_comment.database_id
-            comment_body = rendered
+        ) != _normalize_triage_comment_for_churn_check(rendered_base):
+            base_comment_action = "update"
+            base_comment_body = rendered_base
     elif needs_triage_comment:
-        comment_action = "create"
-        comment_body = render_triage_comment(
-            decision, pr, allowed_bot_logins=allowed_bot_logins
+        base_comment_action = "create"
+        base_comment_body = render_triage_comment(
+            decision,
+            pr,
+            allowed_bot_logins=allowed_bot_logins,
+            branch_update_marker=existing_branch_update_marker,
         )
 
-    request_dependabot_rebase = allow_dependabot_rebase and should_request_dependabot_rebase(
-        pr,
-        decision,
-        allowed_bot_logins=allowed_bot_logins,
-        now=now,
-        cooldown_hours=rebase_cooldown_hours,
-        use_update_branch=use_update_branch,
-    )
-    if request_dependabot_rebase and use_update_branch:
-        dependabot_rebase_method = "update-branch"
-        dependabot_rebase_comment_body = None
-    elif request_dependabot_rebase:
-        dependabot_rebase_method = "comment"
-        dependabot_rebase_comment_body = render_dependabot_rebase_comment(pr.head_ref_oid)
+    if request_branch_update and branch_update_method == "update-branch" and branch_update_marker:
+        rendered_with_marker = render_triage_comment(
+            decision,
+            pr,
+            allowed_bot_logins=allowed_bot_logins,
+            branch_update_marker=branch_update_marker,
+        )
+        if existing_bot_comments:
+            comment_action = "update"
+            comment_body = rendered_with_marker
+        else:
+            comment_action = "create"
+            comment_body = rendered_with_marker
     else:
-        dependabot_rebase_method = "none"
-        dependabot_rebase_comment_body = None
+        comment_action = base_comment_action
+        comment_body = base_comment_body
 
     return AuditActionPlan(
         labels_to_add=labels_to_add,
@@ -1400,9 +1640,14 @@ def plan_actions(
             and not pr.in_merge_queue
             and bool(pr.head_ref_oid)
         ),
-        request_dependabot_rebase=request_dependabot_rebase,
+        request_dependabot_rebase=request_branch_update,
         dependabot_rebase_comment_body=dependabot_rebase_comment_body,
-        dependabot_rebase_method=dependabot_rebase_method,
+        dependabot_rebase_method=branch_update_method,
+        request_branch_update=request_branch_update,
+        branch_update_method=branch_update_method,
+        branch_update_marker=branch_update_marker,
+        comment_action_without_branch_update=base_comment_action,
+        comment_body_without_branch_update=base_comment_body,
     )
 
 
@@ -1867,6 +2112,7 @@ def apply_actions(
     merge_method: str,
     dry_run: bool = False,
     dependabot_rebase_client: Any | None = None,
+    branch_update_client: Any | None = None,
 ) -> list[str]:
     """Execute (or log in dry-run mode) the planned idempotent actions for a PR."""
     executed: list[str] = []
@@ -1882,18 +2128,63 @@ def apply_actions(
             client.remove_label(pr.number, label)
         executed.append(f"{prefix}remove label {label!r}")
 
-    if plan.comment_action == "create" and plan.comment_body is not None:
+    branch_update_requested = plan.request_branch_update or plan.request_dependabot_rebase
+    branch_update_method = (
+        plan.branch_update_method
+        if plan.branch_update_method != "none"
+        else plan.dependabot_rebase_method
+    )
+    branch_update_failed = False
+
+    if branch_update_requested and branch_update_method == "update-branch":
+        head_short = pr.head_ref_oid[:12]
+        branch_label = "Dependabot branch" if is_dependabot_author(pr.author_login) else "branch"
+        update_client = branch_update_client if branch_update_client is not None else client
         if not dry_run:
-            client.create_comment(pr.number, plan.comment_body)
+            try:
+                update_client.update_branch(pr.number, pr.head_ref_oid)
+            except (RuntimeError, urllib.error.HTTPError) as exc:
+                status_code = _extract_http_status_code(exc)
+                if status_code in (403, 409, 422):
+                    branch_update_failed = True
+                    print(
+                        f"[audit_open_prs] warning: failed to update {branch_label} "
+                        f"on PR #{pr.number} (HTTP {status_code}): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"warning: failed to update {branch_label} (HTTP {status_code})"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(
+                    f"{prefix}update {branch_label} via update-branch API (head={head_short})"
+                )
+        else:
+            executed.append(
+                f"{prefix}update {branch_label} via update-branch API (head={head_short})"
+            )
+
+    effective_comment_action = (
+        plan.comment_action_without_branch_update if branch_update_failed else plan.comment_action
+    )
+    effective_comment_body = (
+        plan.comment_body_without_branch_update if branch_update_failed else plan.comment_body
+    )
+
+    if effective_comment_action == "create" and effective_comment_body is not None:
+        if not dry_run:
+            client.create_comment(pr.number, effective_comment_body)
         executed.append(f"{prefix}create triage comment")
     elif (
-        plan.comment_action == "update"
+        effective_comment_action == "update"
         and plan.comment_id is not None
-        and plan.comment_body is not None
+        and effective_comment_body is not None
     ):
         if not dry_run:
             try:
-                client.update_comment(plan.comment_id, plan.comment_body)
+                client.update_comment(plan.comment_id, effective_comment_body)
             except (RuntimeError, urllib.error.HTTPError) as exc:
                 status_code = _extract_http_status_code(exc)
                 if status_code in (403, 404):
@@ -1912,33 +2203,7 @@ def apply_actions(
         else:
             executed.append(f"{prefix}update triage comment #{plan.comment_id}")
 
-    if plan.request_dependabot_rebase and plan.dependabot_rebase_method == "update-branch":
-        head_short = pr.head_ref_oid[:12]
-        if not dry_run:
-            try:
-                client.update_branch(pr.number, pr.head_ref_oid)
-            except (RuntimeError, urllib.error.HTTPError) as exc:
-                status_code = _extract_http_status_code(exc)
-                if status_code in (403, 409, 422):
-                    print(
-                        f"[audit_open_prs] warning: failed to update Dependabot branch "
-                        f"on PR #{pr.number} (HTTP {status_code}): {exc}",
-                        file=sys.stderr,
-                    )
-                    executed.append(
-                        f"warning: failed to update Dependabot branch (HTTP {status_code})"
-                    )
-                else:
-                    raise
-            else:
-                executed.append(
-                    f"{prefix}update Dependabot branch via update-branch API (head={head_short})"
-                )
-        else:
-            executed.append(
-                f"{prefix}update Dependabot branch via update-branch API (head={head_short})"
-            )
-    elif plan.request_dependabot_rebase and plan.dependabot_rebase_comment_body is not None:
+    if branch_update_requested and branch_update_method == "comment" and plan.dependabot_rebase_comment_body is not None:
         head_short = pr.head_ref_oid[:12]
         rebase_client = (
             dependabot_rebase_client if dependabot_rebase_client is not None else client
@@ -2038,12 +2303,23 @@ def audit_pull_requests(
     policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
     allowed_bot_logins: Iterable[str] | None = None,
-    max_dependabot_rebases: int = DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN,
-    dependabot_rebase_cooldown_hours: float = DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+    max_dependabot_rebases: int = DEFAULT_MAX_BRANCH_UPDATES_PER_RUN,
+    dependabot_rebase_cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
+    max_branch_updates: int | None = None,
+    branch_update_cooldown_hours: float | None = None,
     now: datetime | None = None,
     dependabot_rebase_client: Any | None = None,
+    branch_update_client: Any | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
+    effective_max_updates = (
+        max_branch_updates if max_branch_updates is not None else max_dependabot_rebases
+    )
+    effective_cooldown_hours = (
+        branch_update_cooldown_hours
+        if branch_update_cooldown_hours is not None
+        else dependabot_rebase_cooldown_hours
+    )
     resolved_policy = sensitive_policy
     policy_error: str | None = None
     if resolved_policy is None:
@@ -2096,12 +2372,12 @@ def audit_pull_requests(
             enriched,
             decision,
             allowed_bot_logins=allowed_bot_logins,
-            allow_dependabot_rebase=(
-                max_dependabot_rebases > 0
-                and rebases_triggered < max_dependabot_rebases
+            allow_branch_update=(
+                effective_max_updates > 0
+                and rebases_triggered < effective_max_updates
             ),
             now=now,
-            rebase_cooldown_hours=dependabot_rebase_cooldown_hours,
+            branch_update_cooldown_hours=effective_cooldown_hours,
             use_update_branch=use_update_branch,
         )
         error_message: str | None = None
@@ -2113,6 +2389,7 @@ def audit_pull_requests(
                 merge_method=merge_method,
                 dry_run=dry_run,
                 dependabot_rebase_client=dependabot_rebase_client,
+                branch_update_client=branch_update_client,
             )
         except Exception as exc:
             error_message = str(exc) or exc.__class__.__name__
@@ -2131,26 +2408,27 @@ def audit_pull_requests(
             action.startswith("direct merge (") or action.startswith("[dry-run] direct merge (")
             for action in actions
         )
-        dependabot_rebase_failed = any(
+        branch_update_failed = any(
             action.startswith("warning: failed to post Dependabot rebase comment")
             or action.startswith("warning: failed to update Dependabot branch")
+            or action.startswith("warning: failed to update branch")
             for action in actions
         )
         rejected_rebase_sha = detect_dependabot_rebase_rejection(
             enriched, allowed_bot_logins=allowed_bot_logins
         )
-        dependabot_rebase_applied = (
-            plan.request_dependabot_rebase
-            and not dependabot_rebase_failed
+        branch_update_applied = (
+            (plan.request_branch_update or plan.request_dependabot_rebase)
+            and not branch_update_failed
             and error_message is None
         )
-        if rejected_rebase_sha is not None and not dependabot_rebase_applied:
+        if rejected_rebase_sha is not None and not branch_update_applied:
             actions.append(
                 f"warning: Dependabot rejected @dependabot rebase (head={rejected_rebase_sha[:12]}): "
                 f"{DEPENDABOT_REBASE_REJECTION_PHRASE}"
             )
-            dependabot_rebase_applied = False
-        if dependabot_rebase_applied:
+            branch_update_applied = False
+        if branch_update_applied:
             rebases_triggered += 1
         if direct_merge_skipped:
             auto_merge_action = "skip-merge"
@@ -2194,7 +2472,10 @@ def audit_pull_requests(
                     and not direct_merge_skipped
                     and error_message is None
                 ),
-                "dependabot_rebase": dependabot_rebase_applied,
+                "branch_updated": branch_update_applied,
+                "dependabot_rebase": (
+                    branch_update_applied and is_dependabot_author(enriched.author_login)
+                ),
                 "actions": actions,
                 "error": error_message,
             }
@@ -2282,21 +2563,25 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help=f"Commits behind base branch before applying {LABEL_STALE_BRANCH} (default: {DEFAULT_STALE_THRESHOLD}).",
     )
     parser.add_argument(
+        "--max-branch-updates",
         "--max-dependabot-rebases",
+        dest="max_branch_updates",
         type=int,
-        default=DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN,
+        default=DEFAULT_MAX_BRANCH_UPDATES_PER_RUN,
         help=(
-            "Maximum number of stale failing Dependabot PRs to request '@dependabot rebase' "
-            f"for per audit run (default: {DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN}; 0 disables)."
+            "Maximum number of eligible stale PRs to refresh via update-branch (or '@dependabot rebase') "
+            f"per audit run (default: {DEFAULT_MAX_BRANCH_UPDATES_PER_RUN}; 0 disables)."
         ),
     )
     parser.add_argument(
+        "--branch-update-cooldown-hours",
         "--dependabot-rebase-cooldown-hours",
+        dest="branch_update_cooldown_hours",
         type=float,
-        default=DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS,
+        default=DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
         help=(
-            "Minimum hours between '@dependabot rebase' comments on the same PR "
-            f"(default: {DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS:g})."
+            "Minimum hours between automated branch refreshes on the same PR "
+            f"(default: {DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS:g})."
         ),
     )
     parser.add_argument(
@@ -2325,7 +2610,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Print structured JSON summary to stdout.",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.max_dependabot_rebases = args.max_branch_updates
+    args.dependabot_rebase_cooldown_hours = args.branch_update_cooldown_hours
+    return args
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -2367,6 +2655,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if dependabot_rebase_token
         else None
     )
+    branch_update_token = (os.environ.get("BRANCH_UPDATE_TOKEN") or "").strip()
+    branch_update_client = (
+        GitHubClient(repo=args.repo, token=branch_update_token)
+        if branch_update_token
+        else None
+    )
     open_prs = client.fetch_open_pull_requests(
         base_branch=args.base_branch,
         pr_number=args.pr_number,
@@ -2382,9 +2676,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         repo_root=args.repo_root,
         sensitive_policy=sensitive_policy,
         allowed_bot_logins=allowed_bot_logins,
-        max_dependabot_rebases=args.max_dependabot_rebases,
-        dependabot_rebase_cooldown_hours=args.dependabot_rebase_cooldown_hours,
+        max_branch_updates=args.max_branch_updates,
+        branch_update_cooldown_hours=args.branch_update_cooldown_hours,
         dependabot_rebase_client=dependabot_rebase_client,
+        branch_update_client=branch_update_client,
     )
 
     if args.json:
