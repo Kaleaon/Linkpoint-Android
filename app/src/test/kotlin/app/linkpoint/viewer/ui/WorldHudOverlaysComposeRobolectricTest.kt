@@ -61,9 +61,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -1383,6 +1386,52 @@ class WorldHudOverlaysComposeRobolectricTest {
                 ),
             )
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun metroViewportOverlaysRenderRenderStatsHudSurfaceAndToolPanelWithOverlayTokens() {
+        var resolvedBorderWidth: androidx.compose.ui.unit.Dp? = null
+        var resolvedCardBorderPresent: Boolean? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                val look = LocalLinkpointLook.current
+                resolvedBorderWidth = look.viewportOverlayBorder?.width
+                resolvedCardBorderPresent = look.cardBorder != null
+
+                Column {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = MutableStateFlow(WorldStats(fps = 60, drawn = 42, objectsInRegion = 100)),
+                        preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry()),
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                    )
+                    ThemedHudSurface(
+                        modifier = Modifier.testTag("metro_hud_surface_sample"),
+                    ) {
+                        Text("HUD Sample")
+                    }
+                    ThemedToolPanel(
+                        title = "Tools",
+                        modifier = Modifier.testTag("metro_tool_panel_sample"),
+                    ) {
+                        Text("Panel Body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_hud_surface_sample").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_tool_panel_sample").assertIsDisplayed()
+        assertEquals(1.dp, resolvedBorderWidth)
+        assertEquals(false, resolvedCardBorderPresent)
     }
 
     @Test
