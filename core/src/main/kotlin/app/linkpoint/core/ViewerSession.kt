@@ -3794,6 +3794,7 @@ class ViewerSession(
             _avatarGroups.value = emptyMap()
         }
         displayNameCache.clear()
+        clearRecentPeople()
         _chat.value = emptyList()
         resetUnreadCounts()
         applyMuteEntries(emptyList(), persistToCache = false)
@@ -4179,6 +4180,9 @@ class ViewerSession(
      * capability URLs, seed URLs, `SimulatorFeatures`, and voice grid state from a prior grid.
      */
     fun setActiveGrid(grid: Grid) {
+        val previousGridKey = currentGridKey.trim().lowercase()
+            .ifEmpty { capabilitySeparator.activeGridKey().trim().lowercase() }
+        val targetGridKey = grid.key.trim().lowercase()
         cancelActiveCapsJob()
         cancelVoiceRegionEntryJob()
         cancelGestureFetchJobs()
@@ -4190,6 +4194,9 @@ class ViewerSession(
             resetEnvironmentState()
             _viewerTime.value = null
             cancelProfileWaits()
+            if (previousGridKey != targetGridKey) {
+                clearRecentPeople()
+            }
         }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
@@ -4983,6 +4990,9 @@ class ViewerSession(
 
     private val teardownDepth = AtomicInteger(0)
     private val tearingDown: Boolean get() = teardownDepth.get() > 0
+
+    /** True while [teardown] is actively resetting session state before transitioning to [ConnectionState.DISCONNECTED]. */
+    val isTearingDown: Boolean get() = teardownDepth.get() > 0
 
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
     internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
@@ -35163,6 +35173,7 @@ class ViewerSession(
             _nearby.value = emptyList()
             coarse = null
             radarPresenceTracker.reset()
+            clearRecentPeople()
             clearTypingPeers()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
