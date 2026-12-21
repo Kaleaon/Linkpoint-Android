@@ -2689,6 +2689,8 @@
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
     <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s은(는) 판매 중이 아닙니다</string>
+    <string name="world_quick_buy_sale_details_failed">%1$s 판매 세부 정보를 불러올 수 없습니다</string>
     <string name="world_quick_prefs_always_run">항상 달리기</string>
     <string name="world_quick_prefs_audio_camera">카메라</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>

@@ -43,7 +43,9 @@ import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -394,7 +396,7 @@ fun QuickPrefsDrawer(
             val constraintsRowModifier = if (disableCameraConstraints) {
                 Modifier
                     .clip(constraintsShape)
-                    .background(cs.primaryContainer.copy(alpha = 0.14f), constraintsShape)
+                    .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
                     .border(1.dp, cs.primary.copy(alpha = 0.35f), constraintsShape)
             } else {
                 Modifier
