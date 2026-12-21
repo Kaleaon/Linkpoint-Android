@@ -2875,6 +2875,7 @@
     <string name="world_shared_media_detail_state">Stato media</string>
     <string name="world_shared_media_details_heading">Dettagli oggetto e media</string>
     <string name="world_shared_media_dismiss_banner_cd">Chiudi avviso di stato</string>
+    <string name="world_shared_media_error_https_downgrade">La navigazione da una pagina HTTPS sicura a un indirizzo HTTP non crittografato è stata bloccata.</string>
     <string name="world_shared_media_error_navigation_blocked">La navigazione è stata bloccata dai permessi multimediali o dalla lista consentita di questo oggetto.</string>
     <string name="world_shared_media_error_navigation_disabled">La navigazione è disattivata dai permessi multimediali di questo oggetto.</string>
     <string name="world_shared_media_error_no_browser">Nessuna app browser disponibile per aprire questo link.</string>
@@ -2884,6 +2885,7 @@
     <string name="world_shared_media_error_touch_rlva">Il tocco è bloccato da RLVa oltre %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Il tocco è bloccato da RLVa a questa distanza.</string>
     <string name="world_shared_media_error_unsupported_scheme">Questo link utilizza un tipo di indirizzo non supportato ed è stato bloccato.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Questo flusso multimediale utilizza HTTP non crittografato ed è bloccato dai criteri di sicurezza.</string>
     <string name="world_shared_media_error_video_generic">Impossibile riprodurre questo flusso multimediale. Tocca Riprova.</string>
     <string name="world_shared_media_error_video_http_auth">Questo flusso multimediale richiede autorizzazione o l’accesso è stato negato (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Impossibile trovare questo flusso multimediale (HTTP %1$d).</string>

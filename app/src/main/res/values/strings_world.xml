@@ -2797,6 +2797,7 @@
     <string name="world_shared_media_detail_state">Media State</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Dismiss status notice</string>
+    <string name="world_shared_media_error_https_downgrade">Navigation from a secure HTTPS page to an unencrypted HTTP address was blocked.</string>
     <string name="world_shared_media_error_navigation_blocked">Navigation was blocked by this object’s media permissions or whitelist.</string>
     <string name="world_shared_media_error_navigation_disabled">Navigation is disabled by this object’s media permissions.</string>
     <string name="world_shared_media_error_no_browser">No browser app is available to open this link.</string>
@@ -2806,6 +2807,7 @@
     <string name="world_shared_media_error_touch_rlva">Touch is blocked by RLVa beyond %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Touch is blocked by RLVa at this distance.</string>
     <string name="world_shared_media_error_unsupported_scheme">This link uses an unsupported address type and was blocked.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">This media stream uses unencrypted HTTP and is blocked by security policy.</string>
     <string name="world_shared_media_error_video_generic">Couldn’t play this media stream. Tap Retry to try again.</string>
     <string name="world_shared_media_error_video_http_auth">This media stream requires permission or access was denied (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">This media stream could not be found (HTTP %1$d).</string>

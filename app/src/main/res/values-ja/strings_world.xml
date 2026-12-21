@@ -2711,6 +2711,7 @@
     <string name="world_shared_media_detail_state">メディアの状態</string>
     <string name="world_shared_media_details_heading">オブジェクトとメディアの詳細</string>
     <string name="world_shared_media_dismiss_banner_cd">ステータス通知を閉じる</string>
+    <string name="world_shared_media_error_https_downgrade">安全なHTTPSページから暗号化されていないHTTPアドレスへの移動はブロックされました。</string>
     <string name="world_shared_media_error_navigation_blocked">このオブジェクトのメディア権限または許可リストによりナビゲーションがブロックされました。</string>
     <string name="world_shared_media_error_navigation_disabled">このオブジェクトのメディア権限によりナビゲーションが無効になっています。</string>
     <string name="world_shared_media_error_no_browser">このリンクを開くためのブラウザアプリがありません。</string>
@@ -2720,6 +2721,7 @@
     <string name="world_shared_media_error_touch_rlva">%1$.1f m を超えるタッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">この距離では、タッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_unsupported_scheme">このリンクは非対応のアドレス形式を使用しているためブロックされました。</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">このメディアストリームは暗号化されていないHTTPを使用しているため、セキュリティポリシーによりブロックされています。</string>
     <string name="world_shared_media_error_video_generic">このメディアストリームを再生できませんでした。再試行をタップしてください。</string>
     <string name="world_shared_media_error_video_http_auth">このメディアストリームには権限が必要か、アクセスが拒否されました（HTTP %1$d）。</string>
     <string name="world_shared_media_error_video_http_not_found">このメディアストリームが見つかりませんでした（HTTP %1$d）。</string>

@@ -2793,6 +2793,7 @@
     <string name="world_shared_media_detail_state">Medienstatus</string>
     <string name="world_shared_media_details_heading">Objekt &amp; Medien Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Statushinweis schließen</string>
+    <string name="world_shared_media_error_https_downgrade">Die Navigation von einer sicheren HTTPS-Seite zu einer unverschlüsselten HTTP-Adresse wurde blockiert.</string>
     <string name="world_shared_media_error_navigation_blocked">Die Navigation wurde durch die Medienberechtigungen oder die Zulassungsliste dieses Objekts blockiert.</string>
     <string name="world_shared_media_error_navigation_disabled">Die Navigation ist durch die Medienberechtigungen dieses Objekts deaktiviert.</string>
     <string name="world_shared_media_error_no_browser">Keine Browser-App zum Öffnen dieses Links verfügbar.</string>
@@ -2802,6 +2803,7 @@
     <string name="world_shared_media_error_touch_rlva">Berühren ist durch RLVa über %1$.1f m hinaus gesperrt.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Berühren ist in dieser Entfernung durch RLVa gesperrt.</string>
     <string name="world_shared_media_error_unsupported_scheme">Dieser Link verwendet einen nicht unterstützten Adresstyp und wurde blockiert.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Dieser Medienstream verwendet unverschlüsseltes HTTP und wird durch die Sicherheitsrichtlinie blockiert.</string>
     <string name="world_shared_media_error_video_generic">Dieser Medienstream konnte nicht abgespielt werden. Tippe auf „Erneut versuchen“.</string>
     <string name="world_shared_media_error_video_http_auth">Für diesen Medienstream ist eine Berechtigung erforderlich oder der Zugriff wurde verweigert (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Dieser Medienstream wurde nicht gefunden (HTTP %1$d).</string>
