@@ -78,10 +78,14 @@ class SunMoonMaterialTest {
     }
 
     @Test fun sunIsTextureAsIsCrossFaded() {
-        // sunDiscF.glsl:40-42 — c = mix(texA, texB, blend_factor), no multiplier.
+        // sunDiscF.glsl:40-42 — c = mix(texA, texB, blend_factor), no multiplier,
+        // guarded by sunMask > 0.0 and uSunBlend > 0.001 to skip inactive texture fetches.
+        assertTrue("sun disc mask guard", src.contains("if (sunMask > 0.0) {"))
+        assertTrue("sun base texture fetch", src.contains("vec4 sunTex = texture(materialParams_uSunTexture, sunUV);"))
         assertTrue(
-            "sun cross-fade mix",
-            src.contains("vec4 sunTex = mix(texture(materialParams_uSunTexture, sunUV), texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);"),
+            "sun cross-fade mix guarded by uSunBlend",
+            src.contains("if (materialParams.uSunBlend > 0.001) {") &&
+                src.contains("sunTex = mix(sunTex, texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);"),
         )
         assertTrue("sun added by alpha", src.contains("color += sunTex.rgb * sunTex.a * sunMask;"))
         assertTrue("sun gated on fetch flag", src.contains("if (materialParams.uUseSunTexture > 0.5 && materialParams.uSunUp > 0.5) {"))
