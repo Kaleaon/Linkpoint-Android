@@ -1,0 +1,428 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.AssetUploadResult
+import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.sim.LocalGridAccountInfo
+import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
+class OfflineGridControlCardsComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun sharedCacheSliderCurveAndUtilizationHelpersAreBounded() {
+        assertEquals(0f, mbToSliderPosition(AssetCacheManager.MIN_TOTAL_CACHE_MB), 0.001f)
+        assertEquals(1f, mbToSliderPosition(AssetCacheManager.MAX_TOTAL_CACHE_MB), 0.001f)
+        assertEquals(AssetCacheManager.MIN_TOTAL_CACHE_MB, sliderPositionToMb(0f))
+        assertEquals(AssetCacheManager.MAX_TOTAL_CACHE_MB, sliderPositionToMb(1f))
+
+        val midMb = sliderPositionToMb(0.5f)
+        assertTrue(
+            "Midpoint budget $midMb should lie strictly between min and max",
+            midMb in (AssetCacheManager.MIN_TOTAL_CACHE_MB + 1) until AssetCacheManager.MAX_TOTAL_CACHE_MB,
+        )
+
+        val halfUsed = computeCacheUtilizationFraction(
+            usedBytes = 512L * AssetCacheManager.BYTES_PER_MIB,
+            limitMb = 1024,
+        )
+        assertEquals(0.5f, halfUsed, 0.001f)
+        assertEquals(
+            1f,
+            computeCacheUtilizationFraction(
+                usedBytes = 2048L * AssetCacheManager.BYTES_PER_MIB,
+                limitMb = 512,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun recoveryProgressAndUploadSpecHelpersMapExpectedStates() {
+        assertEquals(0f, computeRecoveryProgress(AutoReconnectState.Idle), 0.001f)
+        assertEquals(0.4f, computeRecoveryProgress(AutoReconnectState.Scheduled(4, 10, 8_000L)), 0.001f)
+        assertEquals(0.7f, computeRecoveryProgress(AutoReconnectState.Attempting(7, 10)), 0.001f)
+        assertEquals(1f, computeRecoveryProgress(AutoReconnectState.Exhausted(10)), 0.001f)
+
+        assertTrue(shouldShowOfflineGridRecoveryCard(LocalGridStatus.Stopped, AutoReconnectState.Idle))
+        assertTrue(
+            shouldShowOfflineGridRecoveryCard(
+                LocalGridStatus.Hosting("http://127.0.0.1:9000/login", false, null),
+                AutoReconnectState.Scheduled(2, 10, 4_000L),
+            ),
+        )
+        assertFalse(
+            shouldShowOfflineGridRecoveryCard(
+                LocalGridStatus.Hosting("http://127.0.0.1:9000/login", false, null),
+                AutoReconnectState.Idle,
+            ),
+        )
+
+        assertEquals("mesh", mapStagedAssetUploadSpec("Mesh").assetType)
+        assertEquals("sound", mapStagedAssetUploadSpec("Sound").assetType)
+        assertEquals("animatn", mapStagedAssetUploadSpec("Animation").assetType)
+        assertEquals("lsltext", mapStagedAssetUploadSpec("Script").assetType)
+        assertEquals("texture", mapStagedAssetUploadSpec("Texture").assetType)
+    }
+
+    @Test
+    fun statusTabShowsHeroCardWithLivePillActiveUserAndAccountSetupShortcut() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousStatus = LocalGridRuntime.status.value
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "status")
+        LocalGridRuntime.update(LocalGridStatus.Stopped)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_grid_hero_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_hero_status_pill").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(R.string.offline_grid_status_offline_pill)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_hero_active_resident").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_hero_toggle_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("offline_grid_hero_account_setup_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            // Stopped server reveals the Automated Recovery card too.
+            val _ = composeRule.onNodeWithTag("offline_grid_recovery_card").performScrollTo().assertIsDisplayed()
+
+            // Transition to Hosting -> pill updates to ONLINE and recovery card hides when idle.
+            composeRule.runOnUiThread {
+                LocalGridRuntime.update(
+                    LocalGridStatus.Hosting("http://127.0.0.1:9000/login", shareable = false, inviteCode = null),
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(app.getString(R.string.offline_grid_status_online_pill)).assertIsDisplayed()
+            composeRule.onNodeWithTag("offline_grid_recovery_card").assertDoesNotExist()
+
+            // Tapping ACCOUNT SETUP switches active sub-view to "account".
+            val _ = composeRule.onNodeWithTag("offline_grid_hero_account_setup_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("account", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_OFFLINE_GRID])
+        } finally {
+            LocalGridRuntime.update(previousStatus)
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun recoveryCardShowsBackoffProgressAndTriggersRetryAndCancelActions() {
+        var retried = 0
+        var cancelled = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridRecoveryCard(
+                        localStatus = LocalGridStatus.Stopped,
+                        autoReconnectState = AutoReconnectState.Scheduled(
+                            attempt = 3,
+                            maxAttempts = 10,
+                            delayMs = 8_000L,
+                        ),
+                        onRetryNow = { retried++ },
+                        onCancelRecovery = { cancelled++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_recovery_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_recovery_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_recovery_progress")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ProgressBarRangeInfo,
+                    ProgressBarRangeInfo(current = 0.3f, range = 0f..1f),
+                ),
+            )
+        val _ = composeRule.onNodeWithTag("offline_grid_recovery_retry_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("offline_grid_recovery_cancel_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, retried)
+        assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun oarPreviewCardRendersAndUpdatesArchiveMetadata() {
+        var preview by mutableStateOf(
+            OfflineGridOarPreview(
+                fileName = "sandbox-backup.oar",
+                regionName = "Linkpoint Local",
+                gridX = 1000,
+                gridY = 1000,
+                primCount = 12,
+                assetEntryCount = 4,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridOarPreviewCard(preview = preview)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Archive: sandbox-backup.oar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Region: Linkpoint Local").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Coordinates: 1000, 1000").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Prims: 12").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            preview = preview.copy(
+                fileName = "castle-v2.oar",
+                regionName = "Emerald Isle",
+                primCount = 48,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Archive: castle-v2.oar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Region: Emerald Isle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Prims: 48").assertIsDisplayed()
+    }
+
+    @Test
+    fun assetUploadCenterStagesAssetsAndHandlesOfflinePrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var staged by mutableStateOf<List<StagedOfflineAsset>>(emptyList())
+        val sampleAssetId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+
+        // Offline mode: tapping UPLOAD TO SL shows sign-in prompt and never calls upload.
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridAssetUploadCard(
+                        host = host,
+                        stagedAssets = staged,
+                        onStageAsset = { title, type ->
+                            staged = staged + StagedOfflineAsset(
+                                id = sampleAssetId,
+                                title = title,
+                                assetType = type,
+                                sizeBytes = mapStagedAssetUploadSpec(type).defaultSizeBytes,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("offline_grid_asset_title_input").performTextInput("Brick Wall")
+        composeRule.onNodeWithTag("offline_grid_asset_type_input").performTextInput("Texture")
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_add_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, staged.size)
+        val _ = composeRule.onNodeWithText("Brick Wall").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("UUID: $sampleAssetId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_$sampleAssetId")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.offline_grid_asset_upload_offline_prompt),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun assetUploadCenterEnforcesTwoStepFeeConfirmationWhenConnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val sampleAssetId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val uploadedAssetId = UUID.fromString("77777777-8888-9999-aaaa-bbbbbbbbbbbb")
+        var quoteRequests = 0
+        var confirmedUploads = 0
+        val staged = listOf(
+            StagedOfflineAsset(
+                id = sampleAssetId,
+                title = "Brick Wall",
+                assetType = "Texture",
+                sizeBytes = mapStagedAssetUploadSpec("Texture").defaultSizeBytes,
+            ),
+        )
+        val sampleQuote = AssetUploadQuote(
+            assetType = "texture",
+            inventoryType = "texture",
+            assetTypeCode = 0,
+            invTypeCode = 0,
+            folderId = UUID(0, 0),
+            name = "Brick Wall",
+            description = "Uploaded from Linkpoint",
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://sim.example.test/upload",
+            uploadPrice = 10,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridAssetUploadCard(
+                        host = host,
+                        stagedAssets = staged,
+                        onStageAsset = { _, _ -> },
+                        onRequestUploadQuote = { _, _ ->
+                            quoteRequests++
+                            sampleQuote
+                        },
+                        onConfirmUpload = { _, _ ->
+                            confirmedUploads++
+                            AssetUploadResult(
+                                assetId = uploadedAssetId,
+                                inventoryItemId = UUID.randomUUID(),
+                                folderId = UUID(0, 0),
+                                uploadPrice = 10,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_$sampleAssetId").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { quoteRequests == 1 }
+        composeRule.waitForIdle()
+
+        // Confirm dialog is shown and confirmAssetUpload has NOT been called yet.
+        assertEquals(0, confirmedUploads)
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_fee_confirm_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_fee_confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { confirmedUploads == 1 }
+        composeRule.waitForIdle()
+
+        assertEquals(1, confirmedUploads)
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.offline_grid_asset_upload_succeeded, "Brick Wall", uploadedAssetId.toString()),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun cacheTabSliderUpdatesGaugeAndPersistsLimitToViewerHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimitMb = host.cacheTotalLimitMb.value
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_grid_cache_sizing_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_cache_capacity_gauge").assertIsDisplayed()
+            val slider = composeRule.onNodeWithTag("offline_grid_cache_budget_slider")
+            val _ = slider.assertIsDisplayed()
+
+            val targetPos = 0.65f
+            val expectedMb = sliderPositionToMb(targetPos)
+            val _ = slider.performSemanticsAction(SemanticsActions.SetProgress) { action ->
+                val _ = action(targetPos)
+            }
+            composeRule.waitForIdle()
+
+            // Verify SharedCacheBudgetSlider commits through ViewerHost.setCacheTotalLimitMb
+            // when the user finishes adjusting (SetProgress updates sliderMb and commits).
+            assertEquals(expectedMb, host.cacheTotalLimitMb.value)
+        } finally {
+            host.setCacheTotalLimitMb(originalLimitMb)
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun heroCardDisplaysActiveResidentNameWhenAccountsExist() {
+        val account = LocalGridAccountInfo(
+            id = UUID.randomUUID(),
+            rootFolderId = UUID.randomUUID(),
+            firstName = "Ada",
+            lastName = "Lovelace",
+            passwordHash = "hashed",
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridServerHeroCard(
+                        localStatus = LocalGridStatus.Hosting("http://127.0.0.1:9000/login", false, null),
+                        localAccounts = listOf(account),
+                        onOpenAccountSetup = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Active resident: Ada Lovelace").assertIsDisplayed()
+    }
+}

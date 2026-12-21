@@ -6834,6 +6834,24 @@ class ViewerHost(
         }
     }
 
+    /** Wakes any scheduled auto-reconnect backoff immediately and triggers active recovery. */
+    fun retryAutoReconnectNow() {
+        autoReconnectController.wakeScheduledBackoff()
+        if (autoReconnectState.value is AutoReconnectState.Exhausted) {
+            autoReconnectController.resetIfExhausted()
+            if (canAutoReconnect()) {
+                scheduleAutoReconnect()
+            }
+        }
+        retryActiveRecovery()
+    }
+
+    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    fun cancelAutoReconnect() {
+        autoReconnectController.cancel()
+        autoReconnectController.resetIfExhausted()
+    }
+
     fun clearLoginPrompt() {
         if (loginUi.value is LoginUi.NeedsMfa || loginUi.value is LoginUi.Failed) {
             loginUi.value = LoginUi.Idle
