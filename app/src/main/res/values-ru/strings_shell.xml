@@ -342,9 +342,21 @@
     <string name="offline_dressing_room_light_soft_studio">Мягкая студия</string>
     <string name="offline_dressing_room_light_warm_portrait">Тёплый портрет</string>
     <string name="offline_dressing_room_lighting_label">Студийный свет</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d меш</item>
+        <item quantity="few">%1$d меша</item>
+        <item quantity="many">%1$d мешей</item>
+        <item quantity="other">%1$d мешей</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d текстура/материал</item>
+        <item quantity="few">%1$d текстуры/материала</item>
+        <item quantity="many">%1$d текстур/материалов</item>
+        <item quantity="other">%1$d текстур/материалов</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Для этого образа ещё нет кэшированного 3D-снимка. Наденьте или сохраните его в сети, чтобы включить офлайн 3D-просмотр.</string>
     <string name="offline_dressing_room_open_preview_cd">Открыть 3D-просмотр для %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$d мешей, %2$d текстур/материалов). Показаны доступные части.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$s, %2$s). Показаны доступные части.</string>
     <string name="offline_dressing_room_portrait_failed">Не удалось сохранить новую портретную миниатюру.</string>
     <string name="offline_dressing_room_portrait_saved">Новая портретная миниатюра сохранена.</string>
     <string name="offline_dressing_room_pose_editorial">Подиум</string>

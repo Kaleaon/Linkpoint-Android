@@ -419,15 +419,21 @@ class TeleportPssSoakInstrumentationTest {
                     val preTrimCache = sampleCacheResidency(host, activeRenderer)
 
                     val trimLatch = CountDownLatch(1)
-                    scenario.onActivity {
-                        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
-                        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
-                        app.onLowMemory()
-                        // Stop renderer to trigger stopped-handler GPU flush (drainPendingTrimWhenStopped).
-                        activeRenderer.stop()
-                        trimLatch.countDown()
+                    val _ = android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        try {
+                            app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+                            app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                            app.onLowMemory()
+                            // Stop renderer to trigger stopped-handler GPU flush (drainPendingTrimWhenStopped).
+                            activeRenderer.stop()
+                        } finally {
+                            trimLatch.countDown()
+                        }
                     }
-                    val _ = trimLatch.await(10, TimeUnit.SECONDS)
+                    assertTrue(
+                        "Timed out dispatching trim on main thread",
+                        trimLatch.await(30, TimeUnit.SECONDS),
+                    )
 
                     // Wait for the stopped-trim drain runnable posted by activeRenderer.stop()
                     // to complete on the main Looper before sampling post-trim cache residency/PSS.
@@ -486,7 +492,7 @@ class TeleportPssSoakInstrumentationTest {
                 } finally {
                     val teardownLatch = CountDownLatch(1)
                     val _ = runCatching {
-                        scenario.onActivity {
+                        val _ = android.os.Handler(android.os.Looper.getMainLooper()).post {
                             try {
                                 surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                     holder.removeCallback(callback)

@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">柔光棚拍</string>
     <string name="offline_dressing_room_light_warm_portrait">暖色人像</string>
     <string name="offline_dressing_room_lighting_label">棚拍灯光</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">%1$d 个网格</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">%1$d 个纹理/材质</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">该套装尚未缓存 3D 外观快照。请在联机时穿戴或保存该套装以启用离线 3D 预览。</string>
     <string name="offline_dressing_room_open_preview_cd">打开 %1$s 的 3D 预览</string>
-    <string name="offline_dressing_room_partial_assets_banner">部分缓存资源缺失（%1$d 个网格，%2$d 个纹理/材质），当前显示可用部件。</string>
+    <string name="offline_dressing_room_partial_assets_banner">部分缓存资源缺失（%1$s，%2$s），当前显示可用部件。</string>
     <string name="offline_dressing_room_portrait_failed">无法捕获新的人像缩略图。</string>
     <string name="offline_dressing_room_portrait_saved">已保存新的造型人像缩略图。</string>
     <string name="offline_dressing_room_pose_editorial">时尚</string>

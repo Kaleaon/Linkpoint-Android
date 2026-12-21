@@ -1314,7 +1314,11 @@
     <string name="outfits_search_clear_cd">Limpar busca de visuais</string>
     <string name="outfits_search_placeholder">Buscar visuais e itens vestidos…</string>
     <string name="outfits_tag_editor_add_cd">Adicionar etiqueta</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d etiquetas</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d etiqueta</item>
+        <item quantity="many">%1$d / %2$d etiquetas</item>
+        <item quantity="other">%1$d / %2$d etiquetas</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">Nenhuma etiqueta ainda. Escolha uma categoria e adicione acima.</string>
     <string name="outfits_tag_editor_placeholder">ex.: Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Remover etiqueta %1$s</string>

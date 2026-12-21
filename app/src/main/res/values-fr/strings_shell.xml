@@ -334,9 +334,19 @@
     <string name="offline_dressing_room_light_soft_studio">Studio doux</string>
     <string name="offline_dressing_room_light_warm_portrait">Portrait chaud</string>
     <string name="offline_dressing_room_lighting_label">Éclairage de studio</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d maillage</item>
+        <item quantity="many">%1$d maillages</item>
+        <item quantity="other">%1$d maillages</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d texture/matériau</item>
+        <item quantity="many">%1$d textures/matériaux</item>
+        <item quantity="other">%1$d textures/matériaux</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Aucun instantané d\'apparence 3D n\'est encore en cache pour cette tenue. Portez-la ou enregistrez-la en ligne pour activer l\'inspection 3D hors ligne.</string>
     <string name="offline_dressing_room_open_preview_cd">Ouvrir l\'aperçu 3D de %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Certains éléments en cache sont manquants (%1$d maillages, %2$d textures/matériaux). Affichage des éléments disponibles.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Certains éléments en cache sont manquants (%1$s, %2$s). Affichage des éléments disponibles.</string>
     <string name="offline_dressing_room_portrait_failed">Impossible de capturer une nouvelle miniature portrait.</string>
     <string name="offline_dressing_room_portrait_saved">Nouvelle miniature portrait enregistrée.</string>
     <string name="offline_dressing_room_pose_editorial">Éditorial</string>
@@ -652,8 +662,8 @@
     <string name="service_action_mute_audio">Couper l\'audio du monde</string>
     <string name="service_action_unmute_audio">Rétablir l\'audio du monde</string>
     <string name="service_live_update_chip_event">Évén.</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_region_restart_mins">Rég %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Rég &lt;1m</string>
     <string name="service_live_update_chip_teleport">Télép…</string>
     <string name="service_live_update_chip_unpack">Déball.</string>
     <string name="service_live_update_chip_upload">Envoi</string>
