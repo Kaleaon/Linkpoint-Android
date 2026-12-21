@@ -20,6 +20,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import java.util.UUID
 
@@ -277,5 +278,43 @@ class SnapshotJournalStoreTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, "content://media/external/images/media/999999999"))
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, ""))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun loadThumbnailBitmapBoundsOversizedOnDiskWebpToMaxThumbEdge() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_oversized"))
+        val scope = "agni_oversized_journal"
+        val entryId = UUID.randomUUID()
+        val oversized = testBitmap(width = 1024, height = 1024)
+        val webpBytes = try {
+            SnapshotJournalStore.encodeWebp(oversized, quality = 85)
+        } finally {
+            oversized.recycle()
+        }
+        assertTrue(webpBytes.isNotEmpty())
+
+        val targetFile = store.thumbnailFile(scope, entryId)
+        val _ = targetFile.parentFile?.mkdirs()
+        targetFile.writeBytes(webpBytes)
+
+        val decoded = store.loadThumbnailBitmap(scope, entryId)
+        assertNotNull(decoded)
+        try {
+            val bmp = decoded!!
+            assertFalse(bmp.isRecycled)
+            assertTrue(
+                "Decoded width ${bmp.width} must fit within ${SnapshotJournalStore.MAX_THUMB_EDGE_PX}",
+                bmp.width <= SnapshotJournalStore.MAX_THUMB_EDGE_PX,
+            )
+            assertTrue(
+                "Decoded height ${bmp.height} must fit within ${SnapshotJournalStore.MAX_THUMB_EDGE_PX}",
+                bmp.height <= SnapshotJournalStore.MAX_THUMB_EDGE_PX,
+            )
+            assertEquals(256, bmp.width)
+            assertEquals(256, bmp.height)
+        } finally {
+            decoded?.recycle()
+        }
     }
 }
