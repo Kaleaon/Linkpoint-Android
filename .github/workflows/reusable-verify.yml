@@ -1305,6 +1305,7 @@ jobs:
           ./gradlew
           :core:benchmarkTest
           :app:benchmarkTest
+          --continue
           --dependency-verification=strict
           --max-workers=1
           --build-cache
