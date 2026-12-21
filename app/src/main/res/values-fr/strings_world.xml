@@ -1815,8 +1815,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Cette région ne prend pas en charge l\'envoi de gestes.</string>
     <string name="world_gesture_editor_error_create_timeout">Délai dépassé en attendant que le simulateur crée le geste \"%1$s\". Veuillez réessayer.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Les gestes sont désactivés. Activez les gestes pour diffuser l\'aperçu en direct.</string>
+    <string name="world_gesture_editor_error_in_trash">Restaurez ce geste depuis la Corbeille avant de le modifier.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">La région a renvoyé un identifiant de ressource de geste invalide.</string>
     <string name="world_gesture_editor_error_library_folder">Impossible de créer des gestes dans la Bibliothèque.</string>
     <string name="world_gesture_editor_error_library_readonly">Les gestes de la Bibliothèque sont en lecture seule. Copiez le geste dans votre inventaire avant de le modifier.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">L\'élément d\'origine de ce geste lié n\'est pas encore chargé.</string>
     <string name="world_gesture_editor_error_load_animations">Impossible de charger le dossier Animations.</string>
     <string name="world_gesture_editor_error_load_metadata">Impossible de charger les métadonnées d\'inventaire pour « %1$s ».</string>
     <string name="world_gesture_editor_error_load_sounds">Impossible de charger le dossier Sons.</string>
@@ -1825,6 +1828,7 @@
     <string name="world_gesture_editor_error_preview_failed">Impossible de prévisualiser le geste.</string>
     <string name="world_gesture_editor_error_save_failed">Échec de l\'enregistrement du geste.</string>
     <string name="world_gesture_editor_error_save_state">Échec de l\'enregistrement du geste (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Impossible de créer des gestes dans la Corbeille.</string>
     <string name="world_gesture_editor_error_update_request_http">Échec de la requête de mise à jour du geste (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Envoi du geste refusé par la région.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Envoi du geste refusé par la région : %1$s</string>
@@ -2867,6 +2871,8 @@
     <string name="world_poser_section_quick_presets">Préréglages de pose rapides</string>
     <string name="world_posture_controls_cd">Commandes de posture</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · échelle %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s n\'est pas à vendre</string>
+    <string name="world_quick_buy_sale_details_failed">Impossible de charger les détails de vente de %1$s</string>
     <string name="world_quick_prefs_always_run">Toujours courir</string>
     <string name="world_quick_prefs_audio_camera">Caméra</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
