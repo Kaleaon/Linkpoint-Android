@@ -49,7 +49,34 @@ class MemorySoakTelemetryTest {
             "Loopback-calibrated 6 GiB ceiling (${standard.maxTotalPssKb}KB) must stay above observed ATD baseline",
             standard.maxTotalPssKb > 450L * 1024L,
         )
+        assertTrue(
+            "Constrained API 34 ATD ceiling (${constrained.maxTotalPssKb}KB) must respect 512 MiB SwiftShader floor",
+            constrained.maxTotalPssKb >= MemorySoakBudgetCeiling.MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB,
+        )
         assertEquals(MemorySoakBudgetCeiling.DEFAULT_WARMUP_CYCLES, standard.warmupCycles)
+    }
+
+    @Test
+    fun plateauEvaluatorFailsWhenPeakTotalPssExceedsCalibratedCeiling() {
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(constrainedProfile(), warmupCycles = 2)
+        val overCeilingKb = (ceiling.maxTotalPssKb + 32_768L).toInt()
+        val samples = List(8) { idx ->
+            PssMemorySample(
+                label = "Over Ceiling Region %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 40_000,
+                nativePssKb = 100_000,
+                graphicsPssKb = 0,
+                totalPssKb = overCeilingKb,
+            )
+        }
+
+        val eval = MemorySoakEvaluator.evaluatePlateau(samples, ceiling)
+        assertFalse("Peak total PSS above calibrated ceiling must fail plateau evaluation", eval.passed)
+        assertTrue(
+            "Expected ceiling violation, got ${eval.violations}",
+            eval.violations.any { it.contains("ceiling", ignoreCase = true) },
+        )
     }
 
     @Test
