@@ -679,7 +679,7 @@ private fun buildSparseBaselineSpec(
     val texIds =
         List(3) { i ->
             val u = deterministicUuid("$ns-tex-$i")
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = 64)
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = 256)
             u
         }
     val face0 = Wire.textureEntry(FaceSpec(texIds[0], repeatU = 2f, repeatV = 2f))
@@ -740,7 +740,8 @@ private fun buildDensePbrSpec(
         List(18) { i ->
             val u = deterministicUuid("$ns-tex-$i")
             val comps = if (i % 6 == 5) 4 else 3
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = 64, components = comps)
+            val texSize = if (i % 3 == 0) 512 else 256
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = texSize, components = comps)
             u
         }
 
@@ -951,7 +952,7 @@ private fun buildCrowdedAvatarsSpec(
     val texIds =
         List(10) { i ->
             val u = deterministicUuid("$ns-bom-tex-$i")
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-bom-tex-$i", size = 64)
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-bom-tex-$i", size = 256)
             u
         }
 
@@ -1084,7 +1085,7 @@ private fun buildTeleportChurnSpec(
     val texIds =
         List(28) { i ->
             val u = deterministicUuid("$ns-tex-$i")
-            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L, "$ns-tex-$i", size = 64)
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L, "$ns-tex-$i", size = 256)
             u
         }
 
