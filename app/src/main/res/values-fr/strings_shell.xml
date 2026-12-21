@@ -406,8 +406,11 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Retirer du journal</string>
+    <string name="offline_hub_journal_remove_confirm_body">Retirer cette entrée de votre journal de voyage ? La photo d\'origine dans la galerie de votre appareil ne sera pas supprimée.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Retirer du journal de voyage ?</string>
     <string name="offline_hub_journal_search_label">Rechercher dans le journal</string>
     <string name="offline_hub_journal_search_placeholder">Filtrer par région ou parcelle</string>
+    <string name="offline_hub_journal_share_failed">Impossible de partager la SLURL sur cet appareil.</string>
     <string name="offline_hub_journal_share_slurl">Partager le SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Effacer la recherche de repères</string>
