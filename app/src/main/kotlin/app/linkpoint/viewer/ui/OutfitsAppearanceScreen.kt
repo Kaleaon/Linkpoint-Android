@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1303,7 +1302,6 @@ private enum class QuickStripAction {
     DETACH_ALL_ATTACHMENTS,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
@@ -2464,7 +2462,6 @@ private fun OutfitsAndWornFolderActionDialogs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CurrentlyWornHeaderSection(
     isSearchActive: Boolean,
@@ -2520,7 +2517,6 @@ private fun CurrentlyWornHeaderSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveOutfitHeroCard(
     host: ViewerHost,
@@ -2726,7 +2722,10 @@ private fun ActiveOutfitHeroCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
+                    modifier = Modifier.linkpointPoliteStatus(
+                        stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders),
+                        mergeDescendants = true,
+                    ),
                 ) {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                     Text(
@@ -2799,7 +2798,6 @@ private fun WornGroupPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WornAttachmentRowCard(
     entry: MergedWornAttachment,
@@ -3237,7 +3235,6 @@ private fun CurrentlyWornWearableRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedOutfitLookbookCard(
     host: ViewerHost,
@@ -3427,7 +3424,7 @@ internal fun SavedOutfitLookbookCard(
                             CrystalLoader(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointPoliteStatus("Updating ${folder.name}…")
+                                    .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
                                     .testTag("outfit_busy_loader_${folder.id}"),
                                 variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,

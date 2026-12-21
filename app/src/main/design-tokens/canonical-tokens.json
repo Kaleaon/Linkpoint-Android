@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
-  "sourceCommit": "1bfd1a4d35974e0414699f61002d50bd902f0964",
-  "contentHash": "sha256:768968b4658561529a4b3a1dd28646fd6838ccca43aca97823c80e94af06c8cc",
+  "sourceCommit": "38d6b9705d50861cc7960aca018c5fe04a576266",
+  "contentHash": "sha256:c46131d83e56b5578f8e124edca8ad566a4b9c807a13b150942a1759a566ba45",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -777,7 +777,7 @@
       "name": "Winamp Classic",
       "canonicalName": "Winamp Classic",
       "subtitle": "3D beveled audio chassis with compact monospaced readout and transport dock",
-      "navChrome": "WINAMP",
+      "navChrome": "WINAMP_CLASSIC",
       "cornerSmallDp": 0,
       "cornerMediumDp": 1,
       "cornerLargeDp": 2,
@@ -806,7 +806,7 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "BEVEL"
     },
     {
       "canonicalId": "psp_xmb",
@@ -4602,7 +4602,7 @@
         "bdg": "#6EC6FF",
         "onbdg": "#07121C",
         "info": "#6EC6FF",
-        "outv": "#53637D",
+        "outv": "#6B7E9C",
         "ok": "#42FF68",
         "onok": "#000000",
         "err": "#FF6B72",
