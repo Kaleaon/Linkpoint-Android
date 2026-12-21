@@ -741,6 +741,7 @@
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD競合（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">マウスルック中は一時停止</string>
+    <string name="world_ao_subtitle_no_override">アクティブ · %1$s（オーバーライド未割り当て）</string>
     <string name="world_ao_subtitle_off">オフ · %1$s（%2$d件のアニメ）</string>
     <string name="world_ao_subtitle_paused_furniture_sit">家具への着席中は一時停止</string>
     <string name="world_ao_subtitle_yielded">%1$s に譲歩中</string>
@@ -2006,6 +2007,7 @@
     <string name="world_map_bookmark_save">保存</string>
     <string name="world_map_canvas_cd">ワールドマップ</string>
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
+    <string name="world_map_center_badge_you">あなた</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2022,6 +2024,7 @@
     <string name="world_map_fwd">フィフッド</string>
     <string name="world_map_go">ふるさと</string>
     <string name="world_map_grid_coords_fallback">グリッド %1$d, %2$d</string>
+    <string name="world_map_grid_description">現在のリージョン %1$s を中心とした 5×5 リージョンマップ</string>
     <string name="world_map_ground_default_hint">地表既定 (%1$d m)</string>
     <string name="world_map_home_set_failed">ホーム地点を設定できませんでした</string>
     <string name="world_map_home_set_success">現在地をホームに設定しました</string>
@@ -2149,6 +2152,10 @@
     <string name="world_map_teleport_to_region_or_slurl">地域またはSLurlへの通信</string>
     <string name="world_map_teleporting_to">%1$s へテレポート中</string>
     <string name="world_map_teleporting_to_friend">%2$s の %1$s へテレポート中</string>
+    <string name="world_map_tile_current_region">%1$s、現在のリージョン</string>
+    <string name="world_map_tile_named">%1$s、グリッド %2$d、%3$d</string>
+    <string name="world_map_tile_offline_water">%1$d、%2$d のオフライン水タイル</string>
+    <string name="world_map_tile_unnamed">グリッド %1$d、%2$d のリージョン</string>
     <string name="world_map_waiting_region_data">リージョンデータを待機しています。</string>
     <string name="world_minimap_about_land">土地情報</string>
     <string name="world_minimap_action_inspect_target">%1$sを調べる</string>
@@ -2722,6 +2729,7 @@
     <string name="world_shared_media_detail_state">メディアの状態</string>
     <string name="world_shared_media_details_heading">オブジェクトとメディアの詳細</string>
     <string name="world_shared_media_dismiss_banner_cd">ステータス通知を閉じる</string>
+    <string name="world_shared_media_error_https_downgrade">安全なHTTPSページから暗号化されていないHTTPアドレスへの移動はブロックされました。</string>
     <string name="world_shared_media_error_navigation_blocked">このオブジェクトのメディア権限または許可リストによりナビゲーションがブロックされました。</string>
     <string name="world_shared_media_error_navigation_disabled">このオブジェクトのメディア権限によりナビゲーションが無効になっています。</string>
     <string name="world_shared_media_error_no_browser">このリンクを開くためのブラウザアプリがありません。</string>
@@ -2731,6 +2739,7 @@
     <string name="world_shared_media_error_touch_rlva">%1$.1f m を超えるタッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">この距離では、タッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_unsupported_scheme">このリンクは非対応のアドレス形式を使用しているためブロックされました。</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">このメディアストリームは暗号化されていないHTTPを使用しているため、セキュリティポリシーによりブロックされています。</string>
     <string name="world_shared_media_error_video_generic">このメディアストリームを再生できませんでした。再試行をタップしてください。</string>
     <string name="world_shared_media_error_video_http_auth">このメディアストリームには権限が必要か、アクセスが拒否されました（HTTP %1$d）。</string>
     <string name="world_shared_media_error_video_http_not_found">このメディアストリームが見つかりませんでした（HTTP %1$d）。</string>

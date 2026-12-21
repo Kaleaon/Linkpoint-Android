@@ -894,7 +894,10 @@ private fun resolveAoLiveSubtitle(
         runtime.detectedSlot == AoSlot.SIT && activeSet.sitOverrideMode == AoSitOverrideMode.OFF ->
             stringResource(R.string.world_ao_subtitle_paused_furniture_sit)
 
-        else -> "Active · ${stringResource(runtime.detectedSlot.shortLabelRes())} (no override assigned)"
+        else -> stringResource(
+            R.string.world_ao_subtitle_no_override,
+            stringResource(runtime.detectedSlot.shortLabelRes()),
+        )
     }
 }
 

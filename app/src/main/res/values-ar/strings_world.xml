@@ -811,6 +811,7 @@
     <string name="world_ao_sit_mode_smart_summary">يستخدم جلوس AO على المقاعد غير البرمجية؛ يترك التحكم للأثاث البرمجي</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · تعارض HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">متوقف مؤقتاً في الرؤية بالماوس</string>
+    <string name="world_ao_subtitle_no_override">نشط · %1$s (لم يُعيَّن تجاوز)</string>
     <string name="world_ao_subtitle_off">متوقف · %1$s (%2$d حركة)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">متوقف مؤقتاً عند الجلوس على الأثاث</string>
     <string name="world_ao_subtitle_yielded">تم التنازل لصالح %1$s</string>
@@ -2331,6 +2332,7 @@
     <string name="world_map_bookmark_save">حفظ</string>
     <string name="world_map_canvas_cd">الخريطة العالمية</string>
     <string name="world_map_canvas_state">%1$s · تكبير %2$d%%</string>
+    <string name="world_map_center_badge_you">أنت</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2347,6 +2349,7 @@
     <string name="world_map_fwd">أمام</string>
     <string name="world_map_go">إذهب</string>
     <string name="world_map_grid_coords_fallback">الشبكة %1$d، %2$d</string>
+    <string name="world_map_grid_description">خريطة منطقة 5×5 تتمحور حول المنطقة الحالية %1$s</string>
     <string name="world_map_ground_default_hint">السطح الافتراضي (%1$d م)</string>
     <string name="world_map_home_set_failed">تعذّر تعيين موقع المنزل</string>
     <string name="world_map_home_set_success">تم تعيين الموقع الحالي كمنزل</string>
@@ -2494,6 +2497,10 @@
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
     <string name="world_map_teleporting_to">جارٍ الانتقال إلى %1$s</string>
     <string name="world_map_teleporting_to_friend">جارٍ الانتقال إلى %1$s في %2$s</string>
+    <string name="world_map_tile_current_region">%1$s، المنطقة الحالية</string>
+    <string name="world_map_tile_named">%1$s، الشبكة %2$d، %3$d</string>
+    <string name="world_map_tile_offline_water">مربع ماء غير متصل عند %1$d، %2$d</string>
+    <string name="world_map_tile_unnamed">منطقة عند الشبكة %1$d، %2$d</string>
     <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_minimap_about_land">حول الأرض</string>
     <string name="world_minimap_action_inspect_target">فحص %1$s</string>
@@ -3132,6 +3139,7 @@
     <string name="world_shared_media_detail_state">حالة الوسائط</string>
     <string name="world_shared_media_details_heading">التفاصيل المتعلقة بوسائط الإعلام</string>
     <string name="world_shared_media_dismiss_banner_cd">إغلاق إشعار الحالة</string>
+    <string name="world_shared_media_error_https_downgrade">تم حظر التنقل من صفحة HTTPS آمنة إلى عنوان HTTP غير مشفر.</string>
     <string name="world_shared_media_error_navigation_blocked">تم حظر التنقل بواسطة أذونات وسائط هذا الكائن أو القائمة البيضاء.</string>
     <string name="world_shared_media_error_navigation_disabled">التنقل معطل بواسطة أذونات وسائط هذا الكائن.</string>
     <string name="world_shared_media_error_no_browser">لا يوجد تطبيق متصفح متاح لفتح هذا الرابط.</string>
@@ -3141,6 +3149,7 @@
     <string name="world_shared_media_error_touch_rlva">اللمس محظور بواسطة RLVa لمسافة تتجاوز %1$.1f م.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">اللمس محظور بواسطة RLVa على هذه المسافة.</string>
     <string name="world_shared_media_error_unsupported_scheme">يستخدم هذا الرابط نوع عنوان غير مدعوم وتم حظره.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">يستخدم بث الوسائط هذا بروتوكول HTTP غير مشفر وهو محظور بموجب سياسة الأمان.</string>
     <string name="world_shared_media_error_video_generic">تعذر تشغيل بث الوسائط هذا. اضغط على إعادة المحاولة للمحاولة مجدداً.</string>
     <string name="world_shared_media_error_video_http_auth">يتطلب بث الوسائط هذا إذناً أو تم رفض الوصول (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">تعذر العثور على بث الوسائط هذا (HTTP %1$d).</string>

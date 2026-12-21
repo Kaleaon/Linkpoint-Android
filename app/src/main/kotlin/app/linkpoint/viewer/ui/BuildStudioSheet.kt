@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -3526,8 +3524,9 @@ private fun BuildStudioAddItemDialog(
                     for (invItem in candidates) {
                         val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType, context)
                         val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
-                        Surface(
-                            color = cs.surfaceContainerLow,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
                             modifier =
                             Modifier
@@ -4188,10 +4187,11 @@ private fun AxisNudgeRowChrome(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
             shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainer,
+            borderColor = cs.outlineVariant,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -4215,10 +4215,11 @@ private fun AxisNudgeRowChrome(
             }
         }
         fieldContent(Modifier.weight(1f))
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
             shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainer,
+            borderColor = cs.outlineVariant,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -4273,10 +4274,11 @@ private fun AxisNudgeStackedChrome(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainer,
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
@@ -4301,10 +4303,11 @@ private fun AxisNudgeStackedChrome(
                     )
                 }
             }
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainer,
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
@@ -4378,10 +4381,11 @@ private fun TextureModeToggle(
     onModeChange: (TextureEditMode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
     ) {
         Row(
@@ -4585,8 +4589,9 @@ internal fun BuildStudioContentsTab(
             scriptItems.size,
             boxName,
         )
-        Surface(
-            color = cs.surfaceContainerLow,
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
         ) {
@@ -4749,8 +4754,9 @@ internal fun BuildStudioContentsTab(
     }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
-            Surface(
-                color = cs.errorContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.errorContainer,
                 shape = MaterialTheme.shapes.small,
                 modifier =
                 Modifier.fillMaxWidth().linkpointPoliteStatus().testTag(
@@ -4840,8 +4846,9 @@ internal fun BuildStudioContentsTab(
                 } else {
                     ""
                 }
-                Surface(
-                    color = cs.surfaceContainerLow,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -5227,10 +5234,11 @@ private fun BuildStudioStatusBanner(
     val containerColor = if (status.isError) cs.errorContainer else cs.primaryContainer
     val contentColor = if (status.isError) cs.onErrorContainer else cs.onPrimaryContainer
     val borderColor = if (status.isError) cs.error.copy(alpha = 0.25f) else cs.primary.copy(alpha = 0.25f)
-    Surface(
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = containerColor,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = borderColor,
         modifier =
         modifier
             .fillMaxWidth()
@@ -6040,13 +6048,11 @@ private fun BuildStudioLegacyTextureCard(
                     parsedLegacyUuid,
                 )
         }
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(
-            1.dp,
-            if (isLocalLegacyTexture) cs.tertiary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.45f),
-        ),
+        borderColor = if (isLocalLegacyTexture) cs.tertiary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
     ) {
         Column(
@@ -6130,10 +6136,11 @@ private fun BuildStudioLegacyTextureCard(
             }
 
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.TERTIARY),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
                     shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.45f)),
+                    borderColor = cs.tertiary.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
                 ) {
                     Column(
@@ -6454,8 +6461,9 @@ private fun BuildStudioPbrSection(
     }
 
     if (!hasModifyCap) {
-        Surface(
-            color = cs.errorContainer,
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.errorContainer,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
         ) {
@@ -6469,10 +6477,11 @@ private fun BuildStudioPbrSection(
     }
 
     // Base Material Card
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
         Column(
@@ -6492,20 +6501,15 @@ private fun BuildStudioPbrSection(
                 val isActiveBadge =
                     editorState.faceState == MaterialFaceState.OVERRIDE ||
                         editorState.faceState == MaterialFaceState.BASE_ONLY
-                Surface(
-                    color = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
-                    border =
-                    BorderStroke(
-                        1.dp,
-                        if (isActiveBadge) {
-                            cs.primaryContainer.copy(
-                                alpha = 0.5f,
-                            )
-                        } else {
-                            cs.outlineVariant.copy(alpha = 0.5f)
-                        },
-                    ),
+                    borderColor = if (isActiveBadge) {
+                        cs.primaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        cs.outlineVariant.copy(alpha = 0.5f)
+                    },
                     modifier = Modifier.testTag("build_pbr_face_state"),
                 ) {
                     Row(
@@ -6726,10 +6730,11 @@ private fun BuildStudioPbrSection(
     }
 
     if (!editorState.editable) {
-        Surface(
-            color = cs.surfaceContainerLow,
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow,
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            borderColor = cs.outlineVariant.copy(alpha = 0.4f),
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_disabled_prompt"),
         ) {
             Text(
@@ -6973,10 +6978,11 @@ internal fun PbrColorCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val swatchColor = Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
@@ -7081,10 +7087,11 @@ private fun PbrTextureSlotRow(
                 )
         }
 
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(

@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +46,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -115,6 +113,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -203,9 +203,10 @@ fun CrashDetectedDialog(
             )
         }
         if (showTrace) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1056,9 +1057,9 @@ fun DiagnosticsAndBugReportsContent(
                         }
                     }
                     if (includeSnapshotAttachment && activeSnapshot != null) {
-                        Surface(
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                        ThemedSurface(
+                            containerColor = cs.surfaceContainerLowest,
+                            borderColor = cs.outlineVariant,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1728,9 +1729,10 @@ private fun BugReportCard(
                 }
                 val previewBmp = decodedBitmap
                 if (previewBmp != null || !decodeFinished) {
-                    Surface(
-                        color = cs.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLowest,
+                        borderColor = cs.outlineVariant,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1767,9 +1769,10 @@ private fun BugReportCard(
                 }
             }
             if (report.stackTrace.isNotBlank()) {
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1800,9 +1803,10 @@ private fun BugReportCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                 )
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2020,9 +2024,10 @@ fun MeshAssetIntegrityScannerPanel(
         }
 
         if (summary != null) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
             ) {
@@ -2195,9 +2200,10 @@ private fun MeshAssetReportRow(
     val extra = LocalLinkpoint.current
     val borderColor = if (report.isHealthy) cs.outlineVariant else cs.error
 
-    Surface(
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, borderColor),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = borderColor,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
@@ -2544,10 +2550,11 @@ private fun TelemetryMetricTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier = modifier,
     ) {
         Column(
