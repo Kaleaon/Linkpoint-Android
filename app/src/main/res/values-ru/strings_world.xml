@@ -2069,6 +2069,8 @@
     <string name="world_lag_meter_age_minutes">%1$d мин назад</string>
     <string name="world_lag_meter_age_seconds">%1$d с назад</string>
     <string name="world_lag_meter_age_unknown">возраст неизвестен</string>
+    <string name="world_lag_meter_bottleneck_badge">Узкое место</string>
+    <string name="world_lag_meter_bottleneck_state">Основное узкое место лага</string>
     <string name="world_lag_meter_cause_client_high_vram">Лаг клиента: высокое потребление видеопамяти; снизьте качество графики или сложность аватаров.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Лаг клиента: загружаются текстуры и меши; подождите или уменьшите дальность прорисовки.</string>
     <string name="world_lag_meter_cause_client_low_fps">Лаг клиента: низкая частота кадров устройства; уменьшите дальность прорисовки или тени.</string>
@@ -2108,6 +2110,10 @@
     <string name="world_lag_meter_section_network">Сеть</string>
     <string name="world_lag_meter_section_simulator">Симулятор</string>
     <string name="world_lag_meter_server_chip">Сервер %1$s</string>
+    <string name="world_lag_meter_severity_critical">Критично</string>
+    <string name="world_lag_meter_severity_normal">Норма</string>
+    <string name="world_lag_meter_severity_unknown">Неизвестно</string>
+    <string name="world_lag_meter_severity_warning">Предупреждение</string>
     <string name="world_lag_meter_sim_counts">Агенты %1$s · Скрипты %2$s</string>
     <string name="world_lag_meter_sim_summary">Сим к/с %1$s · Замедление %2$s · Физика %3$s</string>
     <string name="world_lag_meter_status_healthy">Все системы в норме.</string>

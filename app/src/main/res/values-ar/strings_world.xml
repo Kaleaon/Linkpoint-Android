@@ -2195,6 +2195,8 @@
     <string name="world_lag_meter_age_minutes">منذ %1$d د</string>
     <string name="world_lag_meter_age_seconds">منذ %1$d ث</string>
     <string name="world_lag_meter_age_unknown">العمر غير معروف</string>
+    <string name="world_lag_meter_bottleneck_badge">عنق زجاجة</string>
+    <string name="world_lag_meter_bottleneck_state">عنق الزجاجة الرئيسي للتأخير</string>
     <string name="world_lag_meter_cause_client_high_vram">تأخير العميل: استهلاك مرتفع لذاكرة الرسوميات؛ خفّض جودة الرسوميات أو تعقيد الأفاتار.</string>
     <string name="world_lag_meter_cause_client_loading_assets">تأخير العميل: جارٍ تحميل الخامات والمجسمات؛ انتظر قليلاً أو قلّل مسافة الرسم.</string>
     <string name="world_lag_meter_cause_client_low_fps">تأخير العميل: معدل إطارات الجهاز منخفض؛ جرّب تقليل مسافة الرسم أو الظلال.</string>
@@ -2236,6 +2238,10 @@
     <string name="world_lag_meter_section_network">الشبكة</string>
     <string name="world_lag_meter_section_simulator">المحاكي</string>
     <string name="world_lag_meter_server_chip">الخادم %1$s</string>
+    <string name="world_lag_meter_severity_critical">حرج</string>
+    <string name="world_lag_meter_severity_normal">طبيعي</string>
+    <string name="world_lag_meter_severity_unknown">غير معروف</string>
+    <string name="world_lag_meter_severity_warning">تحذير</string>
     <string name="world_lag_meter_sim_counts">العملاء %1$s · السكربتات %2$s</string>
     <string name="world_lag_meter_sim_summary">إطارات المحاكي %1$s · التمدد %2$s · الفيزياء %3$s</string>
     <string name="world_lag_meter_status_healthy">جميع الأنظمة طبيعية.</string>
