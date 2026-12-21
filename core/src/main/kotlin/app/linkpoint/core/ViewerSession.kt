@@ -24304,13 +24304,16 @@ class ViewerSession(
         val reqAgentId = agentId
         val reqSessionId = sessionId
         expectedCircuit.send(Messages.moveTaskInventory(reqAgentId, reqSessionId, folderId, localId, itemId))
+        markInventoryFolderStale(folderId)
+        // Refresh the contents list once the simulator has had a chance to process
+        // MoveTaskInventory; an immediate request could race it and cache pre-move
+        // contents, and debouncing coalesces rapid batch copies into one request.
         scheduleTaskInventoryRefresh(
             localId = localId,
             expectedCircuit = expectedCircuit,
             reqAgentId = reqAgentId,
             reqSessionId = reqSessionId,
         )
-        markInventoryFolderStale(folderId)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */

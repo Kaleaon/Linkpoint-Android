@@ -962,6 +962,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d Prims exportiert (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR-Import fehlgeschlagen: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Ausgewähltes OAR-Archiv konnte nicht geöffnet werden</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
         <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
