@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -123,6 +122,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -1649,10 +1650,9 @@ fun WorldChatBar(
     val border: BorderStroke = if (
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
     ) {
-        BorderStroke(0.5.dp, Color.Transparent)
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
     } else {
-        BorderStroke(
-            width = look.controlBorderWidth,
+        look.borderStroke(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
@@ -1887,9 +1887,10 @@ fun WorldChatBar(
             } else {
                 stringResource(R.string.world_world_chat_bar_dictate_listening)
             }
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = MaterialTheme.shapes.small,
-                color = cs.primaryContainer,
+                containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1950,11 +1951,13 @@ fun WorldChatBar(
         val surfaceModifier = chatBarModifier
             .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
             shape = shape,
-            color = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
+            containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation
             } else {
@@ -2007,9 +2010,10 @@ fun WorldChatBar(
                             modifier = Modifier.size(20.dp),
                         )
                         if (unreadBadgeLabel != null) {
-                            Surface(
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
-                                color = cs.primaryContainer,
+                                containerColor = cs.primaryContainer,
                                 contentColor = cs.onPrimaryContainer,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -2065,9 +2069,10 @@ fun WorldChatBar(
                             .testTag("world_chat_range_toggle"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.small,
-                            color = rangeAccent,
+                            containerColor = rangeAccent,
                             contentColor = rangeOnAccent,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp),
                         ) {
@@ -2112,9 +2117,10 @@ fun WorldChatBar(
                             .testTag("world_chat_range_toggle"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = rangeAccent,
+                            containerColor = rangeAccent,
                             contentColor = rangeOnAccent,
                         ) {
                             Text(
@@ -2138,9 +2144,10 @@ fun WorldChatBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (!compactLayout) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            color = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.72f),
                             contentColor = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("world_chat_channel_label"),
                         ) {
@@ -2540,10 +2547,9 @@ private fun NearbyChatOverlayStrip(
             val pillBorder: BorderStroke = if (
                 pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
             ) {
-                BorderStroke(0.5.dp, Color.Transparent)
+                look.borderStroke(Color.Transparent, width = 0.5.dp)
             } else {
-                BorderStroke(
-                    width = look.controlBorderWidth,
+                look.borderStroke(
                     color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
                 )
             }
@@ -2554,9 +2560,10 @@ private fun NearbyChatOverlayStrip(
                 else -> Modifier
             }
 
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                color = look.panelSurface.copy(alpha = surfaceAlpha),
+                containerColor = look.panelSurface.copy(alpha = surfaceAlpha),
                 contentColor = cs.onSurface,
                 border = pillBorder,
                 modifier = Modifier
@@ -2622,9 +2629,10 @@ private fun WorldChatMiniFeed(
         items = scrollItems,
         animateScroll = false,
     )
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
         shape = shape,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = cs.onSurface,
         border = border,
         modifier = Modifier
@@ -2770,9 +2778,10 @@ private fun WorldChatBarBanners(
 ) {
     val cs = MaterialTheme.colorScheme
     commandError?.let { err ->
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            color = cs.errorContainer,
+            containerColor = cs.errorContainer,
             contentColor = cs.onErrorContainer,
             modifier = Modifier
                 .fillMaxWidth()

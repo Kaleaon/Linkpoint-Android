@@ -138,6 +138,10 @@ object SharedMediaRecovery {
         errorCode: Int,
         httpStatusCode: Int?,
     ): SharedMediaStatus {
+        if (errorCode == PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED) {
+            return policyNotice(R.string.world_shared_media_error_video_cleartext_blocked)
+        }
+
         val message = when {
             httpStatusCode != null -> when (httpStatusCode) {
                 401, 403 -> SharedMediaMessage(
@@ -169,7 +173,6 @@ object SharedMediaRecovery {
             errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                 errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
                 errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
-                errorCode == PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ||
                 errorCode == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ||
                 errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
                 errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION ||

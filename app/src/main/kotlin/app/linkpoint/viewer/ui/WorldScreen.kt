@@ -24,7 +24,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,7 +135,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -175,6 +173,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
@@ -5410,7 +5409,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                                     containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                     contentColor = cs.onTertiaryContainer,
                                 ),
-                                border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
+                                border = LocalLinkpointLook.current.borderStroke(cs.tertiary.copy(alpha = 0.7f)),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
@@ -6775,9 +6774,14 @@ private fun WorldScreenState.WorldRadialAndCaptureOverlays(
 
         // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
         if (capturing360) {
-            Surface(
-                color = cs.background,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = cs.background,
                 contentColor = cs.onBackground,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("world_panorama_capture_scrim"),
@@ -8699,11 +8703,17 @@ internal fun WorldStatsAndPerformanceOverlay(
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         // Compact telemetry strip (toggled via World Tools -> Stats)
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            color = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.surface.copy(alpha = 0.78f),
             contentColor = cs.onSurface,
-            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+            border = if (layout.borderWidth > 0.dp) {
+                LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+            } else {
+                null
+            },
+            useDefaultBorder = false,
             modifier = modifier
                 .widthIn(max = maxOverlayWidth)
                 .testTag("world_render_stats_overlay"),
@@ -9125,12 +9135,12 @@ private fun WorldToolGridChip(
     val cs = MaterialTheme.colorScheme
     val containerColor = if (selected) cs.primaryContainer else null
     val contentColor = if (selected) cs.onPrimaryContainer else null
-    val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)) else null
+    val borderColor = if (selected) cs.primary.copy(alpha = 0.55f) else null
     ThemedCard(
         onClick = onClick,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = border,
+        borderColor = borderColor,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
     ) {
         Column(
@@ -9176,7 +9186,7 @@ private fun WorldToolSafetyPill(
         shape = MaterialTheme.shapes.large,
         color = containerColor,
         contentColor = contentColor,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = borderColor,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Row(
@@ -9649,11 +9659,11 @@ internal fun HudAdjustModeBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
         containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.85f),
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -9681,9 +9691,10 @@ internal fun HudAdjustModeBanner(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    color = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                    containerColor = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                     contentColor = cs.onPrimaryContainer,
                     modifier = Modifier.testTag("world_hud_scale_badge"),
                 ) {
@@ -9732,11 +9743,12 @@ internal fun DiagnosticPickModeBanner(
     onCancel: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
-        border = BorderStroke(1.5.dp, cs.tertiary),
+        border = LocalLinkpointLook.current.borderStroke(cs.tertiary, width = 1.5.dp),
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
             .testTag("world_diagnostic_pick_banner"),
@@ -9793,11 +9805,12 @@ internal fun RenderFallbackModeBanner(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
-        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
+        borderColor = cs.tertiary.copy(alpha = 0.55f),
         modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("render_fallback_banner"),
@@ -9916,7 +9929,7 @@ internal fun ContextualFireButton(
         shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
-        border = BorderStroke(2.dp, cs.primary),
+        border = look.borderStroke(cs.primary, width = 2.dp),
         tonalElevation = look.cardElevation,
         shadowElevation = look.cardElevation,
         modifier = modifier
@@ -10305,11 +10318,11 @@ internal fun WorldFrozenBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
         containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),
@@ -10337,7 +10350,7 @@ internal fun WorldFrozenBanner(
                 shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
                 contentColor = cs.secondary,
-                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
+                borderColor = cs.secondary.copy(alpha = 0.50f),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { contentDescription = resumeCd }
@@ -10367,9 +10380,10 @@ internal fun WorldCaptureStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        color = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSecondaryContainer,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -10415,11 +10429,12 @@ internal fun WorldQuickTouchBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        color = cs.surface.copy(alpha = 0.92f),
+        containerColor = cs.surface.copy(alpha = 0.92f),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.75f),
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(

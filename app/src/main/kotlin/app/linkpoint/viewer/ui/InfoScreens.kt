@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
@@ -4850,10 +4849,11 @@ internal fun ItemRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (isAttached && wornWearable == null) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                            borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
                             Text(
@@ -5828,10 +5828,11 @@ internal fun InventoryLandmarkInspectorSheet(
             }
 
             // 2. Destination Summary Card
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                containerColor = cs.surfaceContainer,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -6043,10 +6044,11 @@ internal fun InventoryLandmarkInspectorSheet(
 
 @Composable
 private fun InventoryActionSheetWornBadge(layerLabel: String) {
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = LocalLinkpointLook.current.badgeShape,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
         modifier = Modifier
             .padding(top = 6.dp)
             .testTag("inventory_sheet_worn_badge"),
@@ -7240,9 +7242,11 @@ private fun InventoryActionSheetHeaderThumbnail(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        useDefaultBorder = false,
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .size(if (headerThumbnailId != null) 48.dp else 40.dp)
             .testTag("inventory_sheet_header_thumbnail"),
@@ -7955,10 +7959,11 @@ private fun GroupsRolesSubView(
                 }
             } else {
                 items(roleList, key = { "role_${it.roleId}" }) { role ->
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
                         modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
                     ) {
                         Column(
@@ -9025,17 +9030,15 @@ private fun LazyListScope.groupDetailNoticesItems(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isExpanded) {
-                            cs.primary.copy(alpha = 0.65f)
-                        } else {
-                            cs.outlineVariant.copy(alpha = 0.45f)
-                        },
-                    ),
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = if (isExpanded) {
+                        cs.primary.copy(alpha = 0.65f)
+                    } else {
+                        cs.outlineVariant.copy(alpha = 0.45f)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -9888,10 +9891,11 @@ private fun GroupListCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+        containerColor = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        borderColor = if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -10320,10 +10324,11 @@ private fun GroupActiveRoleCard(
                     )
                 }
                 if (roleCount > 0) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        containerColor = cs.surfaceContainerHigh,
+                        borderColor = cs.outlineVariant,
                     ) {
                         Text(
                             text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
@@ -11126,10 +11131,11 @@ private fun InviteGroupMemberDialog(
                 ) {
                     candidates.forEach { (id, name) ->
                         val isSelected = selectedInvitee?.first == id
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
                             shape = MaterialTheme.shapes.small,
-                            color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+                            containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                            borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -11247,9 +11253,11 @@ internal fun GroupNoticeCard(
             }
 
             if (notice.hasAttachment) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    useDefaultBorder = false,
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

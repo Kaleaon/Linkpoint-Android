@@ -1466,6 +1466,7 @@ internal fun resolveThemedCardSurfacePolicy(
     glassEnabled: Boolean,
     containerColor: Color? = null,
     border: BorderStroke? = null,
+    borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
@@ -1475,7 +1476,7 @@ internal fun resolveThemedCardSurfacePolicy(
     glassEnabled = glassEnabled,
     resolvedContainerColor = containerColor ?: look.cardSurface,
     defaultBorder = look.cardBorder,
-    callerBorder = border,
+    callerBorder = border ?: borderColor?.let { look.borderStroke(it) },
     useDefaultBorder = useDefaultBorder,
     tonalElevation = resolveThemedSurfaceTonalElevation(
         look = look,
@@ -1500,10 +1501,12 @@ internal fun resolveThemedSurfacePolicy(
     containerColor: Color? = null,
     contentColor: Color? = null,
     border: BorderStroke? = null,
+    borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
+    val effectiveBorder = border ?: borderColor?.let { look.borderStroke(it) }
     val style = resolveThemedSurfaceStyle(
         look = look,
         colorScheme = colorScheme,
@@ -1511,7 +1514,7 @@ internal fun resolveThemedSurfacePolicy(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = border,
+        border = effectiveBorder,
         useDefaultBorder = useDefaultBorder,
         elevation = tonalElevation ?: shadowElevation,
     )
@@ -1537,7 +1540,7 @@ internal fun resolveThemedSurfacePolicy(
         glassEnabled = glassEnabled,
         resolvedContainerColor = style.containerColor,
         defaultBorder = defaultBorder,
-        callerBorder = border,
+        callerBorder = effectiveBorder,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = resolvedTonalElevation,
         shadowElevation = resolvedShadowElevation,
@@ -1574,6 +1577,7 @@ internal fun resolveThemedSurfaceStyle(
     containerColor: Color? = null,
     contentColor: Color? = null,
     border: BorderStroke? = null,
+    borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     elevation: Dp? = null,
 ): ThemedSurfaceStyle {
@@ -1607,7 +1611,7 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val resolvedBorder = border ?: if (useDefaultBorder) defaultBorder else null
+    val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
     val resolvedElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
@@ -1760,6 +1764,7 @@ fun ThemedSurface(
     containerColor: Color? = null,
     contentColor: Color? = null,
     border: BorderStroke? = null,
+    borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
@@ -1780,6 +1785,7 @@ fun ThemedSurface(
         containerColor = containerColor,
         contentColor = contentColor,
         border = border,
+        borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -1841,6 +1847,7 @@ fun ThemedCard(
     containerColor: Color? = null,
     contentColor: Color? = null,
     border: BorderStroke? = null,
+    borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
@@ -1864,6 +1871,7 @@ fun ThemedCard(
         glassEnabled = glassEnabled,
         containerColor = containerColor,
         border = border,
+        borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -2755,6 +2763,7 @@ fun ThemedClickableSurface(
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     border: BorderStroke? = null,
+    borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
@@ -2777,6 +2786,7 @@ fun ThemedClickableSurface(
         containerColor = color,
         contentColor = contentColor,
         border = border,
+        borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,

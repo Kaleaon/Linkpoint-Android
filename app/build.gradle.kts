@@ -20,6 +20,7 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -52,6 +53,7 @@ val hasNativeVorbisTestSource =
     !isImportBuild && nativeVorbisTestSource.asFile.isFile
 val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
+val setupFilamentMatcScript = rootProject.layout.projectDirectory.file("tools/ci/setup_filament_matc.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
     filamentMaterialsSourceDir.asFile.isDirectory &&
@@ -72,6 +74,11 @@ constructor(
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val compileScript: org.gradle.api.file.RegularFileProperty
 
+    @get:org.gradle.api.tasks.Optional
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val setupScript: org.gradle.api.file.RegularFileProperty
+
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val matcManifestFile: org.gradle.api.file.RegularFileProperty
@@ -79,11 +86,16 @@ constructor(
     @get:org.gradle.api.tasks.Input
     abstract val filamentVersion: org.gradle.api.provider.Property<String>
 
+    @get:org.gradle.api.tasks.Input
+    abstract val autoInstallMatc: org.gradle.api.provider.Property<Boolean>
+
     @get:org.gradle.api.tasks.OutputDirectory
     abstract val outputDir: org.gradle.api.file.DirectoryProperty
 
     private fun resolveMatcExecutable(version: String): File {
-        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val osName = System.getProperty("os.name").lowercase()
+        val isWindows = osName.contains("win")
+        val isLinux = osName.contains("linux")
         val exeName = if (isWindows) "matc.exe" else "matc"
 
         val envMatc = System.getenv("MATC")?.trim()?.takeIf { it.isNotEmpty() }
@@ -114,8 +126,34 @@ constructor(
                     "$tempRoot/filament-$version"
                 }
         val cachedMatc = File(installDir, "filament/bin/$exeName")
-        if (cachedMatc.isFile && cachedMatc.canExecute()) {
+        val cachedStamp = File(installDir, ".filament-version")
+        val cachedVersionMatches =
+            cachedStamp.isFile && cachedStamp.readText(Charsets.UTF_8).trim() == version
+        val setupFile = setupScript.orNull?.asFile
+        val canAutoInstall =
+            isLinux && autoInstallMatc.getOrElse(true) && setupFile != null && setupFile.isFile
+        if (cachedMatc.isFile && cachedMatc.canExecute() && (cachedVersionMatches || !canAutoInstall)) {
             return cachedMatc
+        }
+
+        if (canAutoInstall) {
+            logger.lifecycle(
+                "Filament 'matc' (v$version) not found locally; installing SHA-256 verified toolchain via ${setupFile.name} into $installDir...",
+            )
+            val installResult =
+                execOperations.exec {
+                    commandLine("bash", setupFile.absolutePath)
+                    environment("FILAMENT_INSTALL_DIR", installDir)
+                    isIgnoreExitValue = true
+                }
+            if (installResult.exitValue == 0 && cachedMatc.isFile && cachedMatc.canExecute()) {
+                return cachedMatc
+            }
+            throw org.gradle.api.GradleException(
+                "Automatic Filament 'matc' (v$version) setup via '${setupFile.absolutePath}' failed " +
+                    "(exit code ${installResult.exitValue}). " +
+                    "Verify network access or pre-install matc and set MATC=/path/to/filament/bin/$exeName.",
+            )
         }
 
         throw org.gradle.api.GradleException(
@@ -186,8 +224,17 @@ val compileFilamentMaterials =
             description = "Compiles Filament .mat shader sources into mobile .filamat bundles using pinned matc."
             materialsDir.set(filamentMaterialsSourceDir)
             compileScript.set(compileMaterialsScript)
+            if (setupFilamentMatcScript.asFile.isFile) {
+                setupScript.set(setupFilamentMatcScript)
+            }
             matcManifestFile.set(matcSha256Manifest)
             filamentVersion.set(libs.versions.filament)
+            autoInstallMatc.set(
+                providers
+                    .gradleProperty("linkpoint.autoInstallMatc")
+                    .map { it.equals("true", ignoreCase = true) }
+                    .orElse(true),
+            )
             outputDir.set(layout.buildDirectory.dir("generated/assets/materials"))
         }
     } else {
@@ -994,6 +1041,15 @@ androidComponents {
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
+    if (isImportBuild) {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            // Compress native .so libraries inside import-build debug APKs (~103 MiB
+            // smaller) so cloud streaming emulators can download and install
+            // app-debug.apk reliably, while keeping release jniLibs uncompressed
+            // for 16 KB ELF page alignment.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         // Release ships ARM ABIs only (see release abiFilters above), but
         // abiFilters alone can retain prebuilt x86/x86_64 .so files from
@@ -1092,6 +1148,9 @@ dependencies {
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.junit.rule)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
@@ -1138,6 +1197,10 @@ composeCompiler {
         reportsDestination.set(composeCompilerOut)
         metricsDestination.set(composeCompilerOut)
     }
+}
+
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
 }
 
 internal object DesignTokenCodegen {
