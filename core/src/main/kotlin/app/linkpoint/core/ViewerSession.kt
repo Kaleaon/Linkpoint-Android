@@ -27782,9 +27782,23 @@ class ViewerSession(
 
     // ---- Build Studio, Prim Shape, TextureEntry, Task Inventory, & LSL Script Editor -----------
 
-    /** Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters. */
-    fun rezPrim(preset: PrimPreset) {
+    /**
+     * Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters.
+     *
+     * Respects RLVa `@rez=n` restrictions; emits [SessionNoticeReason.RlvaRezRestricted] and
+     * returns `false` without transmitting a packet when restricted.
+     */
+    fun rezPrim(preset: PrimPreset): Boolean {
         requireConnected()
+        if (!rlva.canRez()) {
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Rezzing objects is blocked by RLVa restrictions.",
+                    typedReason = SessionNoticeReason.RlvaRezRestricted,
+                ),
+            )
+            return false
+        }
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
@@ -27811,13 +27825,24 @@ class ViewerSession(
             ),
         )
         system("Rezzed ${preset.label}")
+        return true
     }
 
-    fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)) {
+    fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean {
         requireConnected()
+        if (!rlva.canRez()) {
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Rezzing objects is blocked by RLVa restrictions.",
+                    typedReason = SessionNoticeReason.RlvaRezRestricted,
+                ),
+            )
+            return false
+        }
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(Messages.objectDuplicate(agentId, sessionId, listOf(localId), offset, groupId = activeGroup))
         system("Duplicated object #$localId")
+        return true
     }
 
     /** Link two or more prims into a single linkset (`ObjectLink`, Low 115). The first ID becomes the root prim. */
