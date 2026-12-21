@@ -12,8 +12,6 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -282,6 +280,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
@@ -694,6 +693,8 @@ internal class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var effectiveShowChatBubbles by mutableStateOf(true)
+    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -1428,6 +1429,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
+    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
+    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
@@ -1459,32 +1464,35 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
     val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val cameraPassthroughPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        passthroughPermissionGranted = granted
-        if (granted) {
-            passthroughPermissionDenied = false
-            passthroughNoticeOverride = null
-            passthroughCameraError = null
-            host.updateCinematicLook(
-                CameraPassthroughPolicy.resolveBackdropSelection(
-                    current = this.cinematicLook,
-                    backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
-                    hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
-                ),
-            )
-        } else {
-            passthroughPermissionDenied = true
-            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
-            performHaptic(HapticEffect.REJECT)
-            if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
-                host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
-            }
-        }
-    }
+    val cameraPassthroughPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.CAMERA_PASSTHROUGH,
+    )
     requestCameraPassthroughPermission = {
-        cameraPassthroughPermissionLauncher.launch(Manifest.permission.CAMERA)
+        cameraPassthroughPermissionRequester.request(
+            onGranted = {
+                passthroughPermissionGranted = true
+                passthroughPermissionDenied = false
+                passthroughNoticeOverride = null
+                passthroughCameraError = null
+                host.updateCinematicLook(
+                    CameraPassthroughPolicy.resolveBackdropSelection(
+                        current = this.cinematicLook,
+                        backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                        hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
+                    ),
+                )
+            },
+            onDenied = {
+                passthroughPermissionGranted = false
+                passthroughPermissionDenied = true
+                passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+                performHaptic(HapticEffect.REJECT)
+                if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
+                    host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+                }
+            },
+        )
     }
     val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
@@ -1643,12 +1651,34 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
+    val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canReceiveChat()
+    }
     val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
         savedShowAvatarNameplates = showAvatarNameplates,
         rlvaAllowsNames = allowAvatarNames,
     )
+    val effectiveShowChatBubbles = privacyShield.effectiveShowChatBubbles(
+        savedShowChatBubbles = showChatBubbles,
+        rlvaCanReceiveChat = rlvaCanReceiveChat,
+    )
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
+    }
+    LaunchedEffect(
+        renderer,
+        effectiveShowChatBubbles,
+        rlvaCanReceiveChat,
+        privacyShield.isActive,
+        showObjectChatBubbles,
+        chatBubbleOpacity,
+        chatBubbleFadeSeconds,
+    ) {
+        renderer.showChatBubbleLabels = effectiveShowChatBubbles
+        renderer.allowChatBubbleLabels = rlvaCanReceiveChat && !privacyShield.isActive
+        renderer.showObjectChatBubbleLabels = showObjectChatBubbles
+        renderer.chatBubbleOpacity = chatBubbleOpacity
+        renderer.chatBubbleFadeDurationMs = chatBubbleFadeSeconds * 1_000L
     }
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
@@ -1765,6 +1795,8 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.effectiveShowChatBubbles = effectiveShowChatBubbles
+    this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
     this.rlvaCanFly = rlvaCanFly
     this.rlvaCanSitGround = rlvaCanSitGround

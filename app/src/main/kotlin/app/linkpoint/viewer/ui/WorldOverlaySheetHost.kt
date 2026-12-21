@@ -454,6 +454,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             Box {
                                 WorldMovementPadOverlay(
                                     host = host,
+                                    isConnected = isConnected,
                                     bottomSlots = bottomSlots,
                                     extraHudPadH = extraHudPadH,
                                     trailingDrawerClearance = trailingDrawerClearance,

@@ -599,4 +599,47 @@ class PrivacyShieldTest {
         )
         assertEquals(1, disableCalls)
     }
+
+    @Test
+    fun effectiveShowChatBubblesRespectsPrivacyShieldAndRlvaWithoutMutatingSavedPref() {
+        var persistedManual = false
+        val savedShowChatBubbles = true
+        val controller = PrivacyShieldController(
+            initialManualEnabled = persistedManual,
+            persistManualEnabled = { persistedManual = it },
+        )
+
+        assertTrue(
+            controller.state.value.effectiveShowChatBubbles(
+                savedShowChatBubbles = savedShowChatBubbles,
+                rlvaCanReceiveChat = true,
+            ),
+        )
+        // RLVa @recvchat=n blocks overhead bubbles even when Privacy Shield is off.
+        assertFalse(
+            controller.state.value.effectiveShowChatBubbles(
+                savedShowChatBubbles = savedShowChatBubbles,
+                rlvaCanReceiveChat = false,
+            ),
+        )
+        // Screen recording auto-activates Privacy Shield and hides bubbles without mutating saved preference.
+        controller.onScreenRecordingStateChanged(true)
+        assertFalse(
+            controller.state.value.effectiveShowChatBubbles(
+                savedShowChatBubbles = savedShowChatBubbles,
+                rlvaCanReceiveChat = true,
+            ),
+        )
+        assertFalse(persistedManual)
+        assertTrue(savedShowChatBubbles)
+
+        // Stopping screen recording restores overhead bubbles automatically.
+        controller.onScreenRecordingStateChanged(false)
+        assertTrue(
+            controller.state.value.effectiveShowChatBubbles(
+                savedShowChatBubbles = savedShowChatBubbles,
+                rlvaCanReceiveChat = true,
+            ),
+        )
+    }
 }

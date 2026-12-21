@@ -36,7 +36,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -130,7 +129,6 @@ private class McpTestSharedPreferences(
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class McpInternetAndBridgeTest {
 
     @Test
@@ -840,5 +838,25 @@ class McpInternetAndBridgeTest {
                 protectedTagTap.text.contains("protected MCP approval control", ignoreCase = true),
             )
         }
+    }
+
+    @Test
+    fun `incompleteTransformGroups flags only partially provided axis groups`() {
+        // Omitted groups (0 axes) are preserved; complete groups (3 axes) are fine,
+        // including a single complete group such as position-only.
+        assertEquals(emptyList<String>(), incompleteTransformGroups(0, 0, 0))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(3, 0, 0))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(0, 3, 3))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(3, 3, 3))
+
+        // Partial groups need current values from the scene snapshot.
+        assertEquals(listOf("position (x/y/z)"), incompleteTransformGroups(1, 0, 0))
+        assertEquals(listOf("position (x/y/z)"), incompleteTransformGroups(2, 3, 3))
+        assertEquals(listOf("rotation (rotationX/Y/Z)"), incompleteTransformGroups(3, 2, 0))
+        assertEquals(listOf("scale (scaleX/Y/Z)"), incompleteTransformGroups(0, 0, 1))
+        assertEquals(
+            listOf("position (x/y/z)", "rotation (rotationX/Y/Z)", "scale (scaleX/Y/Z)"),
+            incompleteTransformGroups(1, 2, 1),
+        )
     }
 }

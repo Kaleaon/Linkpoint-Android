@@ -497,7 +497,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        self.assertEqual(content.count(":app:assembleDebugAndroidTest"), 2)
+        self.assertEqual(content.count("resolveVerificationDependencies"), 2)
+        self.assertEqual(content.count(":app:compileDebugAndroidTestKotlin"), 2)
 
         result = self._run_guardrails(fixture)
         self.assertEqual(
@@ -525,10 +526,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = (
-            "            :app:assembleDebugAndroidTest \\\n"
-            "            :wear:testDebugUnitTest \\\n"
+            "            :app:compileDebugAndroidTestKotlin \\\n"
+            "            :app:compileReleaseKotlin \\\n"
         )
-        replacement = "            :wear:testDebugUnitTest \\\n"
+        replacement = "            :app:compileReleaseKotlin \\\n"
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
@@ -536,7 +537,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("refresh-verification-metadata.yml", result.stderr)
         self.assertIn(
-            "write-verification-metadata step must include :app:assembleDebugAndroidTest",
+            "write-verification-metadata step must include :app:compileDebugAndroidTestKotlin",
             result.stderr,
         )
 
@@ -545,10 +546,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = (
-            "            :app:assembleDebugAndroidTest \\\n"
-            "            :wear:testDebugUnitTest \\\n"
+            "            :app:compileDebugAndroidTestKotlin \\\n"
+            "            :app:compileReleaseKotlin \\\n"
         )
-        replacement = "            :wear:testDebugUnitTest \\\n"
+        replacement = "            :app:compileReleaseKotlin \\\n"
         self.assertEqual(content.count(target), 2)
         workflow_path.write_text(replacement.join(content.rsplit(target, 1)), encoding="utf-8")
 
@@ -556,7 +557,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("refresh-verification-metadata.yml", result.stderr)
         self.assertIn(
-            "strict re-verification step must include :app:assembleDebugAndroidTest",
+            "strict re-verification step must include :app:compileDebugAndroidTestKotlin",
             result.stderr,
         )
 
@@ -564,19 +565,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "            :app:assembleDebugAndroidTest \\\n"
-        replacement = "            # :app:assembleDebugAndroidTest \\\n"
+        target = "            :app:compileDebugAndroidTestKotlin \\\n"
+        replacement = "            # :app:compileDebugAndroidTestKotlin \\\n"
         self.assertEqual(content.count(target), 2)
         workflow_path.write_text(content.replace(target, replacement), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "write-verification-metadata step must include :app:assembleDebugAndroidTest",
+            "write-verification-metadata step must include :app:compileDebugAndroidTestKotlin",
             result.stderr,
         )
         self.assertIn(
-            "strict re-verification step must include :app:assembleDebugAndroidTest",
+            "strict re-verification step must include :app:compileDebugAndroidTestKotlin",
             result.stderr,
         )
 
@@ -713,6 +714,53 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("job compute-refresh", result.stderr)
                 self.assertIn("cache-read-only: true", result.stderr)
+
+    def test_fails_when_refresh_compute_job_writes_actions_cache(self) -> None:
+        for case_name, action_ref in (
+            ("cache_save", "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"),
+            ("cache_read_write", "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"),
+        ):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+                replacement = f"        uses: {action_ref} # v6.1.0\n"
+                self.assertIn(target, content)
+                workflow_path.write_text(
+                    content.replace(target, replacement, 1), encoding="utf-8"
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("job compute-refresh", result.stderr)
+                self.assertIn("must not write GitHub Actions caches", result.stderr)
+
+    def test_fails_when_refresh_write_command_omits_no_configuration_cache(self) -> None:
+        for case_name, occurrence in (("jvm_write_cmd", 0), ("android_write_cmd", 1)):
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = (
+                    "            --export-keys \\\n"
+                    "            --no-configuration-cache \\\n"
+                )
+                replacement = "            --export-keys \\\n"
+                self.assertEqual(content.count(target), 2)
+                if occurrence == 0:
+                    updated = content.replace(target, replacement, 1)
+                else:
+                    updated = replacement.join(content.rsplit(target, 1))
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("job compute-refresh", result.stderr)
+                self.assertIn(
+                    "every --write-verification-metadata command must pass --no-configuration-cache",
+                    result.stderr,
+                )
 
     def test_fails_when_refresh_compute_job_omits_head_outputs(self) -> None:
         for case_name, target in (
@@ -1024,27 +1072,48 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release)", result.stderr)
         self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
 
-    def test_fails_when_publish_release_omits_or_changes_production_release_environment(self) -> None:
+    def test_fails_when_publish_release_declares_environment_or_secrets(self) -> None:
         cases = (
             (
-                "omitted",
-                "      group: publish-release-main\n"
-                "      cancel-in-progress: false\n"
-                "    environment: production-release\n",
+                "production_release_env",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n",
-            ),
-            (
-                "wrong_env",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n"
                 "    environment: production-release\n",
+                "must not declare environment",
+            ),
+            (
+                "staging_env_mapping",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n"
-                "    environment: staging\n",
+                "    environment:\n"
+                "      name: staging\n",
+                "must not declare environment",
+            ),
+            (
+                "secret_in_env",
+                "        id: release-guard\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ github.token }}\n",
+                "        id: release-guard\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ secrets.RELEASE_PAT }}\n",
+                "must not reference secrets.*",
+            ),
+            (
+                "secret_in_run",
+                "          set -euo pipefail\n"
+                "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
+                "          set -euo pipefail\n"
+                "          echo \"${{ secrets.RELEASE_KEY_ALIAS }}\"\n"
+                "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
+                "must not reference secrets.*",
             ),
         )
-        for case_name, target, replacement in cases:
+        for case_name, target, replacement, expected_msg in cases:
             with self.subTest(case=case_name):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 workflow_path = fixture / ".github/workflows/publish.yml"
@@ -1054,8 +1123,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("publish.yml (job release)", result.stderr)
-                self.assertIn("must target environment: production-release", result.stderr)
+                self.assertIn("publish.yml (job release", result.stderr)
+                self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_publish_build_allows_cancel_in_progress(self) -> None:
         cases = (
@@ -2202,9 +2271,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         agents_text = (fixture / "AGENTS.md").read_text(encoding="utf-8")
         auto_publish_text = (fixture / "docs/AUTO-PUBLISH.md").read_text(encoding="utf-8")
-        self.assertIn(":app:assembleDebugAndroidTest", agents_text)
+        self.assertIn("resolveVerificationDependencies", agents_text)
+        self.assertIn(":app:compileDebugAndroidTestKotlin", agents_text)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", agents_text)
-        self.assertIn(":app:assembleDebugAndroidTest", auto_publish_text)
+        self.assertIn("resolveVerificationDependencies", auto_publish_text)
+        self.assertIn(":app:compileDebugAndroidTestKotlin", auto_publish_text)
         self.assertIn("verify / Verify Gate", auto_publish_text)
         self.assertIn("verify / Android App Instrumentation & JNI Tests", auto_publish_text)
 
@@ -2219,15 +2290,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
         content = agents_path.read_text(encoding="utf-8")
-        target = ":app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata"
-        replacement = ":app:assembleRelease --write-verification-metadata"
+        target = ":app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:compileReleaseKotlin"
+        replacement = ":app:compileDebugUnitTestKotlin :app:compileReleaseKotlin"
         self.assertIn(target, content)
         agents_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "AGENTS.md: local --write-verification-metadata command must include :app:assembleDebugAndroidTest",
+            "AGENTS.md: local --write-verification-metadata command must include :app:compileDebugAndroidTestKotlin",
             result.stderr,
         )
 
@@ -2235,15 +2306,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         doc_path = fixture / "docs/AUTO-PUBLISH.md"
         content = doc_path.read_text(encoding="utf-8")
-        target = ":app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata"
-        replacement = ":app:assembleRelease --write-verification-metadata"
+        target = ":app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:compileReleaseKotlin"
+        replacement = ":app:compileDebugUnitTestKotlin :app:compileReleaseKotlin"
         self.assertIn(target, content)
         doc_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "docs/AUTO-PUBLISH.md: local --write-verification-metadata command must include :app:assembleDebugAndroidTest",
+            "docs/AUTO-PUBLISH.md: local --write-verification-metadata command must include :app:compileDebugAndroidTestKotlin",
             result.stderr,
         )
 
@@ -3692,7 +3763,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("6 BOM-managed skipped", result.stdout)
 
     def test_fails_when_refresh_steps_omit_settings_test_or_macrobenchmark_tasks(self) -> None:
-        for task in (":core:settingsTest", ":macrobenchmark:assembleBenchmark"):
+        for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
             with self.subTest(step="write", task=task):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
@@ -3728,7 +3799,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_docs_refresh_command_omits_settings_test_or_macrobenchmark_tasks(self) -> None:
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
-            for task in (":core:settingsTest", ":macrobenchmark:assembleBenchmark"):
+            for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
                 with self.subTest(file=rel_path, task=task):
                     fixture = self._create_repo_fixture()
                     doc_path = fixture / rel_path
@@ -3754,16 +3825,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                         result.stderr,
                     )
 
-    def test_fails_when_refresh_steps_omit_app_lint_release_or_wear_tasks(self) -> None:
+    def test_fails_when_refresh_steps_omit_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
-            ":app:lintRelease",
-            ":wear:testDebugUnitTest",
+            "resolveVerificationDependencies",
+            ":app:verifyDesignTokensParity",
+            ":app:checkDebugAarMetadata",
+            ":app:checkReleaseAarMetadata",
+            ":app:compileDebugUnitTestKotlin",
+            ":app:compileReleaseKotlin",
             ":wear:checkDebugAarMetadata",
             ":wear:checkReleaseAarMetadata",
-            ":wear:lintDebug",
-            ":wear:lintRelease",
-            ":wear:assembleDebug",
-            ":wear:assembleRelease",
+            ":wear:compileDebugUnitTestKotlin",
+            ":wear:compileReleaseKotlin",
         )
         for task in tasks:
             with self.subTest(step="write", task=task):
@@ -3799,16 +3872,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
-    def test_fails_when_docs_refresh_command_omits_app_lint_release_or_wear_tasks(self) -> None:
+    def test_fails_when_docs_refresh_command_omits_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
-            ":app:lintRelease",
-            ":wear:testDebugUnitTest",
+            "resolveVerificationDependencies",
+            ":app:verifyDesignTokensParity",
+            ":app:checkDebugAarMetadata",
+            ":app:checkReleaseAarMetadata",
+            ":app:compileDebugUnitTestKotlin",
+            ":app:compileReleaseKotlin",
             ":wear:checkDebugAarMetadata",
             ":wear:checkReleaseAarMetadata",
-            ":wear:lintDebug",
-            ":wear:lintRelease",
-            ":wear:assembleDebug",
-            ":wear:assembleRelease",
+            ":wear:compileDebugUnitTestKotlin",
+            ":wear:compileReleaseKotlin",
         )
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
             for task in tasks:

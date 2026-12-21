@@ -515,4 +515,35 @@ class RlvaUiGatesTest {
         assertTrue("Expected non-exempt recipient drop to be rejected, got $blockedDrop", blockedDrop is ChatDropAction.Rejected)
         assertEquals(CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON, (blockedDrop as ChatDropAction.Rejected).reason)
     }
+
+    @Test
+    fun `showinv restriction blocks inventory independently of share exceptions and clears cleanly`() {
+        val controller = UUID.fromString("bbbb0000-0000-4000-8000-000000000042")
+        val exemptRecipient = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val engine = RlvaEngine(enabled = true)
+
+        assertTrue(engine.canOpenInventory())
+        assertTrue(engine.canShare(exemptRecipient))
+
+        // @showinv=n with @share=n inactive still blocks inventory opening.
+        val _ = engine.processCommand(controller, "Restraint", "@showinv=n")
+        assertFalse(engine.canOpenInventory())
+        assertTrue(engine.canShare(exemptRecipient))
+
+        // Adding a per-resident @share:<uuid>=add exception does not bypass @showinv=n.
+        val _ = engine.processCommand(controller, "Restraint", "@share=n,share:$exemptRecipient=add")
+        assertFalse(engine.canOpenInventory())
+        assertTrue(engine.canShare(exemptRecipient))
+
+        // Emergency clear restores both inventory access and share access.
+        engine.clearAll()
+        assertTrue(engine.canOpenInventory())
+        assertTrue(engine.canShare(exemptRecipient))
+
+        // Re-applying @showinv=n and disabling RLVa restores inventory access.
+        val _ = engine.processCommand(controller, "Restraint", "@showinv=n")
+        assertFalse(engine.canOpenInventory())
+        engine.enabled = false
+        assertTrue(engine.canOpenInventory())
+    }
 }
