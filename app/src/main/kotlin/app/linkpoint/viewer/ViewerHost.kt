@@ -1810,7 +1810,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         cacheDir = File(app.cacheDir, "ui_sounds"),
-        isAppInForeground = { appInForeground.value },
+        isAppInForeground = { uiAudioSurfaceActive.value },
         isVoiceActive = ::isVoiceOrRingingActive,
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
@@ -1954,6 +1954,8 @@ class ViewerHost(
                 regionEnabled = radarAlertRegion.value,
             )
         },
+        isAppInForeground = { appInForeground.value },
+        isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -3080,11 +3082,15 @@ class ViewerHost(
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
+        onUiAudioSurfaceTransition = { active -> onUiAudioSurfaceChanged(active) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
 
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+
+    /** True while either full-viewer foreground or at least one floating bubble window is active. */
+    val uiAudioSurfaceActive: StateFlow<Boolean> = lifecycleTracker.uiAudioSurfaceActive
 
     private val autoReconnectController = AutoReconnectController(
         scope = scope,
@@ -3265,6 +3271,12 @@ class ViewerHost(
         lifecycleTracker.onActivityStopped()
     }
 
+    /** Called from BubbleChatActivity.onStart() to enable UI audio without waking 3D foreground state. */
+    fun onBubbleWindowStarted(token: Any) = lifecycleTracker.onBubbleWindowStarted(token)
+
+    /** Called from BubbleChatActivity.onStop() to release UI audio once no bubble or full viewer is active. */
+    fun onBubbleWindowStopped(token: Any) = lifecycleTracker.onBubbleWindowStopped(token)
+
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
         if (_isInPictureInPictureMode.value != inPip) {
@@ -3364,10 +3376,6 @@ class ViewerHost(
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = offlineOutboxStore.flushPendingPeers()
             }
-            if (!audioSettings.value.spokenReadoutEnabled) {
-                systemAudioPolicyGate.stopObserving()
-            }
-            uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
@@ -3377,8 +3385,6 @@ class ViewerHost(
         if (inForeground) {
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
-            systemAudioPolicyGate.startObserving()
-            systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
             if (updatesDelegate.isInitialized()) {
@@ -4324,12 +4330,21 @@ class ViewerHost(
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
 
+    private fun onUiAudioSurfaceChanged(active: Boolean) {
+        if (active) {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = true)
+        } else {
+            syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
+            uiSounds.onAppBackgrounded()
+        }
+    }
+
     private fun syncSystemAudioPolicyObservation(
-        inForeground: Boolean = appInForeground.value,
+        uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
     ) {
         if (resourcesReleased.get()) return
-        if (inForeground || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
