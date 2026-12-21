@@ -695,6 +695,7 @@ object LookResolver {
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK,
@@ -703,7 +704,6 @@ object LookResolver {
 
         NavChrome.PIP_BOY,
         NavChrome.BOTTOM_TERMINAL,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 
@@ -828,6 +828,7 @@ object LookResolver {
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
         NavChrome.SWISS_GRID,
+        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> SliderTrackStyle.HAIRLINE
 
@@ -836,7 +837,6 @@ object LookResolver {
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.PSP_XMB,
-        NavChrome.LEFT_RAIL,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
@@ -862,6 +862,7 @@ object LookResolver {
         NavChrome.PIP_BOY,
         NavChrome.STARGATE_COMMAND,
         NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
         -> RectangleShape
 
         NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
@@ -871,7 +872,6 @@ object LookResolver {
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
