@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y transmitir expresiones faciales en directo a tu avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Acceso a la cámara para expresión facial en directo</string>
+    <string name="camera_permission_recovery_passthrough_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y usar el fondo de cámara en directo en Herramientas de foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Acceso a la cámara para cámara en directo</string>
     <string name="camera_permission_recovery_pose_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y capturar poses corporales y expresiones faciales en directo.</string>
     <string name="camera_permission_recovery_pose_title">Acceso a la cámara para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y tomar fotos de texturas.</string>
