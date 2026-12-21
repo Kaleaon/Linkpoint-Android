@@ -287,10 +287,12 @@ class SharedFramePacingCoordinator(
      * [frameGovernor].
      *
      * Pass [explicitGpuFallenBehind] on Filament (from `renderer.hasGpuFallenBehind()`); leave it
-     * `null` on OpenGL ES. Both backends combine explicit GPU backpressure and deadline misses
-     * detected from [workNanos], [gpuWaitNanos] (when [swapInterval] `<= 1`), and real
-     * `presentedIntervalNanos` with pulldown-aware tolerance before reporting frame health to
-     * [vsyncController].
+     * `null` on OpenGL ES. Asynchronous hardware [gpuExecutionNanos] (from Filament swapchain
+     * completion callbacks or GLES `GL_EXT_disjoint_timer_query`) is evaluated pipelined via
+     * `maxOf(safeWorkNanos + countedSwapWaitNanos, safeGpuExecutionNanos)` and forwarded into
+     * [FrameCompletionResult.adpfGpuDurationNanos] across all [swapInterval] values. Only blocking
+     * [swapWaitNanos] (aliased by legacy [gpuWaitNanos] when omitted) is gated by
+     * `swapInterval <= 1` so V-Sync sleep does not trigger false misses.
      *
      * [presentationTimeNanos] is retained only for source compatibility and is intentionally
      * ignored for deadline detection because synthetic SurfaceFlinger presentation timestamps
@@ -309,6 +311,8 @@ class SharedFramePacingCoordinator(
         presentationTimeNanos: Long? = null,
         displayRefreshHz: Float = currentVSyncDecision.displayRefreshHz,
         swapInterval: Int = 1,
+        gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
+        swapWaitNanos: Long = gpuWaitNanos,
     ): FrameCompletionResult {
         val presentedIntervalNanos = if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
@@ -324,9 +328,12 @@ class SharedFramePacingCoordinator(
         }
 
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
-        val safeGpuWaitNanos = gpuWaitNanos.coerceAtLeast(0L)
-        val countedGpuWaitNanos = if (swapInterval <= 1) safeGpuWaitNanos else 0L
-        val effectiveWorkNanos = safeWorkNanos + countedGpuWaitNanos
+        val safeSwapWaitNanos = swapWaitNanos.coerceAtLeast(0L)
+        val countedSwapWaitNanos = if (swapInterval <= 1) safeSwapWaitNanos else 0L
+        val hasMeasuredGpuExecution = gpuExecutionNanos > 0L
+        val safeGpuExecutionNanos = if (hasMeasuredGpuExecution) gpuExecutionNanos else 0L
+        val blockingWorkNanos = safeWorkNanos + countedSwapWaitNanos
+        val effectiveWorkNanos = maxOf(blockingWorkNanos, safeGpuExecutionNanos)
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
         val workDeadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
@@ -350,33 +357,41 @@ class SharedFramePacingCoordinator(
             workNanos = safeWorkNanos,
             presentedIntervalNanos = presentedIntervalNanos,
             targetFps = targetFps,
-            gpuWaitNanos = safeGpuWaitNanos,
             displayRefreshHz = displayRefreshHz,
             swapInterval = swapInterval,
+            gpuExecutionNanos = gpuExecutionNanos,
+            swapWaitNanos = safeSwapWaitNanos,
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
         val displayPeriodNanos = (1_000_000_000.0 / AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)).toLong()
         val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
-        val healthyAdpfGpuNanos = if (safeGpuWaitNanos <= 0L) {
+        val healthySwapGpuNanos = if (safeSwapWaitNanos <= 0L) {
             0L
         } else if (swapInterval <= 1) {
-            safeGpuWaitNanos
+            safeSwapWaitNanos
         } else {
-            (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+            (safeSwapWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+        }
+        val healthyAdpfGpuNanos = if (hasMeasuredGpuExecution) {
+            safeGpuExecutionNanos
+        } else {
+            healthySwapGpuNanos
         }
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
-            maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos, backpressureFloorNanos)
+            maxOf(effectiveFrameDurationNanos, effectiveWorkNanos, backpressureFloorNanos)
+        } else if (hasMeasuredGpuExecution) {
+            maxOf(blockingWorkNanos, safeGpuExecutionNanos)
         } else {
-            safeWorkNanos + healthyAdpfGpuNanos
+            safeWorkNanos + healthySwapGpuNanos
         }
         val adpfGpuDurationNanos = if (backpressureActive) {
             val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
-            val measuredBackpressureGpuNanos = if (swapInterval <= 1) {
-                safeGpuWaitNanos
+            val measuredBackpressureGpuNanos = if (hasMeasuredGpuExecution) {
+                safeGpuExecutionNanos
             } else {
-                (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+                healthySwapGpuNanos
             }
             maxOf(measuredBackpressureGpuNanos, backpressureGpuFloorNanos)
         } else {
@@ -506,12 +521,12 @@ class SharedFramePacingCoordinator(
     private fun resolveEffectiveBatterySaver(
         batterySaverEnabled: Boolean,
         telemetry: DisplayPowerTelemetry?,
-    ): Boolean = batterySaverEnabled ||
-        (telemetry?.powerState?.osPowerSaveMode == true) ||
-        (telemetry?.powerState?.appBatterySaver == true) ||
-        (telemetry?.powerState?.isGameModeBattery == true)
+    ): Boolean = telemetry?.powerState?.isEffectiveBatterySaver(batterySaverEnabled) ?: batterySaverEnabled
 
     companion object {
+        /** Sentinel indicating hardware GPU execution time was not measured for this frame. */
+        const val UNMEASURED_GPU_EXECUTION_NANOS: Long = AdaptiveFrameGovernor.UNMEASURED_GPU_EXECUTION_NANOS
+
         /**
          * Deterministically resolves whether ADPF should prefer power efficiency (API 35+) from
          * Battery Saver, Android Game Mode Battery, Picture-in-Picture, and thermal pressure.
@@ -520,10 +535,7 @@ class SharedFramePacingCoordinator(
             effectiveBatterySaver: Boolean,
             powerState: DevicePowerState,
             pictureInPictureMode: Boolean = false,
-        ): Boolean = effectiveBatterySaver ||
-            powerState.osPowerSaveMode ||
-            powerState.appBatterySaver ||
-            powerState.isGameModeBattery ||
+        ): Boolean = powerState.isEffectiveBatterySaver(effectiveBatterySaver) ||
             powerState.inPictureInPicture ||
             pictureInPictureMode ||
             powerState.thermalPressure != ThermalPressure.NONE

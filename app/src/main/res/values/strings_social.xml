@@ -1,4 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Camera access for live face puppeteering</string>
+    <string name="camera_permission_recovery_passthrough_body">Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.</string>
+    <string name="camera_permission_recovery_passthrough_title">Camera access for Camera Passthrough</string>
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_pose_title">Camera access for pose capture</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
@@ -312,6 +316,7 @@
         <item quantity="other">%1$d conversations</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Script menu awaiting response</string>
+    <string name="notif_direct_reply_blocked_text">Reply not sent — blocked by Privacy Shield or RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconnect</string>
     <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
