@@ -755,6 +755,7 @@
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
     <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>

@@ -755,6 +755,7 @@
     <string name="world_ao_sit_mode_smart_summary">Nutzt AO-Sitzpose auf ungeskripteten Sitzen; weicht geskripteten Möbeln</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD-Konflikt (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Im Mouselook pausiert</string>
+    <string name="world_ao_subtitle_no_override">Aktiv · %1$s (keine Überschreibung zugewiesen)</string>
     <string name="world_ao_subtitle_off">Aus · %1$s (%2$d Anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Bei Möbel-Sitzpose pausiert</string>
     <string name="world_ao_subtitle_yielded">Abgegeben an %1$s</string>

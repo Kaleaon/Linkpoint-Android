@@ -741,6 +741,7 @@
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD競合（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">マウスルック中は一時停止</string>
+    <string name="world_ao_subtitle_no_override">アクティブ · %1$s（オーバーライド未割り当て）</string>
     <string name="world_ao_subtitle_off">オフ · %1$s（%2$d件のアニメ）</string>
     <string name="world_ao_subtitle_paused_furniture_sit">家具への着席中は一時停止</string>
     <string name="world_ao_subtitle_yielded">%1$s に譲歩中</string>

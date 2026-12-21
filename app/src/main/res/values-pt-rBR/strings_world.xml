@@ -769,6 +769,7 @@
     <string name="world_ao_sit_mode_smart_summary">Usa o sentar do AO em assentos sem script; cede para móveis com script</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflito de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Pausado em Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Ativo · %1$s (nenhuma substituição atribuída)</string>
     <string name="world_ao_subtitle_off">Desligado · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Pausado ao sentar em móvel</string>
     <string name="world_ao_subtitle_yielded">Cedido para %1$s</string>
