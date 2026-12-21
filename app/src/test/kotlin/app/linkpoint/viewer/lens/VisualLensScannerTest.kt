@@ -22,7 +22,6 @@ import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VisualLensScannerTest {
 

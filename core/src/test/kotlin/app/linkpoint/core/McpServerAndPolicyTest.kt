@@ -1520,4 +1520,84 @@ class McpServerAndPolicyTest {
         assertFalse(readOk.isError)
         assertEquals(listOf("get_mcp_status"), bridge.executedTools.map { it.first })
     }
+
+    @Test
+    fun `rejects overflow TCP connections with HTTP 503 when workers and bounded queue are saturated`() {
+        val policy = McpPolicyController()
+        val token = McpLocalServer.generateBearerToken()
+        val workersEntered = java.util.concurrent.CountDownLatch(McpLocalServer.MAX_WORKERS)
+        val releaseWorkers = java.util.concurrent.CountDownLatch(1)
+        val blockingBridge =
+            object : McpSessionBridge {
+                override suspend fun executeTool(
+                    toolName: String,
+                    arguments: JsonObject,
+                ): McpExecutionResult {
+                    workersEntered.countDown()
+                    val _ = releaseWorkers.await(10, TimeUnit.SECONDS)
+                    return McpExecutionResult(text = """{"ok":true,"tool":"$toolName"}""")
+                }
+
+                override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = "{}")
+
+                override fun onKillSwitchTriggered() = Unit
+            }
+
+        val clientPool = Executors.newFixedThreadPool(McpLocalServer.MAX_WORKERS)
+        val queuedSockets = mutableListOf<Socket>()
+        try {
+            McpLocalServer(policy = policy, bridge = blockingBridge, bearerToken = token, port = 0).start().use { server ->
+                val port = server.endpoint.port
+                val callBody =
+                    """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_avatar_status","arguments":{}}}"""
+
+                // 1. Occupy all MAX_WORKERS worker threads inside executeTool
+                val workerFutures =
+                    (0 until McpLocalServer.MAX_WORKERS).map {
+                        clientPool.submit<RawHttpResponse> {
+                            postMcpRaw(port = port, body = callBody, token = token)
+                        }
+                    }
+                assertTrue(
+                    "Expected all ${McpLocalServer.MAX_WORKERS} worker threads to enter executeTool",
+                    workersEntered.await(5, TimeUnit.SECONDS),
+                )
+
+                // 2. Fill all MAX_QUEUED_CONNECTIONS queue slots with accepted TCP sockets
+                repeat(McpLocalServer.MAX_QUEUED_CONNECTIONS) {
+                    queuedSockets += Socket("127.0.0.1", port)
+                }
+
+                // 3. Overflow connection must immediately receive HTTP 503 Service Unavailable
+                val overflowResp = postMcpRaw(port = port, body = callBody, token = token)
+                assertEquals(503, overflowResp.statusCode)
+                assertTrue(overflowResp.body.contains("Server busy"))
+
+                // 4. Release workers and close queued sockets; server must recover cleanly
+                releaseWorkers.countDown()
+                for (sock in queuedSockets) {
+                    val _ = runCatching { sock.close() }
+                }
+                queuedSockets.clear()
+
+                for (future in workerFutures) {
+                    assertEquals(200, future.get(5, TimeUnit.SECONDS).statusCode)
+                }
+
+                val recovered =
+                    postMcpRaw(
+                        port = port,
+                        body = """{"jsonrpc":"2.0","id":2,"method":"ping"}""",
+                        token = token,
+                    )
+                assertEquals(200, recovered.statusCode)
+            }
+        } finally {
+            releaseWorkers.countDown()
+            for (sock in queuedSockets) {
+                val _ = runCatching { sock.close() }
+            }
+            val _ = clientPool.shutdownNow()
+        }
+    }
 }

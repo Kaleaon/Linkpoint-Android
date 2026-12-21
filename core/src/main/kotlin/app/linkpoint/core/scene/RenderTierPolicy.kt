@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import kotlin.math.roundToInt
 
 /**
  * Deterministic per-[DeviceTier] rendering and native material-cache ceilings shared across
@@ -72,6 +73,21 @@ data class RenderTierPolicy(
     val secondaryMapMaxDistanceMeters: Float = UNRESTRICTED_SECONDARY_MAP_DISTANCE_METERS,
     /** Maximum active diagnostic category beacons permitted on this tier. */
     val maxCategoryBeacons: Int = STANDARD_MAX_CATEGORY_BEACONS,
+    /**
+     * Maximum number of non-self, non-impostor (full-detail) avatars permitted simultaneously
+     * on this tier ([UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS] = unlimited).
+     */
+    val maxNonImpostorAvatars: Int = UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+    /**
+     * Maximum number of actively skinned world Animesh (`ownerAvatar == null`) roots permitted
+     * simultaneously on this tier ([UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH] = unlimited).
+     */
+    val maxActiveWorldAnimesh: Int = UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+    /**
+     * Minimum fraction (`0f..1f`) of `effectiveMaxDrawnObjects` reserved for tier-2 world geometry
+     * before tier-1 nearby avatars and attachments consume remaining draw slots (`0f` = disabled).
+     */
+    val minWorldGeometryShare: Float = UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -114,6 +130,50 @@ data class RenderTierPolicy(
         val scaled = (safeBase / safeDivisor).coerceAtLeast(1)
         val floorDim = minOf(safeBase, minDimension.coerceAtLeast(1), safeMax)
         return scaled.coerceAtLeast(floorDim).coerceAtMost(safeMax)
+    }
+
+    /**
+     * Resolve the active non-impostor non-self avatar cap by scaling [maxNonImpostorAvatars]
+     * with [scale] (from `AdaptiveFrameGovernor`) and clamping to [ceiling], preserving
+     * [UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS] when both tier and governor are unrestricted.
+     */
+    fun resolveEffectiveMaxNonImpostorAvatars(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+        minCap: Int = MIN_SCALED_NON_IMPOSTOR_AVATARS,
+    ): Int = resolveScaledCrowdCap(
+        baseCap = maxNonImpostorAvatars,
+        scale = scale,
+        ceiling = ceiling,
+        minCap = minCap,
+        unrestrictedValue = UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+    )
+
+    /**
+     * Resolve the active world Animesh skinning cap by scaling [maxActiveWorldAnimesh]
+     * with [scale] (from `AdaptiveFrameGovernor`) and clamping to [ceiling], preserving
+     * [UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH] when both tier and governor are unrestricted.
+     */
+    fun resolveEffectiveMaxActiveWorldAnimesh(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+        minCap: Int = MIN_SCALED_ACTIVE_WORLD_ANIMESH,
+    ): Int = resolveScaledCrowdCap(
+        baseCap = maxActiveWorldAnimesh,
+        scale = scale,
+        ceiling = ceiling,
+        minCap = minCap,
+        unrestrictedValue = UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+    )
+
+    /**
+     * Resolve the active minimum fraction of `effectiveMaxDrawnObjects` reserved for tier-2
+     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare].
+     */
+    fun resolveEffectiveMinWorldGeometryShare(floorShare: Float = 0f): Float {
+        val tierShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
+        val safeFloor = if (floorShare.isFinite()) floorShare.coerceIn(0f, 1f) else 0f
+        return maxOf(tierShare, safeFloor)
     }
 
     /**
@@ -225,6 +285,43 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
         const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
 
+        const val UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS: Int = Int.MAX_VALUE
+        const val UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH: Int = Int.MAX_VALUE
+        const val UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE: Float = 0f
+
+        const val CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS: Int = 8
+        const val CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH: Int = 6
+        const val CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE: Float = 0.40f
+
+        const val CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 12
+        const val CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 8
+        const val CONSERVE_MIN_WORLD_GEOMETRY_SHARE: Float = 0.35f
+
+        const val MIN_SCALED_NON_IMPOSTOR_AVATARS: Int = 2
+        const val MIN_SCALED_ACTIVE_WORLD_ANIMESH: Int = 2
+
+        private fun resolveScaledCrowdCap(
+            baseCap: Int,
+            scale: Float,
+            ceiling: Int,
+            minCap: Int,
+            unrestrictedValue: Int,
+        ): Int {
+            val safeCeiling = if (ceiling <= 0) unrestrictedValue else ceiling
+            val baseRestricted = baseCap in 1 until unrestrictedValue
+            if (!baseRestricted) {
+                return safeCeiling
+            }
+            val safeScale = if (scale.isFinite()) scale.coerceIn(0.1f, 1.0f) else 1.0f
+            val scaled = if (safeScale >= 0.999f) {
+                baseCap
+            } else {
+                val floor = minOf(baseCap, minCap.coerceAtLeast(1))
+                (baseCap * safeScale).roundToInt().coerceAtLeast(floor)
+            }
+            return minOf(scaled, safeCeiling)
+        }
+
         const val MATERIAL_AURORA_SKY: String = "aurora_sky"
         const val MATERIAL_GOD_RAYS: String = "god_rays"
         const val MATERIAL_PROBE_GGX_PREFILTER: String = "probe_ggx_prefilter"
@@ -265,6 +362,9 @@ data class RenderTierPolicy(
             secondaryMapMaxDimension = CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
             secondaryMapMaxDistanceMeters = CONSTRAINED_SECONDARY_MAP_MAX_DISTANCE_METERS,
             maxCategoryBeacons = CONSTRAINED_MAX_CATEGORY_BEACONS,
+            maxNonImpostorAvatars = CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS,
+            maxActiveWorldAnimesh = CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH,
+            minWorldGeometryShare = CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(
