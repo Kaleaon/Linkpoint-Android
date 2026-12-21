@@ -1074,7 +1074,10 @@ class PruneMergedBranchesTest(unittest.TestCase):
                 return _FakeResp([])
             raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
 
-        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             rc_warn = prune_merged_branches.handle_post_merge_push(
                 repo="Kaleaon/Linkpoint-Android",
                 branch="stitch/pr1592",
@@ -1105,7 +1108,10 @@ class PruneMergedBranchesTest(unittest.TestCase):
                 return _FakeResp(existing_comment)
             raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
 
-        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_duplicate):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_duplicate),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             rc_dup = prune_merged_branches.handle_post_merge_push(
                 repo="Kaleaon/Linkpoint-Android",
                 branch="stitch/pr1592",
@@ -1812,7 +1818,10 @@ class PruneMergedBranchesTest(unittest.TestCase):
                 return _FakeResp([])
             raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
 
-        with mock.patch("urllib.request.urlopen", side_effect=_conflict_urlopen):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_conflict_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             rc_conflict = prune_merged_branches.handle_post_merge_push(
                 repo="Kaleaon/Linkpoint-Android",
                 branch="stitch/pr1899",
@@ -2206,7 +2215,10 @@ class PruneMergedBranchesTest(unittest.TestCase):
             raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
 
         summary = work / "forbidden_summary.md"
-        with mock.patch("urllib.request.urlopen", side_effect=_forbidden_pr_urlopen):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_forbidden_pr_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             rc = prune_merged_branches.handle_post_merge_push(
                 repo="Kaleaon/Linkpoint-Android",
                 branch="stitch/pr2292",
