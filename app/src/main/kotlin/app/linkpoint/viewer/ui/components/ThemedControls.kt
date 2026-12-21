@@ -118,6 +118,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1639,6 +1640,8 @@ internal fun resolveThemedSurfaceStyle(
     )
 }
 
+private fun bevelThicknessFor(layout: LayoutPack): Dp = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) 2.dp else 1.5.dp
+
 internal fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
@@ -1657,10 +1660,7 @@ internal fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(
-                raised = true,
-                thickness = bevelThickness,
-            )
+            bevel3DFrame(raised = true, thickness = bevelThickness)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             drawBehind {
@@ -1802,12 +1802,6 @@ fun ThemedSurface(
         ThemedSurfaceRole.PANEL -> layout.cornerLarge
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
     }
-    val isSharpBevel = LookResolver.isSharpBevel(layout)
-    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
-        2.dp
-    } else {
-        1.5.dp
-    }
 
     Surface(
         modifier = modifier,
@@ -1826,11 +1820,11 @@ fun ThemedSurface(
                     isLight = lp.isLight,
                     colorScheme = cs,
                     cornerRadius = cornerRadius,
-                    bevelThickness = bevelThickness,
+                    bevelThickness = bevelThicknessFor(layout),
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                    isSharpBevel = isSharpBevel,
+                    isSharpBevel = LookResolver.isSharpBevel(layout),
                 )
                 .padding(contentPadding),
             propagateMinConstraints = true,
@@ -1890,12 +1884,6 @@ fun ThemedCard(
     val topRuleWidth = look.cardTopRuleWidth
     val bottomRuleWidth = look.cardBottomRuleWidth
     val ruleColor = look.headerDividerColor
-    val isSharpBevel = LookResolver.isSharpBevel(layout)
-    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
-        2.dp
-    } else {
-        1.5.dp
-    }
     val decorationModifier = Modifier.drawWithContent {
         drawContent()
         if (accentWidth > 0.dp && resolvedAccentColor != Color.Transparent) {
@@ -1935,11 +1923,11 @@ fun ThemedCard(
                     isLight = lp.isLight,
                     colorScheme = cs,
                     cornerRadius = layout.cornerMedium,
-                    bevelThickness = bevelThickness,
+                    bevelThickness = bevelThicknessFor(layout),
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                    isSharpBevel = isSharpBevel,
+                    isSharpBevel = LookResolver.isSharpBevel(layout),
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2447,23 +2435,17 @@ private fun Modifier.themedDropdownSurfaceTreatment(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val cornerRadius = if (layout.cornerMedium > 0.dp) layout.cornerMedium else 12.dp
-    val isSharpBevel = LookResolver.isSharpBevel(layout)
-    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
-        2.dp
-    } else {
-        1.5.dp
-    }
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
         isLight = lp.isLight,
         colorScheme = cs,
         cornerRadius = cornerRadius,
-        bevelThickness = bevelThickness,
+        bevelThickness = bevelThicknessFor(layout),
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-        isSharpBevel = isSharpBevel,
+        isSharpBevel = LookResolver.isSharpBevel(layout),
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2821,12 +2803,6 @@ fun ThemedClickableSurface(
         ThemedSurfaceRole.PANEL -> layout.cornerLarge
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
     }
-    val isSharpBevel = LookResolver.isSharpBevel(layout)
-    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
-        2.dp
-    } else {
-        1.5.dp
-    }
     val sizedModifier = modifier
         .defaultMinSize(
             minWidth = look.densityTokens.minTouchTarget,
@@ -2861,11 +2837,11 @@ fun ThemedClickableSurface(
                             isLight = lp.isLight,
                             colorScheme = cs,
                             cornerRadius = cornerRadius,
-                            bevelThickness = bevelThickness,
+                            bevelThickness = bevelThicknessFor(layout),
                             glassEnabled = glassEnabled,
                             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                            isSharpBevel = isSharpBevel,
+                            isSharpBevel = LookResolver.isSharpBevel(layout),
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,
