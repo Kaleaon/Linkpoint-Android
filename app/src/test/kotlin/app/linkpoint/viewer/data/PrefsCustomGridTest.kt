@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.RecentInteractionSource
+import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -914,5 +916,86 @@ class PrefsCustomGridTest {
         val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
         assertEquals(localEntries, prefs.loadMultiHudState(avatar1, localScope))
         assertEquals(localOptOuts, prefs.loadChatAiOptOutThreadIds(localScope))
+    }
+
+    @Test
+    fun removeSavedAccountPurgesRecentPeopleAndFavoriteLandmarkOrderOnlyForTargetAccount() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val customGrid = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident"))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident"))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(customGrid.key, customGrid.label, "Alice Resident"))
+
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniBobScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val customAliceScope = prefs.canonicalAccountScope(customGrid.key, "Alice Resident")
+
+        val aliceAgniRecent = listOf(
+            RecentPerson(UUID.randomUUID(), "Friend One", RecentInteractionSource.IM, 1_000L),
+        )
+        val bobAgniRecent = listOf(
+            RecentPerson(UUID.randomUUID(), "Friend Two", RecentInteractionSource.NEARBY, 2_000L),
+        )
+        val aliceCustomRecent = listOf(
+            RecentPerson(UUID.randomUUID(), "Craft Friend", RecentInteractionSource.LOCAL_CHAT, 3_000L),
+        )
+
+        val aliceAgniOrder = listOf(UUID.randomUUID(), UUID.randomUUID())
+        val bobAgniOrder = listOf(UUID.randomUUID())
+        val aliceCustomOrder = listOf(UUID.randomUUID(), UUID.randomUUID())
+
+        prefs.saveRecentPeople(agniAliceScope, aliceAgniRecent)
+        prefs.saveRecentPeople(agniBobScope, bobAgniRecent)
+        prefs.saveRecentPeople(customAliceScope, aliceCustomRecent)
+
+        prefs.saveFavoriteLandmarkOrder(Grid.AGNI.key, "Alice Resident", aliceAgniOrder)
+        prefs.saveFavoriteLandmarkOrder(Grid.AGNI.key, "Bob Resident", bobAgniOrder)
+        prefs.saveFavoriteLandmarkOrder(customGrid.key, "Alice Resident", aliceCustomOrder)
+
+        val agniAliceRecentKey = "${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceScope)}"
+        val agniBobRecentKey = "${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}${ChatLogStore.sanitizeKey(agniBobScope)}"
+        val customAliceRecentKey = "${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}${ChatLogStore.sanitizeKey(customAliceScope)}"
+
+        val agniAliceFavOrderKey = "${Prefs.KEY_FAVORITES_ORDER_V1_PREFIX}$agniAliceScope"
+        val agniBobFavOrderKey = "${Prefs.KEY_FAVORITES_ORDER_V1_PREFIX}$agniBobScope"
+        val customAliceFavOrderKey = "${Prefs.KEY_FAVORITES_ORDER_V1_PREFIX}$customAliceScope"
+
+        // Removing Alice on Agni purges only Alice on Agni.
+        val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Alice Resident")
+
+        assertFalse(sp.contains(agniAliceRecentKey))
+        assertFalse(sp.contains(agniAliceFavOrderKey))
+        assertTrue(prefs.loadRecentPeople(agniAliceScope).isEmpty())
+        assertTrue(prefs.loadFavoriteLandmarkOrder(Grid.AGNI.key, "Alice Resident").isEmpty())
+
+        assertTrue(sp.contains(agniBobRecentKey))
+        assertTrue(sp.contains(agniBobFavOrderKey))
+        assertTrue(sp.contains(customAliceRecentKey))
+        assertTrue(sp.contains(customAliceFavOrderKey))
+        assertEquals(bobAgniRecent, prefs.loadRecentPeople(agniBobScope))
+        assertEquals(bobAgniOrder, prefs.loadFavoriteLandmarkOrder(Grid.AGNI.key, "Bob Resident"))
+        assertEquals(aliceCustomRecent, prefs.loadRecentPeople(customAliceScope))
+        assertEquals(aliceCustomOrder, prefs.loadFavoriteLandmarkOrder(customGrid.key, "Alice Resident"))
+
+        // Removing Alice on custom grid purges only Alice on custom grid without touching Bob on Agni.
+        val _ = prefs.removeSavedAccount(customGrid.key, "Alice Resident")
+
+        assertFalse(sp.contains(customAliceRecentKey))
+        assertFalse(sp.contains(customAliceFavOrderKey))
+        assertTrue(prefs.loadRecentPeople(customAliceScope).isEmpty())
+        assertTrue(prefs.loadFavoriteLandmarkOrder(customGrid.key, "Alice Resident").isEmpty())
+
+        assertTrue(sp.contains(agniBobRecentKey))
+        assertTrue(sp.contains(agniBobFavOrderKey))
+        assertEquals(bobAgniRecent, prefs.loadRecentPeople(agniBobScope))
+        assertEquals(bobAgniOrder, prefs.loadFavoriteLandmarkOrder(Grid.AGNI.key, "Bob Resident"))
     }
 }

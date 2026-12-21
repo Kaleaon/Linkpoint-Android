@@ -3,14 +3,25 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +29,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -40,7 +56,7 @@ class McpSessionBridgeWireStatusTest {
         LocalGridStatus.Failed(message = "bind failed") to "Failed",
     )
 
-    private fun newBridge(): McpSessionBridgeImpl {
+    private fun newBridgeWithHost(): Pair<ViewerHost, McpSessionBridgeImpl> {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val rawPrefs = app.getSharedPreferences("mcp_wire_status_test_prefs", Context.MODE_PRIVATE)
         rawPrefs.edit().clear().commit()
@@ -49,8 +65,10 @@ class McpSessionBridgeWireStatusTest {
         val prefs = Prefs(sp = rawPrefs, secrets = store)
         prefs.mcpEnabled = false
         val host = ViewerHost(app, prefs)
-        return McpSessionBridgeImpl(host)
+        return host to McpSessionBridgeImpl(host)
     }
+
+    private fun newBridge(): McpSessionBridgeImpl = newBridgeWithHost().second
 
     @Test
     fun localGridStatusWireNameCoversEverySealedSubclassWithStableAsciiLabels() {
@@ -123,5 +141,95 @@ class McpSessionBridgeWireStatusTest {
         assertTrue("Expected legacy vramUsedMb key", json.containsKey("vramUsedMb"))
         assertTrue("Expected legacy vsyncStatus key", json.containsKey("vsyncStatus"))
         assertTrue("Expected legacy maxRenderScalePercent key", json.containsKey("maxRenderScalePercent"))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun attachConnectedCircuit(
+        session: ViewerSession,
+        scope: CoroutineScope,
+        remotePort: Int,
+    ): Circuit {
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, UUID.randomUUID())
+
+        val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+        sessionField.isAccessible = true
+        sessionField.set(session, UUID.randomUUID())
+
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", remotePort),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        circuitField.set(session, circuit)
+        return circuit
+    }
+
+    @Test
+    fun rezPrimAndRlvaRestrictionsResourceEnforceAndExposeRlvaRezRestriction() {
+        val (host, bridge) = newBridgeWithHost()
+        val session = host.session
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val receiver = DatagramSocket(0).apply { soTimeout = 250 }
+        val circuit = attachConnectedCircuit(session, scope, receiver.localPort)
+        try {
+            session.setRlvaEnabled(true)
+            val controllerId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=n")
+
+            val restrictedResource = runBlocking { bridge.readResource("linkpoint://rlva/restrictions") }
+            assertFalse(restrictedResource.isError)
+            val restrictedJson = Json.parseToJsonElement(restrictedResource.text).jsonObject
+            assertFalse(
+                "Expected linkpoint://rlva/restrictions to expose canRez=false under @rez=n",
+                restrictedJson["canRez"]?.jsonPrimitive?.boolean ?: true,
+            )
+
+            val blockedResult = runBlocking {
+                bridge.executeTool("rez_prim", buildJsonObject { put("shape", "box") })
+            }
+            assertTrue("Expected rez_prim to return isError=true under @rez=n", blockedResult.isError)
+            assertEquals("Rezzing objects is blocked by active RLVa @rez restriction.", blockedResult.text)
+
+            val buf = ByteArray(2048)
+            var receivedWhileRestricted = false
+            try {
+                receiver.receive(DatagramPacket(buf, buf.size))
+                receivedWhileRestricted = true
+            } catch (_: SocketTimeoutException) {
+                receivedWhileRestricted = false
+            }
+            assertFalse("No ObjectAdd UDP packet should be sent under @rez=n", receivedWhileRestricted)
+
+            // Lifting @rez=y restores canRez=true and allows rez_prim to send ObjectAdd
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=y")
+            val unrestrictedResource = runBlocking { bridge.readResource("linkpoint://rlva/restrictions") }
+            assertFalse(unrestrictedResource.isError)
+            val unrestrictedJson = Json.parseToJsonElement(unrestrictedResource.text).jsonObject
+            assertTrue(
+                "Expected linkpoint://rlva/restrictions to expose canRez=true after @rez=y",
+                unrestrictedJson["canRez"]?.jsonPrimitive?.boolean ?: false,
+            )
+
+            val allowedResult = runBlocking {
+                bridge.executeTool("rez_prim", buildJsonObject { put("shape", "box") })
+            }
+            assertFalse("Expected rez_prim to succeed after @rez=y: ${allowedResult.text}", allowedResult.isError)
+            val pkt = DatagramPacket(buf, buf.size)
+            receiver.receive(pkt)
+            assertTrue("Expected ObjectAdd UDP packet to be transmitted when unrestricted", pkt.length > 0)
+        } finally {
+            circuit.close()
+            receiver.close()
+            scope.cancel()
+        }
     }
 }

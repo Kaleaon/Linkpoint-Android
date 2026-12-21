@@ -133,6 +133,20 @@ interface Http {
     }
 
     /**
+     * Executes a single HTTP hop without automatically following 3xx redirects so callers can
+     * inspect raw `Location` and `Set-Cookie` headers (e.g., OpenID auth and S3 POST redirects).
+     */
+    suspend fun requestNoRedirect(
+        method: String,
+        url: String,
+        body: ByteArray? = null,
+        contentType: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+    ): HttpResponse = request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+    /**
      * Evicts idle pooled transport connections (e.g. after a mobile network handover or stalled
      * EventQueue watchdog recovery) so subsequent requests open fresh sockets without clearing
      * any disk caches.

@@ -807,4 +807,127 @@ class DisplayNameAndGroupsTest {
             sharedScope.cancel()
         }
     }
+
+    @Test
+    fun displayNameCacheUpdateMaxEntriesShrinksAndPreservesProtectedResidents() {
+        var nowMs = 1_700_000_000_000L
+        val http = ScriptedHttp { HttpResponse(500, ByteArray(0)) }
+        val cache = DisplayNameCache(
+            http = http,
+            capabilityUrl = { null },
+            onFallbackUdp = {},
+            clock = { nowMs },
+            delayFn = {},
+            maxEntries = 10,
+        )
+
+        val selfId = UUID(0x10L, 1L)
+        val expiredId = UUID(0x10L, 2L)
+        val coldOldestId = UUID(0x10L, 3L)
+        val coldMiddleId = UUID(0x10L, 4L)
+        val coldNewestId = UUID(0x10L, 5L)
+
+        cache.putConfirmed(
+            AvatarName(selfId, "self.resident", "Self", "Self", "Resident", false, 0L, nowMs + 10_000L),
+        )
+        cache.putConfirmed(
+            AvatarName(expiredId, "expired.resident", "Expired", "Expired", "Resident", false, 0L, nowMs - 1_000L),
+        )
+        cache.putConfirmed(
+            AvatarName(coldOldestId, "cold1.resident", "Cold 1", "Cold", "One", false, 0L, nowMs + 20_000L),
+        )
+        cache.putConfirmed(
+            AvatarName(coldMiddleId, "cold2.resident", "Cold 2", "Cold", "Two", false, 0L, nowMs + 30_000L),
+        )
+        cache.putConfirmed(
+            AvatarName(coldNewestId, "cold3.resident", "Cold 3", "Cold", "Three", false, 0L, nowMs + 40_000L),
+        )
+
+        assertEquals(10, cache.capacity)
+        assertEquals(5, cache.size)
+
+        // Shrinking to 2 must evict expired and oldest cold entries while keeping pinned selfId.
+        val evicted = cache.updateMaxEntries(newMaxEntries = 2, protectedIds = setOf(selfId))
+        assertTrue(evicted)
+        assertEquals(2, cache.capacity)
+        assertEquals(2, cache.size)
+        assertNotNull("Pinned selfId must be preserved even though it had the earliest non-expired TTL", cache.get(selfId))
+        assertNotNull("Newest cold entry should remain within cap", cache.get(coldNewestId))
+        assertNull(cache.getEvenIfExpired(expiredId))
+        assertNull(cache.getEvenIfExpired(coldOldestId))
+        assertNull(cache.getEvenIfExpired(coldMiddleId))
+
+        // No-op resize at same capacity returns false.
+        assertFalse(cache.updateMaxEntries(newMaxEntries = 2, protectedIds = setOf(selfId)))
+    }
+
+    @Test
+    fun displayNameCacheTrimMemoryEvictsColdEntriesAcrossTiersWhileKeepingActiveResidents() {
+        var nowMs = 1_700_000_000_000L
+        val http = ScriptedHttp { HttpResponse(500, ByteArray(0)) }
+        val cache = DisplayNameCache(
+            http = http,
+            capabilityUrl = { null },
+            onFallbackUdp = {},
+            clock = { nowMs },
+            delayFn = {},
+            maxEntries = 6,
+        )
+
+        val selfId = UUID(0x20L, 1L)
+        val nearbyId = UUID(0x20L, 2L)
+        val imPeerId = UUID(0x20L, 3L)
+        val cold1 = UUID(0x20L, 4L)
+        val cold2 = UUID(0x20L, 5L)
+        val cold3 = UUID(0x20L, 6L)
+
+        for ((idx, id) in listOf(selfId, nearbyId, imPeerId, cold1, cold2, cold3).withIndex()) {
+            cache.putConfirmed(
+                AvatarName(
+                    agentId = id,
+                    username = "user.$idx",
+                    displayName = "User $idx",
+                    legacyFirstName = "User",
+                    legacyLastName = "$idx",
+                    isDisplayNameDefault = false,
+                    nextUpdateMs = 0L,
+                    expiresAtMs = nowMs + (idx + 1) * 60_000L,
+                ),
+            )
+        }
+        val protectedIds = setOf(selfId, nearbyId, imPeerId)
+
+        // MODERATE trims down to maxEntries/2 (3), evicting cold entries while keeping protected IDs.
+        assertTrue(cache.trimMemory(MemoryTrimTier.MODERATE, protectedIds = protectedIds))
+        assertEquals(3, cache.size)
+        assertNotNull(cache.get(selfId))
+        assertNotNull(cache.get(nearbyId))
+        assertNotNull(cache.get(imPeerId))
+        assertNull(cache.getEvenIfExpired(cold1))
+        assertNull(cache.getEvenIfExpired(cold2))
+        assertNull(cache.getEvenIfExpired(cold3))
+
+        // Re-seed two cold entries and verify NORMAL evicts all cold entries while keeping protected IDs.
+        cache.putConfirmed(AvatarName(cold1, "c1", "Cold 1", "Cold", "1", false, 0L, nowMs + 120_000L))
+        cache.putConfirmed(AvatarName(cold2, "c2", "Cold 2", "Cold", "2", false, 0L, nowMs + 180_000L))
+        assertTrue(cache.trimMemory(MemoryTrimTier.NORMAL, protectedIds = protectedIds))
+        assertEquals(3, cache.size)
+        assertNotNull(cache.get(selfId))
+        assertNotNull(cache.get(nearbyId))
+        assertNotNull(cache.get(imPeerId))
+        assertNull(cache.getEvenIfExpired(cold1))
+        assertNull(cache.getEvenIfExpired(cold2))
+
+        // Second NORMAL trim with only protected entries present evicts nothing.
+        assertFalse(cache.trimMemory(MemoryTrimTier.NORMAL, protectedIds = protectedIds))
+
+        // AGGRESSIVE evicts cold entries AND expired entries while keeping live protected entries.
+        cache.putConfirmed(AvatarName(cold3, "c3", "Cold 3", "Cold", "3", false, 0L, nowMs + 300_000L))
+        nowMs += 90_000L // selfId (expires at +60_000L) is now expired; nearbyId (+120_000L) and imPeerId (+180_000L) are live
+        assertTrue(cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectedIds = protectedIds))
+        assertNull(cache.getEvenIfExpired(cold3))
+        assertNull("Expired entry should be evicted on AGGRESSIVE trim", cache.getEvenIfExpired(selfId))
+        assertNotNull(cache.get(nearbyId))
+        assertNotNull(cache.get(imPeerId))
+    }
 }

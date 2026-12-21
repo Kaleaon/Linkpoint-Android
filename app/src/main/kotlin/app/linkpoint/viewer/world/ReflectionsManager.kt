@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.SkyState
+import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Engine
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
@@ -47,6 +49,8 @@ internal class ReflectionsManager(
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val gpuPrefilterPass: CubemapGgxPrefilterPass? = null,
     private val allowGpuPrefilter: Boolean = true,
+    initialCubemapSize: Int = DynamicCubemap.BASE_SIZE,
+    private val onAbortPendingPrefilter: (() -> Unit)? = null,
 ) {
     /** Environment snapshot paired with a newly installed cubemap for atomic IndirectLight sync. */
     data class InstalledReflections(
@@ -60,7 +64,13 @@ internal class ReflectionsManager(
         },
         stagingPool = stagingPool,
         ownsExecutor = workerExecutor == null,
+        initialCubemapSize = initialCubemapSize,
     )
+
+    internal val cubemapScheduler: AsyncCubemapScheduler get() = scheduler
+    internal val activeCubemapSize: Int get() = scheduler.activeCubemapSize
+    internal val hasRetainedScratch: Boolean get() = scheduler.hasRetainedScratch
+    internal val hasPendingResult: Boolean get() = scheduler.hasPendingResult
     private var texture: Texture? = null
     private var retiredTexture: Texture? = null
     private var retiredSkybox: Skybox? = null
@@ -281,20 +291,48 @@ internal class ReflectionsManager(
         return InstalledReflections(installedSample, installedAmbient)
     }
 
+    /**
+     * Aborts any in-flight GPU GGX sky prefilter session, drops queued worker staging slabs,
+     * and releases worker [DynamicCubemap.Scratch] arrays. When [aggressive] is true, also clears
+     * retained slabs in [stagingPool]. Keeps the currently installed skybox and cubemap bound.
+     */
+    fun trimMemory(engine: Engine?, aggressive: Boolean) {
+        abortPendingPrefilter(engine)
+        scheduler.cancelPendingAndReleaseScratch()
+        if (aggressive) {
+            stagingPool.clear()
+        }
+    }
+
+    /**
+     * Applies a runtime [DeviceTier] transition on the Filament render thread: aborts any
+     * in-flight GPU GGX sky prefilter session, drops queued worker results, releases worker
+     * [DynamicCubemap.Scratch] arrays, and updates the active sky cubemap base resolution from
+     * [RenderTierPolicy.forTier].
+     */
+    fun updateDeviceTier(engine: Engine?, tier: DeviceTier) {
+        abortPendingPrefilter(engine)
+        scheduler.cancelPendingAndReleaseScratch()
+        scheduler.setCubemapSize(RenderTierPolicy.forTier(tier).skyCubemapSize)
+    }
+
     /** Abort any in-flight GPU GGX sky prefilter session (e.g., before unloading `probe_ggx_prefilter`). */
     internal fun abortPendingGpuPrefilter(engine: Engine) {
         abortPendingPrefilter(engine)
     }
 
-    private fun abortPendingPrefilter(engine: Engine) {
+    private fun abortPendingPrefilter(engine: Engine?) {
+        onAbortPendingPrefilter?.invoke()
         val active = pendingPrefilter ?: return
         pendingPrefilter = null
         gpuPrefilterPass?.finishSession(active.session)
-        retireTexture(engine, active.sourceTexture)
-        if (active.session.renderSubmitted) {
-            retireTexture(engine, active.session.destCubemap)
-        } else {
-            destroyTextureImmediately(engine, active.session.destCubemap)
+        if (engine != null) {
+            retireTexture(engine, active.sourceTexture)
+            if (active.session.renderSubmitted) {
+                retireTexture(engine, active.session.destCubemap)
+            } else {
+                destroyTextureImmediately(engine, active.session.destCubemap)
+            }
         }
     }
 
@@ -632,8 +670,9 @@ internal class AsyncCubemapScheduler(
         maxTotalRetainedBytes = 512L * 1024L,
     ),
     private val ownsExecutor: Boolean = false,
-    private val generator: (Sky, SkyState) -> DynamicCubemap.Cubemap = defaultGenerator(),
-    private val level0Generator: (Sky, SkyState) -> DynamicCubemap.Cubemap = defaultLevel0Generator(),
+    private val generator: ((Sky, SkyState) -> DynamicCubemap.Cubemap)? = null,
+    private val level0Generator: ((Sky, SkyState) -> DynamicCubemap.Cubemap)? = null,
+    initialCubemapSize: Int = DynamicCubemap.BASE_SIZE,
 ) {
     internal class ReadyCubemap(
         val generation: Long,
@@ -658,10 +697,20 @@ internal class AsyncCubemapScheduler(
 
     private val generation = AtomicLong(0L)
     private val pendingResult = AtomicReference<ReadyCubemap?>(null)
+    private val scratchHolder = AtomicReference<DynamicCubemap.Scratch?>(null)
+    private val scratchEpoch = AtomicLong(0L)
+
+    @Volatile private var cubemapSize: Int = initialCubemapSize
 
     @Volatile private var requestedFingerprint: Long? = null
 
     @Volatile private var installedFingerprint: Long? = null
+
+    internal val activeCubemapSize: Int get() = cubemapSize
+    internal val hasRetainedScratch: Boolean get() = scratchHolder.get() != null
+    internal val retainedScratchSize: Int? get() = scratchHolder.get()?.size
+    internal val retainedScratchLevel0Only: Boolean? get() = scratchHolder.get()?.level0Only
+    internal val hasPendingResult: Boolean get() = pendingResult.get() != null
 
     /**
      * Submits a background cubemap build + per-level pack for [fingerprint] unless [allowRebuild]
@@ -678,58 +727,84 @@ internal class AsyncCubemapScheduler(
         if (!allowRebuild) return false
         if (fingerprint == installedFingerprint || fingerprint == requestedFingerprint) return false
         val gen = generation.incrementAndGet()
+        val targetSize = cubemapSize
         requestedFingerprint = fingerprint
         pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
         val ambientCopy = ambient.copyOf()
         try {
             executor.execute {
                 if (generation.get() != gen) return@execute
-                val cubemap = try {
-                    if (level0Only) {
-                        level0Generator(sample.sky, sample.state)
-                    } else {
-                        generator(sample.sky, sample.state)
-                    }
-                } catch (_: Exception) {
-                    if (generation.get() == gen && requestedFingerprint == fingerprint) {
-                        requestedFingerprint = null
-                    }
-                    return@execute
-                }
-                if (generation.get() != gen) return@execute
-                val packedBuffers = arrayOfNulls<ByteBuffer>(cubemap.levels)
-                var packedCount = 0
-                try {
-                    for (level in 0 until cubemap.levels) {
-                        if (generation.get() != gen) {
-                            releasePartial(packedBuffers, packedCount)
-                            return@execute
+                val customGenerator = if (level0Only) level0Generator else generator
+                var workerScratch: DynamicCubemap.Scratch? = null
+                var checkedOutEpoch = 0L
+                val ready = try {
+                    val cubemap = try {
+                        if (customGenerator != null) {
+                            customGenerator(sample.sky, sample.state)
+                        } else {
+                            checkedOutEpoch = scratchEpoch.get()
+                            val existing = scratchHolder.getAndSet(null)
+                            val scratch = if (
+                                existing != null &&
+                                existing.size == targetSize &&
+                                existing.level0Only == level0Only
+                            ) {
+                                existing
+                            } else {
+                                DynamicCubemap.Scratch(size = targetSize, level0Only = level0Only)
+                            }
+                            workerScratch = scratch
+                            if (level0Only) {
+                                DynamicCubemap.generateLevel0(sample.sky, sample.state, scratch)
+                            } else {
+                                DynamicCubemap.generate(sample.sky, sample.state, scratch)
+                            }
                         }
-                        val buf = stagingPool.acquire(cubemap.levelBytes(level))
-                        packedBuffers[level] = buf
-                        packedCount++
-                        val _ = cubemap.packLevelInto(level, buf)
-                    }
-                } catch (e: Throwable) {
-                    releasePartial(packedBuffers, packedCount)
-                    if (e is Exception) {
+                    } catch (_: Exception) {
                         if (generation.get() == gen && requestedFingerprint == fingerprint) {
                             requestedFingerprint = null
                         }
                         return@execute
                     }
-                    throw e
+                    if (generation.get() != gen) return@execute
+                    val packedBuffers = arrayOfNulls<ByteBuffer>(cubemap.levels)
+                    var packedCount = 0
+                    try {
+                        for (level in 0 until cubemap.levels) {
+                            if (generation.get() != gen) {
+                                releasePartial(packedBuffers, packedCount)
+                                return@execute
+                            }
+                            val buf = stagingPool.acquire(cubemap.levelBytes(level))
+                            packedBuffers[level] = buf
+                            packedCount++
+                            val _ = cubemap.packLevelInto(level, buf)
+                        }
+                    } catch (e: Throwable) {
+                        releasePartial(packedBuffers, packedCount)
+                        if (e is Exception) {
+                            if (generation.get() == gen && requestedFingerprint == fingerprint) {
+                                requestedFingerprint = null
+                            }
+                            return@execute
+                        }
+                        throw e
+                    }
+                    ReadyCubemap(
+                        generation = gen,
+                        fingerprint = fingerprint,
+                        size = cubemap.size,
+                        levels = cubemap.levels,
+                        levelBuffers = Array(cubemap.levels) { packedBuffers[it]!! },
+                        sample = sample,
+                        ambient = ambientCopy,
+                        level0Only = level0Only,
+                    )
+                } finally {
+                    if (workerScratch != null && scratchEpoch.get() == checkedOutEpoch) {
+                        val _ = scratchHolder.compareAndSet(null, workerScratch)
+                    }
                 }
-                val ready = ReadyCubemap(
-                    generation = gen,
-                    fingerprint = fingerprint,
-                    size = cubemap.size,
-                    levels = cubemap.levels,
-                    levelBuffers = Array(cubemap.levels) { packedBuffers[it]!! },
-                    sample = sample,
-                    ambient = ambientCopy,
-                    level0Only = level0Only,
-                )
                 if (generation.get() != gen) {
                     ready.releaseBuffers(stagingPool)
                     return@execute
@@ -783,11 +858,42 @@ internal class AsyncCubemapScheduler(
         }
     }
 
+    /**
+     * Releases any retained worker [DynamicCubemap.Scratch] reference without racing an in-flight
+     * worker call; any active worker checks out its scratch exclusively and will not re-store it
+     * once the epoch advances.
+     */
+    fun releaseScratch() {
+        val _ = scratchEpoch.incrementAndGet()
+        scratchHolder.set(null)
+    }
+
+    /**
+     * Cancels in-flight and queued worker results, returns queued staging slabs to [stagingPool],
+     * and releases retained worker scratch arrays while preserving [installedFingerprint].
+     */
+    fun cancelPendingAndReleaseScratch() {
+        val _ = generation.incrementAndGet()
+        pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
+        requestedFingerprint = null
+        releaseScratch()
+    }
+
+    /** Updates the target base cubemap size for subsequent worker builds and releases mismatched scratch. */
+    fun setCubemapSize(size: Int) {
+        val _ = DynamicCubemap.levelsFor(size)
+        if (cubemapSize != size) {
+            cubemapSize = size
+            releaseScratch()
+        }
+    }
+
     fun invalidate() {
         val _ = generation.incrementAndGet()
         pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
         requestedFingerprint = null
         installedFingerprint = null
+        releaseScratch()
     }
 
     fun shutdown() {
@@ -800,24 +906,6 @@ internal class AsyncCubemapScheduler(
     private fun releasePartial(buffers: Array<ByteBuffer?>, count: Int) {
         for (i in 0 until count) {
             stagingPool.release(buffers[i])
-        }
-    }
-
-    companion object {
-        private fun defaultGenerator(): (Sky, SkyState) -> DynamicCubemap.Cubemap {
-            var scratch: DynamicCubemap.Scratch? = null
-            return { sky, state ->
-                val s = scratch ?: DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE).also { scratch = it }
-                DynamicCubemap.generate(sky, state, s)
-            }
-        }
-
-        private fun defaultLevel0Generator(): (Sky, SkyState) -> DynamicCubemap.Cubemap {
-            var scratch: DynamicCubemap.Scratch? = null
-            return { sky, state ->
-                val s = scratch ?: DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE).also { scratch = it }
-                DynamicCubemap.generateLevel0(sky, state, s)
-            }
         }
     }
 }

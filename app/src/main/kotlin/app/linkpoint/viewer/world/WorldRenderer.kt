@@ -38,6 +38,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.parcel.ParcelOverlayGeometry
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
@@ -1904,7 +1905,12 @@ class WorldRenderer(
         val detail: Int = 24,
         val planarKey: PlanarUvCacheKey? = null,
     )
-    private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
+    internal data class MeshCacheKey(
+        val assetId: UUID,
+        val lod: String,
+        val mirrorMask: Int,
+        val planarKey: PlanarUvCacheKey? = null,
+    )
     private val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
         FilamentLegacyBumpCache(
             engine = engine,
@@ -1946,7 +1952,7 @@ class WorldRenderer(
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
-    private val sculptCache = BoundedGpuGeometryCache<String, GpuFace>(
+    private val sculptCache = BoundedGpuGeometryCache<SharedGeometryKey.Sculpt, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuSculptCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
@@ -2236,6 +2242,7 @@ class WorldRenderer(
         textureDestroyer = textureDestroyer,
         gpuPrefilterPass = if (gpuMipmapGenerationSupported) cubemapGgxPrefilterPass else null,
         allowGpuPrefilter = gpuMipmapGenerationSupported,
+        initialCubemapSize = RenderTierPolicy.forTier(deviceTier).skyCubemapSize,
     )
 
     /**
@@ -5966,8 +5973,8 @@ class WorldRenderer(
         syncStudioBackdrop(lookSnap.studioBackdrop)
         syncStudioLight(lookSnap.studioLight, pose)
 
+        val effectsBudget = resolveEffectsBudget()
         if (!frozen) {
-            val effectsBudget = resolveEffectsBudget()
             val wSettings = weatherSettings
             val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
             val weatherActiveSetting = showWeather &&
@@ -6031,7 +6038,7 @@ class WorldRenderer(
                 pose = pose,
                 fovDegrees = fovDegrees,
                 nearPlane = CAMERA_NEAR,
-                farPlane = drawDistanceMeters,
+                farPlane = effectiveDrawDistanceMeters(),
                 selfLocalId = ownLocalId,
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight,
@@ -6046,6 +6053,11 @@ class WorldRenderer(
                 hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
                 hideSelfHeadOnly = isMouselookNow &&
                     renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+                minUpdateIntervalNanos = effectsBudget.worldLabelUpdateIntervalNs,
+                maxLabels = effectsBudget.maxVisibleWorldLabels,
+                maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
+                maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
+                positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
             )
             gizmoController.updateFrame(
                 pose = pose,
@@ -7791,6 +7803,8 @@ class WorldRenderer(
             assetId = assetId,
             lod = lod,
             mask = mask,
+            scale = o.scale,
+            textures = o.textures,
             rawFaces = decoded.faces,
             distanceSq = dist * dist,
             localId = o.localId,
@@ -8789,14 +8803,13 @@ class WorldRenderer(
             }
 
             is SharedGeometryKey.Sculpt -> {
-                val cacheKey = "${key.assetId}:${key.type}:${key.mirrorMask}:${key.gridSize}"
-                if (sculptCache[cacheKey] == null) {
-                    sculptCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
+                if (sculptCache[key] == null) {
+                    sculptCache[key] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
                 }
             }
 
             is SharedGeometryKey.Mesh -> {
-                val cacheKey = MeshCacheKey(key.assetId, key.lod, key.mirrorMask)
+                val cacheKey = MeshCacheKey(key.assetId, key.lod, key.mirrorMask, key.planarKey)
                 if (meshCache[cacheKey] == null) {
                     meshCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
                 }
@@ -8850,19 +8863,27 @@ class WorldRenderer(
         assetId: UUID,
         lod: String,
         mask: Int,
+        scale: Vec3,
+        textures: TextureEntry?,
         rawFaces: List<MeshFace>,
         distanceSq: Float = 0f,
         localId: Long = 0L,
     ): List<GpuFace>? {
-        val key = MeshCacheKey(assetId, lod, mask)
+        val planarKey = PlanarUvProjector.cacheKey(textures, scale)
+        val key = MeshCacheKey(assetId, lod, mask, planarKey)
         meshCache[key]?.let { return it }
         val uploaded = uploadFromSharedOrEnqueue(
-            sharedKey = SharedGeometryKey.Mesh(assetId, lod, mask),
+            sharedKey = SharedGeometryKey.Mesh(assetId, lod, mask, planarKey),
             distanceSq = distanceSq,
             localId = localId,
             enqueueOnMiss = true,
         ) {
-            GeometryBuildSpec.Mesh(rawFaces = rawFaces, mirrorMask = mask)
+            GeometryBuildSpec.Mesh(
+                rawFaces = rawFaces,
+                mirrorMask = mask,
+                scale = scale,
+                textures = textures,
+            )
         } ?: return null
         meshCache[key] = uploaded
         return uploaded
@@ -8914,12 +8935,12 @@ class WorldRenderer(
         val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
         val s = o.sculpt
         if (s != null) {
+            val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
             if (s.kind != SculptKind.MESH) {
                 val detailTier = MeshLod.detailFromName(lodOverride) ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor)
                 val gridSize = MeshLod.sculptGridForTier(detailTier)
-                val key = "${s.assetId}:${s.type}:$mask:$gridSize"
-                sculptCache[key]?.let { return it }
-                val sharedKey = SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize)
+                val sharedKey = SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize, planarKey)
+                sculptCache[sharedKey]?.let { return it }
                 val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
                     if (!sculpts.request(s.assetId)) return@uploadFromSharedOrEnqueue null
                     val image = sculpts.peek(s.assetId) ?: return@uploadFromSharedOrEnqueue null
@@ -8928,21 +8949,28 @@ class WorldRenderer(
                         sculptType = s.type,
                         mirrorMask = mask,
                         gridSize = gridSize,
+                        scale = o.scale,
+                        textures = o.textures,
                     )
                 } ?: return null
-                sculptCache[key] = up
+                sculptCache[sharedKey] = up
                 return up
             }
             val lod = resolveWorldMeshLod(distance, meshRadius(o), lodFactor, lodOverride)
-            val key = MeshCacheKey(s.assetId, lod, mask)
+            val key = MeshCacheKey(s.assetId, lod, mask, planarKey)
             meshCache[key]?.let { return it }
-            val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask)
+            val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
             val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
                 val highPriority = distance < AVATAR_SKIN_DISTANCE
                 meshes.request(s.assetId, preferredLod = lod, highPriority = highPriority)
                 val decoded = meshes.peekNonBlocking(s.assetId, lod, highPriority = highPriority)
                     ?: return@uploadFromSharedOrEnqueue null
-                GeometryBuildSpec.Mesh(rawFaces = decoded.faces, mirrorMask = mask)
+                GeometryBuildSpec.Mesh(
+                    rawFaces = decoded.faces,
+                    mirrorMask = mask,
+                    scale = o.scale,
+                    textures = o.textures,
+                )
             } ?: return null
             meshCache[key] = up
             return up
@@ -9785,31 +9813,7 @@ class WorldRenderer(
         )
     }
 
-    private fun resolveStaticGeometryKey(o: SimObject, meshLod: String?): SharedGeometryKey? {
-        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-        if (PCode.isFoliage(o.pcode)) {
-            val detailTier = MeshLod.detailFromName(meshLod) ?: 3
-            val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
-            val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap)
-            return SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
-        }
-        val s = o.sculpt
-        return if (s != null) {
-            if (s.kind == SculptKind.MESH) {
-                val lod = meshLod ?: return null
-                SharedGeometryKey.Mesh(s.assetId, lod, mask)
-            } else {
-                SharedGeometryKey.Sculpt(s.assetId, s.type, mask, MeshLod.sculptGridForLodName(meshLod))
-            }
-        } else {
-            SharedGeometryKey.Prim(
-                o.params,
-                mask,
-                MeshLod.primDetailForLodName(meshLod),
-                PlanarUvProjector.cacheKey(o.textures, o.scale),
-            )
-        }
-    }
+    private fun resolveStaticGeometryKey(o: SimObject, meshLod: String?): SharedGeometryKey? = resolveStaticGeometryKey(o, meshLod, session.heightmap)
 
     private fun prepareStaticInstanceCandidate(
         candidate: SceneDrawCandidate,
@@ -13716,10 +13720,8 @@ class WorldRenderer(
         destroyCategoryBeaconResources()
         destroyParticleBatches()
         weatherRenderer.destroy()
+        reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
-        if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
-            legacyBumpCache.clearLuminanceCache()
-        }
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
@@ -13784,6 +13786,7 @@ class WorldRenderer(
                 },
             )
         }
+        cubemapGgxPrefilterPass.releaseResources()
         if (fromStoppedHandler) {
             val _ = flushStoppedTrimTexturesBounded(
                 timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
@@ -13827,12 +13830,8 @@ class WorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
-        val previousTier = deviceTier
         val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
-        if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier)) {
-            legacyBumpCache.clearLuminanceCache()
-        }
         destroyParticleBatches()
         weatherRenderer.destroy()
         weatherRenderer.updateDeviceTier(nextTier)
@@ -13854,8 +13853,8 @@ class WorldRenderer(
         if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
             waterPrimRenderer.onWaterLitMaterialDetached()
         }
+        reflections.updateDeviceTier(engine, nextTier)
         if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)) {
-            reflections.abortPendingGpuPrefilter(engine)
             materials.unbindLocalBoxProbeToWhiteCubemap()
             detachLocalProbeFromIbl()
             if (localProbeCapturePass.hasAllocatedTargets) {
@@ -13988,9 +13987,6 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
-            if (legacyBumpCacheLazy.isInitialized()) {
-                legacyBumpCache.clearLuminanceCache()
-            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -14031,7 +14027,6 @@ class WorldRenderer(
         cachedHeightmapSnapshot = null
         cachedHeightmapSnapshotVersion = -1
         preparedStaticCandidateCache.clear()
-        legacyBumpCache.clearLuminanceCache()
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
@@ -14867,27 +14862,6 @@ internal fun resolveEffectiveLegacyBumpiness(
 }
 
 /**
- * Whether diffuse-derived legacy bump luminance caches should be cleared for a memory trim [tier].
- *
- * Keeps the luminance cache intact on early foreground [MemoryTrimTier.MODERATE] pressure and
- * evicts it on [MemoryTrimTier.NORMAL] and [MemoryTrimTier.AGGRESSIVE] trims while preserving
- * the small shared procedural presets (`3..17`).
- */
-internal fun shouldClearLegacyBumpLuminanceCacheOnTrim(tier: MemoryTrimTier): Boolean = tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE
-
-/**
- * Whether diffuse-derived legacy bump luminance caches should be cleared on a [DeviceTier]
- * transition from [previousTier] to [nextTier].
- *
- * Clears on downgrades into [DeviceTier.CONSTRAINED] so previously synthesized luminance normal
- * maps do not linger outside constrained VRAM budgets.
- */
-internal fun shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-    previousTier: DeviceTier,
-    nextTier: DeviceTier,
-): Boolean = previousTier != DeviceTier.CONSTRAINED && nextTier == DeviceTier.CONSTRAINED
-
-/**
  * Resolve whether a Filament face material should disable backface culling.
  *
  * HUD faces always render double-sided to match OpenGL ES HUD drawing (`glDisable(GL_CULL_FACE)`)
@@ -15454,6 +15428,41 @@ internal fun drawnFacesNeedTextureRefresh(
         }
     }
     return false
+}
+
+/**
+ * Pure-Kotlin geometry key resolver backing [WorldRenderer.resolveStaticGeometryKey] and
+ * [StaticInstancePool] batch grouping.
+ */
+internal fun resolveStaticGeometryKey(
+    o: SimObject,
+    meshLod: String?,
+    heightmap: Heightmap? = null,
+): SharedGeometryKey? {
+    val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    if (PCode.isFoliage(o.pcode)) {
+        val detailTier = MeshLod.detailFromName(meshLod) ?: 3
+        val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+        val terrainKey = if (heightmap != null) FoliageMeshGenerator.terrainConformanceKey(o, heightmap) else 0L
+        return SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
+    }
+    val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+    val s = o.sculpt
+    return if (s != null) {
+        if (s.kind == SculptKind.MESH) {
+            val lod = meshLod ?: return null
+            SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
+        } else {
+            SharedGeometryKey.Sculpt(s.assetId, s.type, mask, MeshLod.sculptGridForLodName(meshLod), planarKey)
+        }
+    } else {
+        SharedGeometryKey.Prim(
+            o.params,
+            mask,
+            MeshLod.primDetailForLodName(meshLod),
+            planarKey,
+        )
+    }
 }
 
 /**

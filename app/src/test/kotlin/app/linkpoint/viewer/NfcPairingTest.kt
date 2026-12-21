@@ -15,8 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
@@ -25,11 +27,17 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.RoutinesAndRulesContent
+import app.linkpoint.viewer.ui.TAB_ROUTINES
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import org.junit.Assert.assertEquals
@@ -501,6 +509,316 @@ class NfcPairingTest {
         }
         composeRule.waitForIdle()
         assertFalse("Reader mode must disable when QrPairingSheet is disposed", shadowAdapter.isInReaderMode)
+    }
+
+    @Test
+    fun routineNfcWriteShowsDisabledErrorBannerWithoutOpeningDialogWhenNfcDisabled() {
+        val shadowAdapter = requireEnabledShadowNfcAdapter()
+        shadowAdapter.setEnabled(false)
+        val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+        val customRoutine = QuickRoutine(
+            id = "custom_nfc_test",
+            name = "Desk Arrival",
+            summary = "Custom NFC test routine",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = emptyList(),
+            isBuiltIn = false,
+        )
+        val builtInRoutine = BuiltInRoutines.ALL.first()
+        val disabledText = composeRule.activity.getString(R.string.qr_nfc_error_disabled)
+        val dialogTitle = composeRule.activity.getString(R.string.automation_nfc_write_dialog_title)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    RoutinesAndRulesContent(
+                        allRoutines = BuiltInRoutines.ALL + customRoutine,
+                        customRoutines = listOf(customRoutine),
+                        rules = emptyList(),
+                        availableAoSetNames = emptyList(),
+                        routineStatus = QuickRoutineStatus.Idle,
+                        killSwitchEngaged = false,
+                        bannerState = null,
+                        onBack = {},
+                        onRunRoutine = {},
+                        onStopRoutine = {},
+                        onSaveRoutine = {},
+                        onDeleteRoutine = {},
+                        onMoveCustomRoutine = { _, _ -> },
+                        onSaveRule = {},
+                        onToggleRule = { _, _ -> },
+                        onDeleteRule = {},
+                        onUndoBanner = {},
+                        onDismissBanner = {},
+                        initialTab = TAB_ROUTINES,
+                        nfcAvailabilityChecker = NfcAvailabilityChecker { true },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${customRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("automation_routine_action_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(disabledText)
+        composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
+        assertFalse("Reader mode must remain disabled when NFC is turned off", shadowAdapter.isInReaderMode)
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${builtInRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("automation_routine_action_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(disabledText)
+        composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
+        assertFalse("Reader mode must remain disabled for built-in routines when NFC is turned off", shadowAdapter.isInReaderMode)
+    }
+
+    @Test
+    fun routineNfcWriteDialogDoesNotEnableReaderModeWhileLifecycleIsStarted() {
+        val shadowAdapter = requireEnabledShadowNfcAdapter()
+        val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.STARTED)
+        val builtInRoutine = BuiltInRoutines.ALL.first()
+        val waitingText = composeRule.activity.getString(R.string.qr_nfc_waiting_body)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    RoutinesAndRulesContent(
+                        allRoutines = BuiltInRoutines.ALL,
+                        customRoutines = emptyList(),
+                        rules = emptyList(),
+                        availableAoSetNames = emptyList(),
+                        routineStatus = QuickRoutineStatus.Idle,
+                        killSwitchEngaged = false,
+                        bannerState = null,
+                        onBack = {},
+                        onRunRoutine = {},
+                        onStopRoutine = {},
+                        onSaveRoutine = {},
+                        onDeleteRoutine = {},
+                        onMoveCustomRoutine = { _, _ -> },
+                        onSaveRule = {},
+                        onToggleRule = { _, _ -> },
+                        onDeleteRule = {},
+                        onUndoBanner = {},
+                        onDismissBanner = {},
+                        initialTab = TAB_ROUTINES,
+                        nfcAvailabilityChecker = NfcAvailabilityChecker { true },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${builtInRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText(waitingText).assertIsDisplayed()
+        assertFalse("Reader mode must not enable while lifecycle is only STARTED", shadowAdapter.isInReaderMode)
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Reader mode must enable once lifecycle transitions to RESUMED", shadowAdapter.isInReaderMode)
+    }
+
+    @Test
+    fun routineNfcWriteDialogDisablesReaderModeOnPauseAndReEnablesOnResume() {
+        val shadowAdapter = requireEnabledShadowNfcAdapter()
+        val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+        val builtInRoutine = BuiltInRoutines.ALL.first()
+        val waitingText = composeRule.activity.getString(R.string.qr_nfc_waiting_body)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    RoutinesAndRulesContent(
+                        allRoutines = BuiltInRoutines.ALL,
+                        customRoutines = emptyList(),
+                        rules = emptyList(),
+                        availableAoSetNames = emptyList(),
+                        routineStatus = QuickRoutineStatus.Idle,
+                        killSwitchEngaged = false,
+                        bannerState = null,
+                        onBack = {},
+                        onRunRoutine = {},
+                        onStopRoutine = {},
+                        onSaveRoutine = {},
+                        onDeleteRoutine = {},
+                        onMoveCustomRoutine = { _, _ -> },
+                        onSaveRule = {},
+                        onToggleRule = { _, _ -> },
+                        onDeleteRule = {},
+                        onUndoBanner = {},
+                        onDismissBanner = {},
+                        initialTab = TAB_ROUTINES,
+                        nfcAvailabilityChecker = NfcAvailabilityChecker { true },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${builtInRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(shadowAdapter.isInReaderMode)
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Reader mode must disable immediately on ON_PAUSE", shadowAdapter.isInReaderMode)
+        val _ = composeRule.onNodeWithText(waitingText).assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Reader mode must re-enable on ON_RESUME while dialog stays open", shadowAdapter.isInReaderMode)
+    }
+
+    @Test
+    fun routineNfcWriteDialogReflectsLiveNfcDisabledAndReEnabledOnResume() {
+        val shadowAdapter = requireEnabledShadowNfcAdapter()
+        val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+        val builtInRoutine = BuiltInRoutines.ALL.first()
+        val waitingText = composeRule.activity.getString(R.string.qr_nfc_waiting_body)
+        val disabledText = composeRule.activity.getString(R.string.qr_nfc_error_disabled)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    RoutinesAndRulesContent(
+                        allRoutines = BuiltInRoutines.ALL,
+                        customRoutines = emptyList(),
+                        rules = emptyList(),
+                        availableAoSetNames = emptyList(),
+                        routineStatus = QuickRoutineStatus.Idle,
+                        killSwitchEngaged = false,
+                        bannerState = null,
+                        onBack = {},
+                        onRunRoutine = {},
+                        onStopRoutine = {},
+                        onSaveRoutine = {},
+                        onDeleteRoutine = {},
+                        onMoveCustomRoutine = { _, _ -> },
+                        onSaveRule = {},
+                        onToggleRule = { _, _ -> },
+                        onDeleteRule = {},
+                        onUndoBanner = {},
+                        onDismissBanner = {},
+                        initialTab = TAB_ROUTINES,
+                        nfcAvailabilityChecker = NfcAvailabilityChecker { true },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${builtInRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(waitingText).assertIsDisplayed()
+        assertTrue(shadowAdapter.isInReaderMode)
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowAdapter.setEnabled(false)
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Reader mode must stay disabled when NFC is turned off before resume", shadowAdapter.isInReaderMode)
+        val _ = composeRule.onNodeWithText(disabledText).assertIsDisplayed()
+        composeRule.onNodeWithText(waitingText).assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowAdapter.setEnabled(true)
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Reader mode must re-enable when NFC is turned back on before resume", shadowAdapter.isInReaderMode)
+        val _ = composeRule.onNodeWithText(waitingText).assertIsDisplayed()
+        composeRule.onNodeWithText(disabledText).assertDoesNotExist()
+    }
+
+    @Test
+    fun routineNfcWriteDialogDisablesReaderModeOnCancelAndOnDisposal() {
+        val shadowAdapter = requireEnabledShadowNfcAdapter()
+        val lifecycleOwner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+        val builtInRoutine = BuiltInRoutines.ALL.first()
+        val cancelLabel = composeRule.activity.getString(R.string.automation_cancel_button)
+        var showContent by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    if (showContent) {
+                        RoutinesAndRulesContent(
+                            allRoutines = BuiltInRoutines.ALL,
+                            customRoutines = emptyList(),
+                            rules = emptyList(),
+                            availableAoSetNames = emptyList(),
+                            routineStatus = QuickRoutineStatus.Idle,
+                            killSwitchEngaged = false,
+                            bannerState = null,
+                            onBack = {},
+                            onRunRoutine = {},
+                            onStopRoutine = {},
+                            onSaveRoutine = {},
+                            onDeleteRoutine = {},
+                            onMoveCustomRoutine = { _, _ -> },
+                            onSaveRule = {},
+                            onToggleRule = { _, _ -> },
+                            onDeleteRule = {},
+                            onUndoBanner = {},
+                            onDismissBanner = {},
+                            initialTab = TAB_ROUTINES,
+                            nfcAvailabilityChecker = NfcAvailabilityChecker { true },
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${builtInRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(shadowAdapter.isInReaderMode)
+
+        val _ = composeRule.onNodeWithText(cancelLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse("Reader mode must disable when RoutineNfcWriteDialog is cancelled", shadowAdapter.isInReaderMode)
+
+        val _ = composeRule.onNodeWithTag("automation_routine_nfc_${builtInRoutine.id}")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(shadowAdapter.isInReaderMode)
+
+        composeRule.runOnUiThread {
+            showContent = false
+        }
+        composeRule.waitForIdle()
+        assertFalse("Reader mode must disable when RoutinesAndRulesContent is disposed", shadowAdapter.isInReaderMode)
     }
 
     private fun requireEnabledShadowNfcAdapter(): ShadowNfcAdapter {

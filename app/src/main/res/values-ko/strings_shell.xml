@@ -378,8 +378,11 @@
         <item quantity="other">%1$d장</item>
     </plurals>
     <string name="offline_hub_journal_remove">일지에서 삭제</string>
+    <string name="offline_hub_journal_remove_confirm_body">이 항목을 여행 일지에서 삭제할까요? 기기 갤러리의 원본 사진은 삭제되지 않습니다.</string>
+    <string name="offline_hub_journal_remove_confirm_title">여행 일지에서 삭제할까요?</string>
     <string name="offline_hub_journal_search_label">일지 검색</string>
     <string name="offline_hub_journal_search_placeholder">지역 또는 구획으로 필터링</string>
+    <string name="offline_hub_journal_share_failed">이 기기에서 SLURL을 공유할 수 없습니다.</string>
     <string name="offline_hub_journal_share_slurl">SLURL 공유</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
