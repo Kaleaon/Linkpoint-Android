@@ -17,7 +17,7 @@ on:
         default: false
     outputs:
       instrumentation_outcome:
-        description: 'Outcome of the app-instrumentation-tests step'
+        description: 'Aggregated outcome of the app-instrumentation tests and report verification steps'
         value: ${{ jobs.app-instrumentation.outputs.instrumentation_outcome }}
 
 permissions:
@@ -665,7 +665,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      instrumentation_outcome: ${{ steps.app-instrumentation-tests.outcome }}
+      instrumentation_outcome: ${{ (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') && 'failure' || steps.app-instrumentation-tests.outcome }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -765,10 +765,6 @@ jobs:
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
 
-      - name: Warn that instrumentation failure was overridden for this manual Publish
-        if: ${{ inputs.instrumentation_non_blocking && steps.app-instrumentation-tests.outcome == 'failure' }}
-        run: echo "::warning::Instrumentation tests failed and were explicitly overridden for this manual Publish only; see the JUnit report and uploaded artifacts. Scheduled Publish runs keep the full gate."
-
       - name: Publish instrumentation JUnit test report
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         env:
@@ -821,12 +817,18 @@ jobs:
           if-no-files-found: ignore
 
       - name: Verify thermal stability report schema and oscillation limits
+        id: thermal-stability-report
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "On-Device Thermal Stability & Telemetry Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/thermal_stability_baseline.json
+
+      - name: Warn that instrumentation failure was overridden for this manual Publish
+        if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}
+        run: echo "::warning::Instrumentation tests or report verifiers failed and were explicitly overridden for this manual Publish only; see the JUnit/soak/thermal reports and uploaded artifacts. Scheduled Publish runs keep the full gate."
 
       - name: Save Gradle configuration cache (app-instrumentation)
         if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
