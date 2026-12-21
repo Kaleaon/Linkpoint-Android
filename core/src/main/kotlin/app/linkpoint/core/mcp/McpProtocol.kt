@@ -142,7 +142,7 @@ object McpCatalog {
         McpToolDefinition(
             name = "search_scene_objects",
             title = "Search Scene Objects",
-            description = "Search loaded region root objects by name substring and distance radius.",
+            description = "Search loaded region root objects by name substring and optional distance radius. An empty or omitted query lists the closest loaded root objects up to limit.",
             category = McpToolCategory.READ_ONLY,
             defaultPermission = McpToolPermission.ALLOW,
             inputSchema = objectSchema(

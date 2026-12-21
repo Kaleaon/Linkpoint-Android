@@ -7,9 +7,22 @@ import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpCatalog
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.world.GraphicsPreset
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -18,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
@@ -331,5 +345,203 @@ class McpInternetAndBridgeTest {
         assertNotEquals(host.mcpBearerToken.value, host.mcpRelayToken.value)
         assertEquals(0, mainThreadKeyLoads.get())
         assertEquals(1, keyLoads.get())
+    }
+
+    @Test
+    fun `configure_viewer_settings accepts every documented graphicsPreset including recommended and case variants`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+
+        val expectedRecommended = host.recommendedGraphicsPreset
+        val documentedCases = listOf(
+            "low" to GraphicsPreset.LOW,
+            "LOW" to GraphicsPreset.LOW,
+            "medium" to GraphicsPreset.MID,
+            "MEDIUM" to GraphicsPreset.MID,
+            "Mid" to GraphicsPreset.MID,
+            "high" to GraphicsPreset.HIGH,
+            "HIGH" to GraphicsPreset.HIGH,
+            "ultra" to GraphicsPreset.ULTRA,
+            "ULTRA" to GraphicsPreset.ULTRA,
+            "recommended" to expectedRecommended,
+            "RECOMMENDED" to expectedRecommended,
+            "Recommended" to expectedRecommended,
+        )
+
+        runBlocking {
+            for ((input, expectedPreset) in documentedCases) {
+                val res = bridge.executeTool(
+                    "configure_viewer_settings",
+                    buildJsonObject { put("graphicsPreset", input) },
+                )
+                assertFalse("Expected graphicsPreset='$input' to succeed, got: ${res.text}", res.isError)
+                assertTrue(
+                    "Expected response for '$input' to name resolved preset '${expectedPreset.label}', got: ${res.text}",
+                    res.text.contains("graphicsPreset=${expectedPreset.label}"),
+                )
+                assertEquals(
+                    "Applied draw distance should match ${expectedPreset.name} for input '$input'",
+                    expectedPreset.drawDistanceMeters,
+                    host.drawDistanceMeters.value,
+                )
+            }
+
+            val unknown = bridge.executeTool(
+                "configure_viewer_settings",
+                buildJsonObject { put("graphicsPreset", "potato") },
+            )
+            assertTrue("Unknown graphicsPreset must return isError=true", unknown.isError)
+            assertTrue(unknown.text.contains("recommended"))
+        }
+    }
+
+    @Test
+    fun `navigate_app commits state and breadcrumbs synchronously so immediate get_app_state matches across all tabs and more screens`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+
+        runBlocking {
+            val tabSequence = listOf("CHAT", "PEOPLE", "RADAR", "MAP", "WORLD", "MORE")
+            for (tab in tabSequence) {
+                val nav = bridge.executeTool("navigate_app", buildJsonObject { put("tab", tab) })
+                assertFalse("navigate_app($tab) failed: ${nav.text}", nav.isError)
+                val navJson = Json.parseToJsonElement(nav.text).jsonObject
+                assertEquals(tab, navJson["activeTab"]?.jsonPrimitive?.content)
+
+                // Simulate stale Compose effect firing from a previous destination before pendingTabNavigation is consumed.
+                host.reportAppTab("PEOPLE")
+
+                val state = bridge.executeTool("get_app_state", buildJsonObject {})
+                val stateJson = Json.parseToJsonElement(state.text).jsonObject
+                assertEquals(
+                    "Immediate get_app_state activeTab must match navigate_app($tab)",
+                    tab,
+                    stateJson["activeTab"]?.jsonPrimitive?.content,
+                )
+                if (tab != "MORE") {
+                    assertEquals("NONE", stateJson["activeMoreScreen"]?.jsonPrimitive?.content)
+                }
+            }
+
+            // Navigate to MORE subscreens and verify stale reportMoreSubscreen(null) from initial mount does not revert state.
+            for (moreScreen in listOf("MCP_AGENT", "SETTINGS", "DIAGNOSTICS", "MCP_AGENT")) {
+                val nav = bridge.executeTool(
+                    "navigate_app",
+                    buildJsonObject {
+                        put("tab", "MORE")
+                        put("moreScreen", moreScreen)
+                    },
+                )
+                assertFalse("navigate_app(MORE, $moreScreen) failed: ${nav.text}", nav.isError)
+                val navJson = Json.parseToJsonElement(nav.text).jsonObject
+                assertEquals("MORE", navJson["activeTab"]?.jsonPrimitive?.content)
+                assertEquals(moreScreen, navJson["activeMoreScreen"]?.jsonPrimitive?.content)
+
+                // Simulate MoreScreen mounting with initial screen=null before consuming pendingMoreNavigation.
+                host.reportMoreSubscreen(null)
+
+                val state = bridge.executeTool("get_app_state", buildJsonObject {})
+                val stateJson = Json.parseToJsonElement(state.text).jsonObject
+                assertEquals("MORE", stateJson["activeTab"]?.jsonPrimitive?.content)
+                assertEquals(
+                    "Immediate get_app_state activeMoreScreen must match navigate_app(MORE, $moreScreen)",
+                    moreScreen,
+                    stateJson["activeMoreScreen"]?.jsonPrimitive?.content,
+                )
+            }
+
+            // Leaving MORE clears activeMoreScreen immediately.
+            val backToRadar = bridge.executeTool("navigate_app", buildJsonObject { put("tab", "RADAR") })
+            assertFalse(backToRadar.isError)
+            val afterRadar = Json.parseToJsonElement(bridge.executeTool("get_app_state", buildJsonObject {}).text).jsonObject
+            assertEquals("RADAR", afterRadar["activeTab"]?.jsonPrimitive?.content)
+            assertEquals("NONE", afterRadar["activeMoreScreen"]?.jsonPrimitive?.content)
+
+            // Diagnostics breadcrumbs must record every successful navigation including RADAR.
+            val breadcrumbs = host.bugReporter.recentBreadcrumbs(50).map { it.message }
+            assertTrue(
+                "Expected RADAR breadcrumb in $breadcrumbs",
+                breadcrumbs.any { it.contains("Screen: RADAR") },
+            )
+            assertTrue(
+                "Expected MCP_AGENT breadcrumb in $breadcrumbs",
+                breadcrumbs.any { it.contains("Screen: MCP_AGENT") },
+            )
+        }
+    }
+
+    @Test
+    fun `search_scene_objects with empty query lists loaded root objects up to limit in a populated scene`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+
+        // Populate scene with 25 root objects including objects > 64m away from default avatar position (128, 128, 30)
+        // and blank hover text to verify fallback naming.
+        for (i in 1..25) {
+            val objId = UUID(0L, i.toLong())
+            val zOffset = if (i <= 5) 2f * i else 80f + i * 5f
+            host.session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = 1000L + i,
+                            fullId = objId,
+                            position = Vec3(128f, 128f, 30f + zOffset),
+                            text = if (i == 1) {
+                                "Cafe Table"
+                            } else if (i == 2) {
+                                "   "
+                            } else {
+                                ""
+                            },
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        runBlocking {
+            val emptyQueryRes = bridge.executeTool(
+                "search_scene_objects",
+                buildJsonObject {
+                    put("query", "")
+                    put("limit", 20)
+                },
+            )
+            assertFalse("Empty query search_scene_objects should succeed", emptyQueryRes.isError)
+            val emptyJson = Json.parseToJsonElement(emptyQueryRes.text).jsonObject
+            assertEquals(20, emptyJson["count"]?.jsonPrimitive?.int)
+            val objects = emptyJson["objects"]!!.jsonArray
+            assertEquals(20, objects.size)
+            assertEquals("Cafe Table", objects[0].jsonObject["name"]?.jsonPrimitive?.content)
+            assertEquals("Object #1002", objects[1].jsonObject["name"]?.jsonPrimitive?.content)
+
+            // Explicit maxDistanceMeters still filters by radius.
+            val nearOnlyRes = bridge.executeTool(
+                "search_scene_objects",
+                buildJsonObject {
+                    put("query", "")
+                    put("maxDistanceMeters", 20.0)
+                    put("limit", 20)
+                },
+            )
+            val nearJson = Json.parseToJsonElement(nearOnlyRes.text).jsonObject
+            assertEquals(5, nearJson["count"]?.jsonPrimitive?.int)
+
+            // Non-empty query filters by name substring.
+            val namedRes = bridge.executeTool(
+                "search_scene_objects",
+                buildJsonObject {
+                    put("query", "cafe")
+                    put("limit", 10)
+                },
+            )
+            val namedJson = Json.parseToJsonElement(namedRes.text).jsonObject
+            assertEquals(1, namedJson["count"]?.jsonPrimitive?.int)
+        }
     }
 }
