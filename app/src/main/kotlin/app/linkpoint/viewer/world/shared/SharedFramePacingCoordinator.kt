@@ -521,11 +521,35 @@ class SharedFramePacingCoordinator(
     private fun resolveEffectiveBatterySaver(
         batterySaverEnabled: Boolean,
         telemetry: DisplayPowerTelemetry?,
-    ): Boolean = telemetry?.powerState?.isEffectiveBatterySaver(batterySaverEnabled) ?: batterySaverEnabled
+    ): Boolean = Companion.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaverEnabled,
+        telemetry = telemetry,
+    )
 
     companion object {
         /** Sentinel indicating hardware GPU execution time was not measured for this frame. */
         const val UNMEASURED_GPU_EXECUTION_NANOS: Long = AdaptiveFrameGovernor.UNMEASURED_GPU_EXECUTION_NANOS
+
+        /**
+         * Deterministically resolves whether Battery Saver gating is effectively active across
+         * the in-app toggle, OS Power Save Mode, mirrored [DevicePowerState.appBatterySaver], and
+         * Android Game Mode Battery (`GAME_MODE_BATTERY`) for both renderers and Compose UI panels.
+         */
+        fun resolveEffectiveBatterySaver(
+            batterySaverEnabled: Boolean,
+            powerState: DevicePowerState?,
+        ): Boolean = powerState?.isEffectiveBatterySaver(batterySaverEnabled) ?: batterySaverEnabled
+
+        /**
+         * Convenience overload resolving effective Battery Saver from [DisplayPowerTelemetry].
+         */
+        fun resolveEffectiveBatterySaver(
+            batterySaverEnabled: Boolean,
+            telemetry: DisplayPowerTelemetry?,
+        ): Boolean = resolveEffectiveBatterySaver(
+            batterySaverEnabled = batterySaverEnabled,
+            powerState = telemetry?.powerState,
+        )
 
         /**
          * Deterministically resolves whether ADPF should prefer power efficiency (API 35+) from

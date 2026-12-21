@@ -762,6 +762,10 @@ class OfflineOutboxStore internal constructor(
         }
     }
 
+    /**
+     * Per-grid bytes currently occupied by encrypted outbox and cached IM peer files grouped
+     * by canonical grid key. Acquires locks in strict `peerIoLock -> lock` order.
+     */
     private fun ensurePeersLoaded(scope: String): Boolean {
         synchronized(peerLock) {
             if (peerCache.containsKey(scope)) return true

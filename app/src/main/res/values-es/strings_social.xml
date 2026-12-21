@@ -696,6 +696,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contactos</string>
+    <string name="social_contacts_delete_cd">Eliminar contacto %1$s</string>
     <string name="social_contacts_empty_hint">Guarda amigos desde la pestaña Personas para mantenerlos aquí.</string>
     <string name="social_contacts_no_note_or_links">Sin nota ni enlaces</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
@@ -1105,6 +1106,7 @@
     <string name="social_presence_status_chip_action">Estado de presencia %1$s. Toca para cambiar.</string>
     <string name="social_presence_status_chip_action_auto_response">Estado de presencia %1$s, respuesta automática activa. Toca para cambiar.</string>
     <string name="social_presence_status_section">Estado de presencia</string>
+    <string name="social_profile_action_im">MI</string>
     <string name="social_profile_add_pick_here">Añadir destacado en ubicación actual</string>
     <string name="social_profile_born_on">Nacido: %1$s</string>
     <string name="social_profile_card_groups">Grupos</string>

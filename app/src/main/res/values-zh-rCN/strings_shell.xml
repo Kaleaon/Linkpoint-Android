@@ -378,8 +378,11 @@
         <item quantity="other">%1$d 张</item>
     </plurals>
     <string name="offline_hub_journal_remove">从日志移除</string>
+    <string name="offline_hub_journal_remove_confirm_body">要从旅行日志中移除此条目吗？设备相册中的原始照片不会被删除。</string>
+    <string name="offline_hub_journal_remove_confirm_title">从旅行日志中移除？</string>
     <string name="offline_hub_journal_search_label">搜索日志</string>
     <string name="offline_hub_journal_search_placeholder">按区域或地块筛选</string>
+    <string name="offline_hub_journal_share_failed">无法在此设备上分享 SLURL。</string>
     <string name="offline_hub_journal_share_slurl">分享 SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
@@ -860,6 +863,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">已将截图（%1$dx%2$d）附加到错误报告。</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">从下方选择图片，或在 3D 世界 / 摄影工具中拍摄。</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">附加图片</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">实时 3D 视口</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D 视口快照</string>
     <string name="shell_bug_report_snapshot_suffix"> + 快照</string>
     <string name="shell_bug_report_status_error">错误</string>
     <string name="shell_bug_report_status_flagged">已标记</string>
@@ -1231,6 +1237,7 @@
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
+    <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
     <string name="shell_notification_center_accept">接受</string>
@@ -1259,6 +1266,18 @@
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
+    <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>
+    <string name="shell_notification_hub_empty_system">没有系统警报</string>
+    <string name="shell_notification_hub_switch_to_im">查看社交与操作通知</string>
+    <string name="shell_notification_hub_switch_to_system">查看系统警报</string>
+    <string name="shell_notification_hub_title">通知中心</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="other">共 %1$d 条</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>

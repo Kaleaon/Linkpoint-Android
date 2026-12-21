@@ -3,25 +3,34 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kException
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.J2kNativeDecoder
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.SnapshotAttachment
 import app.linkpoint.viewer.data.SnapshotQuat
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.ui.handleDressingRoomTrimEvent
+import app.linkpoint.viewer.world.shared.TextureColorSpace
+import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -195,6 +204,234 @@ class OfflineDressingRoomRendererTest {
         // Reading a snapshot scoped to "agni" must not see "aditi"'s cached texture.
         val agniAudit = OfflineDressingRoomAssetLoader.auditSnapshot(snapshot.copy(gridKey = "agni"), "agni", cache)
         assertEquals(0, agniAudit.cachedTextures)
+    }
+
+    @Test
+    fun assetLoaderCanonicalizesCustomOpenSimGridForCanonicalAndLegacyRawKeySnapshotsWithStrictIsolation() {
+        val cache = AssetCacheManager(tempFolder.newFolder("custom_grid_cache"), initialGridKey = "agni")
+        val primaryGrid = Grid(
+            key = LoginClient.customGridKey(
+                loginUrl = "http://mygrid.opensim.example:8002/",
+                gridNick = "My OpenSim",
+            ),
+            label = "My OpenSim",
+            loginUrl = "http://mygrid.opensim.example:8002/",
+        )
+        val secondaryGrid = Grid(
+            key = LoginClient.customGridKey(
+                loginUrl = "http://second.opensim.example:9000/",
+                gridNick = "Second OpenSim",
+            ),
+            label = "Second OpenSim",
+            loginUrl = "http://second.opensim.example:9000/",
+        )
+        val primaryCanonical = GridCacheKey.fromGrid(primaryGrid)
+        val secondaryCanonical = GridCacheKey.fromGrid(secondaryGrid)
+        assertFalse("Raw custom key must differ from canonical GridCacheKey", primaryGrid.key == primaryCanonical)
+        assertFalse("Distinct custom grids must not share a cache namespace", primaryCanonical == secondaryCanonical)
+
+        val cachedTexId = UUID.randomUUID()
+        val missingTexId = UUID.randomUUID()
+        val cachedMeshId = UUID.randomUUID()
+        val cachedMatId = UUID.randomUUID()
+        val cachedAnimId = UUID.randomUUID()
+
+        val rgba = ByteArray(4 * 4 * 4) { 0x60.toByte() }
+        val j2kBytes = J2kEncoder.encode(width = 4, height = 4, components = 4, pixels = rgba).bytes
+        val _ = cache.switchGrid(primaryCanonical)
+        cache.textures.put("tex_$cachedTexId", j2kBytes)
+        cache.meshesAssets.put("mesh_$cachedMeshId", byteArrayOf(1, 2, 3, 4))
+        cache.meshesAssets.put("anim_$cachedAnimId", byteArrayOf(5, 6, 7, 8))
+        cache.gltfAssets.put("mat_$cachedMatId", "{}".toByteArray(Charsets.UTF_8))
+        val _ = cache.switchGrid("agni")
+        assertEquals("agni", cache.activeGridKey())
+
+        val configuredGrids = listOf(primaryGrid, secondaryGrid)
+        val configuredResolver: (String) -> String = { rawKey ->
+            val clean = rawKey.trim()
+            val match = configuredGrids.firstOrNull { it.key.trim().equals(clean, ignoreCase = true) }
+            when {
+                clean.isEmpty() -> GridCacheKey.DEFAULT
+                match != null -> GridCacheKey.fromGrid(match)
+                else -> GridCacheKey.sanitize(clean)
+            }
+        }
+
+        val canonicalSnapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = primaryCanonical,
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+            hoverHeight = SnapshotVec3(0f, 0f, 0f),
+            visualParams = ByteArray(0),
+            bakedSlotTextures = mapOf(
+                AvatarTextureSlots.HEAD_BAKED to cachedTexId,
+                AvatarTextureSlots.UPPER_BAKED to missingTexId,
+            ),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 200L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 2,
+                    position = SnapshotVec3(0f, 0f, 0f),
+                    rotation = SnapshotQuat(0f, 0f, 0f, 1f),
+                    scale = SnapshotVec3(1f, 1f, 1f),
+                    sculptAssetId = cachedMeshId,
+                    sculptType = 5,
+                    textureEntryBytes = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = FaceAppearance.NULL_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ).serialize(),
+                    materialIds = listOf(cachedMatId),
+                    primParams = PrimParams(),
+                ),
+            ),
+        )
+
+        // 1. Canonical snapshot audits and decodes cached custom grid assets without switching active grid.
+        val canonicalAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, canonicalAudit.cachedMeshes)
+        assertEquals(1, canonicalAudit.cachedMaterials)
+        assertEquals(1, canonicalAudit.cachedTextures)
+        assertEquals(2, canonicalAudit.totalTextures)
+
+        val canonicalLoaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = canonicalSnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, canonicalLoaded.textures.size)
+        assertNotNull(canonicalLoaded.textures[cachedTexId])
+
+        // 2. Legacy snapshot persisted with raw custom-<slug>-<8-hex> key resolves to GridCacheKey.fromGrid.
+        val legacySnapshot = canonicalSnapshot.copy(gridKey = primaryGrid.key)
+        val legacyAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = legacySnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, legacyAudit.cachedMeshes)
+        assertEquals(1, legacyAudit.cachedMaterials)
+        assertEquals(1, legacyAudit.cachedTextures)
+
+        val legacyLoaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+            snapshot = legacySnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            maxTextureDim = 64,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals("agni", cache.activeGridKey())
+        assertEquals(1, legacyLoaded.textures.size)
+        assertNotNull(legacyLoaded.textures[cachedTexId])
+
+        // 3. Blank snapshot gridKey falls back to canonicalized account gridKey.
+        val blankGridAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot.copy(gridKey = ""),
+            gridKey = primaryGrid.key,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals(1, blankGridAudit.cachedMeshes)
+        assertEquals(1, blankGridAudit.cachedMaterials)
+        assertEquals(1, blankGridAudit.cachedTextures)
+
+        // 4. Cached animation lookup canonicalizes raw custom grid keys and enforces isolation.
+        assertTrue(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = primaryGrid.key,
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+        assertTrue(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = primaryCanonical,
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+        assertFalse(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = "agni",
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+        assertFalse(
+            OfflineDressingRoomAssetLoader.hasCachedAnimation(
+                animId = cachedAnimId,
+                gridKey = secondaryGrid.key,
+                assetCacheManager = cache,
+                gridCacheKeyResolver = configuredResolver,
+            ),
+        )
+
+        // 5. Strict cross-grid isolation: agni and a second custom grid must never read primaryGrid's cache.
+        val agniAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot.copy(gridKey = "agni"),
+            gridKey = "agni",
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals(0, agniAudit.cachedMeshes)
+        assertEquals(0, agniAudit.cachedMaterials)
+        assertEquals(0, agniAudit.cachedTextures)
+
+        val secondaryRawAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot.copy(gridKey = secondaryGrid.key),
+            gridKey = secondaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = configuredResolver,
+        )
+        assertEquals(0, secondaryRawAudit.cachedMeshes)
+        assertEquals(0, secondaryRawAudit.cachedMaterials)
+        assertEquals(0, secondaryRawAudit.cachedTextures)
+
+        // 6. Deleted custom grid: canonical snapshot still resolves cleanly via sanitize, and deleted raw key falls back cleanly.
+        val deletedGridResolver: (String) -> String = { rawKey -> GridCacheKey.sanitize(rawKey) }
+        val deletedCanonicalAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = canonicalSnapshot,
+            gridKey = primaryCanonical,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = deletedGridResolver,
+        )
+        assertEquals(1, deletedCanonicalAudit.cachedMeshes)
+        assertEquals(1, deletedCanonicalAudit.cachedMaterials)
+        assertEquals(1, deletedCanonicalAudit.cachedTextures)
+
+        val deletedRawAudit = OfflineDressingRoomAssetLoader.auditSnapshot(
+            snapshot = legacySnapshot,
+            gridKey = primaryGrid.key,
+            assetCacheManager = cache,
+            gridCacheKeyResolver = deletedGridResolver,
+        )
+        assertEquals(0, deletedRawAudit.cachedMeshes)
+        assertEquals(0, deletedRawAudit.cachedMaterials)
+        assertEquals(0, deletedRawAudit.cachedTextures)
+        assertEquals("agni", cache.activeGridKey())
     }
 
     @Test
@@ -570,4 +807,254 @@ class OfflineDressingRoomRendererTest {
         assertEquals(1, destroyedCount)
         assertTrue("Aggressive trim must destroy 3D renderer and enable 2D fallback", force2DFallback)
     }
+
+    @Test
+    fun dressingRoomBoundedTeardownHandlesHealthyInitialTimeoutAndPostSwapChainTimeout() {
+        data class FakeSwapChain(val id: String)
+
+        fun runDressingRoomTeardownScenario(
+            flushResults: ArrayDeque<Boolean>,
+        ): Triple<Boolean, Boolean, List<String>> {
+            val events = mutableListOf<String>()
+            val drawnEntities = mutableListOf(10, 20)
+            val uploadedTextures = linkedMapOf(UUID.randomUUID() to "tex")
+            var teardownAbandoned = false
+            var coreHandlesCleared = false
+            val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+                flushAndWait = { false },
+                destroySwapChain = { events += "destroySwapChain:${it.id}" },
+            )
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-pending") }
+            val _ = coordinator.onSurfaceDestroyed()
+            val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-window") }
+
+            val completed = destroyFilamentRendererBounded(
+                timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                flushAndWait = {
+                    val ok = flushResults.removeFirst()
+                    events += "flush:$ok"
+                    ok
+                },
+                hasAnySwapChain = { coordinator.hasAnySwapChain },
+                onInitialFlushTimeout = { events += "initialTimeout" },
+                onPostSwapChainFlushTimeout = { events += "postTimeout" },
+                destroySceneResources = {
+                    drawnEntities.clear()
+                    uploadedTextures.clear()
+                    events += "destroySceneResources"
+                },
+                abandonResourcesCpuOnly = {
+                    drawnEntities.clear()
+                    uploadedTextures.clear()
+                    coreHandlesCleared = true
+                    events += "abandonDressingRoomResourcesCpuOnly"
+                },
+                destroyAllSwapChains = { coordinator.destroyAll() },
+                abandonAllSwapChains = { coordinator.abandonAll() },
+                releaseScratchBuffers = { events += "releaseScratchBuffers" },
+                destroyEngineAndCoreHandles = {
+                    coreHandlesCleared = true
+                    events += "engine.destroy"
+                },
+                onAbandonStalledBackend = { stage ->
+                    teardownAbandoned = true
+                    coreHandlesCleared = true
+                    events += "abandon:$stage"
+                },
+            )
+            assertTrue("Drawn entities must always be cleared on teardown", drawnEntities.isEmpty())
+            assertTrue("Uploaded textures map must always be cleared on teardown", uploadedTextures.isEmpty())
+            assertTrue("Core handle references must always be cleared on teardown", coreHandlesCleared)
+            assertFalse("SwapChain coordinator must have no retained handles after teardown", coordinator.hasAnySwapChain)
+            return Triple(completed, teardownAbandoned, events)
+        }
+
+        // 1. Healthy backend: destroys scene resources, swapchains, flushes, and calls engine.destroy().
+        val (healthyCompleted, healthyAbandoned, healthyEvents) =
+            runDressingRoomTeardownScenario(ArrayDeque(listOf(true, true)))
+        assertTrue(healthyCompleted)
+        assertFalse(healthyAbandoned)
+        assertEquals(
+            listOf(
+                "flush:true",
+                "destroySceneResources",
+                "destroySwapChain:dressing-window",
+                "destroySwapChain:dressing-pending",
+                "flush:true",
+                "releaseScratchBuffers",
+                "engine.destroy",
+            ),
+            healthyEvents,
+        )
+
+        // 2. Initial flush timeout: abandons resources and SwapChains, skips native destroy and engine.destroy().
+        val (initialTimeoutCompleted, initialTimeoutAbandoned, initialTimeoutEvents) =
+            runDressingRoomTeardownScenario(ArrayDeque(listOf(false)))
+        assertFalse(initialTimeoutCompleted)
+        assertTrue(initialTimeoutAbandoned)
+        assertEquals(
+            listOf(
+                "flush:false",
+                "initialTimeout",
+                "abandonDressingRoomResourcesCpuOnly",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            initialTimeoutEvents,
+        )
+
+        // 3. Post-swapchain flush timeout: skips engine.destroy() and records swapchain-flush-timeout stage.
+        val (postTimeoutCompleted, postTimeoutAbandoned, postTimeoutEvents) =
+            runDressingRoomTeardownScenario(ArrayDeque(listOf(true, false)))
+        assertFalse(postTimeoutCompleted)
+        assertTrue(postTimeoutAbandoned)
+        assertEquals(
+            listOf(
+                "flush:true",
+                "destroySceneResources",
+                "destroySwapChain:dressing-window",
+                "destroySwapChain:dressing-pending",
+                "flush:false",
+                "postTimeout",
+                "releaseScratchBuffers",
+                "abandon:swapchain-flush-timeout",
+            ),
+            postTimeoutEvents,
+        )
+    }
+
+    @Test
+    fun textureColorSpaceAndFormatSelectionSeparatesColorAndLinearPbrMaps() {
+        assertEquals(TextureColorSpace.SRGB, dressingRoomTextureColorSpace(TextureSlot.BASE_COLOR))
+        assertEquals(TextureColorSpace.SRGB, dressingRoomTextureColorSpace(TextureSlot.EMISSIVE))
+        assertEquals(TextureColorSpace.LINEAR, dressingRoomTextureColorSpace(TextureSlot.NORMAL))
+        assertEquals(TextureColorSpace.LINEAR, dressingRoomTextureColorSpace(TextureSlot.METALLIC_ROUGHNESS))
+        assertEquals(TextureColorSpace.LINEAR, dressingRoomTextureColorSpace(TextureSlot.OCCLUSION))
+
+        assertEquals(
+            Texture.InternalFormat.SRGB8_A8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.SRGB, supportsSrgbTextureUpload = true),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = true),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.SRGB, supportsSrgbTextureUpload = false),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            dressingRoomTextureInternalFormat(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = false),
+        )
+    }
+
+    @Test
+    fun shaderSrgbDecodeFlagsEnableOnlyForColorMapsOnRgba8FallbackDevices() {
+        assertFalse(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload = true))
+        assertFalse(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = true))
+        assertTrue(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload = false))
+        assertFalse(dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.LINEAR, supportsSrgbTextureUpload = false))
+
+        val hwSrgbCache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = true)
+        assertFalse(hwSrgbCache.colorRequiresShaderSrgbDecode)
+
+        val fallbackRgbaCache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = false)
+        assertTrue(fallbackRgbaCache.colorRequiresShaderSrgbDecode)
+    }
+
+    @Test
+    fun textureCacheKeepsSeparateColorAndLinearEntriesForSharedUuidAndDestroysAll() {
+        val sharedId = UUID.randomUUID()
+        val normalOnlyId = UUID.randomUUID()
+        val emissiveId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+            hoverHeight = SnapshotVec3(0f, 0f, 0f),
+            visualParams = ByteArray(0),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.HEAD_BAKED to sharedId),
+            attachments = emptyList(),
+        )
+        val materials = mapOf(
+            matId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to sharedId,
+                    TextureSlot.NORMAL to sharedId,
+                    TextureSlot.METALLIC_ROUGHNESS to normalOnlyId,
+                    TextureSlot.EMISSIVE to emissiveId,
+                ),
+            ),
+        )
+
+        val keys = collectDressingRoomTextureKeys(snapshot, materials)
+        assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(normalOnlyId, TextureColorSpace.LINEAR) in keys)
+        assertFalse(DressingRoomTextureKey(normalOnlyId, TextureColorSpace.SRGB) in keys)
+        assertTrue(DressingRoomTextureKey(emissiveId, TextureColorSpace.SRGB) in keys)
+
+        val sampleData = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = true,
+            levels = listOf(ByteArray(2 * 2 * 4) { 0x80.toByte() }),
+            isTopDown = true,
+        )
+        val decoded = mapOf(
+            sharedId to sampleData,
+            normalOnlyId to sampleData,
+            emissiveId to sampleData,
+        )
+
+        val cache = DressingRoomTextureCache<FakeGpuTexture>(supportsSrgbTextureUpload = true)
+        var nextHandle = 1
+        cache.uploadMissing(keys, decoded) { _, format ->
+            FakeGpuTexture(handle = nextHandle++, format = format)
+        }
+
+        assertEquals(4, cache.size)
+        val sharedColor = cache.colorTexture(sharedId)
+        val sharedLinear = cache.linearTexture(sharedId)
+        assertNotNull(sharedColor)
+        assertNotNull(sharedLinear)
+        assertNotSame(sharedColor, sharedLinear)
+        assertEquals(Texture.InternalFormat.SRGB8_A8, sharedColor?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, sharedLinear?.format)
+
+        assertNull(cache.colorTexture(normalOnlyId))
+        assertEquals(Texture.InternalFormat.RGBA8, cache.linearTexture(normalOnlyId)?.format)
+        assertEquals(Texture.InternalFormat.SRGB8_A8, cache.colorTexture(emissiveId)?.format)
+
+        // Repeated uploads for already-cached keys must not recreate textures.
+        val countBeforeRepeat = nextHandle
+        cache.uploadMissing(keys, decoded) { _, format ->
+            FakeGpuTexture(handle = nextHandle++, format = format)
+        }
+        assertEquals(countBeforeRepeat, nextHandle)
+
+        // Trim eviction removes both color-space entries for a shared UUID.
+        val evicted = cache.remove(sharedId)
+        assertEquals(2, evicted.size)
+        assertEquals(2, cache.size)
+        assertNull(cache.colorTexture(sharedId))
+        assertNull(cache.linearTexture(sharedId))
+
+        val destroyed = ArrayList<FakeGpuTexture>()
+        cache.destroyAll { tex -> val _ = destroyed.add(tex) }
+        assertEquals(2, destroyed.size)
+        assertEquals(0, cache.size)
+        assertNull(cache.colorTexture(sharedId))
+        assertNull(cache.linearTexture(sharedId))
+    }
+
+    private data class FakeGpuTexture(
+        val handle: Int,
+        val format: Texture.InternalFormat,
+    )
 }

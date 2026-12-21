@@ -466,6 +466,9 @@ internal fun InventoryLinkManagerSheetContent(
     var brokenLinks by remember { mutableStateOf<List<BrokenLinkEntry>>(emptyList()) }
     var selectedFindLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
     var selectedReplaceLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var initializedReplaceSourceId by rememberSaveable(request, stateSaver = LinkManagerNullableUuidSaver) {
+        mutableStateOf<UUID?>(null)
+    }
     var selectedBrokenLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
 
     var activeJob by remember { mutableStateOf<Job?>(null) }
@@ -485,32 +488,40 @@ internal fun InventoryLinkManagerSheetContent(
         inv.unloadedFolderCount == 0 &&
         InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
 
-    // On-demand reverse-link & broken-link scan on a background dispatcher (no persistent index).
-    LaunchedEffect(inv, source?.targetId, brokenScope, isCrawlComplete) {
+    // On-demand reverse-link scan on a background dispatcher (no persistent index).
+    LaunchedEffect(inv, source?.targetId) {
         val currentSourceId = source?.targetId
-        val (scannedMatches, scannedBroken) = withContext(scanDispatcher) {
-            val matches = if (currentSourceId != null) {
+        val scannedMatches = withContext(scanDispatcher) {
+            if (currentSourceId != null) {
                 InventoryLinkScanner.findAllLinks(inv, currentSourceId)
             } else {
                 emptyList()
             }
-            val broken = InventoryLinkScanner.findBrokenLinks(
+        }
+        linkMatches = scannedMatches
+        val mutableMatchIds = scannedMatches.filter { it.isMutableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
+        if (currentSourceId == null) {
+            initializedReplaceSourceId = null
+            selectedReplaceLinkIds = emptySet()
+        } else if (initializedReplaceSourceId != currentSourceId) {
+            selectedReplaceLinkIds = mutableMatchIds
+            initializedReplaceSourceId = currentSourceId
+        } else {
+            selectedReplaceLinkIds = selectedReplaceLinkIds.intersect(mutableMatchIds)
+        }
+        selectedFindLinkIds = selectedFindLinkIds.intersect(mutableMatchIds)
+    }
+
+    // On-demand broken-link scan on a background dispatcher (no persistent index).
+    LaunchedEffect(inv, brokenScope, isCrawlComplete) {
+        val scannedBroken = withContext(scanDispatcher) {
+            InventoryLinkScanner.findBrokenLinks(
                 state = inv,
                 scope = brokenScope,
                 isCrawlComplete = isCrawlComplete,
             )
-            matches to broken
         }
-        linkMatches = scannedMatches
         brokenLinks = scannedBroken
-        val mutableMatchIds = scannedMatches.filter { it.isMutableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
-        selectedReplaceLinkIds = if (selectedReplaceLinkIds.isEmpty()) {
-            mutableMatchIds
-        } else {
-            val retained = selectedReplaceLinkIds.intersect(mutableMatchIds)
-            retained.ifEmpty { mutableMatchIds }
-        }
-        selectedFindLinkIds = selectedFindLinkIds.intersect(mutableMatchIds)
         val deletableBrokenIds = scannedBroken.filter { it.isDeletableInBulk }.mapTo(LinkedHashSet()) { it.linkItem.id }
         selectedBrokenLinkIds = selectedBrokenLinkIds.intersect(deletableBrokenIds)
     }

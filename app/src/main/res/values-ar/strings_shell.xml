@@ -448,8 +448,11 @@
         <item quantity="other">%1$d صورة</item>
     </plurals>
     <string name="offline_hub_journal_remove">إزالة من السجل</string>
+    <string name="offline_hub_journal_remove_confirm_body">هل تريد إزالة هذا الإدخال من سجل الرحلات؟ لن يتم حذف الصورة الأصلية في معرض جهازك.</string>
+    <string name="offline_hub_journal_remove_confirm_title">إزالة من سجل الرحلات؟</string>
     <string name="offline_hub_journal_search_label">بحث في السجل</string>
     <string name="offline_hub_journal_search_placeholder">تصفية حسب المنطقة أو القطعة</string>
+    <string name="offline_hub_journal_share_failed">تعذرت مشاركة SLURL على هذا الجهاز.</string>
     <string name="offline_hub_journal_share_slurl">مشاركة SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">مسح بحث المعالم</string>
@@ -1040,6 +1043,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">تم إرفاق اللقطة (%1$dx%2$d) بتقرير الخطأ.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">اختر صورة أدناه أو التقط واحدة من العالم 3D أو أدوات التصوير.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">صورة مرفقة</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">منفذ العرض ثلاثي الأبعاد المباشر</string>
+    <string name="shell_bug_report_snapshot_source_viewport">لقطة منفذ العرض ثلاثي الأبعاد</string>
     <string name="shell_bug_report_snapshot_suffix"> + لقطة</string>
     <string name="shell_bug_report_status_error">خطأ</string>
     <string name="shell_bug_report_status_flagged">معلّم</string>
@@ -1461,6 +1467,7 @@
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
+    <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
     <string name="shell_notification_center_accept">قبول</string>
@@ -1494,6 +1501,28 @@
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
+    <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>
+    <string name="shell_notification_hub_empty_system">لا توجد تنبيهات نظام</string>
+    <string name="shell_notification_hub_switch_to_im">عرض إشعارات الرسائل</string>
+    <string name="shell_notification_hub_switch_to_system">عرض تنبيهات النظام</string>
+    <string name="shell_notification_hub_title">مركز الإشعارات</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="zero">%1$d إجمالي</item>
+        <item quantity="one">إشعار واحد (%1$d) إجمالاً</item>
+        <item quantity="two">إشعاران (%1$d) إجمالاً</item>
+        <item quantity="few">%1$d إشعارات إجمالاً</item>
+        <item quantity="many">%1$d إشعارًا إجمالاً</item>
+        <item quantity="other">%1$d إجمالي</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="zero">%1$d غير مقروء</item>
+        <item quantity="one">إشعار واحد (%1$d) غير مقروء</item>
+        <item quantity="two">إشعاران (%1$d) غير مقروءين</item>
+        <item quantity="few">%1$d غير مقروءة</item>
+        <item quantity="many">%1$d غير مقروء</item>
+        <item quantity="other">%1$d غير مقروء</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>

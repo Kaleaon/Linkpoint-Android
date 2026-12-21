@@ -59,7 +59,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.scene.BodyLandmark3D
@@ -176,7 +175,7 @@ fun PoseCaptureDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
+    val mainExecutor = remember(context) { context.mainExecutor }
 
     val hasCameraHardware = hasCameraHardwareOverride ?: remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -786,7 +785,7 @@ internal fun defaultPoseCaptureCameraSessionBinder(
         onFaceDetected: (FaceCaptureFrame?) -> Unit,
         onDetectionError: (Throwable) -> Unit,
     ) -> Result<PoseCaptureFrameAnalyzer> = ::defaultPoseCaptureFrameAnalyzer,
-    mainExecutorProvider: (Context) -> Executor = ContextCompat::getMainExecutor,
+    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
     analysisExecutorFactory: () -> ExecutorService = { Executors.newSingleThreadExecutor() },
     imageAnalysisFactory: (Executor, ImageAnalysis.Analyzer) -> ImageAnalysis = { executor, analyzer ->
         createLiveCaptureImageAnalysis().apply {

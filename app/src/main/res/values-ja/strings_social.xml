@@ -628,6 +628,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">セットをテレポート</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
+    <string name="social_contacts_delete_cd">連絡先 %1$s を削除</string>
     <string name="social_contacts_empty_hint">「人々」タブからフレンドを保存するとここに表示されます。</string>
     <string name="social_contacts_no_note_or_links">メモやリンクはありません</string>
     <string name="social_contacts_open_profile_cd">%1$s のプロフィールを開く</string>
@@ -1007,6 +1008,7 @@
     <string name="social_presence_status_chip_action">プレゼンス状態: %1$s。タップして変更。</string>
     <string name="social_presence_status_chip_action_auto_response">プレゼンス状態 %1$s、自動返信が有効。タップして変更。</string>
     <string name="social_presence_status_section">プレゼンス状態</string>
+    <string name="social_profile_action_im">メッセージ</string>
     <string name="social_profile_add_pick_here">現在地をピックに追加</string>
     <string name="social_profile_born_on">登録日: %1$s</string>
     <string name="social_profile_card_groups">グループ</string>
