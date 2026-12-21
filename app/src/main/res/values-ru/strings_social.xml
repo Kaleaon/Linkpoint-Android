@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы передавать мимику аватару в реальном времени.</string>
+    <string name="camera_permission_recovery_live_face_title">Доступ к камере для живой мимики</string>
+    <string name="camera_permission_recovery_passthrough_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы использовать сквозной режим камеры в фотоинструментах.</string>
+    <string name="camera_permission_recovery_passthrough_title">Доступ к камере для сквозного режима камеры</string>
     <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
     <string name="camera_permission_recovery_pose_title">Доступ к камере для захвата поз</string>
     <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
@@ -341,6 +345,7 @@
         <item quantity="other">%1$d беседы</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Меню скрипта ожидает ответа</string>
+    <string name="notif_direct_reply_blocked_text">Ответ не отправлен — заблокировано Privacy Shield или RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Переподключиться</string>
     <string name="notif_direct_reply_disconnected_text">Ответ не отправлен — нет подключения. Нажмите, чтобы переподключиться.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -405,6 +410,8 @@
     <string name="outfits_worn_attachment_touch_desc">Запустить скрипты объекта или меню изменения размера</string>
     <string name="outfits_worn_attachment_touch_failed">Не удалось коснуться %1$s.</string>
     <string name="outfits_worn_attachment_touched">Коснулись %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Слой %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Обязательная часть тела</string>
     <string name="radar_action_derender">Скрыть</string>
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
@@ -723,6 +730,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
+    <string name="social_contacts_delete_cd">Удалить контакт %1$s</string>
     <string name="social_contacts_empty_hint">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>
@@ -939,7 +947,6 @@
     <string name="social_inventory_complete_failed">Не удалось завершить: %1$s</string>
     <string name="social_inventory_notecard_load_failed">Не удалось загрузить заметку.</string>
     <string name="social_inventory_notecard_no_asset_id">У этой встроенной заметки нет читаемого ID ресурса.</string>
-    <string name="social_inventory_save_outfit_failed">Не удалось сохранить образ.</string>
     <string name="social_inventory_save_outfit_not_connected">Нет подключения к Second Life. Сначала подключитесь, чтобы сохранить образ.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Образ «%1$s» сохранён (%2$d объект)</item>
@@ -1075,6 +1082,7 @@
     <string name="social_people_see_online">Видеть в сети</string>
     <string name="social_people_status_unknown">Статус неизвестен</string>
     <string name="social_people_stop">Стоп</string>
+    <string name="social_people_stopped_following">Вы перестали следить</string>
     <string name="social_people_tap_radar_teleport">Касание радара: Телепорт</string>
     <string name="social_people_tap_radar_walk_to">Касание радара: Подойти</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
@@ -1147,6 +1155,7 @@
     <string name="social_presence_status_chip_action">Статус присутствия: %1$s. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_chip_action_auto_response">Статус присутствия %1$s, автоответчик активен. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_section">Статус присутствия</string>
+    <string name="social_profile_action_im">ЛС</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
     <string name="social_profile_born_on">Дата регистрации: %1$s</string>
     <string name="social_profile_card_groups">Группы</string>
@@ -1275,6 +1284,7 @@
     <string name="social_profile_no_description">(Нет описания)</string>
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
+    <string name="social_profile_pick_default_name">Мой выбор</string>
     <string name="social_profile_pick_detail_failed">Не удалось загрузить сведения о %1$s.</string>
     <string name="social_profile_pick_details">Подробности места</string>
     <string name="social_profile_pick_fallback_name">Избранное место</string>

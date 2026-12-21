@@ -13,12 +13,17 @@ Uses only the Python standard library and works with `permissions: contents: rea
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
 import os
+import re
 import sys
 from typing import Any
+
+_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -71,6 +76,22 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
+
+
+def is_valid_commit_sha(sha: Any) -> bool:
+    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
+
+
+def _default_env_commit() -> dict[str, str]:
+    sha = os.environ.get("GITHUB_SHA", "").strip()
+    ref = os.environ.get("GITHUB_REF_NAME", "").strip()
+    if sha:
+        return {
+            "sha": sha,
+            "ref": ref or "unknown",
+            "timestampUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+    return {"sha": "unknown", "ref": "unknown", "timestampUtc": ""}
 
 
 def _merge_unit_floors(raw: Any) -> dict[str, float]:
@@ -131,37 +152,65 @@ def _is_opensim_workload_report(payload: Any) -> bool:
     )
 
 
-def _extract_opensim_workload_cases(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def _extract_opensim_workload_samples(
+    payload: dict[str, Any],
+) -> list[tuple[str, str, str, str, float, dict[str, Any] | None]]:
     profile = str(payload.get("profile") or "").strip()
     if not profile:
         raise ValueError("OpenSim workload report missing non-empty 'profile' field")
     commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
-    cases: list[dict[str, Any]] = []
+    samples: list[tuple[str, str, str, str, float, dict[str, Any] | None]] = []
     for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
         if metric_name not in payload:
             continue
         raw_val = payload[metric_name]
         if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
             raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
-        val = float(raw_val)
+        samples.append((profile, metric_name, unit, direction, float(raw_val), commit))
+    return samples
+
+
+def _aggregate_opensim_workload_samples(
+    grouped: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    cases: list[dict[str, Any]] = []
+    for key in sorted(grouped.keys()):
+        bucket = grouped[key]
+        values: list[float] = bucket["values"]
+        commit = bucket["commit"] or _default_env_commit()
         cases.append(
             _normalize_case(
                 {
-                    "suite": profile,
-                    "metric": metric_name,
-                    "unit": unit,
-                    "direction": direction,
-                    "sampleCount": 1,
-                    "median": val,
-                    "p95": val,
-                    "min": val,
-                    "max": val,
+                    "suite": bucket["suite"],
+                    "metric": bucket["metric"],
+                    "unit": bucket["unit"],
+                    "direction": bucket["direction"],
+                    "sampleCount": len(values),
+                    "median": _percentile(values, 50.0),
+                    "p95": _percentile(values, 95.0),
+                    "min": min(values),
+                    "max": max(values),
                 },
-                fallback_suite=profile,
+                fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
         )
     return cases
+
+
+def _extract_opensim_workload_cases(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
+        key = f"{profile}::{metric_name}"
+        grouped[key] = {
+            "suite": profile,
+            "metric": metric_name,
+            "unit": unit,
+            "direction": direction,
+            "values": [val],
+            "commit": commit,
+        }
+    return _aggregate_opensim_workload_samples(grouped)
 
 
 def escape_annotation_value(value: str) -> str:
@@ -338,8 +387,41 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
             else 1
         )
 
+        timing_mode: str | None = None
         metrics_map = entry.get("metrics")
+        timing_source: str | None = None
         if isinstance(metrics_map, dict):
+            gpu_backed_raw = metrics_map.get("frameTimingGpuBacked")
+            if isinstance(gpu_backed_raw, dict):
+                gpu_runs = _flatten_numeric_runs(gpu_backed_raw.get("runs"))
+                gpu_val = (
+                    _finite_float(gpu_backed_raw["median"], f"{suite}::{test_name}.frameTimingGpuBacked.median")
+                    if "median" in gpu_backed_raw
+                    else (_percentile(gpu_runs, 50.0) if gpu_runs else None)
+                )
+                if gpu_val is not None:
+                    timing_mode = (
+                        "SurfaceFlinger FrameTimeline (GPU-backed)"
+                        if gpu_val >= 0.5
+                        else "CPU-only emulator fallback (Choreographer+RenderThread)"
+                    )
+            raw_fallback = metrics_map.get("frameTimingCpuFallback")
+            if isinstance(raw_fallback, dict):
+                fallback_runs = _flatten_numeric_runs(raw_fallback.get("runs"))
+                fallback_val = (
+                    float(raw_fallback["maximum"])
+                    if isinstance(raw_fallback.get("maximum"), (int, float))
+                    and not isinstance(raw_fallback.get("maximum"), bool)
+                    else (
+                        float(raw_fallback["median"])
+                        if isinstance(raw_fallback.get("median"), (int, float))
+                        and not isinstance(raw_fallback.get("median"), bool)
+                        else (max(fallback_runs) if fallback_runs else 0.0)
+                    )
+                )
+                timing_source = (
+                    "cpu_only_fallback" if fallback_val > 0.0 else "surfaceflinger_frametimeline"
+                )
             for metric_name in MACROBENCHMARK_TIMING_METRICS:
                 raw_metric = metrics_map.get(metric_name)
                 if raw_metric is None:
@@ -410,7 +492,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
-                    records.append({
+                    record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
                         "metric": full_metric,
@@ -422,7 +504,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
-                    })
+                    }
+                    if timing_mode is not None:
+                        record["timingMode"] = timing_mode
+                    if timing_source is not None:
+                        record["timingSource"] = timing_source
+                    records.append(record)
 
     if not records:
         raise ValueError("Macrobenchmark JSON contained no supported startup or frame-timing metrics")
@@ -433,6 +520,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
     """Parse JSON benchmark reports and return (records_by_key, parse_errors, file_count)."""
     json_files = discover_json_files(results_paths)
     records: dict[str, dict[str, Any]] = {}
+    opensim_grouped: dict[str, dict[str, Any]] = {}
     parse_errors: list[dict[str, str]] = []
 
     for path in json_files:
@@ -448,6 +536,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
         try:
             extracted: list[dict[str, Any]] = []
+            is_opensim = False
             if isinstance(payload, list):
                 for item in payload:
                     extracted.append(_normalize_case(item))
@@ -461,20 +550,40 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
             elif isinstance(payload, dict) and "metric" in payload:
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
-                extracted.extend(_extract_opensim_workload_cases(payload))
+                is_opensim = True
+                for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
+                    key = f"{profile}::{metric_name}"
+                    bucket = opensim_grouped.get(key)
+                    if bucket is None:
+                        opensim_grouped[key] = {
+                            "suite": profile,
+                            "metric": metric_name,
+                            "unit": unit,
+                            "direction": direction,
+                            "values": [val],
+                            "commit": commit,
+                        }
+                    else:
+                        bucket["values"].append(val)
+                        if commit and not bucket["commit"]:
+                            bucket["commit"] = commit
             else:
                 raise ValueError(
                     "Unsupported benchmark JSON structure (expected envelope with 'cases', "
                     "AndroidX Macrobenchmark 'benchmarks' list, list, single record, or OpenSim workload report)"
                 )
 
-            for rec in extracted:
-                records[rec["key"]] = rec
+            if not is_opensim:
+                for rec in extracted:
+                    records[rec["key"]] = rec
         except ValueError as exc:
             parse_errors.append({
                 "file": path,
                 "message": str(exc),
             })
+
+    for rec in _aggregate_opensim_workload_samples(opensim_grouped):
+        records[rec["key"]] = rec
 
     return records, parse_errors, len(json_files)
 
@@ -488,7 +597,12 @@ def _require_finite_number(value: Any, label: str, *, non_negative: bool = False
     return num
 
 
-def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+def validate_baseline_document(
+    data: Any,
+    source: str = "<baseline>",
+    *,
+    require_commit: bool = False,
+) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Baseline file {source!r} must be a JSON object")
@@ -499,6 +613,17 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
             f"(expected {SCHEMA_VERSION})"
         )
+
+    if "commit" in data or require_commit:
+        commit_info = data.get("commit")
+        if not isinstance(commit_info, dict):
+            raise ValueError(f"Baseline file {source!r} must contain a 'commit' JSON object")
+        sha_val = commit_info.get("sha")
+        if require_commit and not is_valid_commit_sha(sha_val):
+            raise ValueError(
+                f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
+                f"(got {sha_val!r})"
+            )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -674,14 +799,14 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     return data
 
 
-def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+def load_baseline(baseline_path: str | None, *, require_commit: bool = False) -> dict[str, Any] | None:
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     with open(baseline_path, encoding="utf-8") as fh:
         data = json.load(fh)
-    return validate_baseline_document(data, source=baseline_path)
+    return validate_baseline_document(data, source=baseline_path, require_commit=require_commit)
 
 
 def compute_regression_pct(actual: float, baseline: float, direction: str) -> float:
@@ -779,20 +904,40 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
-    if ci_active and isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict):
-        commit_info = baseline["commit"]
-        sha_val = str(commit_info.get("sha") or "").strip().lower()
-        ref_val = str(commit_info.get("ref") or "").strip().lower()
-        if sha_val == "local" or ref_val == "local":
+    if ci_active and isinstance(baseline, dict):
+        commit_info = baseline.get("commit")
+        if not isinstance(commit_info, dict):
             warnings.append({
                 "key": "benchmark_baseline",
-                "kind": "local_baseline",
+                "kind": "uncalibrated_baseline",
                 "message": (
-                    f"Committed benchmark baseline has local commit metadata "
-                    f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
-                    f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                    "Committed benchmark baseline is missing 'commit' metadata; "
+                    "refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
                 ),
             })
+        else:
+            sha_raw = str(commit_info.get("sha") or "").strip()
+            ref_raw = str(commit_info.get("ref") or "").strip()
+            if sha_raw.lower() == "local" or ref_raw.lower() == "local":
+                warnings.append({
+                    "key": "benchmark_baseline",
+                    "kind": "local_baseline",
+                    "message": (
+                        f"Committed benchmark baseline has local commit metadata "
+                        f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                        f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                    ),
+                })
+            elif not is_valid_commit_sha(sha_raw):
+                warnings.append({
+                    "key": "benchmark_baseline",
+                    "kind": "invalid_baseline_commit",
+                    "message": (
+                        f"Committed benchmark baseline has non-SHA commit metadata "
+                        f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                        f"expected a 40-character hexadecimal git commit SHA from a calibrated run."
+                    ),
+                })
 
     for key in all_keys:
         rec = filtered_records.get(key)
@@ -861,6 +1006,7 @@ def compare_against_baseline(
                 "hardThresholdPct": default_hard,
                 "p95SoftThresholdPct": default_p95_soft,
                 "p95HardThresholdPct": default_p95_hard,
+                **({"timingMode": rec["timingMode"]} if "timingMode" in rec else {}),
             })
             continue
 
@@ -974,7 +1120,7 @@ def compare_against_baseline(
                 ),
             })
 
-        rows.append({
+        row: dict[str, Any] = {
             "key": key,
             "suite": rec["suite"],
             "metric": rec["metric"],
@@ -995,7 +1141,12 @@ def compare_against_baseline(
             "hardThresholdPct": hard_pct,
             "p95SoftThresholdPct": p95_soft_pct,
             "p95HardThresholdPct": p95_hard_pct,
-        })
+        }
+        if "timingMode" in rec:
+            row["timingMode"] = rec["timingMode"]
+        if "timingSource" in rec:
+            row["timingSource"] = rec["timingSource"]
+        rows.append(row)
 
     return {
         "rows": rows,
@@ -1070,8 +1221,14 @@ def build_baseline_document(
 
     commit_meta = {"sha": "local", "ref": "local", "timestampUtc": ""}
     for key in sorted(records.keys()):
-        commit_meta = records[key].get("commit", commit_meta)
+        commit_meta = dict(records[key].get("commit", commit_meta))
         break
+    if not is_valid_commit_sha(commit_meta.get("sha")):
+        env_commit = _default_env_commit()
+        if is_valid_commit_sha(env_commit.get("sha")):
+            commit_meta = env_commit
+    if not str(commit_meta.get("timestampUtc") or "").strip() and is_valid_commit_sha(commit_meta.get("sha")):
+        commit_meta["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     benchmarks: dict[str, dict[str, Any]] = {}
     for key in sorted(records.keys()):
@@ -1100,12 +1257,17 @@ def build_baseline_document(
                     entry[override_key] = prev[override_key]
         benchmarks[key] = entry
 
-    return {
+    out_doc: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
-        "defaults": defaults,
-        "commit": commit_meta,
-        "benchmarks": benchmarks,
     }
+    if isinstance(existing_baseline, dict):
+        for meta_key in ("environment", "notes"):
+            if isinstance(existing_baseline.get(meta_key), str) and existing_baseline[meta_key].strip():
+                out_doc[meta_key] = existing_baseline[meta_key]
+    out_doc["defaults"] = defaults
+    out_doc["commit"] = commit_meta
+    out_doc["benchmarks"] = benchmarks
+    return out_doc
 
 
 def emit_annotations(
@@ -1173,8 +1335,32 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
+    timing_modes = sorted({str(row["timingMode"]) for row in rows if row.get("timingMode")})
+    if timing_modes:
+        lines.append(f"**Frame Timing Mode:** {', '.join(f'`{m}`' for m in timing_modes)}")
     if write_baseline_path:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
+    cpu_fallback_cases = sorted({
+        row["metric"].split(".", 1)[0]
+        for row in rows
+        if row.get("timingSource") == "cpu_only_fallback"
+    })
+    sf_cases = sorted({
+        row["metric"].split(".", 1)[0]
+        for row in rows
+        if row.get("timingSource") == "surfaceflinger_frametimeline"
+    })
+    if cpu_fallback_cases:
+        lines.append(
+            f"**Frame Timing Source:** `cpu_only_fallback` (SurfaceFlinger FrameTimeline unavailable; "
+            f"GPU/presentation latency excluded) for {len(cpu_fallback_cases)} case(s): "
+            f"{', '.join(f'`{c}`' for c in cpu_fallback_cases)}"
+        )
+    elif sf_cases:
+        lines.append(
+            f"**Frame Timing Source:** `surfaceflinger_frametimeline` "
+            f"(GPU and presentation latency included) for {len(sf_cases)} case(s)."
+        )
     lines.append("")
 
     if file_count == 0:
@@ -1335,7 +1521,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         try:
-            baseline_doc = load_baseline(args.validate_baseline)
+            baseline_doc = load_baseline(args.validate_baseline, require_commit=True)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1

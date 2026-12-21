@@ -157,7 +157,7 @@ class InventoryPermissionsAndPropertiesTest {
             calls += Triple(method, url, body to headers)
             AisHttpResponse(200, """{"item_id":"$itemId"}""")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "https://grid.example/ais")
         val groupUuid = UUID.fromString("30000000-0000-4000-8000-000000000077")
         val update = InventoryItemPropertiesUpdate(
             description = "New vendor notes",
@@ -205,7 +205,7 @@ class InventoryPermissionsAndPropertiesTest {
         assertEquals(itemId.toString(), primaryRepo.updateItemProperties(updatedItem, update))
         assertEquals(1, calls.size)
         assertEquals("PATCH", calls[0].first)
-        assertEquals("http://grid.example/ais/item/$itemId", calls[0].second)
+        assertEquals("https://grid.example/ais/item/$itemId", calls[0].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, calls[0].third.second["Content-Type"])
         val body = calls[0].third.first!!
         assertTrue(body.contains("<key>group_id</key><uuid>$groupUuid</uuid>"))
@@ -225,7 +225,7 @@ class InventoryPermissionsAndPropertiesTest {
         // Fallback to UDP when AISv3 returns 405 without disabling AISv3 for later calls
         val fallbackAis = AisClient(
             FakeAisTransport { _, _, _, _ -> AisHttpResponse(405, "Method Not Allowed") },
-            "http://grid.example/ais",
+            "https://grid.example/ais",
         )
         val fallbackRepo = InventoryRepository(fallbackAis, udpSource)
         assertEquals(itemId.toString(), fallbackRepo.updateItemProperties(updatedItem, update))
@@ -259,7 +259,7 @@ class InventoryPermissionsAndPropertiesTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://fake.grid/fetch")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://fake.grid/fetch")).toByteArray(),
                     )
 
                     url.endsWith("/fetch") -> {
@@ -351,7 +351,7 @@ class InventoryPermissionsAndPropertiesTest {
                 circuitCode = 42,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://fake.grid/seed",
+                seedCapability = "https://fake.grid/seed",
                 firstName = "Alice",
                 lastName = "Tester",
                 regionX = 256000,
@@ -506,7 +506,7 @@ class InventoryPermissionsAndPropertiesTest {
                     return when {
                         url.endsWith("/seed") -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://fake.grid/fetch")).toByteArray(),
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://fake.grid/fetch")).toByteArray(),
                         )
 
                         url.endsWith("/fetch") -> {
@@ -563,7 +563,7 @@ class InventoryPermissionsAndPropertiesTest {
                 circuitCode = 43,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://fake.grid/seed",
+                seedCapability = "https://fake.grid/seed",
                 firstName = "Crawl",
                 lastName = "Tester",
                 regionX = 256000,
@@ -637,7 +637,7 @@ class InventoryPermissionsAndPropertiesTest {
                 ): HttpResponse = when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://fake.grid/fetch")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://fake.grid/fetch")).toByteArray(),
                     )
 
                     url.endsWith("/fetch") -> {
@@ -776,7 +776,7 @@ class InventoryPermissionsAndPropertiesTest {
                 circuitCode = 44,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://fake.grid/seed",
+                seedCapability = "https://fake.grid/seed",
                 firstName = "Guard",
                 lastName = "Tester",
                 regionX = 256000,

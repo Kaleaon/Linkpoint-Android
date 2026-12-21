@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,6 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -99,7 +102,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -343,6 +348,20 @@ fun RoutinesAndRulesContent(
     var nfcStatusMessage by remember { mutableStateOf<String?>(null) }
     var nfcStatusIsError by remember { mutableStateOf(false) }
     var shortcutNotice by remember { mutableStateOf<String?>(null) }
+    val launchRoutineNfcWrite: (QuickRoutine) -> Unit = { routine ->
+        val adapter = runCatching { NfcAdapter.getDefaultAdapter(screenContext) }.getOrNull()
+        val nfcDisabled = adapter != null && runCatching { !adapter.isEnabled }.getOrDefault(true)
+        shortcutNotice = null
+        if (nfcDisabled) {
+            nfcStatusIsError = true
+            nfcStatusMessage = screenContext.getString(R.string.qr_nfc_error_disabled)
+            nfcWriteTargetRoutine = null
+        } else {
+            nfcStatusIsError = false
+            nfcStatusMessage = null
+            nfcWriteTargetRoutine = routine
+        }
+    }
 
     val routinesTabLabel = stringResource(R.string.automation_tab_routines)
     val autoRulesTabLabel = stringResource(R.string.automation_tab_auto_rules)
@@ -565,16 +584,7 @@ fun RoutinesAndRulesContent(
                                 canMoveDown = idx < customRoutines.lastIndex,
                                 nfcAvailable = nfcAvailable,
                                 onRun = { onRunRoutine(routine) },
-                                onWriteNfcTag = if (nfcAvailable) {
-                                    {
-                                        shortcutNotice = null
-                                        nfcStatusMessage = null
-                                        nfcStatusIsError = false
-                                        nfcWriteTargetRoutine = routine
-                                    }
-                                } else {
-                                    null
-                                },
+                                onWriteNfcTag = if (nfcAvailable) ({ launchRoutineNfcWrite(routine) }) else null,
                                 onPinShortcut = {
                                     val pinned = LauncherShortcutPublisher.requestPinRoutineShortcut(screenContext, routine)
                                     val displayName = LocalizedQuickRoutines.localizedName(screenContext, routine)
@@ -593,7 +603,7 @@ fun RoutinesAndRulesContent(
                                 onDelete = { pendingDeleteRoutine = routine },
                             )
                         }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
 
                     // Built-in routines (runnable and duplicatable as custom)
@@ -608,16 +618,7 @@ fun RoutinesAndRulesContent(
                             canMoveDown = false,
                             nfcAvailable = nfcAvailable,
                             onRun = { onRunRoutine(routine) },
-                            onWriteNfcTag = if (nfcAvailable) {
-                                {
-                                    shortcutNotice = null
-                                    nfcStatusMessage = null
-                                    nfcStatusIsError = false
-                                    nfcWriteTargetRoutine = routine
-                                }
-                            } else {
-                                null
-                            },
+                            onWriteNfcTag = if (nfcAvailable) ({ launchRoutineNfcWrite(routine) }) else null,
                             onPinShortcut = {
                                 val pinned = LauncherShortcutPublisher.requestPinRoutineShortcut(context, routine)
                                 val displayName = LocalizedQuickRoutines.localizedName(context, routine)
@@ -1132,6 +1133,59 @@ private fun RoutineManageCard(
     }
 }
 
+@Composable
+private fun RoutineIconPicker(
+    selectedIcon: QuickRoutineIcon,
+    onIconSelected: (QuickRoutineIcon) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.automation_icon_section_title))
+    ThemedFlowActionRow {
+        for (icon in QuickRoutineIcon.entries) {
+            ThemedChip(
+                selected = selectedIcon == icon,
+                onClick = { onIconSelected(icon) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = icon.toMaterialIcon(),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                label = { Text(iconLabel(icon)) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoutineStepKindPicker(
+    builderKinds: List<AutomationStepKind>,
+    selectedStepKind: AutomationStepKind,
+    editingStepIndex: Int?,
+    onKindSelected: (AutomationStepKind) -> Unit,
+) {
+    ThemedSectionTitle(
+        editingStepIndex?.let { idx ->
+            stringResource(R.string.automation_edit_step_section_title, idx + 1)
+        } ?: stringResource(R.string.automation_add_step_section_title),
+    )
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        for (kind in builderKinds) {
+            ThemedChip(
+                selected = selectedStepKind == kind,
+                onClick = { onKindSelected(kind) },
+                label = { Text(stepKindLabel(kind)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("routine_step_kind_${kind.name.lowercase()}"),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoutineBuilderSheet(
@@ -1316,47 +1370,20 @@ private fun RoutineBuilderSheet(
                     .testTag("routine_builder_name_input"),
             )
 
-            ThemedSectionTitle(stringResource(R.string.automation_icon_section_title))
-            ThemedFlowActionRow {
-                for (icon in QuickRoutineIcon.entries) {
-                    ThemedChip(
-                        selected = selectedIcon == icon,
-                        onClick = { selectedIcon = icon },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = icon.toMaterialIcon(),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        label = { Text(iconLabel(icon)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    )
-                }
-            }
-
-            ThemedSectionTitle(
-                editingStepIndex?.let { idx ->
-                    stringResource(R.string.automation_edit_step_section_title, idx + 1)
-                } ?: stringResource(R.string.automation_add_step_section_title),
+            RoutineIconPicker(
+                selectedIcon = selectedIcon,
+                onIconSelected = { selectedIcon = it },
             )
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-            ) {
-                for (kind in builderKinds) {
-                    ThemedChip(
-                        selected = selectedStepKind == kind,
-                        onClick = {
-                            selectedStepKind = kind
-                            resetComposerInputs(kind)
-                        },
-                        label = { Text(stepKindLabel(kind)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("routine_step_kind_${kind.name.lowercase()}"),
-                    )
-                }
-            }
+
+            RoutineStepKindPicker(
+                builderKinds = builderKinds,
+                selectedStepKind = selectedStepKind,
+                editingStepIndex = editingStepIndex,
+                onKindSelected = { kind ->
+                    selectedStepKind = kind
+                    resetComposerInputs(kind)
+                },
+            )
 
             // Parameter inputs for selected step kind
             when (selectedStepKind) {
@@ -1429,19 +1456,10 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.EEP_ENVIRONMENT -> {
-                    val eepOptions = listOf("Region", "Sunrise", "Midday", "Sunset", "Midnight")
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        for (opt in eepOptions) {
-                            ThemedChip(
-                                selected = presetParam.equals(opt, ignoreCase = true),
-                                onClick = { presetParam = opt },
-                                label = { Text(opt) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                    }
+                    RoutineEepPresetSelector(
+                        selectedPreset = presetParam,
+                        onSelectPreset = { presetParam = it },
+                    )
                 }
 
                 AutomationStepKind.LANDMARK -> {
@@ -1506,7 +1524,10 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = {
+                                    val status = routinePresenceStatusOrNull(opt)
+                                    Text(status?.localizedShortLabel() ?: stringResource(routinePresenceLabelRes(opt)))
+                                },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1521,7 +1542,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineCameraPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1536,7 +1557,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineWeatherPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1551,7 +1572,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineGraphicsPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1800,6 +1821,7 @@ private fun RoutineBuilderSheet(
             }
 
             Spacer(Modifier.height(4.dp))
+            val defaultRoutineName = stringResource(R.string.automation_custom_routine_default_name)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1820,7 +1842,7 @@ private fun RoutineBuilderSheet(
                         onSave(
                             QuickRoutine(
                                 id = routineId,
-                                name = name.trim().ifBlank { "Custom Routine" },
+                                name = name.trim().ifBlank { defaultRoutineName },
                                 summary = AutomationStepBuilders.summarizeSteps(steps),
                                 icon = selectedIcon,
                                 steps = steps,
@@ -1848,6 +1870,26 @@ private fun RoutineBuilderSheet(
                         .testTag("routine_builder_save_hint"),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RoutineEepPresetSelector(
+    selectedPreset: String,
+    onSelectPreset: (String) -> Unit,
+) {
+    val eepOptions = listOf("Region", "Sunrise", "Midday", "Sunset", "Midnight")
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        for (opt in eepOptions) {
+            ThemedChip(
+                selected = selectedPreset.equals(opt, ignoreCase = true),
+                onClick = { onSelectPreset(opt) },
+                label = { Text(stringResource(skyPresetLabelRes(opt))) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            )
         }
     }
 }
@@ -2353,13 +2395,28 @@ private fun RoutineNfcWriteDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
+    var nfcEnabled by remember(context) {
+        val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+        val enabled = adapter == null || runCatching { adapter.isEnabled }.getOrDefault(false)
+        mutableStateOf(enabled)
+    }
 
-    DisposableEffect(routine.id, targetUri, context) {
+    DisposableEffect(routine.id, targetUri, context, lifecycleOwner) {
         val activity = context.findActivityForRoutineNfc()
         val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
-        if (activity != null && adapter != null && targetUri.isNotEmpty()) {
-            val _ = runCatching {
+        if (activity == null || adapter == null || targetUri.isEmpty()) {
+            return@DisposableEffect onDispose {}
+        }
+
+        var readerModeEnabled = false
+
+        fun isAdapterEnabled(): Boolean = runCatching { adapter.isEnabled }.getOrDefault(false)
+
+        fun enableReaderMode() {
+            if (readerModeEnabled || !isAdapterEnabled()) return
+            val enabled = runCatching {
                 adapter.enableReaderMode(
                     activity,
                     { tag ->
@@ -2406,12 +2463,42 @@ private fun RoutineNfcWriteDialog(
                     NfcPairingHelper.READER_MODE_FLAGS,
                     null,
                 )
+            }.isSuccess
+            if (enabled) {
+                readerModeEnabled = true
             }
         }
-        onDispose {
-            if (activity != null && adapter != null) {
-                val _ = runCatching { adapter.disableReaderMode(activity) }
+
+        fun disableReaderMode() {
+            if (!readerModeEnabled) return
+            readerModeEnabled = false
+            val _ = runCatching { adapter.disableReaderMode(activity) }
+        }
+
+        fun refreshAndSyncReaderMode(lifecycle: Lifecycle) {
+            val currentlyEnabled = isAdapterEnabled()
+            nfcEnabled = currentlyEnabled
+            if (currentlyEnabled && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                enableReaderMode()
+            } else {
+                disableReaderMode()
             }
+        }
+
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> refreshAndSyncReaderMode(lifecycle)
+                Lifecycle.Event.ON_PAUSE -> disableReaderMode()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        refreshAndSyncReaderMode(lifecycle)
+
+        onDispose {
+            lifecycle.removeObserver(observer)
+            disableReaderMode()
         }
     }
 
@@ -2428,9 +2515,15 @@ private fun RoutineNfcWriteDialog(
                     ),
                 )
                 Text(
-                    text = stringResource(R.string.qr_nfc_waiting_body),
+                    text = stringResource(
+                        if (nfcEnabled) {
+                            R.string.qr_nfc_waiting_body
+                        } else {
+                            R.string.qr_nfc_error_disabled
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.primary,
+                    color = if (nfcEnabled) cs.primary else cs.error,
                 )
                 statusMessage?.let { status ->
                     Text(

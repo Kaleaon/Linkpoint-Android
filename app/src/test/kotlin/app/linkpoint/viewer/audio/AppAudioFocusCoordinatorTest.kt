@@ -26,6 +26,10 @@ class AppAudioFocusCoordinatorTest {
         var uiChimeAbandonCount: Int = 0
         var mediaRequestCount: Int = 0
         var mediaAbandonCount: Int = 0
+        var noisyRegisterCount: Int = 0
+        var noisyUnregisterCount: Int = 0
+        var isNoisyReceiverRegistered: Boolean = false
+        private var onAudioBecomingNoisyCallback: (() -> Unit)? = null
         var nextVoiceResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextRingtoneResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextMicCaptureResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -218,6 +222,24 @@ class AppAudioFocusCoordinatorTest {
                 mediaAbandonCount++
                 callLog += "abandonMedia"
             }
+        }
+
+        override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+            noisyRegisterCount++
+            isNoisyReceiverRegistered = true
+            onAudioBecomingNoisyCallback = onNoisy
+        }
+
+        override fun unregisterAudioBecomingNoisyReceiver() {
+            if (isNoisyReceiverRegistered) {
+                noisyUnregisterCount++
+                isNoisyReceiverRegistered = false
+                onAudioBecomingNoisyCallback = null
+            }
+        }
+
+        fun dispatchAudioBecomingNoisy() {
+            onAudioBecomingNoisyCallback?.invoke()
         }
 
         fun dispatchVoiceFocusChange(change: Int) {
@@ -2491,5 +2513,160 @@ class AppAudioFocusCoordinatorTest {
         // Idempotent second release does not double-abandon.
         coordinator.release()
         assertEquals(1, bridge.dictationAbandonCount)
+    }
+
+    @Test
+    fun noisyReceiverRegistersOnlyWhileOverlayMediaOrTonePreviewIsActive() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(0, bridge.noisyRegisterCount)
+        assertEquals(0, bridge.noisyUnregisterCount)
+
+        // Parcel media alone does not register coordinator's noisy receiver (StreamPlayer handles it).
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(0, bridge.noisyRegisterCount)
+
+        // Acquiring an overlay media lease registers the noisy receiver once.
+        val lease1 = coordinator.acquireOverlayMediaLease()
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.noisyRegisterCount)
+
+        // Overlapping overlay lease and tone preview reuse the single registration.
+        val lease2 = coordinator.acquireOverlayMediaLease()
+        val toneOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(toneOwner) {},
+        )
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.noisyRegisterCount)
+
+        // Releasing both overlay leases keeps receiver registered while tone preview is still active.
+        coordinator.releaseOverlayMediaLease(lease1)
+        coordinator.releaseOverlayMediaLease(lease2)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(0, bridge.noisyUnregisterCount)
+
+        // Abandoning tone preview returns both lanes to idle and unregisters immediately.
+        coordinator.abandonTonePreviewFocus(toneOwner)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.noisyUnregisterCount)
+
+        // Re-acquiring tone preview re-registers; voice preemption unregisters cleanly.
+        val toneOwner2 = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(toneOwner2) {},
+        )
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        assertEquals(2, bridge.noisyRegisterCount)
+
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(2, bridge.noisyUnregisterCount)
+        coordinator.abandonVoiceFocus(voiceOwner)
+
+        // Coordinator release unregisters any active overlay lease's receiver with no leak.
+        val _ = coordinator.acquireOverlayMediaLease()
+        assertTrue(bridge.isNoisyReceiverRegistered)
+        coordinator.release()
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(3, bridge.noisyUnregisterCount)
+    }
+
+    @Test
+    fun noisyBroadcastPausesOverlayMediaAndIsIdempotentWithExoPlayerCallback() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        val lease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        // Broadcast arrives first: transitions overlay state to PAUSED and abandons AUDIOFOCUS_GAIN once.
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+
+        // ExoPlayer's own setHandleAudioBecomingNoisy(true) forwarding is idempotent.
+        coordinator.onOverlayMediaAudioBecomingNoisy()
+        assertEquals(MediaFocusState.PAUSED, coordinator.overlayMediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+
+        // Releasing the lease unregisters the noisy receiver.
+        coordinator.releaseOverlayMediaLease(lease)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.noisyUnregisterCount)
+    }
+
+    @Test
+    fun noisyBroadcastDuringTonePreviewStopsOwnerWithoutPermanentParcelLossWhenMediaIdle() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        val previewOwner = Any()
+        var noisyCallbacks = 0
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(
+                owner = previewOwner,
+                onAudioBecomingNoisy = {
+                    noisyCallbacks++
+                    coordinator.abandonTonePreviewFocus(previewOwner, externalLoss = false)
+                },
+            ) {},
+        )
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(1, noisyCallbacks)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, bridge.tonePreviewAbandonCount)
+
+        // Because parcel media was idle, starting parcel media later succeeds immediately.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun noisyBroadcastDuringTonePreviewWithActiveParcelMediaPausesParcelMediaInsteadOfRestoring() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val previewOwner = Any()
+        var noisyCallbacks = 0
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(
+                owner = previewOwner,
+                onAudioBecomingNoisy = {
+                    noisyCallbacks++
+                    coordinator.abandonTonePreviewFocus(previewOwner, externalLoss = false)
+                },
+            ) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Noisy disconnect stops the preview and keeps active parcel media paused (never un-ducks onto speaker).
+        bridge.dispatchAudioBecomingNoisy()
+        assertEquals(1, noisyCallbacks)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
     }
 }

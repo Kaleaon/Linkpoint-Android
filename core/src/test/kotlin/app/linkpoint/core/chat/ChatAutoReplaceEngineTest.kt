@@ -372,4 +372,37 @@ class ChatAutoReplaceEngineTest {
         assertEquals(AutoReplaceImportError.EMPTY_INPUT, (emptyResult as AutoReplaceImportResult.Failure).error)
         assertTrue(AutoReplaceLlsdCodec.exportToXml(emptyList()).contains("<llsd>"))
     }
+
+    @Test
+    fun leadingMuPoseColonRemainsCompatibleWithAutoReplaceAndSmileys() {
+        val poseEdit = requireNotNull(
+            ChatAutoReplaceEngine.tryLiveReplace(
+                previousText = ":brb",
+                currentText = ":brb ",
+                cursorPosition = 5,
+                lists = defaultLists,
+                isLocalChat = true,
+            ),
+        )
+        assertEquals(":be right back ", poseEdit.text)
+
+        val sendExpanded = ChatAutoReplaceEngine.expandFinalWordOnSend(
+            text = ":teh",
+            lists = defaultLists,
+            isLocalChat = true,
+        )
+        assertEquals(":the", sendExpanded)
+
+        val smileyLists = listOf(AutoReplaceList("Emotes", linkedMapOf(":)" to "😊")))
+        val smileyEdit = requireNotNull(
+            ChatAutoReplaceEngine.tryLiveReplace(
+                previousText = ":)",
+                currentText = ":) ",
+                cursorPosition = 3,
+                lists = smileyLists,
+                isLocalChat = true,
+            ),
+        )
+        assertEquals("😊 ", smileyEdit.text)
+    }
 }

@@ -31,11 +31,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ChatVoiceBarTest {
 
     @get:Rule
@@ -221,7 +219,9 @@ class ChatVoiceBarTest {
         host.imTarget.value = null
         host.conferenceTarget.value = null
         host.groupTarget.value = null
-        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        // Declutter slice 2a: the bar only renders while voice is active, so
+        // mount ChatScreen in the connected state it is shown in during a call.
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
 
         composeRule.setContent {
@@ -237,6 +237,7 @@ class ChatVoiceBarTest {
 
         // Open IM thread with idle voice: ChatVoiceBar is collapsed to maximize transcript height.
         composeRule.runOnUiThread {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
             host.imTarget.value = UUID.randomUUID() to "Aria Vale"
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
         }
@@ -399,6 +400,9 @@ class ChatVoiceBarTest {
     fun chatScreenChannelTapOpensVoiceControlsSheetWithoutLeavingChat() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        // The channel button lives in ChatVoiceBar, which declutter slice 2a
+        // only shows while voice is connecting/connected/failed or PTT active.
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
 
         composeRule.setContent {
@@ -413,6 +417,7 @@ class ChatVoiceBarTest {
         val _ = composeRule.onNodeWithTag("chat_voice_controls_sheet").assertExists()
         val _ = composeRule.onNodeWithTag("voice_controls_sheet").assertExists()
         val _ = composeRule.onNodeWithTag("chat_voice_bar").assertExists()
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
     }
 
     @Test

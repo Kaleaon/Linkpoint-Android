@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,10 +40,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -76,6 +78,11 @@ internal fun InventoryAssetPickerSheet(
     val cs = MaterialTheme.colorScheme
     val inv by session.inventory.collectAsState()
     val crawlProgress by session.inventoryCrawlProgress.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canOpenInventory()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var useLibrary by remember(assetType) { mutableStateOf(false) }
@@ -90,7 +97,11 @@ internal fun InventoryAssetPickerSheet(
     var refreshNonce by remember { mutableIntStateOf(0) }
     var handledRefreshNonce by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(currentFolderId, refreshNonce) {
+    LaunchedEffect(currentFolderId, refreshNonce, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) {
+            loadingFolder = false
+            return@LaunchedEffect
+        }
         val folderId = currentFolderId ?: return@LaunchedEffect
         val isManualRefresh = refreshNonce != handledRefreshNonce
         handledRefreshNonce = refreshNonce
@@ -112,8 +123,8 @@ internal fun InventoryAssetPickerSheet(
     val isBlankQuery = searchQuery.isBlank()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val browseVisible = remember(inv, activeFolderId, assetType, isBlankQuery, activeLocaleTags, defaultLocale) {
-        if (!isBlankQuery || activeFolderId == null) {
+    val browseVisible = remember(inv, activeFolderId, assetType, isBlankQuery, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked || !isBlankQuery || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
             BuildStudioTextureLogic.filterPickerEntries(
@@ -127,8 +138,8 @@ internal fun InventoryAssetPickerSheet(
     }
     var asyncVisible by remember(assetType) { mutableStateOf<InventoryVisibleEntries?>(null) }
     var lastAsyncQuery by remember(assetType) { mutableStateOf(searchQuery) }
-    LaunchedEffect(inv, activeFolderId, assetType, searchQuery, activeLocaleTags, defaultLocale) {
-        if (searchQuery.isBlank() || activeFolderId == null) {
+    LaunchedEffect(inv, activeFolderId, assetType, searchQuery, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked || searchQuery.isBlank() || activeFolderId == null) {
             asyncVisible = null
             lastAsyncQuery = searchQuery
             return@LaunchedEffect
@@ -152,7 +163,9 @@ internal fun InventoryAssetPickerSheet(
             locale = defaultLocale,
         )
     }
-    val visible = if (isBlankQuery) {
+    val visible = if (rlvaInventoryLocked) {
+        InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
+    } else if (isBlankQuery) {
         browseVisible
     } else {
         asyncVisible ?: InventoryVisibleEntries(
@@ -161,8 +174,12 @@ internal fun InventoryAssetPickerSheet(
             items = emptyList(),
         )
     }
-    val breadcrumbs = remember(inv, activeFolderId) {
-        if (activeFolderId == null) emptyList() else BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)
+    val breadcrumbs = remember(inv, activeFolderId, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked || activeFolderId == null) {
+            emptyList()
+        } else {
+            BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)
+        }
     }
     val parentFolderId = activeFolderId?.let { inv.folders[it]?.parentId }
 
@@ -206,6 +223,17 @@ internal fun InventoryAssetPickerSheet(
                         tint = cs.onSurfaceVariant,
                     )
                 }
+            }
+
+            if (rlvaInventoryLocked) {
+                RlvaLockedModalPlaceholder(
+                    title = stringResource(R.string.more_inventory_label),
+                    message = stringResource(R.string.world_rlva_inventory_locked_message),
+                    onEmergencyClear = { session.clearRlvaRestrictions() },
+                    onDisableRlva = { host.setRlvaEnabled(false) },
+                    modifier = Modifier.testTag("inventory_picker_rlva_locked"),
+                )
+                return@Column
             }
 
             ThemedTextField(
@@ -306,7 +334,7 @@ internal fun InventoryAssetPickerSheet(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             if (loadingFolder) {
                 Text(

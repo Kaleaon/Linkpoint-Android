@@ -72,7 +72,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1456,7 +1458,9 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                         }
                         if (result.isSuccess) {
                             val savedId = result.getOrThrow()
-                            val title = pickTitleInput.trim().ifBlank { "My Pick" }
+                            val title = pickTitleInput.trim().ifBlank {
+                                context.getString(R.string.social_profile_pick_default_name)
+                            }
                             picks = if (picks.any { it.pickId == savedId }) {
                                 picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
                             } else {
@@ -2049,7 +2053,7 @@ private fun ProfileLocationDetailPanel(
         )
     }
     detail?.let { d ->
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2198,7 +2202,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedFlowActionRow {
         if (!isOwnProfile) {
             onSendIm?.let { imAction ->
@@ -2209,7 +2213,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("IM")
+                    Text(stringResource(R.string.social_profile_action_im))
                 }
             }
             onPayResident?.let { payAction ->

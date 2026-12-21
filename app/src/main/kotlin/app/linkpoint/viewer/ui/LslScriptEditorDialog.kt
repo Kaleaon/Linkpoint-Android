@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,8 +81,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,7 +92,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -116,13 +112,16 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1384,6 +1383,9 @@ private fun LslScriptEditorDialogContent(
                         val lineNumbersText = remember(lineCount) {
                             (1..lineCount).joinToString("\n")
                         }
+                        val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1392,10 +1394,7 @@ private fun LslScriptEditorDialogContent(
                         ) {
                             Text(
                                 text = lineNumbersText,
-                                style = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                style = editorCodeStyle.copy(
                                     fontFeatureSettings = "tnum",
                                     color = lp.mutedOnSurface,
                                 ),
@@ -1421,10 +1420,7 @@ private fun LslScriptEditorDialogContent(
                                 },
                                 readOnly = readOnly,
                                 onTextLayout = { textLayoutResult = it },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                textStyle = editorCodeStyle.copy(
                                     color = cs.onSurface,
                                 ),
                                 cursorBrush = SolidColor(cs.primary),
@@ -1457,7 +1453,7 @@ private fun LslScriptEditorDialogContent(
 
             if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank()) {
                 val hasErrorStatus = statusIsError || compileErrors.isNotEmpty()
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1467,7 +1463,13 @@ private fun LslScriptEditorDialogContent(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .linkpointPoliteStatus()
+                        .then(
+                            if (hasErrorStatus) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            },
+                        )
                         .testTag("lsl_status_banner"),
                 ) {
                     statusText?.let { status ->
@@ -1523,7 +1525,7 @@ private fun LslScriptEditorDialogContent(
                             ) {
                                 Text(
                                     text = err,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                     color = cs.error,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -1537,7 +1539,7 @@ private fun LslScriptEditorDialogContent(
                         } else {
                             Text(
                                 text = err,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 color = cs.error,
                             )
                         }
@@ -1545,7 +1547,7 @@ private fun LslScriptEditorDialogContent(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -1878,7 +1880,7 @@ private fun LslSearchAndReplaceToolbar(
                     Text(stringResource(R.string.world_lsl_script_editor_goto_action))
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
     }
 }
@@ -1946,7 +1948,7 @@ private fun LslFindSection(
         Text(
             text = LslScriptEditorLogic.formatMatchCounter(resolvedMatchIndex, matchCount),
             style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontFeatureSettings = "tnum",
             ),
             color = cs.onSurfaceVariant,
@@ -2199,7 +2201,7 @@ private fun ScriptEditorToolbar(
                                         Text(
                                             text = snippet.label,
                                             style = MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = FontFamily.Monospace,
+                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                             ),
                                         )
                                     },
@@ -2246,7 +2248,7 @@ private fun ScriptSymbolAccessoryBar(
     onInsertSymbol: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     val indentCd = stringResource(R.string.world_lsl_script_editor_indent)
     val outdentCd = stringResource(R.string.world_lsl_script_editor_outdent)
     LazyRow(
@@ -2316,7 +2318,7 @@ private fun SymbolAccessoryKey(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = cs.onSurface,

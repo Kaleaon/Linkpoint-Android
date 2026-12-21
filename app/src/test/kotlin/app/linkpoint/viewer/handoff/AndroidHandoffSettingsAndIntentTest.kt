@@ -29,10 +29,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AndroidHandoffSettingsAndIntentTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -109,7 +107,7 @@ class AndroidHandoffSettingsAndIntentTest {
         assertNull(HandoffPayloadCodec.parseFromIntent(intent))
 
         host.handleIncomingHandoff(parsed)
-        assertEquals("MAP", host.activeAppTab.value)
+        assertEquals("MAP", host.pendingTabNavigation.value?.second)
         assertEquals("Ahern", host.pendingLoginDestination.value?.region)
         assertEquals("Ahern", host.pendingHandoffSession.value?.regionName)
         assertEquals("lp-ho-a1b2c3d4", host.pendingHandoffSession.value?.localServiceId)

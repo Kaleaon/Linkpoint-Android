@@ -20,6 +20,7 @@ import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import app.linkpoint.core.audio.ResolvedStream
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.media.MediaPlayerRole
@@ -223,10 +224,10 @@ internal class StreamPlayer(
 
     private fun startResolution(rawUrl: String) {
         if (!StreamUrlResolver.isPlayableHttpUrl(rawUrl)) {
-            emit(StreamStatus.ERROR, "Unsupported stream URL (must be http:// or https://)", StreamMeta())
+            emit(StreamStatus.ERROR, context.getString(R.string.world_sound_stream_unsupported_url), StreamMeta())
             return
         }
-        emit(StreamStatus.PREPARING, "Resolving stream…", StreamMeta())
+        emit(StreamStatus.PREPARING, context.getString(R.string.world_sound_stream_resolving), StreamMeta())
         resolveJob?.cancel()
         resolveJob = scope.launch(ioDispatcher) {
             val resolved = resolvePlaylistIfNeeded(rawUrl)
@@ -388,17 +389,17 @@ internal class StreamPlayer(
         }
 
         val errMsg = when (val code = lastHttpFailure) {
-            404, 410 -> "Stream offline (HTTP $code)"
+            404, 410 -> context.getString(R.string.world_sound_stream_offline_http, code)
 
-            401, 403 -> "Stream access denied (HTTP $code)"
+            401, 403 -> context.getString(R.string.world_sound_stream_access_denied_http, code)
 
             null -> when {
-                sawBlockedTarget -> "Blocked non-public stream URL"
-                sawCleartextBlocked -> "Stream blocked by network security policy"
-                else -> "No playable stream URL found"
+                sawBlockedTarget -> context.getString(R.string.world_sound_stream_blocked_non_public)
+                sawCleartextBlocked -> context.getString(R.string.world_sound_stream_blocked_policy)
+                else -> context.getString(R.string.world_sound_stream_no_playable_url)
             }
 
-            else -> "Stream unavailable (HTTP $code)"
+            else -> context.getString(R.string.world_sound_stream_unavailable_http, code)
         }
         return ProbeOutcome.Failed(errMsg)
     }
@@ -440,7 +441,7 @@ internal class StreamPlayer(
 
     private fun openCurrentCandidate() {
         val url = candidates.getOrNull(candidateIndex) ?: run {
-            emit(StreamStatus.ERROR, "No playable stream URL found", meta)
+            emit(StreamStatus.ERROR, context.getString(R.string.world_sound_stream_no_playable_url), meta)
             return
         }
         val previousPlayer = player
@@ -559,18 +560,26 @@ internal class StreamPlayer(
                 }
                 // 2. Never retry permanent policy or HTTP errors (cleartext blocked, 404/410/403).
                 if (isCleartextBlocked(error)) {
-                    emit(StreamStatus.ERROR, "Stream blocked by network security policy", meta)
+                    emit(StreamStatus.ERROR, context.getString(R.string.world_sound_stream_blocked_policy), meta)
                     return
                 }
                 if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {
-                    emit(StreamStatus.ERROR, "Stream offline (HTTP $httpCode)", meta)
+                    emit(StreamStatus.ERROR, context.getString(R.string.world_sound_stream_offline_http, httpCode), meta)
                     return
                 }
                 // 3. Retry transient network drops with exponential backoff.
                 if (wantPlaying && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
                     reconnectAttempt++
                     val backoffMs = 1_500L * reconnectAttempt
-                    emit(StreamStatus.PREPARING, "Reconnecting ($reconnectAttempt/$MAX_RECONNECT_ATTEMPTS)…", meta)
+                    emit(
+                        StreamStatus.PREPARING,
+                        context.getString(
+                            R.string.world_sound_stream_reconnecting,
+                            reconnectAttempt,
+                            MAX_RECONNECT_ATTEMPTS,
+                        ),
+                        meta,
+                    )
                     reconnectJob?.cancel()
                     reconnectJob = scope.launch(mainDispatcher) {
                         delay(backoffMs)
@@ -582,7 +591,7 @@ internal class StreamPlayer(
                     return
                 }
                 val detail = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
-                emit(StreamStatus.ERROR, "Stream error: $detail", meta)
+                emit(StreamStatus.ERROR, context.getString(R.string.world_sound_stream_error_detail, detail), meta)
             }
         })
 

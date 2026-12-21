@@ -342,9 +342,21 @@
     <string name="offline_dressing_room_light_soft_studio">Мягкая студия</string>
     <string name="offline_dressing_room_light_warm_portrait">Тёплый портрет</string>
     <string name="offline_dressing_room_lighting_label">Студийный свет</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d меш</item>
+        <item quantity="few">%1$d меша</item>
+        <item quantity="many">%1$d мешей</item>
+        <item quantity="other">%1$d мешей</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d текстура/материал</item>
+        <item quantity="few">%1$d текстуры/материала</item>
+        <item quantity="many">%1$d текстур/материалов</item>
+        <item quantity="other">%1$d текстур/материалов</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Для этого образа ещё нет кэшированного 3D-снимка. Наденьте или сохраните его в сети, чтобы включить офлайн 3D-просмотр.</string>
     <string name="offline_dressing_room_open_preview_cd">Открыть 3D-просмотр для %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$d мешей, %2$d текстур/материалов). Показаны доступные части.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$s, %2$s). Показаны доступные части.</string>
     <string name="offline_dressing_room_portrait_failed">Не удалось сохранить новую портретную миниатюру.</string>
     <string name="offline_dressing_room_portrait_saved">Новая портретная миниатюра сохранена.</string>
     <string name="offline_dressing_room_pose_editorial">Подиум</string>
@@ -408,8 +420,11 @@
         <item quantity="other">%1$d фото</item>
     </plurals>
     <string name="offline_hub_journal_remove">Удалить из дневника</string>
+    <string name="offline_hub_journal_remove_confirm_body">Удалить эту запись из дневника путешествий? Исходное фото в галерее устройства не будет удалено.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Удалить из дневника путешествий?</string>
     <string name="offline_hub_journal_search_label">Поиск в дневнике</string>
     <string name="offline_hub_journal_search_placeholder">Фильтр по региону или участку</string>
+    <string name="offline_hub_journal_share_failed">Не удалось поделиться SLURL на этом устройстве.</string>
     <string name="offline_hub_journal_share_slurl">Поделиться SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>
@@ -724,6 +739,7 @@
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Не удалось запустить биометрический запрос.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Очищенный отчёт о сбое готов. Отправьте его на сервер отчётов, в GitHub Issues, сохраните в Загрузки или просмотрите детали.</string>
     <string name="shell_bug_report_all_count">Все (%1$d)</string>
@@ -955,6 +971,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">Снимок (%1$dx%2$d) прикреплён к отчёту об ошибке.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Выберите изображение ниже или сделайте снимок в 3D-мире / Фотоинструментах.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Прикреплённое изображение</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Текущий 3D-вид</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Снимок 3D-вида</string>
     <string name="shell_bug_report_snapshot_suffix"> + снимок</string>
     <string name="shell_bug_report_status_error">Ошибка</string>
     <string name="shell_bug_report_status_flagged">Отмечено</string>
@@ -994,6 +1013,7 @@
         <item quantity="many">Отправлено %1$d отчётов; в очереди осталось: %2$d.</item>
         <item quantity="other">Отправлено %1$d отчёта; в очереди осталось: %2$d.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Удалённая загрузка отчётов об ошибках отключена в тестовой среде.</string>
     <string name="shell_bug_report_viewer">Вьювер: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Что вы делали? (необязательно)</string>
     <string name="shell_cancel_action">Отмена</string>
@@ -1028,6 +1048,7 @@
         <item quantity="other">Экспортировано %1$d прима (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Ошибка импорта OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Не удалось открыть выбранный архив OAR</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">Импортирован %1$d прим (%2$d записей архива) из %3$s.</item>
         <item quantity="few">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
@@ -1063,6 +1084,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">Живой HUD рендера и памяти включён в окне Мира</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Включено — показывает FPS в реальном времени, время кадра (мс), отрисованные/отсечённые объекты, VRAM, скиннинг GPU и мипмапы.</string>
     <string name="shell_dev_perf_overlay_title">Оверлей монитора производительности</string>
+    <string name="shell_dialog_pane_title">Диалоговое окно</string>
     <string name="shell_error_recovery_connection_recovery">Восстановление соединения</string>
     <string name="shell_error_recovery_issue">Проблема: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Повторить</string>
@@ -1073,6 +1095,7 @@
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
+    <string name="shell_grid_splash_checking">Проверка…</string>
     <string name="shell_grid_splash_endpoint_destinations">Направления</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI входа</string>
@@ -1080,6 +1103,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL начальной страницы</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
+    <string name="shell_grid_splash_error_info_http">Информация о сетке вернула HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Не удалось получить информацию о сетке</string>
+    <string name="shell_grid_splash_error_status_http">Статус сетки вернул HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Не удалось получить статус сетки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
     <string name="shell_grid_splash_live_status_load_failed">Не удалось загрузить живой статус сетки.</string>
     <string name="shell_grid_splash_live_status_unavailable">Текущий статус недоступен</string>
@@ -1095,10 +1122,14 @@
     <string name="shell_grid_splash_reload">Обновить</string>
     <string name="shell_grid_splash_start_destination_selected">Выбрано стартовое место</string>
     <string name="shell_grid_splash_status">Статус: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Пользовательская / локальная сетка разработки</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Информация о сетке OpenSim доступна</string>
+    <string name="shell_grid_splash_status_received">Статус получен</string>
     <string name="shell_grid_splash_subtitle">Стартовый экран сети и популярные места</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Нажмите на любое место или ссылку SLurl ниже, чтобы задать регион входа.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Нажмите «Посетить это место» или любую ссылку secondlife:// / hop://, чтобы начать там при входе.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Этот грид не публикует веб-заставку. Проверьте вкладку «Инфо грида» для актуальных адресов.</string>
+    <string name="shell_grid_splash_unavailable">Недоступно</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Нажмите на любую ссылку SLurl, чтобы выбрать начальную локацию</string>
     <string name="shell_grid_splash_webview_cd">Стартовая страница %1$s</string>
     <string name="shell_help_about_system_info_title">О программе и сведения о системе</string>
@@ -1293,31 +1324,41 @@
     <string name="shell_mcp_state_halted">Остановлено</string>
     <string name="shell_more_a_compact_single_region_opensim">Компактная песочница из одного региона, совместимая с OpenSim: рельеф, объекты, локальный чат и стартовый инвентарь. Имена жителей и данные инвентаря сохраняются на устройстве. После запуска выберите «Локальный регион на устройстве» на экране входа. Публичный интернет-хостинг, скрипты и физика недоступны в этой версии.</string>
     <string name="shell_more_access">Доступ</string>
-    <string name="shell_more_add_block">Заблокировать</string>
     <string name="shell_more_add_link">Добавить ссылку</string>
     <string name="shell_more_add_this_login_url_as">Добавьте этот URL входа как свой грид на устройстве гостя и используйте код приглашения в качестве пароля. Любой, у кого есть код, может выбрать имя жителя. Используйте только доверенный Wi-Fi; трафик не шифруется.</string>
     <string name="shell_more_add_to_block_list">Добавить в чёрный список</string>
     <string name="shell_more_block">Заблокировать</string>
+    <string name="shell_more_block_copy_uuid_cd">Скопировать UUID %1$s</string>
+    <string name="shell_more_block_cta_object">Заблокировать объект</string>
+    <string name="shell_more_block_cta_resident">Заблокировать жителя</string>
+    <string name="shell_more_block_cta_sound">Заблокировать звук</string>
     <string name="shell_more_block_error_empty_name">Введите имя для блокировки.</string>
     <string name="shell_more_block_error_invalid_uuid">Введите корректный ненулевой UUID.</string>
     <string name="shell_more_block_error_select_object">Выберите ближайший объект или введите корректный ненулевой UUID.</string>
     <string name="shell_more_block_error_select_resident">Выберите жителя или введите корректный ненулевой UUID.</string>
     <string name="shell_more_block_error_self">Нельзя заблокировать самого себя.</string>
     <string name="shell_more_block_exact_name">Точное имя объекта/жителя</string>
+    <string name="shell_more_block_manager_title">Менеджер блокировок и заглушения</string>
     <string name="shell_more_block_no_objects">Подходящие объекты рядом не найдены. Попробуйте ввести UUID ниже.</string>
     <string name="shell_more_block_no_residents">Подходящие жители не найдены. Попробуйте ввести имя или UUID ниже.</string>
     <string name="shell_more_block_search_objects">Поиск объектов рядом</string>
     <string name="shell_more_block_search_residents">Поиск жителей</string>
+    <string name="shell_more_block_sound_name_optional">Название звука (необязательно)</string>
+    <string name="shell_more_block_sound_type">Звук</string>
+    <string name="shell_more_block_sound_uuid_label">UUID звука</string>
+    <string name="shell_more_block_summary_counts">Всего: %1$d · Жители: %2$d · Объекты: %3$d · Звуки: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">Заблокированный UUID</string>
     <string name="shell_more_block_uuid_optional">UUID (необязательно)</string>
     <string name="shell_more_contact_deleted_undo">Контакт «%1$s» удалён</string>
     <string name="shell_more_controller_l_stick_move_r">Геймпад: Л-стик движение · П-стик камера · Прыжок %1$s · Полёт %2$s</string>
     <string name="shell_more_copy">Копировать</string>
     <string name="shell_more_create_and_share_ics">Создать и поделиться .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Настройки разработчика (3D HUD: %1$s · Экспорт лога: %2$s · Произв.: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">Фильтр заблокированных жителей и объектов</string>
+    <string name="shell_more_filter_blocked_residents_objects">Фильтр заблокированных жителей, объектов и звуков</string>
     <string name="shell_more_invite_code">Код приглашения: %1$s</string>
     <string name="shell_more_length_in_minutes">Длительность в минутах</string>
     <string name="shell_more_links">Ссылки</string>
+    <string name="shell_more_mute_all_channels_off">Все каналы заглушения отключены. Эта запись фактически не заглушена, пока вы снова не включите канал или не разблокируете её.</string>
     <string name="shell_more_mute_flag_particles">Частицы</string>
     <string name="shell_more_mute_flag_sounds">Звуки</string>
     <string name="shell_more_mute_flag_text">Текст</string>
@@ -1334,9 +1375,9 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
-    <string name="shell_notification_bell_unread_cd">непрочитанных: %1$d</string>
     <string name="shell_notification_center_accept">Принять</string>
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
@@ -1366,6 +1407,24 @@
     <string name="shell_notification_center_show_all">Показать все</string>
     <string name="shell_notification_center_submit">Отправить</string>
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Открыть полный экран уведомлений</string>
+    <string name="shell_notification_hub_empty_im">Нет социальных или интерактивных уведомлений</string>
+    <string name="shell_notification_hub_empty_system">Нет системных оповещений</string>
+    <string name="shell_notification_hub_switch_to_im">Показать уведомления</string>
+    <string name="shell_notification_hub_switch_to_system">Показать системные оповещения</string>
+    <string name="shell_notification_hub_title">Центр уведомлений</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">Всего %1$d</item>
+        <item quantity="few">Всего %1$d</item>
+        <item quantity="many">Всего %1$d</item>
+        <item quantity="other">Всего %1$d</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Веб-ссылка</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
@@ -1434,6 +1493,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
+    <string name="shell_saf_open_destination_failed">Не удалось открыть файл назначения</string>
     <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
     <string name="shell_side_pane_hide">Скрыть боковую панель</string>
     <string name="shell_side_pane_show">Показать боковую панель</string>
@@ -1494,6 +1554,11 @@
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
+    <string name="shell_update_download_detail_checksum">Загрузка не прошла проверку контрольной суммы SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Загрузка превысила максимально допустимый размер %1$d байт</string>
+    <string name="shell_update_download_detail_exceeds">Загрузка превышает максимально допустимый размер %1$d байт</string>
+    <string name="shell_update_download_detail_http">Ошибка загрузки (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Загрузка неполная: получено %1$d из %2$d байт</string>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
@@ -1521,6 +1586,8 @@
     <string name="shell_update_retry">Повторить</string>
     <string name="shell_update_skip_version">Пропустить эту версию</string>
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Не удалось сохранить снимок на телефоне</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Откройте 3D-вид на телефоне, чтобы сделать снимок</string>
     <string name="state_block_loading_progress_cd">Ход загрузки</string>
     <string name="system_dialog_experience_allow">Разрешить</string>
     <string name="system_dialog_experience_allow_cd">Разрешить опыт %1$s (Владелец: %2$s)</string>

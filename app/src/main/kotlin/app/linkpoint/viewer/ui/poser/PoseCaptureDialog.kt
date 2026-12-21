@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.poser
 
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
@@ -9,7 +10,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -41,6 +44,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
@@ -72,8 +76,12 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 private const val DETECTION_ERROR_THROTTLE_MS = 2_000L
@@ -167,7 +175,7 @@ fun PoseCaptureDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
+    val mainExecutor = remember(context) { context.mainExecutor }
 
     val hasCameraHardware = hasCameraHardwareOverride ?: remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -654,8 +662,260 @@ internal fun createLiveCaptureImageAnalysis(): ImageAnalysis {
         .build()
 }
 
+internal interface PoseCaptureCameraProvider {
+    fun hasCamera(cameraSelector: CameraSelector): Boolean
+    fun bindToLifecycle(
+        lifecycleOwner: LifecycleOwner,
+        cameraSelector: CameraSelector,
+        preview: Preview,
+        analysis: ImageAnalysis,
+    )
+    fun unbind(vararg useCases: UseCase)
+}
+
+internal fun interface PoseCaptureCameraProviderLoader {
+    fun load(
+        context: Context,
+        executor: Executor,
+        onReady: (() -> PoseCaptureCameraProvider) -> Unit,
+    )
+}
+
+internal interface PoseCaptureFrameAnalyzer : AutoCloseable {
+    fun analyze(imageProxy: ImageProxy)
+}
+
+internal typealias PoseCaptureCameraSessionBinder = (
+    previewView: PreviewView,
+    captureMode: PoseCaptureMode,
+    useFrontCamera: Boolean,
+    lifecycleOwner: LifecycleOwner,
+    onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+    onFaceDetected: (FaceCaptureFrame?) -> Unit,
+    onDetectionError: (Throwable) -> Unit,
+    onCameraError: (Throwable) -> Unit,
+) -> () -> Unit
+
+private class ProcessPoseCaptureCameraProvider(
+    private val delegate: ProcessCameraProvider,
+) : PoseCaptureCameraProvider {
+    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
+
+    override fun bindToLifecycle(
+        lifecycleOwner: LifecycleOwner,
+        cameraSelector: CameraSelector,
+        preview: Preview,
+        analysis: ImageAnalysis,
+    ) {
+        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview, analysis)
+    }
+
+    override fun unbind(vararg useCases: UseCase) {
+        delegate.unbind(*useCases)
+    }
+}
+
+private val defaultPoseCaptureCameraProviderLoader = PoseCaptureCameraProviderLoader { ctx, executor, onReady ->
+    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+    providerFuture.addListener(
+        {
+            onReady { ProcessPoseCaptureCameraProvider(providerFuture.get()) }
+        },
+        executor,
+    )
+}
+
+private fun defaultPoseCaptureFrameAnalyzer(
+    context: Context,
+    captureMode: PoseCaptureMode,
+    onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+    onFaceDetected: (FaceCaptureFrame?) -> Unit,
+    onDetectionError: (Throwable) -> Unit,
+): Result<PoseCaptureFrameAnalyzer> = when (captureMode) {
+    PoseCaptureMode.BODY -> runCatching {
+        val bodyDetector = PoseCaptureBridge.createStreamDetector()
+        object : PoseCaptureFrameAnalyzer {
+            override fun analyze(imageProxy: ImageProxy) {
+                PoseCaptureBridge.processImageProxy(
+                    detector = bodyDetector,
+                    imageProxy = imageProxy,
+                    onLandmarks = onLandmarksDetected,
+                    onError = onDetectionError,
+                )
+            }
+
+            override fun close() {
+                bodyDetector.close()
+            }
+        }
+    }
+
+    PoseCaptureMode.FACE -> FaceCaptureBridge.createStreamLandmarker(context = context).map { faceLandmarker ->
+        object : PoseCaptureFrameAnalyzer {
+            override fun analyze(imageProxy: ImageProxy) {
+                FaceCaptureBridge.processImageProxy(
+                    landmarker = faceLandmarker,
+                    imageProxy = imageProxy,
+                    onFrame = onFaceDetected,
+                    onError = onDetectionError,
+                )
+            }
+
+            override fun close() {
+                faceLandmarker.close()
+            }
+        }
+    }
+}
+
+internal fun defaultPoseCaptureCameraSessionBinder(
+    previewView: PreviewView,
+    captureMode: PoseCaptureMode,
+    useFrontCamera: Boolean,
+    lifecycleOwner: LifecycleOwner,
+    onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+    onFaceDetected: (FaceCaptureFrame?) -> Unit,
+    onDetectionError: (Throwable) -> Unit,
+    onCameraError: (Throwable) -> Unit,
+    providerLoader: PoseCaptureCameraProviderLoader = defaultPoseCaptureCameraProviderLoader,
+    frameAnalyzerFactory: (
+        context: Context,
+        captureMode: PoseCaptureMode,
+        onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+        onFaceDetected: (FaceCaptureFrame?) -> Unit,
+        onDetectionError: (Throwable) -> Unit,
+    ) -> Result<PoseCaptureFrameAnalyzer> = ::defaultPoseCaptureFrameAnalyzer,
+    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
+    analysisExecutorFactory: () -> ExecutorService = { Executors.newSingleThreadExecutor() },
+    imageAnalysisFactory: (Executor, ImageAnalysis.Analyzer) -> ImageAnalysis = { executor, analyzer ->
+        createLiveCaptureImageAnalysis().apply {
+            setAnalyzer(executor, analyzer)
+        }
+    },
+): () -> Unit {
+    val ctx = previewView.context
+    val disposed = AtomicBoolean(false)
+    val analysisExecutor = analysisExecutorFactory()
+    val analyzerResult = frameAnalyzerFactory(
+        ctx,
+        captureMode,
+        { landmarks ->
+            if (!disposed.get()) onLandmarksDetected(landmarks)
+        },
+        { frame ->
+            if (!disposed.get()) onFaceDetected(frame)
+        },
+        { err ->
+            if (!disposed.get()) onDetectionError(err)
+        },
+    )
+    val frameAnalyzer = analyzerResult.getOrNull()
+    if (frameAnalyzer == null) {
+        analysisExecutor.shutdown()
+        analyzerResult.exceptionOrNull()?.let { err ->
+            if (!disposed.get()) onCameraError(err)
+        }
+        return {
+            disposed.set(true)
+        }
+    }
+
+    var resolvedProvider: PoseCaptureCameraProvider? = null
+    var boundPreview: Preview? = null
+    var boundAnalysis: ImageAnalysis? = null
+
+    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
+        if (disposed.get()) return@load
+        runCatching {
+            val cameraProvider = getProvider()
+            if (disposed.get()) return@runCatching
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
+            }
+            val analysis = imageAnalysisFactory(
+                analysisExecutor,
+                ImageAnalysis.Analyzer { imageProxy ->
+                    if (disposed.get()) {
+                        imageProxy.close()
+                    } else {
+                        frameAnalyzer.analyze(imageProxy)
+                    }
+                },
+            )
+            val preferred = if (useFrontCamera) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
+            val fallback = if (useFrontCamera) {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            } else {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            }
+            val selector = if (cameraProvider.hasCamera(preferred)) preferred else fallback
+            cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+            if (disposed.get()) {
+                val _ = runCatching {
+                    analysis.clearAnalyzer()
+                    cameraProvider.unbind(preview, analysis)
+                }
+                return@runCatching
+            }
+            resolvedProvider = cameraProvider
+            boundPreview = preview
+            boundAnalysis = analysis
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            if (!disposed.get()) {
+                onCameraError(err)
+            }
+        }
+    }
+
+    return {
+        if (disposed.compareAndSet(false, true)) {
+            val providerToUnbind = resolvedProvider
+            val previewToUnbind = boundPreview
+            val analysisToUnbind = boundAnalysis
+            resolvedProvider = null
+            boundPreview = null
+            boundAnalysis = null
+            if (providerToUnbind != null && previewToUnbind != null && analysisToUnbind != null) {
+                val _ = runCatching {
+                    analysisToUnbind.clearAnalyzer()
+                    providerToUnbind.unbind(previewToUnbind, analysisToUnbind)
+                }
+            }
+            val _ = runCatching { frameAnalyzer.close() }
+            analysisExecutor.shutdown()
+        }
+    }
+}
+
+private val DefaultPoseCaptureCameraSessionBinder: PoseCaptureCameraSessionBinder = {
+        previewView,
+        activeMode,
+        frontCamera,
+        owner,
+        onLandmarks,
+        onFace,
+        onDetectErr,
+        onCamErr,
+    ->
+    defaultPoseCaptureCameraSessionBinder(
+        previewView = previewView,
+        captureMode = activeMode,
+        useFrontCamera = frontCamera,
+        lifecycleOwner = owner,
+        onLandmarksDetected = onLandmarks,
+        onFaceDetected = onFace,
+        onDetectionError = onDetectErr,
+        onCameraError = onCamErr,
+    )
+}
+
 @Composable
-private fun LiveCameraCapturePreview(
+internal fun LiveCameraCapturePreview(
     captureMode: PoseCaptureMode,
     useFrontCamera: Boolean,
     onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
@@ -663,90 +923,45 @@ private fun LiveCameraCapturePreview(
     onDetectionError: (Throwable) -> Unit,
     onCameraError: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
+    cameraSessionBinder: PoseCaptureCameraSessionBinder = DefaultPoseCaptureCameraSessionBinder,
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val bodyDetector = remember(captureMode) {
-        if (captureMode == PoseCaptureMode.BODY) PoseCaptureBridge.createStreamDetector() else null
-    }
-    val faceLandmarkerResult = remember(captureMode) {
-        if (captureMode == PoseCaptureMode.FACE) {
-            FaceCaptureBridge.createStreamLandmarker(
-                context = context,
-            )
-        } else {
-            null
-        }
-    }
-    val faceLandmarker = faceLandmarkerResult?.getOrNull()
+    val currentOnLandmarksDetected by rememberUpdatedState(onLandmarksDetected)
+    val currentOnFaceDetected by rememberUpdatedState(onFaceDetected)
+    val currentOnDetectionError by rememberUpdatedState(onDetectionError)
+    val currentOnCameraError by rememberUpdatedState(onCameraError)
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    val activePreviewView = previewView
 
-    DisposableEffect(captureMode, useFrontCamera) {
-        faceLandmarkerResult?.exceptionOrNull()?.let(onCameraError)
-        onDispose {
-            val _ = runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
-            bodyDetector?.close()
-            faceLandmarker?.close()
-            analysisExecutor.shutdown()
+    DisposableEffect(activePreviewView, captureMode, useFrontCamera, lifecycleOwner, cameraSessionBinder) {
+        if (activePreviewView == null) {
+            onDispose {}
+        } else {
+            val disposeBinding = cameraSessionBinder(
+                activePreviewView,
+                captureMode,
+                useFrontCamera,
+                lifecycleOwner,
+                { landmarks -> currentOnLandmarksDetected(landmarks) },
+                { frame -> currentOnFaceDetected(frame) },
+                { err -> currentOnDetectionError(err) },
+                { err -> currentOnCameraError(err) },
+            )
+            onDispose {
+                disposeBinding()
+            }
         }
     }
 
     Box(modifier = modifier) {
         AndroidView(
             factory = { ctx ->
-                val previewView = PreviewView(ctx)
-                val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                providerFuture.addListener(
-                    {
-                        runCatching {
-                            val cameraProvider = providerFuture.get()
-                            val preview = Preview.Builder().build().apply {
-                                surfaceProvider = previewView.surfaceProvider
-                            }
-                            val analysis = createLiveCaptureImageAnalysis()
-                                .apply {
-                                    setAnalyzer(analysisExecutor) { imageProxy ->
-                                        when {
-                                            bodyDetector != null -> {
-                                                PoseCaptureBridge.processImageProxy(
-                                                    detector = bodyDetector,
-                                                    imageProxy = imageProxy,
-                                                    onLandmarks = onLandmarksDetected,
-                                                    onError = onDetectionError,
-                                                )
-                                            }
-
-                                            faceLandmarker != null -> {
-                                                FaceCaptureBridge.processImageProxy(
-                                                    landmarker = faceLandmarker,
-                                                    imageProxy = imageProxy,
-                                                    onFrame = onFaceDetected,
-                                                    onError = onDetectionError,
-                                                )
-                                            }
-
-                                            else -> imageProxy.close()
-                                        }
-                                    }
-                                }
-                            cameraProvider.unbindAll()
-                            val preferred = if (useFrontCamera) {
-                                CameraSelector.DEFAULT_FRONT_CAMERA
-                            } else {
-                                CameraSelector.DEFAULT_BACK_CAMERA
-                            }
-                            val fallback = if (useFrontCamera) {
-                                CameraSelector.DEFAULT_BACK_CAMERA
-                            } else {
-                                CameraSelector.DEFAULT_FRONT_CAMERA
-                            }
-                            val selector = if (cameraProvider.hasCamera(preferred)) preferred else fallback
-                            val _ = cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                        }.onFailure(onCameraError)
-                    },
-                    ContextCompat.getMainExecutor(ctx),
-                )
-                previewView
+                PreviewView(ctx).also { pv ->
+                    previewView = pv
+                }
+            },
+            onRelease = {
+                previewView = null
             },
             modifier = Modifier.fillMaxWidth().height(260.dp),
         )

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +82,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -404,38 +405,28 @@ internal fun LandmarkCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
             ) {
                 ThemedButton(
                     onClick = onTeleport,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("landmark_card_teleport"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.social_info_teleport),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(text = stringResource(R.string.social_info_teleport))
                 }
                 ThemedButton(
                     onClick = onViewOnMap,
                     variant = ThemedButtonVariant.OUTLINED,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("landmark_card_view_map"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.social_chat_landmark_view_map),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(text = stringResource(R.string.social_chat_landmark_view_map))
                 }
                 ThemedButton(
                     onClick = {
@@ -446,7 +437,6 @@ internal fun LandmarkCard(
                     enabled = !saved,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .weight(0.85f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("landmark_card_save"),
                 ) {
@@ -454,8 +444,6 @@ internal fun LandmarkCard(
                         text = stringResource(
                             if (saved) R.string.social_chat_landmark_saved else R.string.social_chat_landmark_save,
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1124,7 +1112,7 @@ internal fun GroupRosterPanel(
                             },
                             modifier = Modifier.testTag("group_roster_row_${p.id}"),
                         )
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
                 }
             }
@@ -1321,7 +1309,7 @@ internal fun ImComposeResidentSheet(
                                 },
                             )
                         }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
                 }
             }

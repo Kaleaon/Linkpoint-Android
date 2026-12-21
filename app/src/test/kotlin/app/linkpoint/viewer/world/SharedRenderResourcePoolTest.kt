@@ -838,14 +838,14 @@ class SharedRenderResourcePoolTest {
                 .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = false),
         )
 
-        // 6 GB physical RAM caps at 768 MB (allows High 512 MB, caps Ultra 1024 MB to 768 MB)
+        // 6 GB physical RAM caps at 512 MB (allows High 512 MB, caps Ultra 1024 MB to 512 MB)
         assertEquals(
             512,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
         )
         assertEquals(
-            768,
+            512,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 1024, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
         )

@@ -179,6 +179,7 @@ internal object GlesSceneDiagnostics {
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
         frameTelemetry: app.linkpoint.core.diagnostics.FramePerformanceTelemetry? = null,
+        uiFrameTelemetry: app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry? = null,
         materialFetcher: MaterialFetcher? = null,
         sharedPool: SharedRenderResourcePool? = null,
         thermalGovernor: app.linkpoint.core.diagnostics.ThermalGovernorTelemetry? = null,
@@ -213,9 +214,12 @@ internal object GlesSceneDiagnostics {
         includeAllRegionObjects = includeAllRegionObjects,
         pipelineTelemetry = pipelineTelemetry,
         frameTelemetry = frameTelemetry,
+        uiFrameTelemetry = uiFrameTelemetry,
         materialFetcher = materialFetcher,
         sharedPool = sharedPool,
         thermalGovernor = thermalGovernor,
+        gpuTextureEvictions = textures.gpuTextureEvictions,
+        gpuTextureEvictedBytes = textures.gpuTextureEvictedBytes,
     )
 
     fun projectVirtualWorldNodes(

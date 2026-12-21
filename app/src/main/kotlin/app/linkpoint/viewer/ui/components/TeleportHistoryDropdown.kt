@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -28,10 +29,8 @@ import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,17 +61,21 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.opaqueContainerColors
 
-internal fun formatRecentTeleportAge(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+internal fun formatRecentTeleportAge(
+    timestampMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    context: Context? = null,
+): String {
     if (timestampMs <= 0L) return ""
     val deltaMs = (nowMs - timestampMs).coerceAtLeast(0L)
     val mins = deltaMs / 60_000L
     val hours = mins / 60L
     val days = hours / 24L
     return when {
-        mins < 1L -> "Just now"
-        mins < 60L -> "${mins}m ago"
-        hours < 24L -> "${hours}h ago"
-        else -> "${days}d ago"
+        mins < 1L -> context?.getString(R.string.social_recent_time_just_now) ?: "Just now"
+        mins < 60L -> context?.getString(R.string.social_recent_time_minutes_ago, mins) ?: "${mins}m ago"
+        hours < 24L -> context?.getString(R.string.social_recent_time_hours_ago, hours) ?: "${hours}h ago"
+        else -> context?.getString(R.string.social_recent_time_days_ago, days) ?: "${days}d ago"
     }
 }
 
@@ -211,11 +215,11 @@ fun SearchableTeleportHistoryDropdown(
             exit = if (effectiveMotion.isMotionCollapsed) ExitTransition.None else effectiveMotion.shrinkExitTransition(),
             label = "teleport_history_dropdown_body",
         ) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                color = cs.surfaceContainerLow,
+                containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                tonalElevation = 2.dp,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -374,9 +378,9 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 filteredEntries.forEachIndexed { idx, entry ->
                                     if (idx > 0) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }
-                                    val ageLabel = formatRecentTeleportAge(entry.timestampMs)
+                                    val ageLabel = formatRecentTeleportAge(entry.timestampMs, context = LocalContext.current)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()

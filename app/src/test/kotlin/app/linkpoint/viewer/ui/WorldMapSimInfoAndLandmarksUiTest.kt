@@ -8,6 +8,8 @@ import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionFlagKind
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
@@ -99,13 +101,13 @@ class WorldMapSimInfoAndLandmarksUiTest {
         assertEquals(1002, snapshot.gridY)
         assertFalse(snapshot.isCurrentRegion)
         assertTrue(snapshot.isOnline)
-        assertEquals("Moderate", snapshot.maturityLabel)
+        assertEquals(RegionRatingKind.MODERATE, snapshot.maturityKind)
         // Agent dot count (5 + 4 = 9) > block.agents (7)
         assertEquals(9, snapshot.residentCount)
         assertEquals("22 m", snapshot.waterHeightLabel)
-        assertTrue("Allow Landmark" in snapshot.regionFlags)
-        assertTrue("Direct TP" in snapshot.regionFlags)
-        assertTrue("Voice" in snapshot.regionFlags)
+        assertTrue(RegionFlagKind.ALLOW_LANDMARK in snapshot.regionFlags)
+        assertTrue(RegionFlagKind.DIRECT_TP in snapshot.regionFlags)
+        assertTrue(RegionFlagKind.VOICE in snapshot.regionFlags)
         assertEquals(2, snapshot.agentDots.size)
         assertEquals(2, snapshot.mapItems.size)
         assertEquals(

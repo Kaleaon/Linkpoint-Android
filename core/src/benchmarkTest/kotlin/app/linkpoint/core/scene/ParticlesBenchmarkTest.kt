@@ -1,0 +1,264 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.benchmark.BenchmarkReporter
+import app.linkpoint.core.mock.Wire
+import com.sun.management.ThreadMXBean
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.lang.management.ManagementFactory
+import java.util.UUID
+
+/**
+ * Pure-JVM benchmark for [ParticleParams.parse], SoA [ParticleEmitter.step], linear `O(L)` burst
+ * expiry, and zero-allocation packed sprite export via [ParticleEmitter.packSprites] /
+ * [ParticleBatchSet].
+ */
+class ParticlesBenchmarkTest {
+
+    private fun buildEmitterBlocks(count: Int): List<ByteArray> {
+        val patterns = intArrayOf(
+            ParticleParams.PATTERN_EXPLODE,
+            ParticleParams.PATTERN_ANGLE_CONE,
+            ParticleParams.PATTERN_ANGLE,
+            ParticleParams.PATTERN_DROP,
+        )
+        return List(count) { idx ->
+            Wire.particleBlock(
+                pattern = patterns[idx % patterns.size],
+                burstRate = 0.05f,
+                burstPartCount = 6,
+                speedMin = 0.6f,
+                speedMax = 2.4f,
+                accelZ = -0.35f + (idx % 3) * 0.4f,
+                partMaxAge = 2.5f,
+                startColor = floatArrayOf(1f, 0.75f, 0.25f, 0.95f),
+                endColor = floatArrayOf(0.2f, 0.4f, 1f, 0.1f),
+                startScale = 0.25f,
+                endScale = 0.85f,
+                textureId = UUID(0x6000L + idx, 0x7000L + idx),
+                emissive = idx % 2 == 0,
+            )
+        }
+    }
+
+    @Test
+    fun benchmarkParticleSystemSimulation() {
+        val emitterCount = 16
+        val framesPerSample = 60
+        val dt = 1f / 60f
+        val blocks = buildEmitterBlocks(emitterCount)
+        val parsedParams = blocks.map { block ->
+            val p = ParticleParams.parse(block)
+            assertNotNull(p)
+            p!!
+        }
+        val origins = List(emitterCount) { idx ->
+            Vec3(100f + (idx % 4) * 5f, 100f + (idx / 4) * 5f, 25f + (idx % 3))
+        }
+        val rot = Quat.IDENTITY
+        val batchSet = ParticleBatchSet(emitterCount)
+
+        fun simulatePass(): Double {
+            var spriteChecksum = 0.0
+            val emitters = List(emitterCount) { idx ->
+                val p = ParticleParams.parse(blocks[idx]) ?: parsedParams[idx]
+                ParticleEmitter(params = p, seed = 42_000L + idx, maxLive = 300)
+            }
+            for (frame in 0 until framesPerSample) {
+                batchSet.clear()
+                for (i in emitters.indices) {
+                    emitters[i].step(dt, origins[i], rot)
+                    if (frame % 3 == 0 && emitters[i].count > 0) {
+                        val p = emitters[i].params
+                        val buf = batchSet.getOrCreate(p.textureId, p.emissive, emitters[i].count)
+                        val written = emitters[i].packSprites(buf, emitters[i].count)
+                        spriteChecksum += written
+                        if (buf.isNotEmpty) {
+                            spriteChecksum += buf.x(0) + buf.sizeX(0)
+                        }
+                    }
+                }
+            }
+            return spriteChecksum
+        }
+
+        val warmupRounds = 4
+        val sampleCount = 15
+
+        repeat(warmupRounds) {
+            assertTrue(simulatePass() > 0.0)
+        }
+
+        val samplesNs = LongArray(sampleCount)
+        var checksum = 0.0
+        for (s in 0 until sampleCount) {
+            val t0 = System.nanoTime()
+            checksum += simulatePass()
+            samplesNs[s] = System.nanoTime() - t0
+        }
+
+        assertTrue("Expected positive particle checksum", checksum.isFinite() && checksum > 0.0)
+
+        BenchmarkReporter.recordNanos(
+            suite = "ParticlesBenchmarkTest",
+            metric = "simulate_16_emitters_60_frames",
+            samplesNanos = samplesNs,
+            unit = "ms",
+        )
+    }
+
+    @Test
+    fun benchmarkBurstExpiryIsLinearAtMaxLive400() {
+        val origin = Vec3(10f, 20f, 30f)
+        val rot = Quat.IDENTITY
+
+        fun measureExpiryNanos(maxLive: Int, iterations: Int): Long {
+            val params = ParticleParams(
+                partFlags = 0L,
+                pattern = ParticleParams.PATTERN_EXPLODE,
+                maxAge = 0f,
+                startAge = 0f,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstRate = 0.1f,
+                burstRadius = 0.25f,
+                burstSpeedMin = 0.5f,
+                burstSpeedMax = 1.5f,
+                burstPartCount = maxLive,
+                angularVelocity = Vec3.ZERO,
+                partAcceleration = Vec3(0f, 0f, -1f),
+                textureId = UUID(0x10L, 0x20L),
+                targetId = UUID(0L, 0L),
+                dataFlags = 0x007L,
+                partMaxAge = 0.15f,
+                startColor = floatArrayOf(1f, 1f, 1f, 1f),
+                endColor = floatArrayOf(1f, 1f, 1f, 0f),
+                startScaleX = 0.25f,
+                startScaleY = 0.25f,
+                endScaleX = 0.5f,
+                endScaleY = 0.5f,
+            )
+            val emitter = ParticleEmitter(params = params, seed = 7L, maxLive = maxLive)
+            var totalNs = 0L
+            for (iter in 0 until iterations) {
+                // Fill to maxLive with a single burst (age becomes 0.1f <= 0.15f).
+                emitter.step(0.1f, origin, rot)
+                assertEquals(maxLive, emitter.count)
+                // Advance past partMaxAge without triggering a new burst (0.06f < 0.1f): all maxLive expire.
+                val t0 = System.nanoTime()
+                emitter.step(0.06f, origin, rot)
+                totalNs += System.nanoTime() - t0
+                assertEquals(0, emitter.count)
+            }
+            return totalNs
+        }
+
+        // Warmup JIT
+        val _ = measureExpiryNanos(maxLive = 100, iterations = 200)
+        val _ = measureExpiryNanos(maxLive = 400, iterations = 200)
+
+        val ns100 = measureExpiryNanos(maxLive = 100, iterations = 1_000)
+        val ns400 = measureExpiryNanos(maxLive = 400, iterations = 1_000)
+        // Linear O(L) scaling expects ~4x ratio; quadratic O(L^2) would be ~16x. Allow generous
+        // headroom for JIT noise while still catching quadratic regressions.
+        val ratio = ns400.toDouble() / ns100.coerceAtLeast(1L).toDouble()
+        assertTrue(
+            "Expected linear O(L) burst expiry at maxLive=400 (ratio=$ratio, ns100=$ns100, ns400=$ns400)",
+            ratio < 10.0,
+        )
+    }
+
+    @Test
+    fun benchmarkZeroPerFrameSpriteAllocationsAcrossDeviceTierBudgets() {
+        val budgets = intArrayOf(256, 1_024, 1_536)
+        val threadBean = ManagementFactory.getThreadMXBean() as? ThreadMXBean
+        val currentThreadId = Thread.currentThread().threadId()
+        val rot = Quat.IDENTITY
+        val dt = 1f / 60f
+
+        for (budget in budgets) {
+            val emitterCount = 8
+            val perEmitterLive = (budget / emitterCount).coerceAtLeast(1)
+            val origins = Array(emitterCount) { idx -> Vec3(idx * 2f, 5f, 10f) }
+            val emitters = Array(emitterCount) { idx ->
+                val params = ParticleParams(
+                    partFlags = 0x01L,
+                    pattern = ParticleParams.PATTERN_ANGLE_CONE,
+                    maxAge = 0f,
+                    startAge = 0f,
+                    innerAngle = 0.1f,
+                    outerAngle = 0.6f,
+                    burstRate = 0.05f,
+                    burstRadius = 0.2f,
+                    burstSpeedMin = 0.5f,
+                    burstSpeedMax = 1.5f,
+                    burstPartCount = 16,
+                    angularVelocity = Vec3.ZERO,
+                    partAcceleration = Vec3(0f, 0f, -0.5f),
+                    textureId = UUID(0x100L + (idx % 4), 0x200L),
+                    targetId = UUID(0L, 0L),
+                    dataFlags = 0x123L,
+                    partMaxAge = 1.0f,
+                    startColor = floatArrayOf(1f, 0.8f, 0.4f, 1f),
+                    endColor = floatArrayOf(0.2f, 0.4f, 1f, 0f),
+                    startScaleX = 0.2f,
+                    startScaleY = 0.2f,
+                    endScaleX = 0.8f,
+                    endScaleY = 0.8f,
+                    startGlow = 0.2f,
+                    endGlow = 0.9f,
+                )
+                ParticleEmitter(params = params, seed = 100L + idx, maxLive = perEmitterLive)
+            }
+            val batchSet = ParticleBatchSet(emitterCount)
+
+            fun runSteadyFrame(): Int {
+                batchSet.clear()
+                var totalPacked = 0
+                for (i in emitters.indices) {
+                    emitters[i].step(dt, origins[i], rot)
+                    val remaining = budget - totalPacked
+                    if (remaining <= 0) continue
+                    val live = emitters[i].count
+                    if (live <= 0) continue
+                    val toPack = minOf(live, remaining)
+                    val p = emitters[i].params
+                    val buf = batchSet.getOrCreate(p.textureId, p.emissive, toPack)
+                    totalPacked += emitters[i].packSprites(buf, toPack)
+                }
+                return totalPacked
+            }
+
+            // Warm up emitters to steady-state capacity and pre-size pooled batch buffers.
+            repeat(80) {
+                val _ = runSteadyFrame()
+            }
+
+            var packed = 0
+            val allocBefore = if (threadBean != null && threadBean.isThreadAllocatedMemorySupported) {
+                threadBean.getThreadAllocatedBytes(currentThreadId)
+            } else {
+                -1L
+            }
+            repeat(30) {
+                packed = runSteadyFrame()
+            }
+            val allocAfter = if (allocBefore >= 0L && threadBean != null) {
+                threadBean.getThreadAllocatedBytes(currentThreadId)
+            } else {
+                -1L
+            }
+
+            assertEquals("Expected full steady-state budget=$budget", budget, packed)
+            if (allocBefore >= 0L && allocAfter >= 0L) {
+                assertEquals(
+                    "Expected zero heap allocations during steady-state particle step & pack at budget=$budget",
+                    0L,
+                    allocAfter - allocBefore,
+                )
+            }
+        }
+    }
+}

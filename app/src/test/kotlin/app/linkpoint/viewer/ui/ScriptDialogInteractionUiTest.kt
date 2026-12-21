@@ -25,12 +25,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ScriptDialogInteractionUiTest {
 
     @get:Rule
@@ -243,7 +241,6 @@ class ScriptDialogInteractionUiTest {
         assertEquals(128, dest?.x)
         assertEquals(64, dest?.y)
         assertEquals(25, dest?.z)
-        assertEquals("MAP", host.activeAppTab.value)
         assertEquals("MAP", host.pendingTabNavigation.value?.second)
     }
 

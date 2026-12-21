@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.LookAtTargetState
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
@@ -23,6 +25,9 @@ class SharedProjectedWorldLabelCoordinator {
 
     private val _projectedScriptErrorBadges = MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList())
     val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> = _projectedScriptErrorBadges.asStateFlow()
+
+    private val _projectedLookAtCrosshairs = MutableStateFlow<List<ProjectedLookAtCrosshair>>(emptyList())
+    val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> = _projectedLookAtCrosshairs.asStateFlow()
 
     @Volatile private var lastProjectedLabelsNanos = 0L
 
@@ -55,7 +60,96 @@ class SharedProjectedWorldLabelCoordinator {
                 lastProjectedLabelsNanos = 0L
                 if (!value) {
                     pruneProjectedLabelsImmediate()
+                    pruneLookAtNamesImmediate()
                 }
+            }
+        }
+
+    @Volatile var showLookAtCrosshairs: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value && _projectedLookAtCrosshairs.value.isNotEmpty()) {
+                    _projectedLookAtCrosshairs.value = emptyList()
+                }
+            }
+        }
+
+    @Volatile var showLookAtNames: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneLookAtNamesImmediate()
+                }
+            }
+        }
+
+    @Volatile var hideOwnLookAtCrosshair: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (value && _projectedLookAtCrosshairs.value.any { it.isSelf }) {
+                    _projectedLookAtCrosshairs.value = _projectedLookAtCrosshairs.value.filterNot { it.isSelf }
+                }
+            }
+        }
+
+    @Volatile var showLookAtLines: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+            }
+        }
+
+    @Volatile var showChatBubbleLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var allowChatBubbleLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var showObjectChatBubbleLabels: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+            }
+        }
+
+    @Volatile var chatBubbleOpacity: Float = WorldLabelProjector.DEFAULT_CHAT_BUBBLE_OPACITY
+        set(value) {
+            field = value.coerceIn(
+                WorldLabelProjector.MIN_CHAT_BUBBLE_OPACITY,
+                WorldLabelProjector.MAX_CHAT_BUBBLE_OPACITY,
+            )
+        }
+
+    @Volatile var chatBubbleFadeDurationMs: Long = WorldLabelProjector.DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS
+        set(value) {
+            val clamped = value.coerceAtLeast(1_000L)
+            if (field != clamped) {
+                field = clamped
+                lastProjectedLabelsNanos = 0L
             }
         }
 
@@ -67,6 +161,9 @@ class SharedProjectedWorldLabelCoordinator {
         }
         if (_projectedScriptErrorBadges.value.isNotEmpty()) {
             _projectedScriptErrorBadges.value = emptyList()
+        }
+        if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
+            _projectedLookAtCrosshairs.value = emptyList()
         }
     }
 
@@ -92,7 +189,24 @@ class SharedProjectedWorldLabelCoordinator {
         hudHoverLabelsProvider: (() -> List<ProjectedWorldLabel>)? = null,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
+        minUpdateIntervalNanos: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+        maxLabels: Int = WorldLabelProjector.MAX_VISIBLE_LABELS,
+        maxScriptErrorBadges: Int = WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
+        maxDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
+        positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
+        nowMs: Long = System.currentTimeMillis(),
     ) {
+        val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
+        val activeUtterances = if (includeBubbles) {
+            session.activeOverheadChatUtterances(
+                nowMs = nowMs,
+                maxAgeMs = chatBubbleFadeDurationMs,
+                includeObjects = showObjectChatBubbleLabels,
+            )
+        } else {
+            emptyMap()
+        }
         update(
             scene = session.scene,
             selfAvatarId = session.selfId,
@@ -113,7 +227,17 @@ class SharedProjectedWorldLabelCoordinator {
             hudHoverLabelsProvider = hudHoverLabelsProvider,
             avatarPoseProvider = avatarPoseProvider,
             hideSelfAttachments = hideSelfAttachments,
+            hideSelfHeadOnly = hideSelfHeadOnly,
             scriptDebugGroups = session.scriptDebugState.value.groups,
+            lookAtTargets = session.lookAtTargets.value,
+            regionHandle = session.region.value?.handle ?: 0L,
+            minUpdateIntervalNanos = minUpdateIntervalNanos,
+            maxLabels = maxLabels,
+            maxScriptErrorBadges = maxScriptErrorBadges,
+            maxDistanceMeters = maxDistanceMeters,
+            positionChangeThresholdPx = positionChangeThresholdPx,
+            overheadChatUtterances = activeUtterances,
+            nowMs = nowMs,
         )
     }
 
@@ -141,13 +265,27 @@ class SharedProjectedWorldLabelCoordinator {
         hudHoverLabelsProvider: (() -> List<ProjectedWorldLabel>)? = null,
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
+        hideSelfHeadOnly: Boolean = false,
         scriptDebugGroups: List<ScriptDebugObjectGroup> = emptyList(),
+        lookAtTargets: List<LookAtTargetState> = emptyList(),
+        regionHandle: Long = 0L,
+        minUpdateIntervalNanos: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+        maxLabels: Int = WorldLabelProjector.MAX_VISIBLE_LABELS,
+        maxScriptErrorBadges: Int = WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
+        maxDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
+        positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
+        overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
+        nowMs: Long = 0L,
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
         val allowAvatarNames = allowAvatarNameplateLabels
         val allowAvatars = showAvatars && allowAvatarNames
+        val showBubbles = showChatBubbleLabels
+        val allowBubbles = allowChatBubbleLabels
+        val includeBubbles = showBubbles && allowBubbles
         val hasScriptErrors = scriptDebugGroups.isNotEmpty()
+        val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
@@ -155,21 +293,28 @@ class SharedProjectedWorldLabelCoordinator {
             if (_projectedScriptErrorBadges.value.isNotEmpty()) {
                 _projectedScriptErrorBadges.value = emptyList()
             }
+            if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
+                _projectedLookAtCrosshairs.value = emptyList()
+            }
             return
         }
-        if (!allowHover && !allowAvatars) {
+        if (!allowHover && !allowAvatars && !includeBubbles) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
-            if (!hasScriptErrors) {
+            if (!hasScriptErrors && !wantLookAt) {
                 if (_projectedScriptErrorBadges.value.isNotEmpty()) {
                     _projectedScriptErrorBadges.value = emptyList()
+                }
+                if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
+                    _projectedLookAtCrosshairs.value = emptyList()
                 }
                 return
             }
         }
+        val effectiveUpdateIntervalNanos = minUpdateIntervalNanos.coerceAtLeast(0L)
         if (lastProjectedLabelsNanos != 0L &&
-            nowNanos - lastProjectedLabelsNanos < WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+            nowNanos - lastProjectedLabelsNanos < effectiveUpdateIntervalNanos
         ) {
             return
         }
@@ -177,7 +322,7 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        if (allowHover || allowAvatars) {
+        if (allowHover || allowAvatars || includeBubbles) {
             val worldLabels = WorldLabelProjector.projectLabels(
                 scene = scene,
                 selfAvatarId = selfAvatarId,
@@ -194,10 +339,19 @@ class SharedProjectedWorldLabelCoordinator {
                 allowAvatarNames = allowAvatarNames,
                 nowNanos = nowNanos,
                 derenderedIds = derenderedIds,
+                maxLabels = maxLabels,
+                maxDistanceMeters = maxDistanceMeters,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
                 avatarPoseProvider = avatarPoseProvider,
                 hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
+                showChatBubbles = showBubbles,
+                allowChatBubbles = allowBubbles,
+                showObjectChatBubbles = showObjectChatBubbleLabels,
+                chatBubbleFadeDurationMs = chatBubbleFadeDurationMs,
+                nowMs = nowMs,
+                overheadChatUtterances = overheadChatUtterances,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -214,7 +368,12 @@ class SharedProjectedWorldLabelCoordinator {
                     addAll(worldLabels)
                 }
             }
-            if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
+            if (WorldLabelProjector.labelsChanged(
+                    previous = _projectedWorldLabels.value,
+                    next = next,
+                    positionChangeThresholdPx = positionChangeThresholdPx,
+                )
+            ) {
                 _projectedWorldLabels.value = next
             }
         }
@@ -232,17 +391,58 @@ class SharedProjectedWorldLabelCoordinator {
                 height = viewportHeight,
                 nowNanos = nowNanos,
                 derenderedIds = derenderedIds,
+                maxBadges = maxScriptErrorBadges,
+                maxDistanceMeters = maxDistanceMeters,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
                 avatarPoseProvider = avatarPoseProvider,
                 hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
             )
         } else {
             emptyList()
         }
-        if (WorldLabelProjector.scriptErrorBadgesChanged(_projectedScriptErrorBadges.value, nextBadges)) {
+        if (WorldLabelProjector.scriptErrorBadgesChanged(
+                previous = _projectedScriptErrorBadges.value,
+                next = nextBadges,
+                positionChangeThresholdPx = positionChangeThresholdPx,
+            )
+        ) {
             _projectedScriptErrorBadges.value = nextBadges
         }
+        val nextCrosshairs = if (wantLookAt) {
+            WorldLabelProjector.projectLookAtCrosshairs(
+                scene = scene,
+                targets = lookAtTargets,
+                selfAvatarId = selfAvatarId,
+                regionHandle = regionHandle,
+                knownNameProvider = knownNameProvider,
+                pose = activePose,
+                fovDegrees = fovDegrees,
+                nearPlane = nearPlane,
+                farPlane = farPlane,
+                width = viewportWidth,
+                height = viewportHeight,
+                showNames = showLookAtNames,
+                allowAvatarNames = allowAvatarNames,
+                hideOwnCrosshair = hideOwnLookAtCrosshair,
+                showTargetLines = showLookAtLines,
+                nowNanos = nowNanos,
+                viewportOffsetX = 0,
+                viewportWidth = vpWidth,
+            )
+        } else {
+            emptyList()
+        }
+        if (WorldLabelProjector.lookAtCrosshairsChanged(_projectedLookAtCrosshairs.value, nextCrosshairs)) {
+            _projectedLookAtCrosshairs.value = nextCrosshairs
+        }
+    }
+
+    private fun pruneLookAtNamesImmediate() {
+        val current = _projectedLookAtCrosshairs.value
+        if (current.isEmpty() || current.none { it.displayName != null }) return
+        _projectedLookAtCrosshairs.value = current.map { it.copy(displayName = null) }
     }
 
     private fun pruneProjectedLabelsImmediate() {
@@ -250,11 +450,17 @@ class SharedProjectedWorldLabelCoordinator {
         if (current.isEmpty()) return
         val allowHover = showHoverTextLabels
         val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        val filtered = when {
-            !allowHover && !allowAvatars -> emptyList()
-            !allowHover -> current.filter { it.kind != ProjectedWorldLabelKind.HOVER_TEXT }
-            !allowAvatars -> current.filter { it.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE }
-            else -> current
+        val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
+        val filtered = if (!allowHover && !allowAvatars && !allowBubbles) {
+            emptyList()
+        } else {
+            current.filter { label ->
+                when (label.kind) {
+                    ProjectedWorldLabelKind.HOVER_TEXT -> allowHover
+                    ProjectedWorldLabelKind.AVATAR_NAMEPLATE -> allowAvatars
+                    ProjectedWorldLabelKind.CHAT_BUBBLE -> allowBubbles
+                }
+            }
         }
         if (filtered.size != current.size) {
             _projectedWorldLabels.value = filtered

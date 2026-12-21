@@ -202,9 +202,13 @@ enum class GamepadZone {
 data class GamepadButtonSpec(
     val keyCode: Int,
     val shortGlyph: String,
+    /** English button name for telemetry/tests; UI renders [fullNameRes] localized. */
     val fullName: String,
     val zone: GamepadZone,
+    /** English SL-default hint for telemetry/tests; UI renders [secondLifeHintRes] localized. */
     val secondLifeHint: String,
+    @param:StringRes val fullNameRes: Int,
+    @param:StringRes val secondLifeHintRes: Int,
 )
 
 /** Standard physical game controller layout presets aligned with Second Life defaults. */
@@ -271,22 +275,150 @@ enum class GamepadPreset(
 /** Ordered physical gamepad buttons rendered in Linkpoint's Visual Controller Mapper. */
 object GamepadButtonCatalog {
     val ALL_BUTTONS: List<GamepadButtonSpec> = listOf(
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_L2, "LT", "Left Trigger (L2 / LT)", GamepadZone.SHOULDERS, "SL Zoom Out"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_L1, "LB", "Left Bumper (L1 / LB)", GamepadZone.SHOULDERS, "SL Sit / Stand"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_R1, "RB", "Right Bumper (R1 / RB)", GamepadZone.SHOULDERS, "SL Mouselook"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_R2, "RT", "Right Trigger (R2 / RT)", GamepadZone.SHOULDERS, "SL Zoom In"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_DPAD_UP, "▲", "D-Pad Up", GamepadZone.DPAD, "SL Move Forward"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_DPAD_DOWN, "▼", "D-Pad Down", GamepadZone.DPAD, "SL Move Back"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_DPAD_LEFT, "◀", "D-Pad Left", GamepadZone.DPAD, "SL Turn Left"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_DPAD_RIGHT, "▶", "D-Pad Right", GamepadZone.DPAD, "SL Turn Right"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_Y, "Y", "Y / Triangle", GamepadZone.FACE, "SL Toggle Fly"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_X, "X", "X / Square", GamepadZone.FACE, "SL Interact"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_B, "B", "B / Circle", GamepadZone.FACE, "SL Crouch / Fly Down"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_A, "A", "A / Cross", GamepadZone.FACE, "SL Jump / Fly Up"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_SELECT, "View", "Select / View", GamepadZone.CENTER, "SL Hide HUD"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_START, "Menu", "Start / Menu", GamepadZone.CENTER, "SL Quick Menu"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3", "Left Stick Click (L3)", GamepadZone.STICKS, "SL Always Run"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3", "Right Stick Click (R3)", GamepadZone.STICKS, "SL Reset Camera"),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_L2,
+            "LT",
+            "Left Trigger (L2 / LT)",
+            GamepadZone.SHOULDERS,
+            "SL Zoom Out",
+            R.string.settings_controller_button_l2,
+            R.string.settings_controller_button_l2_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_L1,
+            "LB",
+            "Left Bumper (L1 / LB)",
+            GamepadZone.SHOULDERS,
+            "SL Sit / Stand",
+            R.string.settings_controller_button_l1,
+            R.string.settings_controller_button_l1_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_R1,
+            "RB",
+            "Right Bumper (R1 / RB)",
+            GamepadZone.SHOULDERS,
+            "SL Mouselook",
+            R.string.settings_controller_button_r1,
+            R.string.settings_controller_button_r1_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_R2,
+            "RT",
+            "Right Trigger (R2 / RT)",
+            GamepadZone.SHOULDERS,
+            "SL Zoom In",
+            R.string.settings_controller_button_r2,
+            R.string.settings_controller_button_r2_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_DPAD_UP,
+            "▲",
+            "D-Pad Up",
+            GamepadZone.DPAD,
+            "SL Move Forward",
+            R.string.settings_controller_button_dpad_up,
+            R.string.settings_controller_button_dpad_up_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            "▼",
+            "D-Pad Down",
+            GamepadZone.DPAD,
+            "SL Move Back",
+            R.string.settings_controller_button_dpad_down,
+            R.string.settings_controller_button_dpad_down_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            "◀",
+            "D-Pad Left",
+            GamepadZone.DPAD,
+            "SL Turn Left",
+            R.string.settings_controller_button_dpad_left,
+            R.string.settings_controller_button_dpad_left_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            "▶",
+            "D-Pad Right",
+            GamepadZone.DPAD,
+            "SL Turn Right",
+            R.string.settings_controller_button_dpad_right,
+            R.string.settings_controller_button_dpad_right_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_Y,
+            "Y",
+            "Y / Triangle",
+            GamepadZone.FACE,
+            "SL Toggle Fly",
+            R.string.settings_controller_button_y,
+            R.string.settings_controller_button_y_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_X,
+            "X",
+            "X / Square",
+            GamepadZone.FACE,
+            "SL Interact",
+            R.string.settings_controller_button_x,
+            R.string.settings_controller_button_x_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_B,
+            "B",
+            "B / Circle",
+            GamepadZone.FACE,
+            "SL Crouch / Fly Down",
+            R.string.settings_controller_button_b,
+            R.string.settings_controller_button_b_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_A,
+            "A",
+            "A / Cross",
+            GamepadZone.FACE,
+            "SL Jump / Fly Up",
+            R.string.settings_controller_button_a,
+            R.string.settings_controller_button_a_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_SELECT,
+            "View",
+            "Select / View",
+            GamepadZone.CENTER,
+            "SL Hide HUD",
+            R.string.settings_controller_button_select,
+            R.string.settings_controller_button_select_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_START,
+            "Menu",
+            "Start / Menu",
+            GamepadZone.CENTER,
+            "SL Quick Menu",
+            R.string.settings_controller_button_start,
+            R.string.settings_controller_button_start_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_THUMBL,
+            "L3",
+            "Left Stick Click (L3)",
+            GamepadZone.STICKS,
+            "SL Always Run",
+            R.string.settings_controller_button_thumbl,
+            R.string.settings_controller_button_thumbl_sl_hint,
+        ),
+        GamepadButtonSpec(
+            KeyEvent.KEYCODE_BUTTON_THUMBR,
+            "R3",
+            "Right Stick Click (R3)",
+            GamepadZone.STICKS,
+            "SL Reset Camera",
+            R.string.settings_controller_button_thumbr,
+            R.string.settings_controller_button_thumbr_sl_hint,
+        ),
     )
 
     fun byKeyCode(keyCode: Int): GamepadButtonSpec? = ALL_BUTTONS.firstOrNull { it.keyCode == keyCode }
@@ -904,9 +1036,13 @@ class WorldInputController(
         }
     }
 
+    /** Optional callback invoked synchronously whenever [setPointerCaptured] updates pointer capture state. */
+    var onPointerCaptureChangedListener: ((hasCapture: Boolean) -> Unit)? = null
+
     /** Synchronize Android pointer capture state from `Window.Callback.onPointerCaptureChanged` or `WorldSurfaceView`. */
     fun setPointerCaptured(captured: Boolean) {
         _pointerCaptured.value = captured
+        onPointerCaptureChangedListener?.invoke(captured)
     }
 
     fun refreshConnectedGamepads() {
@@ -1420,10 +1556,11 @@ class WorldInputController(
         alt: Boolean = false,
         isGamepad: Boolean = false,
         gamepadDeviceId: Int? = null,
+        repeatCount: Int = 0,
     ): Boolean = handleKeyEvent(
         keyCode = keyCode,
         action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
-        repeatCount = 0,
+        repeatCount = repeatCount,
         shift = shift,
         ctrl = ctrl,
         alt = alt,
@@ -1552,8 +1689,11 @@ class WorldInputController(
         } else {
             val matchedKeyboard = resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt, allowShiftFallback = true)
             if (matchedKeyboard == null) {
-                // If a modifier or holdable key lifted while a chord was held (e.g. Shift released before A/Arrow),
-                // release any held keyboard source bound to this physical key or requiring the released modifier.
+                if (isChordModifierKey(keyCode)) {
+                    return reconcileHeldKeyboardChordsForModifier(cfg, keyCode, action, shift, ctrl, alt)
+                }
+                // If a holdable key lifted while a chord was held under different modifiers,
+                // release any held keyboard source bound to this physical key.
                 if (action == KeyEvent.ACTION_UP && releaseAllHoldingKey(keyCode, shift, ctrl, alt)) {
                     return true
                 }
@@ -1575,6 +1715,9 @@ class WorldInputController(
         when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (matchedAction.isHold) {
+                    if (heldSource is HeldInputSource.Keyboard) {
+                        removeConflictingKeyboardSourcesForKey(keyCode, matchedAction, heldSource)
+                    }
                     val newlyPressed = addHeldSource(matchedAction, heldSource)
                     if (newlyPressed && repeatCount == 0) {
                         _movementPulses.tryEmit(matchedAction)
@@ -1646,6 +1789,97 @@ class WorldInputController(
             heldSources.remove(action)
         }
         return removed
+    }
+
+    private fun removeConflictingKeyboardSourcesForKey(
+        keyCode: Int,
+        keepAction: WorldAction,
+        keepSource: HeldInputSource.Keyboard,
+    ) {
+        val iterator = heldSources.entries.iterator()
+        while (iterator.hasNext()) {
+            val (heldAction, sources) = iterator.next()
+            val removed = sources.removeAll { source ->
+                source is HeldInputSource.Keyboard &&
+                    source.chord.keyCode == keyCode &&
+                    (heldAction != keepAction || source != keepSource)
+            }
+            if (removed && sources.isEmpty()) {
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun reconcileHeldKeyboardChordsForModifier(
+        cfg: InputConfig,
+        keyCode: Int,
+        action: Int,
+        shift: Boolean,
+        ctrl: Boolean,
+        alt: Boolean,
+    ): Boolean {
+        if (!isChordModifierKey(keyCode)) return false
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false
+
+        val heldKeyboardEntries = ArrayList<Pair<WorldAction, HeldInputSource.Keyboard>>()
+        for ((heldAction, sources) in heldSources) {
+            for (source in sources) {
+                if (source is HeldInputSource.Keyboard) {
+                    heldKeyboardEntries += heldAction to source
+                }
+            }
+        }
+        if (heldKeyboardEntries.isEmpty()) return false
+
+        val isShiftKey = keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
+        val isCtrlKey = keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
+        val isAltKey = keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
+
+        val effectiveShift = if (action == KeyEvent.ACTION_DOWN) shift || isShiftKey else shift
+        val effectiveCtrl = if (action == KeyEvent.ACTION_DOWN) ctrl || isCtrlKey else ctrl
+        val effectiveAlt = if (action == KeyEvent.ACTION_DOWN) alt || isAltKey else alt
+
+        val releasedShift = action == KeyEvent.ACTION_UP && isShiftKey && !effectiveShift
+        val releasedCtrl = action == KeyEvent.ACTION_UP && isCtrlKey && !effectiveCtrl
+        val releasedAlt = action == KeyEvent.ACTION_UP && isAltKey && !effectiveAlt
+
+        var changed = false
+        for ((currentAction, currentSource) in heldKeyboardEntries) {
+            val currentChord = currentSource.chord
+            val replacement = resolveKeyboardBinding(
+                cfg = cfg,
+                keyCode = currentChord.keyCode,
+                shift = effectiveShift,
+                ctrl = effectiveCtrl,
+                alt = effectiveAlt,
+                allowShiftFallback = true,
+            )?.takeIf { it.first.isHold }
+
+            if (replacement != null) {
+                val nextAction = replacement.first
+                val nextSource = HeldInputSource.Keyboard(replacement.second)
+                if (nextAction != currentAction || nextSource != currentSource) {
+                    val _ = removeHeldSource(currentAction, currentSource)
+                    val _ = addHeldSource(nextAction, nextSource)
+                    changed = true
+                }
+            } else if (
+                (releasedShift && currentChord.shift) ||
+                (releasedCtrl && currentChord.ctrl) ||
+                (releasedAlt && currentChord.alt)
+            ) {
+                if (removeHeldSource(currentAction, currentSource)) {
+                    changed = true
+                }
+            }
+        }
+
+        if (!changed) return false
+        lastKeyboardHardwareMs = clockMs()
+        _activeInputModality.value = InputModality.KEYBOARD
+        recomputeAxes()
+        scheduleHardwareExpiry()
+        return true
     }
 
     private fun releaseAllHoldingKey(
@@ -1743,7 +1977,11 @@ class WorldInputController(
         if (isActionHeld(WorldAction.ORBIT_DOWN)) lookPitch -= 1f * lookYSign * cfg.lookSensitivity
         val nonRightTriggerZoomInHeld = heldSources[WorldAction.ZOOM_IN]
             ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_R2) } == true
-        if (isActionHeld(WorldAction.ZOOM_IN) && (r2Action != WorldAction.ZOOM_IN || rightTrigger <= 0.1f || nonRightTriggerZoomInHeld)) {
+        val digitalRightTriggerHeld = KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons
+        if (
+            isActionHeld(WorldAction.ZOOM_IN) &&
+            (r2Action != WorldAction.ZOOM_IN || (digitalRightTriggerHeld && rightTrigger <= 0.1f) || nonRightTriggerZoomInHeld)
+        ) {
             zoom += 1f
         }
         if (nonRightTriggerZoomInHeld) {
@@ -1751,7 +1989,11 @@ class WorldInputController(
         }
         val nonLeftTriggerZoomOutHeld = heldSources[WorldAction.ZOOM_OUT]
             ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_L2) } == true
-        if (isActionHeld(WorldAction.ZOOM_OUT) && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f || nonLeftTriggerZoomOutHeld)) {
+        val digitalLeftTriggerHeld = KeyEvent.KEYCODE_BUTTON_L2 in digitalHeldPadButtons
+        if (
+            isActionHeld(WorldAction.ZOOM_OUT) &&
+            (l2Action != WorldAction.ZOOM_OUT || (digitalLeftTriggerHeld && leftTrigger <= 0.1f) || nonLeftTriggerZoomOutHeld)
+        ) {
             zoom -= 1f
             zoomWithoutRightTrigger -= 1f
         }
@@ -1801,6 +2043,13 @@ class WorldInputController(
         KeyEvent.KEYCODE_DPAD_CENTER,
         KeyEvent.KEYCODE_SPACE,
     )
+
+    private fun isChordModifierKey(code: Int): Boolean = code == KeyEvent.KEYCODE_SHIFT_LEFT ||
+        code == KeyEvent.KEYCODE_SHIFT_RIGHT ||
+        code == KeyEvent.KEYCODE_CTRL_LEFT ||
+        code == KeyEvent.KEYCODE_CTRL_RIGHT ||
+        code == KeyEvent.KEYCODE_ALT_LEFT ||
+        code == KeyEvent.KEYCODE_ALT_RIGHT
 
     private fun isModifierOnly(code: Int): Boolean = code in setOf(
         KeyEvent.KEYCODE_SHIFT_LEFT,

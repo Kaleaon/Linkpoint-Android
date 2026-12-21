@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
+import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.net.EndpointPolicy
 import com.sun.net.httpserver.HttpServer
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Dns
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -440,13 +442,185 @@ class McpOkHttpRelayClientTest {
                     """{"bearerToken":"$mcpBearerToken","clientName":"RemoteAgent","correlationId":"req-2","payload":{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
                 )
                 assertTrue("Expected mcp_response reply on WebSocket", okLatch.await(3, TimeUnit.SECONDS))
-                // Give any erroneous -32600 reply a chance to land before counting.
-                Thread.sleep(300L)
+                // Give any erroneous -32600 reply a chance to land before counting:
+                // a second send would count down this latch.
+                val extraReplyLatch = CountDownLatch(1)
+                socket.lastMessageLatch = extraReplyLatch
+                assertFalse(
+                    "Peer notice must not produce an extra reply",
+                    extraReplyLatch.await(300, TimeUnit.MILLISECONDS),
+                )
                 assertEquals(1, socket.sentMessages.size)
                 val replyJson = Json.parseToJsonElement(socket.sentMessages.single()).jsonObject
                 assertEquals("mcp_response", replyJson["type"]?.jsonPrimitive?.content)
                 assertEquals(1, bridge.executedTools.size)
             }
+        }
+    }
+
+    @Test
+    fun `close shuts down owned default OkHttpClient and leaves externally injected factory untouched`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            // 1. Default owned OkHttpClient must be shut down and its pool evicted on close()
+            val ownedRelay = McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+            )
+            val ownedClient = ownedRelay.ownedHttpClient
+            assertNotNull("Expected default McpOkHttpRelayClient to own an OkHttpClient", ownedClient)
+            assertFalse(ownedClient!!.dispatcher.executorService.isShutdown)
+            ownedRelay.close()
+            assertTrue(
+                "Expected close() to shut down owned OkHttpClient dispatcher",
+                ownedClient.dispatcher.executorService.isShutdown,
+            )
+            assertEquals(0, ownedClient.connectionPool.connectionCount())
+
+            // 2. Externally injected OkHttpClient must NOT be shut down on close()
+            val injectedClient = OkHttpClient()
+            try {
+                val injectedRelay = McpOkHttpRelayClient(
+                    rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                    relayRegistrationToken = relayRegistrationToken,
+                    mcpServer = server,
+                    onStateChanged = {},
+                    webSocketFactory = injectedClient,
+                )
+                assertNull("Expected injected factory not to be owned", injectedRelay.ownedHttpClient)
+                injectedRelay.close()
+                assertFalse(
+                    "close() must never shut down an externally injected OkHttpClient",
+                    injectedClient.dispatcher.executorService.isShutdown,
+                )
+            } finally {
+                injectedClient.dispatcher.executorService.shutdown()
+                injectedClient.connectionPool.evictAll()
+            }
+        }
+    }
+
+    @Test
+    fun `isRelayControlFrame and onMessage reject payloads larger than 64 KiB without parsing JSON`() {
+        val oversizedControlFrame =
+            """{"type":"relay_peer","pad":"${"a".repeat(McpRelayProtocol.MAX_RELAY_FRAME_BYTES)}"}"""
+        val oversizedUtf8ControlFrame =
+            """{"type":"relay_peer","pad":"${"中".repeat(22_000)}"}"""
+        val oversizedMalformed = "{".repeat(McpRelayProtocol.MAX_RELAY_FRAME_BYTES + 1)
+
+        assertFalse(McpOkHttpRelayClient.isRelayControlFrame(oversizedControlFrame))
+        assertFalse(McpOkHttpRelayClient.isRelayControlFrame(oversizedUtf8ControlFrame))
+        assertFalse(McpOkHttpRelayClient.isRelayControlFrame(oversizedMalformed))
+
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+                webSocketFactory = factory,
+            ).use { relayClient ->
+                relayClient.start()
+                val socket = factory.activeSocket!!
+                val listener = factory.capturedListener!!
+
+                listener.onMessage(socket, oversizedMalformed)
+                assertEquals(1, socket.sentMessages.size)
+                assertEquals(McpRelayProtocol.FRAME_TOO_LARGE_ERROR_JSON, socket.sentMessages.single())
+                assertEquals(0, bridge.executedTools.size)
+            }
+        }
+    }
+
+    @Test
+    fun `onMessage rejects overflow frames with server-busy error without throwing when worker queue is full`() {
+        val policy = McpPolicyController()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val workersEntered = CountDownLatch(McpOkHttpRelayClient.WORKER_THREADS)
+        val releaseWorkers = CountDownLatch(1)
+        val totalQueuedAndActive = McpOkHttpRelayClient.WORKER_THREADS + McpOkHttpRelayClient.MAX_QUEUED_FRAMES
+        val allDrained = CountDownLatch(totalQueuedAndActive)
+        val blockingBridge = object : McpSessionBridge {
+            override suspend fun executeTool(toolName: String, arguments: JsonObject): McpExecutionResult {
+                workersEntered.countDown()
+                val _ = releaseWorkers.await(10, TimeUnit.SECONDS)
+                allDrained.countDown()
+                return McpExecutionResult(text = """{"ok":true,"tool":"$toolName"}""")
+            }
+
+            override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = "{}")
+
+            override fun onKillSwitchTriggered() = Unit
+        }
+
+        try {
+            McpLocalServer(policy = policy, bridge = blockingBridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+                McpOkHttpRelayClient(
+                    rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                    relayRegistrationToken = relayRegistrationToken,
+                    mcpServer = server,
+                    onStateChanged = {},
+                    webSocketFactory = factory,
+                ).use { relayClient ->
+                    relayClient.start()
+                    val socket = factory.activeSocket!!
+                    val listener = factory.capturedListener!!
+
+                    fun envelopedRequest(id: Int): String = """{"bearerToken":"$mcpBearerToken","correlationId":"req-$id","payload":{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}"""
+
+                    // 1. Saturate all worker threads
+                    repeat(McpOkHttpRelayClient.WORKER_THREADS) { idx ->
+                        listener.onMessage(socket, envelopedRequest(idx))
+                    }
+                    assertTrue(
+                        "Expected all ${McpOkHttpRelayClient.WORKER_THREADS} relay workers to enter executeTool",
+                        workersEntered.await(5, TimeUnit.SECONDS),
+                    )
+
+                    // 2. Fill all bounded queue slots
+                    repeat(McpOkHttpRelayClient.MAX_QUEUED_FRAMES) { idx ->
+                        listener.onMessage(socket, envelopedRequest(100 + idx))
+                    }
+
+                    // 3. Overflow frame must not throw and must immediately send server-busy JSON-RPC error
+                    listener.onMessage(socket, envelopedRequest(999))
+                    assertTrue(
+                        "Expected server-busy error on overflow, got ${socket.sentMessages}",
+                        socket.sentMessages.contains(McpOkHttpRelayClient.SERVER_BUSY_ERROR_JSON),
+                    )
+
+                    // 4. Release workers, wait for queued work to drain, and confirm ping keepalive replies pong
+                    releaseWorkers.countDown()
+                    assertTrue("Expected queued tasks to drain", allDrained.await(5, TimeUnit.SECONDS))
+                    val pongLatch = CountDownLatch(1)
+                    socket.lastMessageLatch = pongLatch
+                    listener.onMessage(socket, """{"type":"ping"}""")
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (!socket.sentMessages.contains("""{"type":"pong"}""") && System.nanoTime() < deadline) {
+                        val _ = pongLatch.await(50, TimeUnit.MILLISECONDS)
+                    }
+                    assertTrue(
+                        "Expected pong frame in sent messages",
+                        socket.sentMessages.contains("""{"type":"pong"}"""),
+                    )
+                }
+            }
+        } finally {
+            releaseWorkers.countDown()
         }
     }
 }

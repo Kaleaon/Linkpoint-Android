@@ -334,9 +334,19 @@
     <string name="offline_dressing_room_light_soft_studio">Studio morbido</string>
     <string name="offline_dressing_room_light_warm_portrait">Ritratto caldo</string>
     <string name="offline_dressing_room_lighting_label">Illuminazione studio</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d maglia</item>
+        <item quantity="many">%1$d maglie</item>
+        <item quantity="other">%1$d maglie</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d texture/materiale</item>
+        <item quantity="many">%1$d texture/materiali</item>
+        <item quantity="other">%1$d texture/materiali</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Nessuno snapshot 3D dell\'aspetto in cache per questo outfit. Indossalo o salvalo mentre sei connesso per abilitare l\'anteprima 3D offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Apri anteprima 3D per %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Mancano alcune risorse in cache (%1$d mesh, %2$d texture/materiali). Visualizzazione delle parti disponibili.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Mancano alcune risorse in cache (%1$s, %2$s). Visualizzazione delle parti disponibili.</string>
     <string name="offline_dressing_room_portrait_failed">Impossibile acquisire una nuova miniatura ritratto.</string>
     <string name="offline_dressing_room_portrait_saved">Nuova miniatura ritratto salvata.</string>
     <string name="offline_dressing_room_pose_editorial">Editoriale</string>
@@ -396,8 +406,11 @@
         <item quantity="other">%1$d foto</item>
     </plurals>
     <string name="offline_hub_journal_remove">Rimuovi dal diario</string>
+    <string name="offline_hub_journal_remove_confirm_body">Rimuovere questa voce dal tuo diario di viaggio? La foto originale nella galleria del dispositivo non verrà eliminata.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Rimuovere dal diario di viaggio?</string>
     <string name="offline_hub_journal_search_label">Cerca nel diario</string>
     <string name="offline_hub_journal_search_placeholder">Filtra per regione o parcella</string>
+    <string name="offline_hub_journal_share_failed">Impossibile condividere la SLURL su questo dispositivo.</string>
     <string name="offline_hub_journal_share_slurl">Condividi SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Cancella ricerca segnaposto</string>
@@ -652,8 +665,8 @@
     <string name="service_action_mute_audio">Silenzia audio del mondo</string>
     <string name="service_action_unmute_audio">Riattiva audio del mondo</string>
     <string name="service_live_update_chip_event">Evento</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_region_restart_mins">Reg %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Reg &lt;1m</string>
     <string name="service_live_update_chip_teleport">Telep…</string>
     <string name="service_live_update_chip_unpack">Apri</string>
     <string name="service_live_update_chip_upload">Carica</string>
@@ -702,6 +715,7 @@
         <item quantity="many">%1$d non letti</item>
         <item quantity="other">%1$d non letti</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Impossibile avviare la richiesta biometrica.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un report di arresto anomalo anonimizzato è pronto. Invialo all\'endpoint di segnalazione, a GitHub Issues, in Download o ispeziona i dettagli.</string>
     <string name="shell_bug_report_all_count">Tutti (%1$d)</string>
@@ -921,6 +935,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Istantanea (%1$dx%2$d) allegata alla segnalazione.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Scegli un\'immagine sotto o scatta da Mondo 3D / Phototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Immagine allegata</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Vista 3D dal vivo</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Istantanea della vista 3D</string>
     <string name="shell_bug_report_snapshot_suffix"> + istantanea</string>
     <string name="shell_bug_report_status_error">Errore</string>
     <string name="shell_bug_report_status_flagged">Segnalato</string>
@@ -957,6 +974,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Inviati %1$d rapporti; %2$d restano in coda.</item>
         <item quantity="other">Inviati %1$d rapporti; %2$d restano in coda.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Caricamento remoto delle segnalazioni di bug disattivato nell’ambiente di test.</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Cosa stavi facendo? (facoltativo)</string>
     <string name="shell_cancel_action">Annulla</string>
@@ -990,6 +1008,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Esportati %1$d prim (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Importazione OAR non riuscita: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Impossibile aprire l\'archivio OAR selezionato</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">Importato %1$d prim (%2$d voci archivio) da %3$s.</item>
         <item quantity="many">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
@@ -1023,6 +1042,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">HUD live di renderer e memoria attivo sulla vista Mondo</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Attivato — mostra FPS in tempo reale, tempo frame (ms), oggetti disegnati/scartati, uso VRAM, skinning GPU e precarica mipmap.</string>
     <string name="shell_dev_perf_overlay_title">Overlay monitor prestazioni</string>
+    <string name="shell_dialog_pane_title">Finestra di dialogo</string>
     <string name="shell_error_recovery_connection_recovery">Ripristino connessione</string>
     <string name="shell_error_recovery_issue">Problema: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Riprova</string>
@@ -1033,6 +1053,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Log console griglia</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
+    <string name="shell_grid_splash_checking">Verifica…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinazioni</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI di accesso</string>
@@ -1040,6 +1061,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL della pagina iniziale</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
+    <string name="shell_grid_splash_error_info_http">Le info della griglia hanno restituito HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Impossibile raggiungere le info della griglia</string>
+    <string name="shell_grid_splash_error_status_http">Lo stato della griglia ha restituito HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Impossibile raggiungere lo stato della griglia</string>
     <string name="shell_grid_splash_link_clipboard_label">Link griglia</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossibile caricare lo stato live della griglia.</string>
     <string name="shell_grid_splash_live_status_unavailable">Stato live non disponibile</string>
@@ -1055,10 +1080,14 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Ricarica</string>
     <string name="shell_grid_splash_start_destination_selected">Destinazione iniziale selezionata</string>
     <string name="shell_grid_splash_status">Stato: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Griglia personalizzata / di sviluppo locale</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Info griglia OpenSim raggiungibili</string>
+    <string name="shell_grid_splash_status_received">Stato ricevuto</string>
     <string name="shell_grid_splash_subtitle">Schermata live griglia e destinazioni</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tocca una destinazione o un collegamento SLurl qui sotto per impostare la regione di accesso.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tocca \"Visita questo luogo\" o qualsiasi link secondlife:// / hop:// per iniziare lì all\'accesso.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Questa grid non pubblica una pagina iniziale web. Controlla la scheda Info grid per gli endpoint attivi.</string>
+    <string name="shell_grid_splash_unavailable">Non disponibile</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tocca qualsiasi collegamento SLurl per selezionare la posizione iniziale</string>
     <string name="shell_grid_splash_webview_cd">Pagina iniziale di %1$s</string>
     <string name="shell_help_about_system_info_title">Informazioni e dettagli di sistema</string>
@@ -1249,31 +1278,41 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_state_halted">Arrestato</string>
     <string name="shell_more_a_compact_single_region_opensim">Una sandbox compatta a regione singola compatibile con OpenSim, con terreno, oggetti, chat locale e inventario iniziale. I nomi residenti e le identità di inventario vengono salvati su questo dispositivo. Dopo l\'avvio, scegli Regione locale sul dispositivo nella schermata di accesso. Hosting su Internet pubblico, script e fisica non sono disponibili in questo primo runtime.</string>
     <string name="shell_more_access">Accesso</string>
-    <string name="shell_more_add_block">Aggiungi blocco</string>
     <string name="shell_more_add_link">Aggiungi collegamento</string>
     <string name="shell_more_add_this_login_url_as">Aggiungi questo URL di accesso come grid personalizzata sul Linkpoint ospite, poi usa il codice invito come password. Chiunque abbia il codice condiviso può scegliere un nome residente. Usa solo Wi-Fi affidabili; il traffico non è crittografato.</string>
     <string name="shell_more_add_to_block_list">Aggiungi alla lista bloccati</string>
     <string name="shell_more_block">Blocca</string>
+    <string name="shell_more_block_copy_uuid_cd">Copia UUID %1$s</string>
+    <string name="shell_more_block_cta_object">Blocca oggetto</string>
+    <string name="shell_more_block_cta_resident">Blocca residente</string>
+    <string name="shell_more_block_cta_sound">Blocca suono</string>
     <string name="shell_more_block_error_empty_name">Inserisci un nome da bloccare.</string>
     <string name="shell_more_block_error_invalid_uuid">Inserisci un UUID valido non nullo.</string>
     <string name="shell_more_block_error_select_object">Seleziona un oggetto vicino o inserisci un UUID valido non nullo.</string>
     <string name="shell_more_block_error_select_resident">Seleziona un residente o inserisci un UUID valido non nullo.</string>
     <string name="shell_more_block_error_self">Non puoi bloccare te stesso.</string>
     <string name="shell_more_block_exact_name">Nome esatto oggetto/residente</string>
+    <string name="shell_more_block_manager_title">Gestione blocchi e silenziamento</string>
     <string name="shell_more_block_no_objects">Nessun oggetto vicino corrispondente trovato. Prova a inserire un UUID qui sotto.</string>
     <string name="shell_more_block_no_residents">Nessun residente corrispondente trovato. Prova a digitare un nome o inserire un UUID qui sotto.</string>
     <string name="shell_more_block_search_objects">Cerca oggetti vicini</string>
     <string name="shell_more_block_search_residents">Cerca residenti</string>
+    <string name="shell_more_block_sound_name_optional">Etichetta suono (facoltativa)</string>
+    <string name="shell_more_block_sound_type">Suono</string>
+    <string name="shell_more_block_sound_uuid_label">UUID suono</string>
+    <string name="shell_more_block_summary_counts">Totale: %1$d · Residenti: %2$d · Oggetti: %3$d · Suoni: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">UUID bloccato</string>
     <string name="shell_more_block_uuid_optional">UUID (facoltativo)</string>
     <string name="shell_more_contact_deleted_undo">Contatto \"%1$s\" eliminato</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: Levetta S Movimento · Levetta D Telecamera · Salto %1$s · Volo %2$s</string>
     <string name="shell_more_copy">Copia</string>
     <string name="shell_more_create_and_share_ics">Crea e condividi .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Impostazioni sviluppatore (HUD 3D: %1$s · Esportazione log: %2$s · Prest.: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">Filtra residenti e oggetti bloccati</string>
+    <string name="shell_more_filter_blocked_residents_objects">Filtra residenti, oggetti e suoni bloccati</string>
     <string name="shell_more_invite_code">Codice invito: %1$s</string>
     <string name="shell_more_length_in_minutes">Durata in minuti</string>
     <string name="shell_more_links">Collegamenti</string>
+    <string name="shell_more_mute_all_channels_off">Tutti i canali silenziati sono disattivati. Questa voce non è più silenziata finché non riattivi un canale o la sblocchi.</string>
     <string name="shell_more_mute_flag_particles">Particelle</string>
     <string name="shell_more_mute_flag_sounds">Suoni</string>
     <string name="shell_more_mute_flag_text">Testo</string>
@@ -1290,9 +1329,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome utente, ID o indirizzo</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mappatura visiva controller di gioco e tasti (predefiniti SL)</string>
     <string name="shell_more_where_region_slurl">Luogo (regione / SLurl)</string>
+    <string name="shell_notification_badge_new">NUOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Non disturbare attivato</string>
     <string name="shell_notification_bell_security_warning_cd">avviso di sicurezza in attesa</string>
-    <string name="shell_notification_bell_unread_cd">%1$d non lette</string>
     <string name="shell_notification_center_accept">Accetta</string>
     <string name="shell_notification_center_blocked_unsafe_link">Collegamento non sicuro bloccato: %1$s</string>
     <string name="shell_notification_center_call_back">Richiama</string>
@@ -1321,6 +1360,22 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_show_all">Mostra tutto</string>
     <string name="shell_notification_center_submit">Invia</string>
     <string name="shell_notification_center_this_link_will_open_in">Questo collegamento si aprirà nel browser del dispositivo fuori da Linkpoint. Verifica l\'host prima di continuare.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Apri schermata completa avvisi</string>
+    <string name="shell_notification_hub_empty_im">Nessun avviso sociale o con azioni</string>
+    <string name="shell_notification_hub_empty_system">Nessun avviso di sistema</string>
+    <string name="shell_notification_hub_switch_to_im">Visualizza avvisi messaggi</string>
+    <string name="shell_notification_hub_switch_to_system">Visualizza avvisi di sistema</string>
+    <string name="shell_notification_hub_title">Centro notifiche</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">%1$d in totale</item>
+        <item quantity="many">%1$d in totale</item>
+        <item quantity="other">%1$d in totale</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d non letto</item>
+        <item quantity="many">%1$d non letti</item>
+        <item quantity="other">%1$d non letti</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Link web</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
@@ -1387,6 +1442,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
+    <string name="shell_saf_open_destination_failed">Impossibile aprire il file di destinazione</string>
     <string name="shell_script_debug_clipboard_label">Debug script</string>
     <string name="shell_side_pane_hide">Nascondi pannello laterale</string>
     <string name="shell_side_pane_show">Mostra pannello laterale</string>
@@ -1445,6 +1501,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Controlla aggiornamenti</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
+    <string name="shell_update_download_detail_checksum">Il download non ha superato il controllo del checksum SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Il download ha superato la dimensione massima consentita di %1$d byte</string>
+    <string name="shell_update_download_detail_exceeds">Il download supera la dimensione massima consentita di %1$d byte</string>
+    <string name="shell_update_download_detail_http">Download non riuscito (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incompleto: ricevuti %1$d di %2$d byte</string>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>
@@ -1472,6 +1533,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Riprova</string>
     <string name="shell_update_skip_version">Salta questa versione</string>
     <string name="shell_update_up_to_date">Hai l\'ultima versione — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Impossibile salvare l’istantanea sul telefono</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Apri la vista 3D sul telefono per acquisire un’istantanea</string>
     <string name="state_block_loading_progress_cd">Avanzamento caricamento</string>
     <string name="system_dialog_experience_allow">Consenti</string>
     <string name="system_dialog_experience_allow_cd">Consenti l\'esperienza %1$s (Proprietario: %2$s)</string>

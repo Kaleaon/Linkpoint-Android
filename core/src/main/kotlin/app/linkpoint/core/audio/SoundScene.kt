@@ -207,6 +207,11 @@ class SoundScene(
         val event: SoundEvent.Attached,
         val recordedAt: Long,
         var resolvedOnce: Boolean = false,
+        val baselineObjectSoundId: UUID? = null,
+    )
+
+    private class StopOverride(
+        var suppressedSoundId: UUID?,
     )
 
     private sealed class BackendOp {
@@ -239,6 +244,15 @@ class SoundScene(
 
     /** Object sounds explicitly stopped by the user: object -> sound. Cleared when the object stops/changes sound or on [stopAll]. */
     private val manuallyStoppedObjectSounds = HashMap<UUID, UUID>()
+
+    /** Per-object stop overrides from [SoundFlags.STOP] that suppress stale [SimObject.sound] until soundId changes or a non-stop event arrives. */
+    private val stoppedObjectSounds = LinkedHashMap<UUID, StopOverride>()
+
+    /** Latest non-stopped [SimObject.sound] UUID observed per object in [tick]. */
+    private val lastObjectSoundId = HashMap<UUID, UUID>()
+
+    /** Bounded per-object FIFO queue for [SoundFlags.QUEUE] attached clips waiting for the active channel to finish. */
+    private val attachedQueues = LinkedHashMap<UUID, ArrayDeque<SoundEvent.Attached>>()
     private val attached = LinkedHashMap<UUID, AttachedEntry>()
     private val gainChanges = LinkedHashMap<UUID, Float>()
     private val history = ArrayDeque<SoundHistoryEntry>()
@@ -287,15 +301,46 @@ class SoundScene(
                 }
 
                 is SoundEvent.Attached -> {
-                    val _ = gainChanges.remove(e.objectId)
                     val _ = manuallyStoppedObjectSounds.remove(e.objectId)
                     if (e.flags and SoundFlags.STOP != 0) {
+                        val _ = gainChanges.remove(e.objectId)
                         val _ = attached.remove(e.objectId)
+                        val _ = attachedQueues.remove(e.objectId)
                         val _ = playedOnce.remove(e.objectId)
+                        val suppressed = lastObjectSoundId[e.objectId]
+                            ?: channels[Key.Obj(e.objectId)]?.soundId
+                            ?: e.soundId.takeIf { it != NULL_UUID }
+                        putBounded(stoppedObjectSounds, e.objectId, StopOverride(suppressed))
                     } else {
-                        putBounded(attached, e.objectId, AttachedEntry(e, clock()))
-                        if (!paused && canFetchAssets && e.soundId !in blacklisted) {
-                            assets.request(e.soundId)
+                        val _ = stoppedObjectSounds.remove(e.objectId)
+                        val isQueued = e.flags and SoundFlags.QUEUE != 0
+                        val hasActiveChannel = Key.Obj(e.objectId) in channels
+                        val existingAttached = attached[e.objectId]
+                        val hasPendingAttached = existingAttached != null && (
+                            existingAttached.event.flags and SoundFlags.LOOP != 0 ||
+                                playedOnce[e.objectId] != existingAttached.event.soundId
+                            )
+                        if (isQueued && (hasActiveChannel || hasPendingAttached)) {
+                            val queue = attachedQueues[e.objectId] ?: ArrayDeque()
+                            if (queue.size < MAX_QUEUED_SOUNDS_PER_OBJECT) {
+                                queue.addLast(e)
+                                putBounded(attachedQueues, e.objectId, queue)
+                                if (!paused && canFetchAssets && e.soundId !in blacklisted) {
+                                    assets.request(e.soundId)
+                                }
+                            }
+                        } else {
+                            val _ = gainChanges.remove(e.objectId)
+                            val _ = playedOnce.remove(e.objectId)
+                            val _ = attachedQueues.remove(e.objectId)
+                            putBounded(
+                                attached,
+                                e.objectId,
+                                AttachedEntry(e, clock(), baselineObjectSoundId = lastObjectSoundId[e.objectId]),
+                            )
+                            if (!paused && canFetchAssets && e.soundId !in blacklisted) {
+                                assets.request(e.soundId)
+                            }
                         }
                     }
                 }
@@ -344,6 +389,27 @@ class SoundScene(
         synchronized(lock) {
             val key = channelKeys.remove(channel) ?: return
             val removed = channels.remove(key)
+            if (key is Key.Obj) {
+                val queue = attachedQueues[key.id]
+                val nextEvent = queue?.removeFirstOrNull()
+                if (queue != null && queue.isEmpty()) {
+                    val _ = attachedQueues.remove(key.id)
+                }
+                if (nextEvent != null) {
+                    val _ = gainChanges.remove(key.id)
+                    val _ = playedOnce.remove(key.id)
+                    putBounded(
+                        attached,
+                        key.id,
+                        AttachedEntry(
+                            event = nextEvent,
+                            recordedAt = clock(),
+                            resolvedOnce = true,
+                            baselineObjectSoundId = lastObjectSoundId[key.id],
+                        ),
+                    )
+                }
+            }
             if (removed != null) {
                 updateHistoryLocked(removed.historyEntryId) { it.copy(active = false) }
                 publishHistoryLocked()
@@ -378,6 +444,14 @@ class SoundScene(
                         attachedIt.remove()
                     }
                 }
+                val queueIt = attachedQueues.entries.iterator()
+                while (queueIt.hasNext()) {
+                    val queue = queueIt.next().value
+                    val _ = queue.removeAll { it.soundId == soundId }
+                    if (queue.isEmpty()) {
+                        queueIt.remove()
+                    }
+                }
                 _activeSources = _activeSources.filterNot { it.soundId == soundId }
                 publishHistoryLocked()
             }
@@ -404,6 +478,7 @@ class SoundScene(
                 channelKeys.clear()
                 shots.clear()
                 attached.clear()
+                attachedQueues.clear()
                 _activeSources = emptyList()
                 markAllHistoryInactiveLocked()
                 publishHistoryLocked()
@@ -421,9 +496,12 @@ class SoundScene(
                 channelKeys.clear()
                 shots.clear()
                 attached.clear()
+                attachedQueues.clear()
                 gainChanges.clear()
                 playedOnce.clear()
                 manuallyStoppedObjectSounds.clear()
+                stoppedObjectSounds.clear()
+                lastObjectSoundId.clear()
                 history.clear()
                 _activeSources = emptyList()
                 _soundHistory = emptyList()
@@ -465,9 +543,16 @@ class SoundScene(
                     val localHudSnapshot = HashSet<UUID>()
                     val wanted = ArrayList<Candidate>()
 
-                    // ---- object sounds: from updates, and from AttachedSound messages for objects whose update names none
+                    // ---- object sounds: AttachedSound events take precedence over stale SimObject.sound updates
                     val seen = HashSet<UUID>()
-                    fun consider(o: SimObject, soundId: UUID, loops: Boolean, baseGain: Float, radius: Float) {
+                    fun consider(
+                        o: SimObject,
+                        soundId: UUID,
+                        loops: Boolean,
+                        baseGain: Float,
+                        radius: Float,
+                        keepWhileActive: Boolean = false,
+                    ) {
                         val id = o.fullId ?: return
                         val _ = seen.add(id)
                         val nonSpatial = isLocalHud(scene, o, selfLocalId)
@@ -486,7 +571,9 @@ class SoundScene(
                         if (manuallyStoppedObjectSounds[id] == soundId) return
                         val pos = scene.worldTransform(o)?.first ?: return
                         val gain = (gainChanges[id] ?: baseGain)
-                        if (!loops && playedOnce[id] == soundId) return
+                        val activeChannel = channels[Key.Obj(id)]
+                        val stillPlayingOneShot = keepWhileActive && activeChannel != null && activeChannel.soundId == soundId
+                        if (!loops && playedOnce[id] == soundId && !stillPlayingOneShot) return
                         if (telemetryOnly) {
                             if (nonSpatial) return
                             val pose = SpatialAudio.computeSourcePose(
@@ -524,37 +611,92 @@ class SoundScene(
                         val category = classifySourceCategory(o, scene, id, o.ownerId)
                         wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, nonSpatial)
                     }
-                    for (o in scene.withSound()) {
-                        val s = o.sound ?: continue
-                        if (s.stopped) {
-                            o.fullId?.let {
-                                val _ = playedOnce.remove(it)
-                                val _ = manuallyStoppedObjectSounds.remove(it)
-                            }
-                            continue
-                        }
-                        consider(o, s.soundId, s.loops, s.gain, s.radius)
-                    }
                     val it = attached.entries.iterator()
                     while (it.hasNext()) {
                         val (objId, entry) = it.next()
-                        if (objId in seen) {
-                            entry.resolvedOnce = true
-                            continue
-                        }
                         val o = scene.findByFullId(objId)
                         if (o == null) {
                             if (entry.resolvedOnce || now - entry.recordedAt > ATTACHED_WAIT_TIMEOUT_MS) {
                                 it.remove()
+                                val _ = attachedQueues.remove(objId)
                                 val _ = gainChanges.remove(objId)
                                 val _ = playedOnce.remove(objId)
                                 val _ = manuallyStoppedObjectSounds.remove(objId)
+                                val _ = stoppedObjectSounds.remove(objId)
                             }
                             continue
                         }
-                        entry.resolvedOnce = true
                         val a = entry.event
-                        consider(o, a.soundId, a.flags and SoundFlags.LOOP != 0, gainChanges[objId] ?: a.gain, o.sound?.radius ?: 0f)
+                        val loops = a.flags and SoundFlags.LOOP != 0
+                        val finishedOneShot = !loops &&
+                            playedOnce[objId] == a.soundId &&
+                            channels[Key.Obj(objId)]?.soundId != a.soundId
+                        val currentObjectSound = o.sound
+                        if (
+                            finishedOneShot &&
+                            currentObjectSound != null &&
+                            !currentObjectSound.stopped &&
+                            currentObjectSound.soundId != entry.baselineObjectSoundId &&
+                            currentObjectSound.soundId != a.soundId
+                        ) {
+                            it.remove()
+                            continue
+                        }
+                        entry.resolvedOnce = true
+                        consider(
+                            o = o,
+                            soundId = a.soundId,
+                            loops = loops,
+                            baseGain = gainChanges[objId] ?: a.gain,
+                            radius = currentObjectSound?.radius ?: 0f,
+                            keepWhileActive = true,
+                        )
+                    }
+                    val activeObjectSoundIds = HashSet<UUID>()
+                    for (o in scene.withSound()) {
+                        val s = o.sound ?: continue
+                        val id = o.fullId ?: continue
+                        if (s.stopped) {
+                            val _ = stoppedObjectSounds.remove(id)
+                            val _ = lastObjectSoundId.remove(id)
+                            if (id !in seen) {
+                                val _ = playedOnce.remove(id)
+                                val _ = manuallyStoppedObjectSounds.remove(id)
+                            }
+                            continue
+                        }
+                        val _ = activeObjectSoundIds.add(id)
+                        lastObjectSoundId[id] = s.soundId
+                        if (id in seen) continue
+                        val stopOverride = stoppedObjectSounds[id]
+                        if (stopOverride != null) {
+                            val suppressed = stopOverride.suppressedSoundId
+                            if (suppressed == null) {
+                                stopOverride.suppressedSoundId = s.soundId
+                                continue
+                            }
+                            if (suppressed == s.soundId) {
+                                continue
+                            }
+                            val _ = stoppedObjectSounds.remove(id)
+                        }
+                        consider(
+                            o = o,
+                            soundId = s.soundId,
+                            loops = s.loops,
+                            baseGain = s.gain,
+                            radius = s.radius,
+                            keepWhileActive = id in attachedQueues,
+                        )
+                    }
+                    val _ = lastObjectSoundId.keys.retainAll(activeObjectSoundIds)
+                    val _ = stoppedObjectSounds.keys.retainAll(activeObjectSoundIds)
+                    val staleQueueIt = attachedQueues.entries.iterator()
+                    while (staleQueueIt.hasNext()) {
+                        val objId = staleQueueIt.next().key
+                        if (objId !in attached && Key.Obj(objId) !in channels && scene.findByFullId(objId) == null) {
+                            staleQueueIt.remove()
+                        }
                     }
                     // a play-once or manually stopped sound that went away may play again if it comes back
                     val _ = playedOnce.keys.retainAll(seen)
@@ -866,8 +1008,10 @@ class SoundScene(
         const val ONE_SHOT_PATIENCE_MS = 8_000L
         const val ATTACHED_WAIT_TIMEOUT_MS = 60_000L
         const val MAX_METADATA_ENTRIES = 512
+        const val MAX_QUEUED_SOUNDS_PER_OBJECT = 8
         const val DEFAULT_MAX_HISTORY_ENTRIES = 100
         private const val MAX_PARENT_DEPTH = 8
+        private val NULL_UUID = UUID(0L, 0L)
     }
 }
 

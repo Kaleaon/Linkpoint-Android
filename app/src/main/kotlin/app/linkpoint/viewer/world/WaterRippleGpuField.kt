@@ -8,37 +8,105 @@ import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+
+private val RIPPLE_DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
 
 /**
- * Filament GPU bridge for [WaterRippleSimulation] and [AvatarWaterInteractionTracker].
+ * Triple-buffered direct [ByteBuffer] staging ring with per-slot in-flight guards for asynchronous
+ * Filament texture uploads.
  *
- * Lazily allocates a single bounded `RGBA8` slope texture (`32x32` = 4 KiB on Standard,
- * `64x64` = 16 KiB on High-End) only when [WaterRippleTierConfig.enabled] is `true`, and
- * releases it immediately when downgraded to a disabled tier (Constrained / Low / Battery Saver /
- * Thermal throttling / Conserve).
- *
- * Uses double-buffered direct [ByteBuffer]s so asynchronous Filament texture uploads never race
- * with CPU packing, and skips both simulation stepping and GPU uploads whenever the ripple field
- * decays to sleep.
+ * Each acquired slot is marked in-flight via [AtomicBoolean] until Filament invokes its
+ * [AcquiredUploadBuffer.onComplete] callback on the backend thread. When all slots are still in
+ * flight, [tryAcquire] returns `null` so CPU packing never overwrites a buffer currently being read
+ * by Filament.
  */
-internal class WaterRippleGpuField(
-    private val engine: Engine,
+internal class WaterRippleUploadBufferRing(
+    val byteSize: Int,
+    val slotCount: Int = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY,
+) {
+    internal class AcquiredUploadBuffer(
+        val slotIndex: Int,
+        val buffer: ByteBuffer,
+        val onComplete: Runnable,
+    )
+
+    private val buffers: Array<ByteBuffer>
+    private val inFlight: Array<AtomicBoolean>
+    private var nextSlot: Int = 0
+
+    init {
+        require(byteSize > 0) { "byteSize must be positive (was $byteSize)" }
+        require(slotCount >= DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY) {
+            "slotCount must be at least ${DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY} (was $slotCount)"
+        }
+        buffers = Array(slotCount) { ByteBuffer.allocateDirect(byteSize).order(ByteOrder.nativeOrder()) }
+        inFlight = Array(slotCount) { AtomicBoolean(false) }
+    }
+
+    /** Number of slots currently owned by in-flight GPU uploads. */
+    val inFlightCount: Int
+        get() = inFlight.count { it.get() }
+
+    /**
+     * Acquire the next available direct [ByteBuffer] slot for CPU packing, or return `null` if all
+     * slots are still in flight.
+     */
+    fun tryAcquire(): AcquiredUploadBuffer? {
+        for (offset in 0 until slotCount) {
+            val idx = (nextSlot + offset) % slotCount
+            if (inFlight[idx].compareAndSet(false, true)) {
+                nextSlot = (idx + 1) % slotCount
+                val buf = buffers[idx]
+                val _ = buf.clear()
+                return AcquiredUploadBuffer(
+                    slotIndex = idx,
+                    buffer = buf,
+                    onComplete = Runnable { inFlight[idx].set(false) },
+                )
+            }
+        }
+        return null
+    }
+}
+
+/**
+ * Pure-Kotlin lifecycle and upload controller for [WaterRippleGpuField], decoupled from native
+ * Filament handles so deferred retirement and triple-buffered upload guards can be verified in
+ * JVM unit tests.
+ */
+internal class WaterRippleFieldController<T : Any>(
+    private val createTexture: (dim: Int) -> T,
+    private val uploadTexture: (texture: T, buffer: ByteBuffer, callbackExecutor: Executor, onComplete: Runnable) -> Unit,
+    private val retireTextureDeferred: (texture: T) -> Unit,
+    private val destroyTextureImmediately: (texture: T) -> Unit,
+    private val isPendingDestroy: (texture: T) -> Boolean = { false },
+    private val callbackExecutor: Executor = RIPPLE_DIRECT_CALLBACK_EXECUTOR,
+    private val uploadSlotCount: Int = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY,
 ) {
     private val tracker = AvatarWaterInteractionTracker()
     private var simulation: WaterRippleSimulation? = null
-    private var texture: Texture? = null
+    private var texture: T? = null
     private var packScratch: ByteArray? = null
-    private var uploadBuffers: Array<ByteBuffer>? = null
-    private var uploadSlot: Int = 0
+    private var uploadRing: WaterRippleUploadBufferRing? = null
     private var allocatedGridSize: Int = 0
     private var allocatedWorldSize: Float = 0f
 
-    /** True while a GPU ripple texture is allocated and has active wave energy. */
+    /** True while a GPU ripple texture is allocated, not pending destroy, and has active wave energy. */
     val isActive: Boolean
-        get() = texture != null && (simulation?.isActive == true)
+        get() {
+            val tex = texture ?: return false
+            if (isPendingDestroy(tex)) return false
+            return simulation?.isActive == true
+        }
 
-    val activeTexture: Texture?
-        get() = if (isActive) texture else null
+    val activeTexture: T?
+        get() {
+            val tex = texture ?: return null
+            if (!isActive || isPendingDestroy(tex)) return null
+            return tex
+        }
 
     val centerX: Float
         get() = simulation?.centerX ?: 0f
@@ -49,13 +117,9 @@ internal class WaterRippleGpuField(
     val invWorldSize: Float
         get() = simulation?.invWorldSizeMeters ?: 0f
 
-    /**
-     * Advances the interactive ripple field for one frame, returning any throttled
-     * [WaterSplashEvent] emitted on avatar water entry.
-     *
-     * When [config] is disabled, any previously allocated GPU texture is torn down cleanly
-     * via [onBeforeDestroyTexture] before destroying the Filament texture.
-     */
+    internal val activeUploadRing: WaterRippleUploadBufferRing?
+        get() = uploadRing
+
     fun update(
         avatarX: Float,
         avatarY: Float,
@@ -63,11 +127,11 @@ internal class WaterRippleGpuField(
         waterHeight: Float,
         dtSeconds: Float,
         config: WaterRippleTierConfig,
-        onBeforeDestroyTexture: (Texture) -> Unit = {},
+        onBeforeDestroyTexture: (T) -> Unit = {},
     ): WaterSplashEvent? {
         if (!config.enabled || config.gridSize <= 0) {
             if (texture != null) {
-                releaseResources(onBeforeDestroyTexture)
+                releaseResources(onBeforeDestroyTexture, deferred = true)
             }
             return null
         }
@@ -94,7 +158,6 @@ internal class WaterRippleGpuField(
         return splash
     }
 
-    /** Injects an external splash/ripple impulse in world space (no-op if disabled). */
     fun injectImpulse(worldX: Float, worldY: Float, radiusMeters: Float, strength: Float) {
         val sim = simulation ?: return
         sim.injectImpulse(worldX, worldY, radiusMeters, strength)
@@ -103,13 +166,13 @@ internal class WaterRippleGpuField(
         }
     }
 
-    fun destroy(onBeforeDestroyTexture: (Texture) -> Unit = {}) {
-        releaseResources(onBeforeDestroyTexture)
+    fun destroy(onBeforeDestroyTexture: (T) -> Unit = {}) {
+        releaseResources(onBeforeDestroyTexture, deferred = false)
     }
 
     private fun ensureAllocated(
         config: WaterRippleTierConfig,
-        onBeforeDestroyTexture: (Texture) -> Unit,
+        onBeforeDestroyTexture: (T) -> Unit,
     ) {
         if (
             texture != null &&
@@ -118,25 +181,17 @@ internal class WaterRippleGpuField(
         ) {
             return
         }
-        releaseResources(onBeforeDestroyTexture)
+        releaseResources(onBeforeDestroyTexture, deferred = true)
         val dim = config.gridSize
         val sim = WaterRippleSimulation(gridSize = dim, worldSizeMeters = config.worldSizeMeters)
         val byteSize = dim * dim * 4
         val scratch = ByteArray(byteSize)
-        val buf0 = ByteBuffer.allocateDirect(byteSize).order(ByteOrder.nativeOrder())
-        val buf1 = ByteBuffer.allocateDirect(byteSize).order(ByteOrder.nativeOrder())
-        val tex = Texture.Builder()
-            .width(dim)
-            .height(dim)
-            .levels(1)
-            .sampler(Texture.Sampler.SAMPLER_2D)
-            .format(Texture.InternalFormat.RGBA8)
-            .build(engine)
+        val ring = WaterRippleUploadBufferRing(byteSize = byteSize, slotCount = uploadSlotCount)
+        val tex = createTexture(dim)
 
         simulation = sim
         packScratch = scratch
-        uploadBuffers = arrayOf(buf0, buf1)
-        uploadSlot = 0
+        uploadRing = ring
         texture = tex
         allocatedGridSize = dim
         allocatedWorldSize = config.worldSizeMeters
@@ -146,35 +201,147 @@ internal class WaterRippleGpuField(
 
     private fun uploadCurrentSlope(sim: WaterRippleSimulation) {
         val tex = texture ?: return
+        if (isPendingDestroy(tex)) return
         val scratch = packScratch ?: return
-        val buffers = uploadBuffers ?: return
+        val ring = uploadRing ?: return
+        val acquired = ring.tryAcquire() ?: return
         sim.packSlopeRgba8(scratch)
-        val buf = buffers[uploadSlot]
-        uploadSlot = (uploadSlot + 1) and 1
-        val _ = buf.clear()
+        val buf = acquired.buffer
         val _ = buf.put(scratch)
         val _ = buf.flip()
-        val descriptor = pixelBufferDescriptor(
-            buffer = buf,
-            format = Texture.Format.RGBA,
-            type = Texture.Type.UBYTE,
-        )
-        tex.setImage(engine, 0, descriptor)
+        try {
+            uploadTexture(tex, buf, callbackExecutor, acquired.onComplete)
+        } catch (e: RuntimeException) {
+            acquired.onComplete.run()
+            throw e
+        }
     }
 
-    private fun releaseResources(onBeforeDestroyTexture: (Texture) -> Unit) {
+    private fun releaseResources(
+        onBeforeDestroyTexture: (T) -> Unit,
+        deferred: Boolean,
+    ) {
         val old = texture
         if (old != null) {
             onBeforeDestroyTexture(old)
-            engine.destroyTexture(old)
+            if (deferred) {
+                retireTextureDeferred(old)
+            } else {
+                destroyTextureImmediately(old)
+            }
         }
         texture = null
         simulation?.reset()
         simulation = null
         packScratch = null
-        uploadBuffers = null
+        // Drop reference to the ring without mutating buffers so any in-flight upload finishes safely.
+        uploadRing = null
         allocatedGridSize = 0
         allocatedWorldSize = 0f
         tracker.reset()
+    }
+}
+
+/**
+ * Filament GPU bridge for [WaterRippleSimulation] and [AvatarWaterInteractionTracker].
+ *
+ * Lazily allocates a single bounded `RGBA8` slope texture (`32x32` = 4 KiB on Standard,
+ * `64x64` = 16 KiB on High-End) only when [WaterRippleTierConfig.enabled] is `true`, and
+ * retires it through [FilamentTextureDestroyer] when downgraded to a disabled tier (Constrained /
+ * Low / Battery Saver / Thermal throttling / Conserve) or resized during live frames.
+ *
+ * Uses a triple-buffered direct [ByteBuffer] ring with per-slot in-flight completion callbacks so
+ * asynchronous Filament texture uploads never race with CPU packing, and skips both simulation
+ * stepping and GPU uploads whenever the ripple field decays to sleep.
+ */
+internal class WaterRippleGpuField(
+    private val engine: Engine,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
+) {
+    private val controller = WaterRippleFieldController<Texture>(
+        createTexture = { dim ->
+            Texture.Builder()
+                .width(dim)
+                .height(dim)
+                .levels(1)
+                .sampler(Texture.Sampler.SAMPLER_2D)
+                .format(Texture.InternalFormat.RGBA8)
+                .build(engine)
+        },
+        uploadTexture = { tex, buf, callbackExecutor, onComplete ->
+            val descriptor = pixelBufferDescriptor(
+                buffer = buf,
+                format = Texture.Format.RGBA,
+                type = Texture.Type.UBYTE,
+                callbackExecutor = callbackExecutor,
+                callback = onComplete,
+            )
+            tex.setImage(engine, 0, descriptor)
+        },
+        retireTextureDeferred = { old ->
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(old)
+            } else if (safeTextureNativeObject(old) != 0L) {
+                engine.destroyTexture(old)
+            }
+        },
+        destroyTextureImmediately = { old ->
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(old)
+            } else if (safeTextureNativeObject(old) != 0L) {
+                engine.destroyTexture(old)
+            }
+        },
+        isPendingDestroy = { tex -> textureDestroyer?.isPendingDestroy(tex) == true },
+    )
+
+    /** True while a GPU ripple texture is allocated and has active wave energy. */
+    val isActive: Boolean
+        get() = controller.isActive
+
+    val activeTexture: Texture?
+        get() = controller.activeTexture
+
+    val centerX: Float
+        get() = controller.centerX
+
+    val centerY: Float
+        get() = controller.centerY
+
+    val invWorldSize: Float
+        get() = controller.invWorldSize
+
+    /**
+     * Advances the interactive ripple field for one frame, returning any throttled
+     * [WaterSplashEvent] emitted on avatar water entry.
+     *
+     * When [config] is disabled, any previously allocated GPU texture is unbound cleanly via
+     * [onBeforeDestroyTexture] and enqueued for deferred retirement after in-flight frames finish.
+     */
+    fun update(
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        waterHeight: Float,
+        dtSeconds: Float,
+        config: WaterRippleTierConfig,
+        onBeforeDestroyTexture: (Texture) -> Unit = {},
+    ): WaterSplashEvent? = controller.update(
+        avatarX = avatarX,
+        avatarY = avatarY,
+        avatarZ = avatarZ,
+        waterHeight = waterHeight,
+        dtSeconds = dtSeconds,
+        config = config,
+        onBeforeDestroyTexture = onBeforeDestroyTexture,
+    )
+
+    /** Injects an external splash/ripple impulse in world space (no-op if disabled). */
+    fun injectImpulse(worldX: Float, worldY: Float, radiusMeters: Float, strength: Float) {
+        controller.injectImpulse(worldX, worldY, radiusMeters, strength)
+    }
+
+    fun destroy(onBeforeDestroyTexture: (Texture) -> Unit = {}) {
+        controller.destroy(onBeforeDestroyTexture)
     }
 }

@@ -306,12 +306,12 @@ class ParcelDivideJoinAndOverlayTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -328,7 +328,7 @@ class ParcelDivideJoinAndOverlayTest {
                     circuitCode = 102,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://cap.test/seed",
+                    seedCapability = "https://cap.test/seed",
                     firstName = "Land",
                     lastName = "Owner",
                     regionX = 256000,

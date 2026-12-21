@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +29,8 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionFlagKind
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -52,7 +55,6 @@ import java.util.UUID
  * `snapshot_preview_retake`.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class TouchFloorAndFontScaleComposeRobolectricTest {
 
     @get:Rule
@@ -93,6 +95,10 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
                     onDismiss = {},
                 )
             }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("shared_media_scrubber").fetchSemanticsNodes().isNotEmpty()
         }
 
         val _ = composeRule.onNodeWithTag("shared_media_scrubber")
@@ -152,10 +158,10 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
             isCurrentRegion = false,
             isOnline = true,
             access = 13,
-            maturityLabel = "General",
+            maturityKind = RegionRatingKind.GENERAL,
             residentCount = 4,
             waterHeightLabel = "20 m",
-            regionFlags = listOf("Direct TP"),
+            regionFlags = listOf(RegionFlagKind.DIRECT_TP),
             agentDots = emptyList(),
             mapItems = listOf(item),
         )
@@ -314,7 +320,7 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp", fontScale = 2.0f)
+    @Config(fontScale = 2.0f)
     fun snapshotPreviewRetakeExpandsAbove48DpAt200PercentFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sampleBitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)

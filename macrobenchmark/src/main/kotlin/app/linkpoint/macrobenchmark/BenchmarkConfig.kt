@@ -92,7 +92,7 @@ internal object BenchmarkConfig {
     private const val ARG_SUITE_TIER = "linkpoint.benchmark.suiteTier"
 
     const val DEFAULT_STARTUP_ITERATIONS = 5
-    const val DEFAULT_FRAME_ITERATIONS = 3
+    const val DEFAULT_FRAME_ITERATIONS = 5
     const val UI_WAIT_TIMEOUT_MS = 15_000L
     const val WORLD_READY_TIMEOUT_MS = 60_000L
 

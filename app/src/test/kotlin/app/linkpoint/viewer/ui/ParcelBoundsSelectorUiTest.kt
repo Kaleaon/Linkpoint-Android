@@ -1,16 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,8 +31,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -42,7 +51,12 @@ import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,11 +72,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ParcelBoundsSelectorUiTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -582,5 +596,135 @@ class ParcelBoundsSelectorUiTest {
         val _ = composeRule.onNodeWithTag("parcel_selection_bounds_text").assertTextContains("W 120m · S 120m · E 136m · N 136m", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_subdivide_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_join_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "+de")
+    fun compact360DpComfortableDensityAnd2xFontScaleWrapParcelZoomBarWithoutResetEllipsis() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+        val comfortableLayout = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = comfortableLayout) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        ThemedToolPanel(
+                            title = "Parzellengrenzen",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                ParcelBoundsSelectorSection(
+                                    host = app.host,
+                                    parcel = parcel,
+                                    onFeedback = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val sectionBounds = composeRule.onNodeWithTag("parcel_bounds_selector_section").getUnclippedBoundsInRoot()
+        val zoomOutNode = composeRule.onNodeWithTag("parcel_grid_zoom_out")
+        val zoomLabelNode = composeRule.onNodeWithTag("parcel_grid_zoom_label")
+        val zoomInNode = composeRule.onNodeWithTag("parcel_grid_zoom_in")
+        val resetNode = composeRule.onNodeWithTag("parcel_grid_reset")
+
+        val _ = zoomOutNode.performScrollTo().assertIsDisplayed()
+        val _ = zoomLabelNode.performScrollTo().assertIsDisplayed()
+        val _ = zoomInNode.performScrollTo().assertIsDisplayed()
+        val _ = resetNode.performScrollTo().assertIsDisplayed().assertTextContains("Zurücksetzen")
+
+        val zoomOutBounds = zoomOutNode.getUnclippedBoundsInRoot()
+        val zoomLabelBounds = zoomLabelNode.getUnclippedBoundsInRoot()
+        val zoomInBounds = zoomInNode.getUnclippedBoundsInRoot()
+        val resetBounds = resetNode.getUnclippedBoundsInRoot()
+
+        val allNodes = listOf(
+            "parcel_grid_zoom_out" to zoomOutBounds,
+            "parcel_grid_zoom_label" to zoomLabelBounds,
+            "parcel_grid_zoom_in" to zoomInBounds,
+            "parcel_grid_reset" to resetBounds,
+        )
+        for ((tag, bounds) in allNodes) {
+            assertTrue(
+                "Expected $tag left (${bounds.left}) >= section left (${sectionBounds.left})",
+                bounds.left >= sectionBounds.left - 0.5.dp,
+            )
+            assertTrue(
+                "Expected $tag right (${bounds.right}) <= section right (${sectionBounds.right})",
+                bounds.right <= sectionBounds.right + 0.5.dp,
+            )
+        }
+
+        for ((tag, bounds) in listOf(
+            "parcel_grid_zoom_out" to zoomOutBounds,
+            "parcel_grid_zoom_in" to zoomInBounds,
+            "parcel_grid_reset" to resetBounds,
+        )) {
+            assertTrue("Expected $tag width >= 48.dp, was ${bounds.width}", bounds.width >= 48.dp)
+            assertTrue("Expected $tag height >= 48.dp, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+
+        // Verify no pairwise overlap
+        for (i in allNodes.indices) {
+            for (j in i + 1 until allNodes.size) {
+                val (nameA, a) = allNodes[i]
+                val (nameB, b) = allNodes[j]
+                val horizontalOverlap = a.left < b.right - 0.5.dp && b.left < a.right - 0.5.dp
+                val verticalOverlap = a.top < b.bottom - 0.5.dp && b.top < a.bottom - 0.5.dp
+                assertFalse("Expected no overlap for $nameA vs $nameB: a=$a, b=$b", horizontalOverlap && verticalOverlap)
+            }
+        }
+
+        // Verify zoom-out, zoom readout, and zoom-in stay visually paired on the same row
+        assertTrue(
+            "Expected zoom controls to remain on the same row: out=$zoomOutBounds, in=$zoomInBounds",
+            zoomOutBounds.top < zoomInBounds.bottom && zoomInBounds.top < zoomOutBounds.bottom,
+        )
+        assertTrue(
+            "Expected zoom label between zoom-out and zoom-in: out=$zoomOutBounds, label=$zoomLabelBounds, in=$zoomInBounds",
+            zoomOutBounds.right <= zoomLabelBounds.left + 0.5.dp && zoomLabelBounds.right <= zoomInBounds.left + 0.5.dp,
+        )
+
+        // Verify Reset wraps below the zoom group without ellipsis or horizontal clipping
+        assertTrue(
+            "Expected parcel_grid_reset to wrap below zoom row at 360dp COMFORTABLE 2.0x " +
+                "(section=$sectionBounds, out=$zoomOutBounds, label=$zoomLabelBounds, in=$zoomInBounds, reset=$resetBounds)",
+            resetBounds.top >= zoomOutBounds.bottom - 0.5.dp,
+        )
+        assertParcelButtonTextNotClipped("parcel_grid_reset", resetNode)
+    }
+
+    private fun assertParcelButtonTextNotClipped(
+        label: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        val layout = results.first()
+        val lastLine = layout.lineCount - 1
+        assertFalse(
+            "Expected $label not to ellipsize or clip horizontally " +
+                "(lines=${layout.lineCount}, size=${layout.size}, " +
+                "lineRight=${layout.getLineRight(lastLine)}, " +
+                "didOverflowHeight=${layout.didOverflowHeight}, " +
+                "ellipsized=${layout.isLineEllipsized(lastLine)})",
+            layout.isLineEllipsized(lastLine) ||
+                layout.didOverflowHeight ||
+                layout.getLineRight(lastLine) > layout.size.width.toFloat() + 0.5f,
+        )
     }
 }

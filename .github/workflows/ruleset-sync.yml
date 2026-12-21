@@ -18,6 +18,11 @@ name: Ruleset Sync
 #       `required_status_checks` and `merge_queue` once `Verify Gate` is green,
 #       plus `delete_branch_on_merge` and the `production-release` environment
 #       `main`-only deployment branch policy.
+# - Supports independent sync-branch protection via `inputs.sync_branches_only`:
+#     * `true`: Limit dry-run, apply, and post-apply `--verify` to
+#       `.github/rulesets/sync-branches-protection.json` (`import-build`,
+#       `tests-only`) without touching `main`, shared branches,
+#       `delete_branch_on_merge`, or the `production-release` environment.
 # - When dispatched on `refs/heads/main` with `dry_run: false`, requires
 #   approval in the protected `ruleset-admin` GitHub Environment before
 #   exposing `secrets.RULESET_ADMIN_TOKEN` to apply and `--verify` live rulesets
@@ -39,6 +44,11 @@ on:
         options:
           - phase1
           - phase2
+      sync_branches_only:
+        description: 'Apply and verify only .github/rulesets/sync-branches-protection.json (import-build, tests-only) without modifying main, shared branches, delete_branch_on_merge, or production-release'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -64,6 +74,7 @@ jobs:
       - name: Validate declarative rulesets (dry-run)
         env:
           RULESET_PHASE: ${{ inputs.phase || 'phase2' }}
+          SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}
         run: |
           set -euo pipefail
           PHASE="${RULESET_PHASE:-phase2}"
@@ -74,12 +85,32 @@ jobs:
               exit 1
               ;;
           esac
+          SYNC_ONLY="${SYNC_BRANCHES_ONLY:-false}"
+          case "${SYNC_ONLY}" in
+            true|false) ;;
+            *)
+              echo "::error title=Invalid sync_branches_only value::Unsupported sync_branches_only '${SYNC_ONLY}' (expected 'true' or 'false')."
+              exit 1
+              ;;
+          esac
+          APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
+          SCOPE_LABEL="full (${PHASE})"
+          if [ "${SYNC_ONLY}" = "true" ]; then
+            APPLY_ARGS+=(--sync-branches-only)
+            SCOPE_LABEL="sync-branches-only"
+          fi
           LOG_FILE="${RUNNER_TEMP}/ruleset-sync-dry-run.log"
-          ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --dry-run 2>&1 | tee "${LOG_FILE}"
+          ./tools/ci/apply_main_ruleset.sh "${APPLY_ARGS[@]}" --dry-run 2>&1 | tee "${LOG_FILE}"
           {
-            echo "### Ruleset Sync Dry-Run Passed (${PHASE})"
-            echo ""
-            echo "Dry-run only (phase=\`${PHASE}\`; no live GitHub settings were modified): validated \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) for \`${GITHUB_REPOSITORY}\`."
+            if [ "${SYNC_ONLY}" = "true" ]; then
+              echo "### Ruleset Sync Dry-Run Passed (sync-branches-only)"
+              echo ""
+              echo "Dry-run only (scope=\`${SCOPE_LABEL}\`; no live GitHub settings were modified): validated \`.github/rulesets/sync-branches-protection.json\` (\`import-build\`, \`tests-only\`) for \`${GITHUB_REPOSITORY}\`."
+            else
+              echo "### Ruleset Sync Dry-Run Passed (${PHASE})"
+              echo ""
+              echo "Dry-run only (scope=\`${SCOPE_LABEL}\`, phase=\`${PHASE}\`; no live GitHub settings were modified): validated \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) for \`${GITHUB_REPOSITORY}\`."
+            fi
           } >> "${GITHUB_STEP_SUMMARY}"
 
   apply-rulesets:
@@ -101,6 +132,7 @@ jobs:
         env:
           RULESET_ADMIN_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}
           RULESET_PHASE: ${{ inputs.phase || 'phase2' }}
+          SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}
         run: |
           set -euo pipefail
           PHASE="${RULESET_PHASE:-phase2}"
@@ -111,18 +143,35 @@ jobs:
               exit 1
               ;;
           esac
+          SYNC_ONLY="${SYNC_BRANCHES_ONLY:-false}"
+          case "${SYNC_ONLY}" in
+            true|false) ;;
+            *)
+              echo "::error title=Invalid sync_branches_only value::Unsupported sync_branches_only '${SYNC_ONLY}' (expected 'true' or 'false')."
+              exit 1
+              ;;
+          esac
+
+          APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
+          SCOPE_LABEL="full (${PHASE})"
+          EXTRA_CMD_FLAG=""
+          if [ "${SYNC_ONLY}" = "true" ]; then
+            APPLY_ARGS+=(--sync-branches-only)
+            SCOPE_LABEL="sync-branches-only"
+            EXTRA_CMD_FLAG=" --sync-branches-only"
+          fi
 
           if [ -z "${RULESET_ADMIN_TOKEN:-}" ]; then
             echo "::error title=Missing RULESET_ADMIN_TOKEN::Configure the environment-scoped RULESET_ADMIN_TOKEN secret (Administration: Read and write, Environments: Read and write) in the 'ruleset-admin' GitHub Environment before running ruleset-sync.yml with dry_run=false."
             {
               echo "### Ruleset Sync Failed"
               echo ""
-              echo "\`RULESET_ADMIN_TOKEN\` is not configured in the \`ruleset-admin\` GitHub Environment."
+              echo "\`RULESET_ADMIN_TOKEN\` is not configured in the \`ruleset-admin\` GitHub Environment (scope=\`${SCOPE_LABEL}\`)."
               echo ""
               echo "Configure a fine-grained personal access token scoped to \`${GITHUB_REPOSITORY}\` with **Administration: Read and write** and **Environments: Read and write** permissions as the \`RULESET_ADMIN_TOKEN\` environment secret, or run locally with repository administrator credentials:"
               echo '```sh'
-              echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}"
-              echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE} --verify"
+              echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}${EXTRA_CMD_FLAG}"
+              echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}${EXTRA_CMD_FLAG} --verify"
               echo '```'
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 1
@@ -131,10 +180,12 @@ jobs:
           APPLY_LOG="${RUNNER_TEMP}/ruleset-sync-apply.log"
           VERIFY_LOG="${RUNNER_TEMP}/ruleset-sync-verify.log"
 
-          if ! env -u GITHUB_TOKEN GH_TOKEN="${RULESET_ADMIN_TOKEN}" ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" 2>&1 | tee "${APPLY_LOG}"; then
-            echo "::error title=Ruleset or environment apply failed::Failed to apply declarative rulesets or production-release environment policy (phase=${PHASE}) to ${GITHUB_REPOSITORY}."
+          if ! env -u GITHUB_TOKEN GH_TOKEN="${RULESET_ADMIN_TOKEN}" ./tools/ci/apply_main_ruleset.sh "${APPLY_ARGS[@]}" 2>&1 | tee "${APPLY_LOG}"; then
+            echo "::error title=Ruleset or environment apply failed::Failed to apply declarative rulesets or production-release environment policy (scope=${SCOPE_LABEL}) to ${GITHUB_REPOSITORY}."
             {
               echo "### Ruleset Sync Failed (Apply)"
+              echo ""
+              echo "Scope: \`${SCOPE_LABEL}\`"
               echo ""
               echo '```text'
               cat "${APPLY_LOG}"
@@ -143,10 +194,12 @@ jobs:
             exit 1
           fi
 
-          if ! env -u GITHUB_TOKEN GH_TOKEN="${RULESET_ADMIN_TOKEN}" ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify 2>&1 | tee "${VERIFY_LOG}"; then
-            echo "::error title=Ruleset or environment verification failed::Applied rulesets or production-release environment policy (phase=${PHASE}) failed post-apply --verify on ${GITHUB_REPOSITORY}."
+          if ! env -u GITHUB_TOKEN GH_TOKEN="${RULESET_ADMIN_TOKEN}" ./tools/ci/apply_main_ruleset.sh "${APPLY_ARGS[@]}" --verify 2>&1 | tee "${VERIFY_LOG}"; then
+            echo "::error title=Ruleset or environment verification failed::Applied rulesets or production-release environment policy (scope=${SCOPE_LABEL}) failed post-apply --verify on ${GITHUB_REPOSITORY}."
             {
               echo "### Ruleset Sync Failed (Verify)"
+              echo ""
+              echo "Scope: \`${SCOPE_LABEL}\`"
               echo ""
               echo '```text'
               cat "${VERIFY_LOG}"
@@ -156,13 +209,21 @@ jobs:
           fi
 
           {
-            echo "### Ruleset Sync Applied & Verified (${PHASE})"
-            echo ""
-            if [ "${PHASE}" = "phase1" ]; then
-              echo "Live apply succeeded (phase=\`phase1\`): applied and verified \`deletion\`, \`non_fast_forward\`, and \`pull_request\` rules on \`main\`, plus \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\`."
+            if [ "${SYNC_ONLY}" = "true" ]; then
+              echo "### Ruleset Sync Applied & Verified (sync-branches-only)"
               echo ""
-              echo "Next step: once \`verify / Verify Gate\` is green on \`main\`, dispatch \`ruleset-sync.yml\` with \`dry_run=false\` and \`phase=phase2\` to enable \`required_status_checks\` and \`merge_queue\` and turn \`Ruleset Drift Check\` green."
+              echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified \`.github/rulesets/sync-branches-protection.json\` (\`import-build\`, \`tests-only\`) on \`${GITHUB_REPOSITORY}\` without modifying \`main\`, shared branches, \`delete_branch_on_merge\`, or the \`production-release\` environment."
+              echo ""
+              echo "Next step: dispatch \`ruleset-sync.yml\` with \`dry_run=false\`, \`sync_branches_only=false\`, and \`phase=phase1\` (or \`phase=phase2\` once \`verify / Verify Gate\` is green) to apply full branch protections and the \`production-release\` environment policy."
             else
-              echo "Live apply succeeded (phase=\`phase2\`): applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` (\`main\`, shared branches, \`import-build\`, \`tests-only\`, and \`production-release\`)."
+              echo "### Ruleset Sync Applied & Verified (${PHASE})"
+              echo ""
+              if [ "${PHASE}" = "phase1" ]; then
+                echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`, phase=\`phase1\`): applied and verified \`deletion\`, \`non_fast_forward\`, and \`pull_request\` rules on \`main\`, plus \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\`."
+                echo ""
+                echo "Next step: set repository variable \`RULESET_ROLLOUT_PHASE=phase1\` while CI stabilizes, and once \`verify / Verify Gate\` is green on \`main\`, dispatch \`ruleset-sync.yml\` with \`dry_run=false\` and \`phase=phase2\` and reset \`RULESET_ROLLOUT_PHASE\` to \`phase2\`."
+              else
+                echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`, phase=\`phase2\`): applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` (\`main\`, shared branches, \`import-build\`, \`tests-only\`, and \`production-release\`)."
+              fi
             fi
           } >> "${GITHUB_STEP_SUMMARY}"

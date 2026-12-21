@@ -238,13 +238,24 @@ object CustomThemeCodec {
 
     /**
      * Trims and caps a custom theme name to [MAX_THEME_NAME_LENGTH] characters,
-     * falling back to [DEFAULT_THEME_NAME] when blank.
+     * falling back to [localizedDefaultName] when blank. The English
+     * [DEFAULT_THEME_NAME] default keeps JVM tests and previews stable; the
+     * host passes the localized theme-studio placeholder so a blank name is
+     * saved and displayed in the user's language.
      */
-    fun normalizeThemeName(raw: String?): String = raw
-        ?.trim()
-        ?.take(MAX_THEME_NAME_LENGTH)
-        ?.ifEmpty { DEFAULT_THEME_NAME }
-        ?: DEFAULT_THEME_NAME
+    fun normalizeThemeName(
+        raw: String?,
+        localizedDefaultName: String = DEFAULT_THEME_NAME,
+    ): String {
+        val fallback = localizedDefaultName.trim()
+            .take(MAX_THEME_NAME_LENGTH)
+            .ifEmpty { DEFAULT_THEME_NAME }
+        return raw
+            ?.trim()
+            ?.take(MAX_THEME_NAME_LENGTH)
+            ?.ifEmpty { fallback }
+            ?: fallback
+    }
 
     private val themeCompactJson = Json {
         encodeDefaults = true
@@ -305,6 +316,7 @@ object CustomThemeCodec {
     fun validateThemeJson(
         jsonInput: String?,
         maxBytes: Int = MAX_THEME_FILE_SIZE,
+        localizedDefaultName: String = DEFAULT_THEME_NAME,
     ): ThemeValidationResult {
         if (jsonInput.isNullOrEmpty()) {
             return ThemeValidationResult(
@@ -421,7 +433,7 @@ object CustomThemeCodec {
             nameElem is JsonPrimitive -> nameElem.content
             else -> nameElem.toString()
         }
-        val themeName = normalizeThemeName(rawName)
+        val themeName = normalizeThemeName(rawName, localizedDefaultName)
 
         return ThemeValidationResult(
             valid = true,
@@ -436,7 +448,11 @@ object CustomThemeCodec {
     }
 
     /** Serializes [theme] into version 1 JSON compatible with upstream `validateThemeJson`. */
-    fun toJsonString(theme: CustomTheme, pretty: Boolean = true): String {
+    fun toJsonString(
+        theme: CustomTheme,
+        pretty: Boolean = true,
+        localizedDefaultName: String = DEFAULT_THEME_NAME,
+    ): String {
         val colorsMap = LinkedHashMap<String, String>(EDITABLE_THEME_TOKENS.size)
         for (token in EDITABLE_THEME_TOKENS) {
             val hex = theme.colors[token.key] ?: continue
@@ -447,22 +463,28 @@ object CustomThemeCodec {
         val dto = CustomThemeDto(
             version = SCHEMA_VERSION,
             active = theme.active,
-            name = normalizeThemeName(theme.name),
+            name = normalizeThemeName(theme.name, localizedDefaultName),
             colors = colorsMap,
         )
         return (if (pretty) themePrettyJson else themeCompactJson).encodeToString(CustomThemeDto.serializer(), dto)
     }
 
     /** Safely parses a persisted JSON string from [app.linkpoint.viewer.data.Prefs], returning null if absent or invalid. */
-    fun parsePersistedOrNull(rawJson: String?): CustomTheme? {
+    fun parsePersistedOrNull(
+        rawJson: String?,
+        localizedDefaultName: String = DEFAULT_THEME_NAME,
+    ): CustomTheme? {
         if (rawJson.isNullOrBlank()) return null
-        val result = validateThemeJson(rawJson)
+        val result = validateThemeJson(rawJson, localizedDefaultName = localizedDefaultName)
         return if (result.valid) result.theme else null
     }
 
     /** Encodes [theme] as an unpadded base64url string matching upstream `encodeSharedTheme`. */
-    fun encodeSharedTheme(theme: CustomTheme): String {
-        val compactJson = toJsonString(theme, pretty = false)
+    fun encodeSharedTheme(
+        theme: CustomTheme,
+        localizedDefaultName: String = DEFAULT_THEME_NAME,
+    ): String {
+        val compactJson = toJsonString(theme, pretty = false, localizedDefaultName = localizedDefaultName)
         return Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
             .encode(compactJson.toByteArray(Charsets.UTF_8))
     }

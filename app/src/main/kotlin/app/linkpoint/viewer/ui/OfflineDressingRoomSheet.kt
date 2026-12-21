@@ -36,21 +36,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -62,6 +70,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -78,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.DressingRoomAssetAudit
@@ -89,8 +101,21 @@ import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal fun handleDressingRoomTrimEvent(
+    tier: MemoryTrimTier,
+    onNormalTrim: (MemoryTrimTier) -> Unit,
+    onAggressiveTrim: () -> Unit,
+) {
+    if (tier.isAggressive) {
+        onAggressiveTrim()
+    } else {
+        onNormalTrim(tier)
+    }
+}
 
 private data class DressingRoomLoadState(
     val loaded: Boolean = false,
@@ -136,19 +161,41 @@ internal fun OfflineDressingRoomSheet(
     var statusNotice by remember(account.canonicalScope, entry.folderId) { mutableStateOf<DressingRoomStatusNotice?>(null) }
     var capturingThumbnail by remember(account.canonicalScope, entry.folderId) { mutableStateOf(false) }
 
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridCacheKeyResolver: (String) -> String = remember(host.prefs, customGrids) {
+        { rawGridKey ->
+            val clean = rawGridKey.trim()
+            if (clean.isEmpty()) {
+                GridCacheKey.DEFAULT
+            } else {
+                val loadedGrids = host.prefs.loadCustomGrids()
+                if (loadedGrids.any { it.key.trim().equals(clean, ignoreCase = true) }) {
+                    host.prefs.canonicalGridCacheKey(clean, loadedGrids)
+                } else {
+                    GridCacheKey.sanitize(clean)
+                }
+            }
+        }
+    }
+
     val loadState by produceState(
         initialValue = DressingRoomLoadState(),
-        key1 = account.canonicalScope,
-        key2 = entry.folderId,
-        key3 = thumbnailRefreshTick,
+        keys = arrayOf(
+            account.canonicalScope,
+            account.gridCacheKey,
+            entry.folderId,
+            thumbnailRefreshTick,
+            gridCacheKeyResolver,
+        ),
     ) {
         value = withContext(Dispatchers.IO) {
             val snapshot = host.outfitLookbookStore.loadAppearanceSnapshot(account.canonicalScope, entry.folderId)
             val audit = snapshot?.let {
                 OfflineDressingRoomAssetLoader.auditSnapshot(
                     snapshot = it,
-                    gridKey = account.gridKey,
+                    gridKey = account.gridCacheKey,
                     assetCacheManager = host.caches,
+                    gridCacheKeyResolver = gridCacheKeyResolver,
                 )
             }
             val thumb = host.outfitLookbookStore.loadThumbnailBitmap(account.canonicalScope, entry.folderId)
@@ -163,7 +210,13 @@ internal fun OfflineDressingRoomSheet(
 
     val preFlight = remember(context) { evaluateDressingRoomPreFlight(context) }
     val activeSnapshot = loadState.snapshot
-    val rendererHolder = remember(activeSnapshot, preFlight.isFilamentSupported, force2DFallback) {
+    val rendererHolder = remember(
+        activeSnapshot,
+        account.gridCacheKey,
+        gridCacheKeyResolver,
+        preFlight.isFilamentSupported,
+        force2DFallback,
+    ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
             null to false
         } else {
@@ -171,11 +224,12 @@ internal fun OfflineDressingRoomSheet(
                 val created = OfflineDressingRoomRenderer(
                     context = context,
                     snapshot = activeSnapshot,
-                    gridKey = account.gridKey,
+                    gridKey = account.gridCacheKey,
                     assetCacheManager = host.caches,
                     deviceTier = host.deviceTier,
                     memoryBudgetProfile = host.memoryBudgetProfile,
                     requestedFilamentApi = preFlight.activeFilamentApi,
+                    gridCacheKeyResolver = gridCacheKeyResolver,
                     onAssetsLoaded = { audit -> liveAudit = audit },
                 )
                 created to false
@@ -190,6 +244,20 @@ internal fun OfflineDressingRoomSheet(
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.destroy()
+        }
+    }
+
+    val currentRenderer by rememberUpdatedState(activeRenderer)
+    LaunchedEffect(host) {
+        host.dressingRoomTrimEvent.drop(1).collect { event ->
+            handleDressingRoomTrimEvent(
+                tier = event.tier,
+                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onAggressiveTrim = {
+                    currentRenderer?.destroy()
+                    force2DFallback = true
+                },
+            )
         }
     }
 
@@ -374,6 +442,7 @@ private fun DressingRoomHeader(
         }
         ThemedIconButton(
             onClick = onClose,
+            playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("offline_dressing_room_close"),
@@ -416,11 +485,22 @@ private fun DressingRoomStatusBanners(
         }
 
         audit != null && audit.hasMissingAssets -> {
+            val missingTexturesCount = audit.missingTextures + audit.missingMaterials
+            val missingMeshesLabel = pluralStringResource(
+                R.plurals.offline_dressing_room_missing_meshes,
+                audit.missingMeshes,
+                audit.missingMeshes,
+            )
+            val missingTexturesLabel = pluralStringResource(
+                R.plurals.offline_dressing_room_missing_textures,
+                missingTexturesCount,
+                missingTexturesCount,
+            )
             ThemedInlineStatusBanner(
                 message = stringResource(
                     R.string.offline_dressing_room_partial_assets_banner,
-                    audit.missingMeshes,
-                    audit.missingTextures + audit.missingMaterials,
+                    missingMeshesLabel,
+                    missingTexturesLabel,
                 ),
                 tone = StatusBadgeTone.WARNING,
                 icon = Icons.Filled.Warning,
@@ -469,6 +549,46 @@ private fun DressingRoomViewport(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { contentDescription = viewportCd }
+                        .linkpointFocusable()
+                        .onKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionLeft -> {
+                                        onCameraChange(cameraState.orbit(-24f, 0f))
+                                        true
+                                    }
+
+                                    Key.DirectionRight -> {
+                                        onCameraChange(cameraState.orbit(24f, 0f))
+                                        true
+                                    }
+
+                                    Key.DirectionUp -> {
+                                        onCameraChange(cameraState.orbit(0f, -24f))
+                                        true
+                                    }
+
+                                    Key.DirectionDown -> {
+                                        onCameraChange(cameraState.orbit(0f, 24f))
+                                        true
+                                    }
+
+                                    Key.Plus, Key.Equals -> {
+                                        onCameraChange(cameraState.zoom(1.1f))
+                                        true
+                                    }
+
+                                    Key.Minus -> {
+                                        onCameraChange(cameraState.zoom(0.9f))
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
+                        }
                         .pointerInput(renderer, cameraState) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 val next = cameraState

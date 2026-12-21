@@ -56,7 +56,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.image.LocalTextureRegistry
@@ -163,7 +162,7 @@ private fun defaultCameraSessionBinder(
     onError: (Throwable) -> Unit,
 ): () -> Unit {
     val ctx = previewView.context
-    val mainExecutor = ContextCompat.getMainExecutor(ctx)
+    val mainExecutor = ctx.mainExecutor
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     var effectDisposed = false
     var resolvedProvider: ProcessCameraProvider? = null
@@ -328,7 +327,7 @@ internal fun CameraTextureCaptureDialog(
                 ?: cameraBinder?.let { legacyBinder ->
                     { view, owner, front, executor, disposed, onBound, onError ->
                         var effectDisposed = false
-                        val mainExecutor = ContextCompat.getMainExecutor(ctx)
+                        val mainExecutor = ctx.mainExecutor
                         legacyBinder(
                             view,
                             owner,
@@ -431,6 +430,7 @@ internal fun CameraTextureCaptureDialog(
                 onDismiss()
             }
         },
+        canDismiss = !isConfirmBusy,
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(

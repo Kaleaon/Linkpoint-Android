@@ -7,6 +7,9 @@ import org.gradle.process.CommandLineArgumentProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.management.ManagementFactory
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.security.MessageDigest
 import java.time.Duration
 
 plugins {
@@ -17,6 +20,7 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -49,6 +53,7 @@ val hasNativeVorbisTestSource =
     !isImportBuild && nativeVorbisTestSource.asFile.isFile
 val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
+val setupFilamentMatcScript = rootProject.layout.projectDirectory.file("tools/ci/setup_filament_matc.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
     filamentMaterialsSourceDir.asFile.isDirectory &&
@@ -69,6 +74,11 @@ constructor(
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val compileScript: org.gradle.api.file.RegularFileProperty
 
+    @get:org.gradle.api.tasks.Optional
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val setupScript: org.gradle.api.file.RegularFileProperty
+
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val matcManifestFile: org.gradle.api.file.RegularFileProperty
@@ -76,11 +86,16 @@ constructor(
     @get:org.gradle.api.tasks.Input
     abstract val filamentVersion: org.gradle.api.provider.Property<String>
 
+    @get:org.gradle.api.tasks.Input
+    abstract val autoInstallMatc: org.gradle.api.provider.Property<Boolean>
+
     @get:org.gradle.api.tasks.OutputDirectory
     abstract val outputDir: org.gradle.api.file.DirectoryProperty
 
     private fun resolveMatcExecutable(version: String): File {
-        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val osName = System.getProperty("os.name").lowercase()
+        val isWindows = osName.contains("win")
+        val isLinux = osName.contains("linux")
         val exeName = if (isWindows) "matc.exe" else "matc"
 
         val envMatc = System.getenv("MATC")?.trim()?.takeIf { it.isNotEmpty() }
@@ -111,8 +126,34 @@ constructor(
                     "$tempRoot/filament-$version"
                 }
         val cachedMatc = File(installDir, "filament/bin/$exeName")
-        if (cachedMatc.isFile && cachedMatc.canExecute()) {
+        val cachedStamp = File(installDir, ".filament-version")
+        val cachedVersionMatches =
+            cachedStamp.isFile && cachedStamp.readText(Charsets.UTF_8).trim() == version
+        val setupFile = setupScript.orNull?.asFile
+        val canAutoInstall =
+            isLinux && autoInstallMatc.getOrElse(true) && setupFile != null && setupFile.isFile
+        if (cachedMatc.isFile && cachedMatc.canExecute() && (cachedVersionMatches || !canAutoInstall)) {
             return cachedMatc
+        }
+
+        if (canAutoInstall) {
+            logger.lifecycle(
+                "Filament 'matc' (v$version) not found locally; installing SHA-256 verified toolchain via ${setupFile.name} into $installDir...",
+            )
+            val installResult =
+                execOperations.exec {
+                    commandLine("bash", setupFile.absolutePath)
+                    environment("FILAMENT_INSTALL_DIR", installDir)
+                    isIgnoreExitValue = true
+                }
+            if (installResult.exitValue == 0 && cachedMatc.isFile && cachedMatc.canExecute()) {
+                return cachedMatc
+            }
+            throw org.gradle.api.GradleException(
+                "Automatic Filament 'matc' (v$version) setup via '${setupFile.absolutePath}' failed " +
+                    "(exit code ${installResult.exitValue}). " +
+                    "Verify network access or pre-install matc and set MATC=/path/to/filament/bin/$exeName.",
+            )
         }
 
         throw org.gradle.api.GradleException(
@@ -183,8 +224,17 @@ val compileFilamentMaterials =
             description = "Compiles Filament .mat shader sources into mobile .filamat bundles using pinned matc."
             materialsDir.set(filamentMaterialsSourceDir)
             compileScript.set(compileMaterialsScript)
+            if (setupFilamentMatcScript.asFile.isFile) {
+                setupScript.set(setupFilamentMatcScript)
+            }
             matcManifestFile.set(matcSha256Manifest)
             filamentVersion.set(libs.versions.filament)
+            autoInstallMatc.set(
+                providers
+                    .gradleProperty("linkpoint.autoInstallMatc")
+                    .map { it.equals("true", ignoreCase = true) }
+                    .orElse(true),
+            )
             outputDir.set(layout.buildDirectory.dir("generated/assets/materials"))
         }
     } else {
@@ -634,22 +684,25 @@ android {
     }
 
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
-    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons (verified
-    // 5.31 GiB testDebugUnitTest peak RSS / 5.42 GiB overall peak RSS vs 7.20 GiB
-    // budget, 0 MiB swap). On <= 10 GiB containers, two parallel -Xmx2g
-    // Robolectric workers exceeded 5.4 GiB RSS alone (6.81 GiB container cgroup
-    // peak with swap thrashing). Default to 1 worker fork on memory-constrained
-    // hosts (evaluated at execution time so host CPU/RAM values are not baked
-    // into the configuration cache), cap larger hosts at defaultCap (2), and
-    // allow explicit override via -Plinkpoint.appTestMaxParallelForks=<N> or
-    // -Plinkpoint.maxTestForks=<N>. Metaspace cap raised 512m -> 1024m and
-    // forkEvery=100 added 2026-12-20: at 4,889 tests / 797 app test files both
-    // CI executors died with OutOfMemoryError: Metaspace (34 tests) because
-    // Robolectric sandbox classloaders are cached for the life of the fork and
-    // forkEvery was unset (never recycle). The cap is a ceiling, not an
-    // allocation; forkEvery bounds retained class metadata regardless of suite
-    // growth. Heap stays 1536m (no heap OOM observed). RSS figures above predate
-    // the cap raise and should be re-measured with verify_gradle_memory_budget.
+    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
+    // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
+    // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
+    // worker fork on memory-constrained hosts (evaluated at execution time so
+    // host CPU/RAM values are not baked into the configuration cache), cap
+    // larger hosts at defaultCap (2), and allow explicit override via
+    // -Plinkpoint.appTestMaxParallelForks=<N> or -Plinkpoint.maxTestForks=<N>.
+    // Metaspace cap raised 512m -> 1024m and forkEvery=100 added 2026-12-20
+    // after both CI executors died with OutOfMemoryError: Metaspace at 4,889
+    // tests / 797 app test files (Robolectric sandbox classloaders are cached
+    // for the life of each fork). After standardizing Robolectric @Config
+    // defaults in app/src/test/resources/robolectric.properties (<= 20 distinct
+    // @Config combinations, enforced by RobolectricConfigGuardrailTest),
+    // forkEvery was raised 100 -> 300 on 2026-12-21 (3 worker forks for 843 app
+    // test files / 7,119 tests; verified via verify_gradle_memory_budget.py +
+    // jstat: 3.78 GiB testDebugUnitTest peak RSS / 0 MiB swap, 492.6 MiB peak
+    // worker Metaspace used / 504.3 MiB committed vs 1024m cap, 5.83 GiB
+    // overall peak RSS across compile+test+lint vs 7.20 GiB budget). Heap stays
+    // 1536m (no heap OOM observed).
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.appTestMaxParallelForks")
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes()
@@ -668,7 +721,7 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
-            test.forkEvery = 100
+            test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             val defaultCap = appTestDefaultMaxForksCap
             if (configuredAppTestMaxParallelForks != null) {
@@ -734,6 +787,10 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // Exclude unit/instrumentation test sources from Android Lint (test code is
+        // validated by Kotlin compilation, unit tests, and Spotless), aligning
+        // :app:lintDebug scope with :app:lintRelease and reducing lint time and memory.
+        ignoreTestSources = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
         informational += "ChromeOsAbiSupport"
@@ -991,6 +1048,15 @@ androidComponents {
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
+    if (isImportBuild) {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            // Compress native .so libraries inside import-build debug APKs (~103 MiB
+            // smaller) so cloud streaming emulators can download and install
+            // app-debug.apk reliably, while keeping release jniLibs uncompressed
+            // for 16 KB ELF page alignment.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         // Release ships ARM ABIs only (see release abiFilters above), but
         // abiFilters alone can retain prebuilt x86/x86_64 .so files from
@@ -1040,6 +1106,7 @@ dependencies {
     implementation(libs.compose.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.platform.storage)
     implementation(libs.androidx.appsearch.local.storage)
@@ -1089,6 +1156,9 @@ dependencies {
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.junit.rule)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
@@ -1135,6 +1205,10 @@ composeCompiler {
         reportsDestination.set(composeCompilerOut)
         metricsDestination.set(composeCompilerOut)
     }
+}
+
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
 }
 
 internal object DesignTokenCodegen {
@@ -1247,6 +1321,18 @@ internal object DesignTokenCodegen {
         onWarning: (String) -> Unit = {},
     ): Map<String, String> {
         val parsed = groovy.json.JsonSlurper().parse(snapshotFile) as Map<String, Any?>
+        val rawSchemaVersion = parsed["schemaVersion"]
+        val schemaVersion =
+            when (rawSchemaVersion) {
+                is Int -> rawSchemaVersion
+                is Long -> rawSchemaVersion.toInt()
+                else -> null
+            }
+        require(schemaVersion == 5) {
+            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 5). " +
+                "Re-export canonical-tokens.json using linkpoint-design/scripts/export-android-tokens.mjs " +
+                "(schema v5)."
+        }
         val layouts = parsed["layouts"] as List<Map<String, Any?>>
         val palettes = parsed["palettes"] as List<Map<String, Any?>>
         val layoutAliases = parsed["layoutAliases"] as Map<String, String>
@@ -1597,11 +1683,303 @@ abstract class GenerateDesignTokensTask : org.gradle.api.DefaultTask() {
     }
 }
 
+internal object SkinContractsVerifier {
+    private val gitShaRegex = Regex("^[0-9a-f]{40}$")
+    private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
+    private val requiredTopLevelKeys =
+        listOf(
+            "\$schema",
+            "schemaVersion",
+            "sourceCommit",
+            "contentHash",
+            "metadata",
+            "shaders",
+            "navChrome",
+            "chromeEnums",
+            "surfaceTreatments",
+            "accessibilityGuardrails",
+        )
+    private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
+    private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED")
+    private val requiredChromeEnumMinCounts =
+        mapOf(
+            "SliderTrackStyle" to 7,
+            "LoginHeaderStyle" to 22,
+            "PreviewCardChrome" to 12,
+        )
+
+    private fun escapeJsonString(raw: String): String = buildString(raw.length + 2) {
+        append('"')
+        for (ch in raw) {
+            when (ch) {
+                '"' -> append("\\\"")
+
+                '\\' -> append("\\\\")
+
+                '\b' -> append("\\b")
+
+                '\u000C' -> append("\\f")
+
+                '\n' -> append("\\n")
+
+                '\r' -> append("\\r")
+
+                '\t' -> append("\\t")
+
+                else ->
+                    if (ch.code < 0x20) {
+                        append("\\u")
+                        append(ch.code.toString(16).padStart(4, '0'))
+                    } else {
+                        append(ch)
+                    }
+            }
+        }
+        append('"')
+    }
+
+    private fun canonicalizeNumber(value: Number): String {
+        val bd =
+            when (value) {
+                is BigDecimal -> value
+                is BigInteger -> BigDecimal(value)
+                is Int, is Long, is Short, is Byte -> BigDecimal.valueOf(value.toLong())
+                else -> BigDecimal(value.toString())
+            }.stripTrailingZeros()
+        return when {
+            bd.compareTo(BigDecimal.ZERO) == 0 -> "0"
+            bd.scale() <= 0 -> bd.toBigInteger().toString()
+            else -> bd.toPlainString()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun canonicalizeJson(value: Any?): String = when (value) {
+        null -> "null"
+
+        is Boolean -> value.toString()
+
+        is Number -> canonicalizeNumber(value)
+
+        is String -> escapeJsonString(value)
+
+        is List<*> -> value.joinToString(prefix = "[", postfix = "]", separator = ",") { canonicalizeJson(it) }
+
+        is Map<*, *> -> {
+            val map = value as Map<String, Any?>
+            map.keys
+                .sorted()
+                .joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
+                    "${escapeJsonString(key)}:${canonicalizeJson(map[key])}"
+                }
+        }
+
+        else -> throw org.gradle.api.GradleException("Unsupported JSON value type in skin-contracts.v1.json: ${value::class.java.name}")
+    }
+
+    fun computeContentHash(parsed: Map<String, Any?>): String {
+        val payload = linkedMapOf<String, Any?>()
+        for ((key, value) in parsed) {
+            if (key == "sourceCommit" || key == "contentHash") continue
+            payload[key] = value
+        }
+        val canonical = canonicalizeJson(payload)
+        val digest =
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(canonical.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        return "sha256:$digest"
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun verify(
+        skinContractsFile: File,
+        canonicalTokensFile: File,
+    ) {
+        val errors = mutableListOf<String>()
+
+        if (!skinContractsFile.isFile) {
+            throw org.gradle.api.GradleException(
+                "Missing required skin-contracts.v1.json at ${skinContractsFile.path}. " +
+                    "Sync docs/skin-contracts.v1.json from linkpoint-design.",
+            )
+        }
+
+        val parsed =
+            try {
+                groovy.json.JsonSlurper().parse(skinContractsFile) as? Map<String, Any?>
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "Failed to parse skin-contracts.v1.json at ${skinContractsFile.path}: ${e.message}",
+                    e,
+                )
+            }
+                ?: throw org.gradle.api.GradleException("skin-contracts.v1.json root must be a JSON object.")
+
+        for (key in requiredTopLevelKeys) {
+            if (!parsed.containsKey(key)) {
+                errors += "missing required top-level key '$key'"
+            }
+        }
+
+        val schemaVersion = (parsed["schemaVersion"] as? Number)?.toInt()
+        if (schemaVersion != 1) {
+            errors += "schemaVersion must be 1 (found ${parsed["schemaVersion"]})"
+        }
+
+        val sourceCommit = parsed["sourceCommit"] as? String
+        if (sourceCommit == null || !gitShaRegex.matches(sourceCommit)) {
+            errors += "sourceCommit must be a 40-character lowercase hex Git SHA (found '$sourceCommit')"
+        }
+
+        val declaredHash = parsed["contentHash"] as? String
+        if (declaredHash == null || !contentHashRegex.matches(declaredHash)) {
+            errors += "contentHash must match 'sha256:<64 hex chars>' (found '$declaredHash')"
+        } else if (errors.none { it.startsWith("missing required top-level key") }) {
+            val expectedHash = computeContentHash(parsed)
+            if (declaredHash != expectedHash) {
+                errors +=
+                    "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
+                    "Do not hand-edit skin-contracts.v1.json without syncing upstream linkpoint-design and updating contentHash/sourceCommit."
+            }
+        }
+
+        val canonicalParsed =
+            try {
+                groovy.json.JsonSlurper().parse(canonicalTokensFile) as? Map<String, Any?>
+            } catch (_: Exception) {
+                null
+            }
+        val canonicalSourceCommit = canonicalParsed?.get("sourceCommit") as? String
+        if (canonicalSourceCommit == null || !gitShaRegex.matches(canonicalSourceCommit)) {
+            errors +=
+                "canonical-tokens.json sourceCommit must be a 40-character lowercase hex Git SHA (found '$canonicalSourceCommit')"
+        }
+
+        val shaders = parsed["shaders"] as? Map<String, Any?>
+        if (shaders == null) {
+            errors += "'shaders' must be a JSON object"
+        } else {
+            for (shaderId in requiredShaders) {
+                if (!shaders.containsKey(shaderId)) {
+                    errors += "shaders missing required entry '$shaderId'"
+                }
+            }
+        }
+
+        val surfaceTreatments = parsed["surfaceTreatments"] as? List<Map<String, Any?>>
+        val looksByTreatment = linkedMapOf<String, Set<String>>()
+        if (surfaceTreatments == null) {
+            errors += "'surfaceTreatments' must be a JSON array"
+        } else {
+            for (st in surfaceTreatments) {
+                val name = st["name"] as? String
+                val looks = (st["webCardLooks"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+                if (name.isNullOrBlank()) {
+                    errors += "surfaceTreatments entry missing 'name'"
+                } else {
+                    if (looks.isEmpty()) {
+                        errors += "surfaceTreatments['$name'] must define non-empty webCardLooks"
+                    }
+                    if (looksByTreatment.put(name, looks) != null) {
+                        errors += "duplicate surfaceTreatments entry '$name'"
+                    }
+                }
+            }
+            for (req in requiredSurfaceTreatments) {
+                if (req !in looksByTreatment) {
+                    errors += "surfaceTreatments missing required entry '$req'"
+                }
+            }
+        }
+
+        val navChrome = parsed["navChrome"] as? List<Map<String, Any?>>
+        if (navChrome == null) {
+            errors += "'navChrome' must be a JSON array"
+        } else {
+            if (navChrome.size < 21) {
+                errors += "navChrome must contain at least 21 entries (found ${navChrome.size})"
+            }
+            val seenNav = linkedSetOf<String>()
+            for (entry in navChrome) {
+                val name = entry["name"] as? String
+                val treatment = entry["surfaceTreatment"] as? String
+                val webCardLook = entry["webCardLook"] as? String
+                if (name.isNullOrBlank()) {
+                    errors += "navChrome entry missing 'name'"
+                    continue
+                }
+                if (!seenNav.add(name)) {
+                    errors += "duplicate navChrome entry '$name'"
+                }
+                val allowed = looksByTreatment[treatment]
+                if (treatment == null || allowed == null) {
+                    errors += "navChrome '$name' references unknown surfaceTreatment '$treatment'"
+                } else if (webCardLook == null || webCardLook !in allowed) {
+                    errors += "navChrome '$name' webCardLook '$webCardLook' is not in surfaceTreatments['$treatment'].webCardLooks ($allowed)"
+                }
+            }
+        }
+
+        val chromeEnums = parsed["chromeEnums"] as? Map<String, Any?>
+        if (chromeEnums == null) {
+            errors += "'chromeEnums' must be a JSON object"
+        } else {
+            for ((enumName, minCount) in requiredChromeEnumMinCounts) {
+                val entries = chromeEnums[enumName] as? List<Map<String, Any?>>
+                if (entries == null) {
+                    errors += "chromeEnums missing required array '$enumName'"
+                } else {
+                    val names = linkedSetOf<String>()
+                    for (entry in entries) {
+                        val name = entry["name"] as? String
+                        if (name.isNullOrBlank()) {
+                            errors += "chromeEnums.$enumName contains entry without 'name'"
+                        } else if (!names.add(name)) {
+                            errors += "chromeEnums.$enumName contains duplicate value '$name'"
+                        }
+                    }
+                    if (names.size < minCount) {
+                        errors += "chromeEnums.$enumName must contain at least $minCount values (found ${names.size})"
+                    }
+                }
+            }
+        }
+
+        val a11y = parsed["accessibilityGuardrails"] as? Map<String, Any?>
+        if (a11y == null) {
+            errors += "'accessibilityGuardrails' must be a JSON object"
+        } else {
+            val minTouch = (a11y["minTouchTargetDp"] as? Number)?.toDouble() ?: 0.0
+            val minChrome = (a11y["minChromeContrastRatio"] as? Number)?.toDouble() ?: 0.0
+            val minText = (a11y["minTextContrastRatio"] as? Number)?.toDouble() ?: 0.0
+            val semantics = (a11y["requiredSemantics"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+            if (minTouch < 48.0) errors += "accessibilityGuardrails.minTouchTargetDp must be >= 48 (found $minTouch)"
+            if (minChrome < 3.0) errors += "accessibilityGuardrails.minChromeContrastRatio must be >= 3.0 (found $minChrome)"
+            if (minText < 4.5) errors += "accessibilityGuardrails.minTextContrastRatio must be >= 4.5 (found $minText)"
+            if (semantics.isEmpty()) errors += "accessibilityGuardrails.requiredSemantics must be non-empty"
+        }
+
+        if (errors.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "skin-contracts.v1.json parity verification failed:\n" +
+                    errors.joinToString("\n") { " - $it" } +
+                    "\nSync docs/skin-contracts.v1.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
+            )
+        }
+    }
+}
+
 @org.gradle.api.tasks.CacheableTask
 abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val snapshotFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val skinContractsFile: org.gradle.api.file.RegularFileProperty
 
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
@@ -1616,7 +1994,8 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
 
     @org.gradle.api.tasks.TaskAction
     fun verify() {
-        val expected = DesignTokenCodegen.render(snapshotFile.get().asFile) { warning ->
+        val canonicalSnapshot = snapshotFile.get().asFile
+        val expected = DesignTokenCodegen.render(canonicalSnapshot) { warning ->
             logger.warn(warning)
         }
         val pairs =
@@ -1640,6 +2019,7 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
                     "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
             )
         }
+        SkinContractsVerifier.verify(skinContractsFile.get().asFile, canonicalSnapshot)
         val outFile = reportFile.get().asFile
         outFile.parentFile?.mkdirs()
         outFile.writeText("OK\n", Charsets.UTF_8)
@@ -2206,6 +2586,7 @@ constructor(
 }
 
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
+val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val generatedLayoutPacksKt =
     layout.projectDirectory.file(
         "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -2234,8 +2615,11 @@ val verifyDesignTokensParity =
     if (!isImportBuild) {
         tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
             group = "verification"
-            description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
+            description =
+                "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
+                "and validates skin-contracts.v1.json schema, SHA-256 contentHash, and sourceCommit provenance."
             snapshotFile.set(canonicalTokensSnapshot)
+            skinContractsFile.set(skinContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
             reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))

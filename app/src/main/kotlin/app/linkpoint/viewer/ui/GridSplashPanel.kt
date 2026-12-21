@@ -52,13 +52,16 @@ import androidx.core.net.toUri
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveErrorKind
 import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.GridLiveStatusKind
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
@@ -192,6 +195,26 @@ internal fun rememberGridLiveInfoState(
     )
 }
 
+/** Localized viewer-authored status text; server descriptions pass through verbatim. */
+@Composable
+internal fun localizedGridStatusDescription(info: GridLiveInfo?): String? = when (info?.statusKind) {
+    null -> null
+    GridLiveStatusKind.SERVER -> info.statusDescription.ifBlank { null }
+    GridLiveStatusKind.CUSTOM_LOCAL -> stringResource(R.string.shell_grid_splash_status_custom_local)
+    GridLiveStatusKind.OPENSIM_REACHABLE -> stringResource(R.string.shell_grid_splash_status_opensim_reachable)
+    GridLiveStatusKind.STATUS_RECEIVED -> stringResource(R.string.shell_grid_splash_status_received)
+}
+
+/** Localized viewer-authored error text; raw exception/server detail passes through verbatim. */
+@Composable
+internal fun localizedGridError(info: GridLiveInfo?): String? = when (val kind = info?.errorKind) {
+    null -> info?.error
+    is GridLiveErrorKind.InfoHttp -> stringResource(R.string.shell_grid_splash_error_info_http, kind.statusCode)
+    is GridLiveErrorKind.StatusHttp -> stringResource(R.string.shell_grid_splash_error_status_http, kind.statusCode)
+    GridLiveErrorKind.InfoUnreachable -> stringResource(R.string.shell_grid_splash_error_info_unreachable)
+    GridLiveErrorKind.StatusUnreachable -> stringResource(R.string.shell_grid_splash_error_status_unreachable)
+}
+
 /**
  * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
  * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
@@ -225,7 +248,7 @@ fun GridSplashPanel(
 
     ThemedToolPanel(
         title = grid.label,
-        subtitle = liveInfo?.statusDescription ?: stringResource(
+        subtitle = localizedGridStatusDescription(liveInfo) ?: stringResource(
             if (infoError != null) R.string.shell_grid_splash_live_status_unavailable else R.string.shell_grid_splash_subtitle,
         ),
         modifier = modifier.testTag("grid_splash_panel"),
@@ -457,6 +480,7 @@ fun GridSplashPanel(
                     reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
                     gridCacheKey = GridCacheKey.fromGrid(grid),
                     webViewStorage = host.webViewStorage,
+                    audioFocusCoordinator = host.audioFocusCoordinator,
                     controller = webController,
                     contentDescription = webViewDescription,
                     appLanguageTag = appLanguageTag,
@@ -510,10 +534,11 @@ internal fun GridInfoDetails(
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.primary,
                 )
+                val localizedStatus = localizedGridStatusDescription(info)
                 val statusText = when {
-                    info?.statusDescription != null -> info.statusDescription
-                    loading -> "Checking…"
-                    error != null -> "Unavailable"
+                    localizedStatus != null -> localizedStatus
+                    loading -> stringResource(R.string.shell_grid_splash_checking)
+                    error != null -> stringResource(R.string.shell_grid_splash_unavailable)
                     else -> "—"
                 }
                 val statusColor = when {
@@ -523,7 +548,7 @@ internal fun GridInfoDetails(
                     else -> cs.onSurfaceVariant
                 }
                 Text(stringResource(R.string.shell_grid_splash_status, statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
-                val splashError = info?.error
+                val splashError = localizedGridError(info)
                 if (!splashError.isNullOrBlank()) {
                     Text(
                         stringResource(R.string.shell_grid_splash_note, splashError),
@@ -898,6 +923,7 @@ internal fun SlurlWebView(
     modifier: Modifier = Modifier,
     gridCacheKey: String = GridCacheKey.DEFAULT,
     webViewStorage: GridWebViewStorageManager? = null,
+    audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     controller: SlurlWebViewController = rememberSlurlWebViewController(),
     contentDescription: String? = null,
     appLanguageTag: String = "",
@@ -912,6 +938,25 @@ internal fun SlurlWebView(
     var retryCount by remember(reloadKey, url, gridCacheKey, appLanguageTag) { mutableIntStateOf(0) }
     var crashOrErrorMessage by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<String?>(null) }
     var webViewRef by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<WebView?>(null) }
+    var isAudioPlaybackActive by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf(true) }
+
+    val effectiveMuted = bindWebViewOverlayAudio(
+        webView = webViewRef,
+        isPlaybackActive = isAudioPlaybackActive && crashOrErrorMessage == null,
+        isUserMuted = false,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onPausedByLifecycleOrFocus = {
+            isAudioPlaybackActive = false
+        },
+    )
+    val latestEffectiveMuted by rememberUpdatedState(effectiveMuted)
+
+    fun resumePausedWebViewIfNeeded(wv: WebView) {
+        if (!isAudioPlaybackActive) {
+            val _ = runCatching { wv.onResume() }
+            isAudioPlaybackActive = true
+        }
+    }
 
     BackHandler(enabled = controller.canGoBack) {
         controller.goBack()
@@ -921,6 +966,7 @@ internal fun SlurlWebView(
         controller.onGoBack = {
             webViewRef?.let { wv ->
                 if (wv.canGoBack()) {
+                    resumePausedWebViewIfNeeded(wv)
                     wv.goBack()
                     controller.canGoBack = wv.canGoBack()
                 } else {
@@ -934,6 +980,7 @@ internal fun SlurlWebView(
                 lastLoaded = ""
                 retryCount++
             } else {
+                resumePausedWebViewIfNeeded(wv)
                 wv.reload()
             }
         }
@@ -1030,6 +1077,7 @@ internal fun SlurlWebView(
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
+                                view?.let { wv -> applySharedMediaWebViewMute(wv, latestEffectiveMuted) }
                                 controller.onPageFinished(canGoBack = view?.canGoBack() == true)
                             }
 
@@ -1040,7 +1088,11 @@ internal fun SlurlWebView(
                                     latestCallback(parsed)
                                     return true
                                 }
-                                return shouldBlockSplashNavigation(target)
+                                if (shouldBlockSplashNavigation(target)) {
+                                    return true
+                                }
+                                view?.let { wv -> resumePausedWebViewIfNeeded(wv) }
+                                return false
                             }
 
                             override fun shouldInterceptRequest(

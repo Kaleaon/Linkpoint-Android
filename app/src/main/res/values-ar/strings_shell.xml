@@ -358,9 +358,25 @@
     <string name="offline_dressing_room_light_soft_studio">استوديو ناعم</string>
     <string name="offline_dressing_room_light_warm_portrait">بورتريه دافئ</string>
     <string name="offline_dressing_room_lighting_label">إضاءة الاستوديو</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="zero">%1$d مجسمات</item>
+        <item quantity="one">مجسم واحد (%1$d)</item>
+        <item quantity="two">مجسمان (%1$d)</item>
+        <item quantity="few">%1$d مجسمات</item>
+        <item quantity="many">%1$d مجسمًا</item>
+        <item quantity="other">%1$d مجسم</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="zero">%1$d خامات/مواد</item>
+        <item quantity="one">خامة/مادة واحدة (%1$d)</item>
+        <item quantity="two">خامتان/مادتان (%1$d)</item>
+        <item quantity="few">%1$d خامات/مواد</item>
+        <item quantity="many">%1$d خامة/مادة</item>
+        <item quantity="other">%1$d خامة/مادة</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">لا توجد لقطة مظهر ثلاثية الأبعاد مخزنة مؤقتاً لهذا الزي بعد. ارتده أو احفظه أثناء الاتصال لتفعيل المعاينة ثلاثية الأبعاد دون اتصال.</string>
     <string name="offline_dressing_room_open_preview_cd">فتح معاينة ثلاثية الأبعاد لـ %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$d مجسمات، %2$d خامات/مواد). يتم عرض الأجزاء المتاحة.</string>
+    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$s، %2$s). يتم عرض الأجزاء المتاحة.</string>
     <string name="offline_dressing_room_portrait_failed">تعذر التقاط صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_portrait_saved">تم حفظ صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_pose_editorial">تحريري</string>
@@ -432,8 +448,11 @@
         <item quantity="other">%1$d صورة</item>
     </plurals>
     <string name="offline_hub_journal_remove">إزالة من السجل</string>
+    <string name="offline_hub_journal_remove_confirm_body">هل تريد إزالة هذا الإدخال من سجل الرحلات؟ لن يتم حذف الصورة الأصلية في معرض جهازك.</string>
+    <string name="offline_hub_journal_remove_confirm_title">إزالة من سجل الرحلات؟</string>
     <string name="offline_hub_journal_search_label">بحث في السجل</string>
     <string name="offline_hub_journal_search_placeholder">تصفية حسب المنطقة أو القطعة</string>
+    <string name="offline_hub_journal_share_failed">تعذرت مشاركة SLURL على هذا الجهاز.</string>
     <string name="offline_hub_journal_share_slurl">مشاركة SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">مسح بحث المعالم</string>
@@ -768,6 +787,7 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">تعذر تشغيل مطالبة القياسات الحيوية.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">تقرير اصطدام مُقَوَّل جاهز، أرسله إلى نقطة نهاية التقرير، قضايا جيت هوب، حمولات، أو فحص التفاصيل.</string>
     <string name="shell_bug_report_all_count">الكل (%1$d)</string>
@@ -1023,6 +1043,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">تم إرفاق اللقطة (%1$dx%2$d) بتقرير الخطأ.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">اختر صورة أدناه أو التقط واحدة من العالم 3D أو أدوات التصوير.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">صورة مرفقة</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">منفذ العرض ثلاثي الأبعاد المباشر</string>
+    <string name="shell_bug_report_snapshot_source_viewport">لقطة منفذ العرض ثلاثي الأبعاد</string>
     <string name="shell_bug_report_snapshot_suffix"> + لقطة</string>
     <string name="shell_bug_report_status_error">خطأ</string>
     <string name="shell_bug_report_status_flagged">معلّم</string>
@@ -1068,6 +1091,7 @@
         <item quantity="many">تم إرسال %1$d تقريرًا؛ يتبقى %2$d في قائمة الانتظار.</item>
         <item quantity="other">تم إرسال %1$d تقرير؛ يتبقى %2$d في قائمة الانتظار.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">تم تعطيل تحميل تقارير الأخطاء عن بُعد في بيئة الاختبار.</string>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
     <string name="shell_cancel_action">إلغاء</string>
@@ -1104,6 +1128,7 @@
         <item quantity="other">تم تصدير %1$d مجسم (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
         <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
@@ -1143,6 +1168,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">عرض مباشر للرسوميات والذاكرة مفعّل في شاشة العالم</string>
     <string name="shell_dev_perf_overlay_enabled_summary">مفعّل — يعرض FPS المباشر وزمن الإطار (مللي ثانية) والأجسام المرسومة واستهلاك VRAM وتحريك GPU وتحميل Mipmap.</string>
     <string name="shell_dev_perf_overlay_title">طبقة مراقبة الأداء</string>
+    <string name="shell_dialog_pane_title">مربع حوار</string>
     <string name="shell_error_recovery_connection_recovery">استعادة الثقة</string>
     <string name="shell_error_recovery_issue">المسألة: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">إعادة المحاولة</string>
@@ -1153,6 +1179,7 @@
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
+    <string name="shell_grid_splash_checking">جارٍ التحقق…</string>
     <string name="shell_grid_splash_endpoint_destinations">الوجهات</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI تسجيل الدخول</string>
@@ -1160,6 +1187,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL صفحة البداية</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
+    <string name="shell_grid_splash_error_info_http">أعادت معلومات الشبكة HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">تعذر الوصول إلى معلومات الشبكة</string>
+    <string name="shell_grid_splash_error_status_http">أعادت حالة الشبكة HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">تعذر الوصول إلى حالة الشبكة</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
@@ -1175,10 +1206,14 @@
     <string name="shell_grid_splash_reload">إعادة التحميل</string>
     <string name="shell_grid_splash_start_destination_selected">نقطة البداية المختارة</string>
     <string name="shell_grid_splash_status">الحالة: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">شبكة مخصصة / تطوير محلية</string>
+    <string name="shell_grid_splash_status_opensim_reachable">معلومات شبكة OpenSim قابلة للوصول</string>
+    <string name="shell_grid_splash_status_received">تم استلام الحالة</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">اربطوا اي مقصد او وصلة (سلورل) في الاسفل لتضعوا منطقتكم</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">اضغط على \"زيارة هذا الموقع\" أو أي رابط secondlife:// أو hop:// للبدء هناك عند تسجيل الدخول.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">هذه الشبكة لا تُنشر صفحة على شبكة الإنترنت تحقق من كتاب (غريد إنفو) من أجل نقاط نهاية الشبكة الحية</string>
+    <string name="shell_grid_splash_unavailable">غير متاح</string>
     <string name="shell_grid_splash_web_dialog_subtitle">اضغط على أي رابط SLurl لاختيار موقع البداية</string>
     <string name="shell_grid_splash_webview_cd">صفحة البداية لـ %1$s</string>
     <string name="shell_help_about_system_info_title">حول ومعلومات النظام</string>
@@ -1381,31 +1416,41 @@
     <string name="shell_mcp_state_halted">متوقف</string>
     <string name="shell_more_a_compact_single_region_opensim">بيئة اختبار مدمجة بمنطقة واحدة متوافقة مع OpenSim تتضمن تضاريس وكائنات ودردشة محلية ومخزوناً ابتدائياً. تُحفظ أسماء المقيمين وهويات المخزون على هذا الجهاز. بعد تشغيلها، اختر المنطقة المحلية على الجهاز من شاشة تسجيل الدخول. لا تتوفر الاستضافة عبر الإنترنت العام ولا السكربتات ولا الفيزياء في هذا الإصدار الأولي.</string>
     <string name="shell_more_access">الوصول</string>
-    <string name="shell_more_add_block">مجمّع</string>
     <string name="shell_more_add_link">الرابط</string>
     <string name="shell_more_add_this_login_url_as">أضف هذا الشعار (URL) كشبكة عرفية على محطة (Linkpoint) الزائرة، ثم استخدم رمز الدعوة ككلمة سر، أي شخص يحمل الرمز المشترك يمكنه اختيار اسم مقيم، واستخدم (واي فاي) الموثوق به فقط، ولا يتم تشفير حركة المرور.</string>
     <string name="shell_more_add_to_block_list">مضافا إليها قائمة المباني</string>
     <string name="shell_more_block">حظر</string>
+    <string name="shell_more_block_copy_uuid_cd">نسخ المعرّف %1$s</string>
+    <string name="shell_more_block_cta_object">حظر كائن</string>
+    <string name="shell_more_block_cta_resident">حظر مقيم</string>
+    <string name="shell_more_block_cta_sound">حظر صوت</string>
     <string name="shell_more_block_error_empty_name">أدخل اسماً للحظر.</string>
     <string name="shell_more_block_error_invalid_uuid">أدخل UUID صالحاً غير صفري.</string>
     <string name="shell_more_block_error_select_object">اختر كائناً قريباً أو أدخل UUID صالحاً غير صفري.</string>
     <string name="shell_more_block_error_select_resident">اختر مقيماً أو أدخل UUID صالحاً غير صفري.</string>
     <string name="shell_more_block_error_self">لا يمكنك حظر نفسك.</string>
     <string name="shell_more_block_exact_name">الاسم الدقيق للكائن أو المقيم</string>
+    <string name="shell_more_block_manager_title">إدارة الحظر والكتم</string>
     <string name="shell_more_block_no_objects">لم يتم العثور على كائنات قريبة مطابقة. جرّب إدخال UUID أدناه.</string>
     <string name="shell_more_block_no_residents">لم يتم العثور على مقيمين مطابقين. جرّب كتابة اسم أو إدخال UUID أدناه.</string>
     <string name="shell_more_block_search_objects">البحث عن الكائنات القريبة</string>
     <string name="shell_more_block_search_residents">البحث عن المقيمين</string>
+    <string name="shell_more_block_sound_name_optional">اسم الصوت (اختياري)</string>
+    <string name="shell_more_block_sound_type">صوت</string>
+    <string name="shell_more_block_sound_uuid_label">معرّف الصوت UUID</string>
+    <string name="shell_more_block_summary_counts">الإجمالي: %1$d · المقيمون: %2$d · الكائنات: %3$d · الأصوات: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">معرّف محظور</string>
     <string name="shell_more_block_uuid_optional">UUID (اختياري)</string>
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
     <string name="shell_more_copy">نسخ</string>
     <string name="shell_more_create_and_share_ics">الخلق والتشارك</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">محفوظات مسدودة</string>
+    <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
     <string name="shell_more_invite_code">الرمز: %1$s</string>
     <string name="shell_more_length_in_minutes">في دقائق</string>
     <string name="shell_more_links">الروابط</string>
+    <string name="shell_more_mute_all_channels_off">جميع قنوات الكتم متوقفة. هذا الإدخال غير مكتوم فعليًا حتى تعيد تفعيل قناة أو تزيل الحظر.</string>
     <string name="shell_more_mute_flag_particles">الجسيمات</string>
     <string name="shell_more_mute_flag_sounds">الأصوات</string>
     <string name="shell_more_mute_flag_text">النص</string>
@@ -1422,9 +1467,9 @@
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
+    <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
-    <string name="shell_notification_bell_unread_cd">%1$d غير مقروءة</string>
     <string name="shell_notification_center_accept">قبول</string>
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
@@ -1456,6 +1501,28 @@
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
+    <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>
+    <string name="shell_notification_hub_empty_system">لا توجد تنبيهات نظام</string>
+    <string name="shell_notification_hub_switch_to_im">عرض إشعارات الرسائل</string>
+    <string name="shell_notification_hub_switch_to_system">عرض تنبيهات النظام</string>
+    <string name="shell_notification_hub_title">مركز الإشعارات</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="zero">%1$d إجمالي</item>
+        <item quantity="one">إشعار واحد (%1$d) إجمالاً</item>
+        <item quantity="two">إشعاران (%1$d) إجمالاً</item>
+        <item quantity="few">%1$d إشعارات إجمالاً</item>
+        <item quantity="many">%1$d إشعارًا إجمالاً</item>
+        <item quantity="other">%1$d إجمالي</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="zero">%1$d غير مقروء</item>
+        <item quantity="one">إشعار واحد (%1$d) غير مقروء</item>
+        <item quantity="two">إشعاران (%1$d) غير مقروءين</item>
+        <item quantity="few">%1$d غير مقروءة</item>
+        <item quantity="many">%1$d غير مقروء</item>
+        <item quantity="other">%1$d غير مقروء</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
@@ -1528,6 +1595,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
+    <string name="shell_saf_open_destination_failed">تعذر فتح ملف الوجهة</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
     <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
     <string name="shell_side_pane_show">إظهار اللوحة الجانبية</string>
@@ -1592,6 +1660,11 @@
     <string name="shell_update_check_for_updates">التحقق من المستجدات</string>
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
+    <string name="shell_update_download_detail_checksum">فشل التنزيل في التحقق من المجموع الاختباري SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_exceeds">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_http">فشل التنزيل (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
@@ -1619,6 +1692,8 @@
     <string name="shell_update_retry">إعادة المحاولة</string>
     <string name="shell_update_skip_version">دق هذه النسخة</string>
     <string name="shell_update_up_to_date">أنت تستخدم أحدث إصدار — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">تعذّر حفظ اللقطة على الهاتف</string>
+    <string name="shell_wear_snapshot_viewport_inactive">افتح العرض ثلاثي الأبعاد على هاتفك لالتقاط لقطة</string>
     <string name="state_block_loading_progress_cd">تقدم التحميل</string>
     <string name="system_dialog_experience_allow">سماح</string>
     <string name="system_dialog_experience_allow_cd">السماح للتجربة %1$s (المالك: %2$s)</string>
