@@ -122,11 +122,7 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         "—"
     }
-    val sourceBadge = if (stats.frameMetricsActive) {
-        stringResource(R.string.world_world_performance_source_frame_metrics)
-    } else {
-        stringResource(R.string.world_world_performance_source_fallback)
-    }
+    val sourceBadge = stringResource(R.string.world_world_performance_source_render_loop)
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
         stats.avatarSkinPhaseMs > 0f ||
