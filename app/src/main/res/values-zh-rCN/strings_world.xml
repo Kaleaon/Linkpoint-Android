@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">编辑例程</string>
     <string name="automation_builder_new_title">新建例程</string>
     <string name="automation_builtin_routines_heading">内置例程</string>
+    <string name="automation_camera_preset_reset">重置</string>
     <string name="automation_cancel_button">取消</string>
     <string name="automation_cancel_edit_button">取消编辑</string>
     <string name="automation_cooldown_section_title">冷却时间</string>
@@ -1006,6 +1007,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
+    <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
@@ -1464,6 +1466,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
     <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
     <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">已将 %1$s 移动到库存</string>
     <string name="world_build_studio_status_multi_select_off">多选已关闭</string>
     <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
@@ -1939,6 +1942,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分钟前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">时间未知</string>
+    <string name="world_lag_meter_bottleneck_badge">瓶颈</string>
+    <string name="world_lag_meter_bottleneck_state">主要延迟瓶颈</string>
     <string name="world_lag_meter_cause_client_high_vram">客户端延迟：显存占用过高；请降低画质或化身复杂度。</string>
     <string name="world_lag_meter_cause_client_loading_assets">客户端延迟：正在加载贴图和网格；请稍候或降低视距。</string>
     <string name="world_lag_meter_cause_client_low_fps">客户端延迟：设备帧率偏低；请尝试降低视距或阴影。</string>
@@ -1975,6 +1980,10 @@
     <string name="world_lag_meter_section_network">网络</string>
     <string name="world_lag_meter_section_simulator">模拟器</string>
     <string name="world_lag_meter_server_chip">服务器 %1$s</string>
+    <string name="world_lag_meter_severity_critical">严重</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">未知</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>
@@ -2713,6 +2722,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">隐私护盾开启期间已隐藏（保留已保存的偏好设置）</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">屏蔽所有发出的注视点数据包</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">不发送任何注视目标</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">广播中性的正前方镜头焦点</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">对他人隐藏注视点</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">排除你自己的镜头准星</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">隐藏自己的准星</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">在视口中投影附近化身的注视标记</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">显示注视准星</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">从附近化身绘制虚线视线</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">显示视线连接线</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">在准星下方显示居民名称</string>
+    <string name="world_quick_prefs_lookat_show_names_title">显示化身名称</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">最大化身复杂度</string>
     <string name="world_quick_prefs_panel_title">快捷偏好</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
@@ -2724,6 +2745,7 @@
     <string name="world_quick_prefs_property_lines">地块边界线</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_sky_lighting">天空与光照</string>
+    <string name="world_quick_prefs_sky_preset_custom">自定义</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">黄金时刻</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">午夜</string>

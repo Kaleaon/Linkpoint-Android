@@ -235,7 +235,6 @@ internal class CapabilityAssetCache<T>(
 
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
-        telemetry.recordRamHit()
         if (maxCachedBytes < Long.MAX_VALUE) {
             synchronized(lruLock) { val _ = lruBytes[id] }
         }

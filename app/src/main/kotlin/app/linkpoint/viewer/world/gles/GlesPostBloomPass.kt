@@ -939,9 +939,7 @@ internal class GlesPostBloomPass(
             }
             val depthOk =
                 GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3) { depthFormat ->
-                    while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-                        // Drain prior GL error state before probing depth renderbuffer precision.
-                    }
+                    if (!drainGlErrors()) return@selectDepthRenderbufferFormat false
                     GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneDepthRb)
                     GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
                     GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
@@ -1086,8 +1084,10 @@ internal class GlesPostBloomPass(
         val tex = ids[0]
         if (tex == 0) return 0
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
-        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-            // Drain prior GL error state before probing depth-texture internal format support.
+        if (!drainGlErrors()) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+            return 0
         }
         GLES30.glTexImage2D(
             GLES20.GL_TEXTURE_2D,
@@ -1142,8 +1142,10 @@ internal class GlesPostBloomPass(
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-            // Drain prior GL error state before probing color attachment format support.
+        if (!drainGlErrors()) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+            return 0
         }
         GLES20.glTexImage2D(
             GLES20.GL_TEXTURE_2D,
@@ -1301,6 +1303,8 @@ internal class GlesPostBloomPass(
     }
 
     companion object {
+        const val GL_CONTEXT_LOST: Int = 0x0507
+
         const val TONE_MAPPER_NEUTRAL: Int = 0
         const val TONE_MAPPER_ACES: Int = 1
         const val TONE_MAPPER_FILMIC: Int = 2
@@ -1309,6 +1313,29 @@ internal class GlesPostBloomPass(
         const val TONE_MAPPER_AGX_PUNCHY: Int = 5
         const val TONE_MAPPER_AGX_GOLDEN: Int = 6
         const val TONE_MAPPER_PBR_NEUTRAL: Int = 7
+
+        /**
+         * Drains up to [maxIterations] pre-existing GL error flags before probing an offscreen FBO
+         * attachment format so a lost or detached EGL context cannot spin forever.
+         *
+         * Returns `true` once [getError] reaches [glNoError], or `false` immediately on
+         * [glContextLost] (`0x0507`) or if errors persist past [maxIterations].
+         */
+        fun drainGlErrors(
+            glNoError: Int = GLES20.GL_NO_ERROR,
+            glContextLost: Int = GL_CONTEXT_LOST,
+            maxIterations: Int = MAX_GL_ERROR_DRAIN_ITERATIONS,
+            getError: () -> Int = GLES20::glGetError,
+        ): Boolean {
+            val limit = maxIterations.coerceAtLeast(0)
+            repeat(limit) {
+                when (getError()) {
+                    glNoError -> return true
+                    glContextLost -> return false
+                }
+            }
+            return false
+        }
 
         fun toneMapperId(curve: ToneMapperCurve): Int = when (curve) {
             ToneMapperCurve.NEUTRAL -> TONE_MAPPER_NEUTRAL

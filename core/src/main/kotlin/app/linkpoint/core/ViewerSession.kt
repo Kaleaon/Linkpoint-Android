@@ -583,6 +583,7 @@ class ViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
     private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
+    internal val eventQueueHttp: Http = http,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
 ) {
     @Volatile
@@ -1088,6 +1089,7 @@ class ViewerSession(
     private val eventQueueElapsedTotalMs = AtomicLong(0L)
     private val eventQueueElapsedLastMs = AtomicLong(-1L)
     private val eventQueueElapsedMaxMs = AtomicLong(-1L)
+    private val eventQueueIdleTimeoutCount = AtomicLong(0L)
 
     private fun recordEventQueuePollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -1100,6 +1102,10 @@ class ViewerSession(
         }
     }
 
+    private fun recordEventQueueIdleTimeout() {
+        val _ = eventQueueIdleTimeoutCount.incrementAndGet()
+    }
+
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
@@ -1108,9 +1114,12 @@ class ViewerSession(
     fun networkTelemetrySnapshot(): NetworkTelemetry? {
         val activeCircuit = circuit
         val eqCount = eventQueueElapsedPollCount.get()
-        if (activeCircuit == null && eqCount <= 0L) return null
+        val idleTimeouts = eventQueueIdleTimeoutCount.get()
+        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L) return null
         val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
-        if (eqCount <= 0L) return base
+        if (eqCount <= 0L) {
+            return if (idleTimeouts > 0L) base.copy(eventQueueIdleTimeouts = idleTimeouts) else base
+        }
         val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
         val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
         val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
@@ -1119,6 +1128,7 @@ class ViewerSession(
             eventQueueLastPollMs = last,
             eventQueueAvgPollMs = avg,
             eventQueueMaxPollMs = max,
+            eventQueueIdleTimeouts = idleTimeouts,
         )
     }
 
@@ -2871,6 +2881,7 @@ class ViewerSession(
     )
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
+    private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
@@ -2891,6 +2902,14 @@ class ViewerSession(
         }
     }
 
+    private fun cancelTaskInventoryRefreshJobs() {
+        val jobs = taskInventoryRefreshJobs.values.toList()
+        taskInventoryRefreshJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
@@ -2898,6 +2917,7 @@ class ViewerSession(
             xfer.timeoutJob?.cancel()
         }
         cancelScriptRunningQueryJobs()
+        cancelTaskInventoryRefreshJobs()
     }
 
     /**
@@ -2949,15 +2969,6 @@ class ViewerSession(
     private fun putTaskInventoryState(taskId: UUID, state: TaskInventoryLoadState) {
         taskInventoryStatesBacking[taskId] = state
         _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-    }
-
-    private fun invalidateTaskInventoryCache(taskId: UUID) {
-        if (taskInventoriesBacking.remove(taskId) != null) {
-            _taskInventories.value = taskInventoriesBacking.toMap()
-        }
-        if (taskInventoryStatesBacking.remove(taskId) != null) {
-            _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-        }
     }
 
     private fun clearTaskInventoryCaches() {
@@ -6085,6 +6096,7 @@ class ViewerSession(
         }
         AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
         agentUpdateCoordinator.clearCameraPose()
+        clearLookAtTargets()
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
         val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
@@ -6318,7 +6330,7 @@ class ViewerSession(
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
-        http.evictIdleConnections()
+        evictIdleHttpConnections()
         val seed = currentSeedCapability
         val existingCaps = _capabilities.value
         when {
@@ -7002,7 +7014,7 @@ class ViewerSession(
                     }
                     eventQueueStartedAt = monotonicClock()
                     val exit = EventQueue(
-                        http = http,
+                        http = eventQueueHttp,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
                         baseBackoffMs = eventQueueBaseBackoffMs,
@@ -7060,6 +7072,9 @@ class ViewerSession(
                         },
                         onPollElapsed = { elapsedMs, _ ->
                             recordEventQueuePollElapsed(elapsedMs)
+                        },
+                        onIdleTimeout = { _, _ ->
+                            recordEventQueueIdleTimeout()
                         },
                     )
                     when (exit) {
@@ -8959,6 +8974,8 @@ class ViewerSession(
                 }
             }
 
+            is Incoming.ViewerEffect -> onViewerEffect(m)
+
             is Incoming.ParcelMediaUpdate -> {
                 val id = m.mediaId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                 _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
@@ -9282,7 +9299,6 @@ class ViewerSession(
             is Incoming.LeaveGroupReply -> {
                 if (m.success) {
                     if (_state.value == ConnectionState.CONNECTED) leaveGroupSession(m.groupId)
-                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     synchronized(groupProfilesLock) {
                         if (groupProfilesBacking.remove(m.groupId) != null) {
                             _groupProfiles.value = groupProfilesBacking.toMap()
@@ -9316,6 +9332,8 @@ class ViewerSession(
                     groupAdmin.clearGroup(m.groupId)
                     groupLandAccounting.clearGroup(m.groupId)
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
+                    // Publish group removal last so observers awaiting _groups never see stale dependent caches.
+                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     system("Left group")
                 } else {
                     _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
@@ -9325,8 +9343,9 @@ class ViewerSession(
             is Incoming.TerminateFriendship -> {
                 val exId = m.exFriendId
                 val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
-                _friends.update { list -> list.filterNot { it.id == exId } }
+                // Clear dependent tracking state before publishing friend removal.
                 _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
+                _friends.update { list -> list.filterNot { it.id == exId } }
                 system("Friendship with $exName ended")
             }
 
@@ -14041,6 +14060,7 @@ class ViewerSession(
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
+        requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
         NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
@@ -18678,7 +18698,7 @@ class ViewerSession(
                         emptyMap()
                     }
                     committedStackableOrder = buildStackableOrderBySlot(updated, setOf(slot))
-                    resetAppearanceEditingDirty()
+                    clearDirtyAppearanceSlots(setOf(slot))
                     WornWearablesStore.MutationDecision(updated, Unit, commit = true, transmit = true)
                 }
             },
@@ -18743,6 +18763,7 @@ class ViewerSession(
             } else {
                 val updated = LinkedHashMap(current)
                 updated.remove(wearableType)
+                clearDirtyAppearanceSlots(setOf(wearableType))
                 WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
             }
         } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
@@ -18829,6 +18850,12 @@ class ViewerSession(
             matchedSlot = slot
             matchedTargetWearable = targetWearable
             matchedStackableOrder = stackableOrderBySlot
+            val removedItemIds = if (slot.allowsMultipleLayers && remaining.isNotEmpty()) {
+                setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
+            } else {
+                emptySet()
+            }
+            clearDirtyAppearanceSlots(setOf(slot), itemIds = removedItemIds)
             WornWearablesStore.MutationDecision(updated, true, commit = true, transmit = true)
         }
         noticeToEmit?.let { val _ = _notices.tryEmit(it) }
@@ -18886,6 +18913,12 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot)))
                     return OutfitActionResult.BlockedByRlva(msg)
                 }
+                val removedItemIds = if (slot.allowsMultipleLayers) {
+                    setOfNotNull(itemId, cofItem.id, cofItem.assetId, unwrappedId)
+                } else {
+                    emptySet()
+                }
+                clearDirtyAppearanceSlots(setOf(slot), itemIds = removedItemIds)
                 enqueueGuardedWearableLayerOrderMutation(
                     guardLayerOrder = slot.allowsMultipleLayers,
                     triggerSync = true,
@@ -19339,6 +19372,7 @@ class ViewerSession(
         val cofId = currentOutfitFolderId()
         val removedTargetIds = LinkedHashSet<UUID>()
         val cofLinkIdsToRemove = LinkedHashSet<UUID>()
+        val removedSlots = LinkedHashSet<WearableType>()
         var removedCount = 0
         var skippedRlvaCount = 0
 
@@ -19355,6 +19389,7 @@ class ViewerSession(
                     skippedRlvaCount += layers.size
                     continue
                 }
+                val _ = removedSlots.add(slot)
                 for (worn in layers) {
                     val _ = removedTargetIds.add(worn.itemId)
                     removedCount++
@@ -19375,6 +19410,7 @@ class ViewerSession(
                         skippedRlvaCount++
                         continue
                     }
+                    val _ = removedSlots.add(slot)
                     val _ = cofLinkIdsToRemove.add(item.id)
                     val _ = removedTargetIds.add(targetId)
                     removedCount++
@@ -19398,6 +19434,7 @@ class ViewerSession(
             }
             return OutfitActionResult.NotWorn("No removable clothing is currently worn.")
         }
+        clearDirtyAppearanceSlots(removedSlots)
         val allCofRemovalTargets = LinkedHashSet<UUID>(removedTargetIds.size + cofLinkIdsToRemove.size).apply {
             addAll(removedTargetIds)
             addAll(cofLinkIdsToRemove)
@@ -20592,7 +20629,11 @@ class ViewerSession(
                         val committedPlan = WearableLayerOrderPlanner.plan(snapshot)
                         stackableOrderDescriptions = committedPlan.descriptionsByTargetId
                         committedStackableOrder = committedPlan.orderedTargetIdsBySlot
-                        resetAppearanceEditingDirty()
+                        if (replace) {
+                            resetAppearanceEditingDirty()
+                        } else {
+                            clearDirtyAppearanceSlots(touchedWearableSlots)
+                        }
                     }
 
                     if (effectiveAttachmentItems.isNotEmpty()) {
@@ -20764,6 +20805,7 @@ class ViewerSession(
         val currentWearables = wornWearables.value
         val updatedWearables = LinkedHashMap<WearableType, List<WornWearable>>(currentWearables.size)
         val removedWearableTargetIds = LinkedHashSet<UUID>()
+        val removedWearableSlots = LinkedHashSet<WearableType>()
         val modifiedStackableSlots = LinkedHashSet<WearableType>()
         val mandatoryWearableTargetIds = HashSet<UUID>()
         val lockedWearableTargetIds = HashSet<UUID>()
@@ -20795,6 +20837,7 @@ class ViewerSession(
 
                     else -> {
                         removedWearableTargetIds += worn.itemId
+                        removedWearableSlots += slot
                         removedWearableCount++
                         removedFromSlot = true
                     }
@@ -20838,6 +20881,9 @@ class ViewerSession(
             }
             cofWearableLinkIds += item.id
             removedWearableTargetIds += targetId
+            if (slot != null) {
+                removedWearableSlots += slot
+            }
             removedWearableCount++
             if (slot != null && slot.allowsMultipleLayers && !updatedWearables[slot].isNullOrEmpty()) {
                 modifiedStackableSlots += slot
@@ -21036,7 +21082,15 @@ class ViewerSession(
                         merged
                     }
                     committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
-                    resetAppearanceEditingDirty()
+                }
+                if (removedWearableSlots.isNotEmpty()) {
+                    val fullyRemovedSlots = removedWearableSlots - modifiedStackableSlots
+                    if (fullyRemovedSlots.isNotEmpty()) {
+                        clearDirtyAppearanceSlots(fullyRemovedSlots)
+                    }
+                    if (modifiedStackableSlots.isNotEmpty()) {
+                        clearDirtyAppearanceSlots(modifiedStackableSlots, itemIds = removedWearableTargetIds)
+                    }
                 }
 
                 if (sceneLocalIdsToDetach.isNotEmpty()) {
@@ -21186,13 +21240,33 @@ class ViewerSession(
     /** True while the Appearance Editor holds unsaved local edits that must not be overwritten by incoming `AvatarAppearance` packets. */
     val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty.asStateFlow()
 
+    /**
+     * Slot-scoped appearance draft invalidation event emitted when individual wearable slots are
+     * worn, taken off, or partially updated without a full outfit replacement or session reset.
+     */
+    data class AppearanceSlotInvalidation(
+        val slots: Set<WearableType>,
+        val itemIds: Set<UUID> = emptySet(),
+    )
+
     private val _appearanceDraftResetRevision = MutableStateFlow(0L)
 
     /**
-     * Monotonically incremented whenever a session-level outfit/wearable wear or session
-     * lifecycle reset invalidates local unsaved appearance drafts.
+     * Monotonically incremented whenever a full outfit replacement or session lifecycle reset
+     * invalidates all local unsaved appearance drafts.
      */
     val appearanceDraftResetRevision: StateFlow<Long> = _appearanceDraftResetRevision
+
+    private val _appearanceDraftSlotInvalidations = MutableSharedFlow<AppearanceSlotInvalidation>(
+        extraBufferCapacity = 64,
+    )
+
+    /**
+     * Emits affected wearable slots (and removed item IDs for partially-modified stackable slots)
+     * whenever a slot-scoped wear, take-off, or partial outfit change invalidates those slots.
+     */
+    val appearanceDraftSlotInvalidations: SharedFlow<AppearanceSlotInvalidation> =
+        _appearanceDraftSlotInvalidations.asSharedFlow()
 
     private fun currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
         appearanceDirtyState
@@ -21231,6 +21305,25 @@ class ViewerSession(
             val nextSlots = appearanceDirtyState.slots - slot
             updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
         }
+    }
+
+    private fun clearDirtyAppearanceSlots(
+        slots: Set<WearableType>,
+        itemIds: Set<UUID> = emptySet(),
+    ) {
+        if (slots.isEmpty()) return
+        val normalizedSlots = slots.toSet()
+        val normalizedItemIds = itemIds.toSet()
+        synchronized(appearanceDirtyLock) {
+            val nextSlots = appearanceDirtyState.slots - normalizedSlots
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+        }
+        val _ = _appearanceDraftSlotInvalidations.tryEmit(
+            AppearanceSlotInvalidation(
+                slots = normalizedSlots,
+                itemIds = normalizedItemIds,
+            ),
+        )
     }
 
     private fun resetAppearanceEditingDirty() {
@@ -25039,13 +25132,19 @@ class ViewerSession(
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
         val expectedCircuit = circuit!!
-        expectedCircuit.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
-        scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.moveTaskInventory(reqAgentId, reqSessionId, folderId, localId, itemId))
         markInventoryFolderStale(folderId)
-        // Refill the invalidated contents list once the simulator has had a
-        // chance to process MoveTaskInventory; an immediate request could race
-        // it and cache the pre-move contents.
-        scheduleTaskInventoryRefresh(localId = localId, expectedCircuit = expectedCircuit)
+        // Refresh the contents list once the simulator has had a chance to process
+        // MoveTaskInventory; an immediate request could race it and cache pre-move
+        // contents, and debouncing coalesces rapid batch copies into one request.
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -29364,12 +29463,17 @@ class ViewerSession(
         reqSessionId: UUID = sessionId,
         delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
     ) {
-        scope.launch {
+        val refreshJob = scope.launch(start = CoroutineStart.LAZY) {
             delay(delayMs)
             if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
                 expectedCircuit.send(Messages.requestTaskInventory(reqAgentId, reqSessionId, localId))
             }
         }
+        taskInventoryRefreshJobs.put(localId, refreshJob)?.cancel()
+        val _ = refreshJob.invokeOnCompletion {
+            val _ = taskInventoryRefreshJobs.remove(localId, refreshJob)
+        }
+        val _ = refreshJob.start()
     }
 
     /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */
@@ -35344,6 +35448,7 @@ class ViewerSession(
             lastSentAlwaysRun = false
             lastTeleportRequest = null
             agentUpdateCoordinator.clearCameraPose()
+            clearLookAtTargets()
             _state.value = ConnectionState.DISCONNECTED
         } finally {
             val _ = teardownDepth.decrementAndGet()
@@ -35541,6 +35646,104 @@ class ViewerSession(
     }
 
     private val agentUpdateCoordinator = AgentUpdateCoordinator(clock = clock)
+
+    private val _lookAtPrivacyPolicy = MutableStateFlow(LookAtPrivacyPolicy())
+
+    /** Active outgoing LookAt privacy policy (`dontSendLookAtToOthers`, `dontSendAnyLookAt`). */
+    val lookAtPrivacyPolicy: StateFlow<LookAtPrivacyPolicy> = _lookAtPrivacyPolicy.asStateFlow()
+
+    private val lookAtEffectId: UUID = UUID.randomUUID()
+    private val lookAtTargetsLock = Any()
+    private val lookAtTargetsBySource = LinkedHashMap<UUID, LookAtTargetState>()
+    private val _lookAtTargets = MutableStateFlow<List<LookAtTargetState>>(emptyList())
+
+    /** Bounded, expiration-pruned list of active incoming `EffectLookAt` targets per source avatar. */
+    val lookAtTargets: StateFlow<List<LookAtTargetState>> = _lookAtTargets.asStateFlow()
+
+    /** Update outgoing LookAt privacy policy and immediately sync to the simulator when connected. */
+    fun setLookAtPrivacyPolicy(policy: LookAtPrivacyPolicy) {
+        if (_lookAtPrivacyPolicy.value == policy) return
+        _lookAtPrivacyPolicy.value = policy
+        if (_state.value == ConnectionState.CONNECTED) {
+            sendAgentUpdate()
+        }
+    }
+
+    /** Record incoming `ViewerEffect` `EffectLookAt` blocks with bounded storage and staleness eviction. */
+    internal fun onViewerEffect(m: Incoming.ViewerEffect) {
+        val now = clock()
+        var changed = false
+        synchronized(lookAtTargetsLock) {
+            if (pruneExpiredLookAtTargetsLocked(now)) {
+                changed = true
+            }
+            for (effect in m.effects) {
+                if (effect.type != app.linkpoint.core.net.ViewerEffectType.LOOK_AT) continue
+                val lookAt = effect.lookAt ?: continue
+                if (lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.CLEAR ||
+                    lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.NONE
+                ) {
+                    if (lookAtTargetsBySource.remove(lookAt.sourceId) != null) {
+                        changed = true
+                    }
+                } else {
+                    lookAtTargetsBySource.remove(lookAt.sourceId)
+                    lookAtTargetsBySource[lookAt.sourceId] = LookAtTargetState(
+                        sourceId = lookAt.sourceId,
+                        targetId = lookAt.targetId,
+                        targetOffsetX = lookAt.targetOffsetX,
+                        targetOffsetY = lookAt.targetOffsetY,
+                        targetOffsetZ = lookAt.targetOffsetZ,
+                        lookAtType = lookAt.lookAtType,
+                        colorArgb = effect.colorArgb,
+                        updatedAtMs = now,
+                    )
+                    while (lookAtTargetsBySource.size > MAX_TRACKED_LOOKAT_TARGETS) {
+                        val oldestKey = lookAtTargetsBySource.keys.firstOrNull() ?: break
+                        lookAtTargetsBySource.remove(oldestKey)
+                    }
+                    changed = true
+                }
+            }
+            if (changed) {
+                _lookAtTargets.value = lookAtTargetsBySource.values.toList()
+            }
+        }
+    }
+
+    /** Remove expired incoming LookAt targets older than [LOOKAT_TARGET_EXPIRY_MS]. */
+    fun pruneExpiredLookAtTargets(nowMs: Long = clock()) {
+        synchronized(lookAtTargetsLock) {
+            if (pruneExpiredLookAtTargetsLocked(nowMs)) {
+                _lookAtTargets.value = lookAtTargetsBySource.values.toList()
+            }
+        }
+    }
+
+    private fun pruneExpiredLookAtTargetsLocked(nowMs: Long): Boolean {
+        if (lookAtTargetsBySource.isEmpty()) return false
+        val iter = lookAtTargetsBySource.entries.iterator()
+        var removed = false
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (nowMs - entry.value.updatedAtMs > LOOKAT_TARGET_EXPIRY_MS) {
+                iter.remove()
+                removed = true
+            }
+        }
+        return removed
+    }
+
+    private fun clearLookAtTargets() {
+        synchronized(lookAtTargetsLock) {
+            if (lookAtTargetsBySource.isNotEmpty()) {
+                lookAtTargetsBySource.clear()
+            }
+            if (_lookAtTargets.value.isNotEmpty()) {
+                _lookAtTargets.value = emptyList()
+            }
+        }
+    }
 
     @Volatile private var controlFlags = 0L
 
@@ -36297,7 +36500,37 @@ class ViewerSession(
 
     private fun currentAgentCameraSnapshot(): AgentCameraSnapshot {
         val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
-        return agentUpdateCoordinator.resolveSnapshot(fallbackPos, bodyYaw)
+        return agentUpdateCoordinator.resolveSnapshot(
+            fallbackPosition = fallbackPos,
+            bodyYaw = bodyYaw,
+            lookAtPrivacy = _lookAtPrivacyPolicy.value,
+        )
+    }
+
+    internal fun buildOutgoingLookAtPacket(
+        agentId: UUID,
+        sessionId: UUID,
+    ): Outgoing? {
+        val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        val spec = agentUpdateCoordinator.resolveOutgoingLookAt(
+            selfId = agentId,
+            fallbackPosition = fallbackPos,
+            bodyYaw = bodyYaw,
+            regionHandle = currentRootRegionHandle(),
+            lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            mouselook = (controlFlags and AgentControl.MOUSELOOK) != 0L,
+        ) ?: return null
+        return Messages.viewerEffectLookAt(
+            agentId = agentId,
+            sessionId = sessionId,
+            effectId = lookAtEffectId,
+            sourceId = spec.sourceId,
+            targetId = spec.targetId,
+            targetOffsetX = spec.targetOffsetX,
+            targetOffsetY = spec.targetOffsetY,
+            targetOffsetZ = spec.targetOffsetZ,
+            lookAtType = spec.lookAtType,
+        )
     }
 
     private fun buildAgentUpdate(
@@ -36353,6 +36586,7 @@ class ViewerSession(
         val root = circuit ?: return
         val snapshot = currentAgentCameraSnapshot()
         root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
+        buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
         if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
             val rootHandle = currentRootRegionHandle()
             for (child in children.values) {
@@ -36563,6 +36797,12 @@ class ViewerSession(
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255
+
+        /** Maximum tracked incoming `EffectLookAt` targets retained simultaneously (LRU-evicted). */
+        const val MAX_TRACKED_LOOKAT_TARGETS = 64
+
+        /** Staleness window (ms) after which unrefreshed incoming LookAt targets expire. */
+        const val LOOKAT_TARGET_EXPIRY_MS = 15_000L
 
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6
@@ -37107,11 +37347,18 @@ class ViewerSession(
         // Preserve single-use seed semantics and lastEventQueueAck across restarts without
         // refreshing lastEventQueueOkAt or resetting eventQueueRecoveryAttempts.
         eventQueueStartedAt = now
-        http.evictIdleConnections()
+        evictIdleHttpConnections()
         if (hasEventQueueCap) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
         } else if (needsInitialSeed) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = false)
+        }
+    }
+
+    private fun evictIdleHttpConnections() {
+        http.evictIdleConnections()
+        if (eventQueueHttp !== http) {
+            eventQueueHttp.evictIdleConnections()
         }
     }
 

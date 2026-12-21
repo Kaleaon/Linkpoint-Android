@@ -15,6 +15,7 @@
     <string name="app_functions_error_routine_not_found">Ninguna rutina rápida guardada coincide con id=\'%1$s\' name=\'%2$s\'. Rutinas disponibles: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner no está inicializado.</string>
     <string name="app_functions_error_runtime_unavailable">El entorno de ejecución de Linkpoint MCP no está disponible.</string>
+    <string name="app_functions_error_tool_disabled">Permiso denegado: el usuario desactivó la herramienta «%1$s» (Desactivado).</string>
     <string name="app_functions_error_unexpected">Error inesperado al ejecutar AppFunction.</string>
     <string name="app_functions_error_unknown_function">AppFunction desconocida o no permitida: «%1$s».</string>
     <string name="automation_routine_copy_name">Copia de %1$s</string>
@@ -1939,6 +1940,7 @@
     <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
     <string name="settings_parcel_script_info_unavailable">La información de scripts de la parcela no está disponible en esta red o sin conexión.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformación</string>
+    <string name="settings_privacy_lookat_section_title">Privacidad LookAt y retículas</string>
     <string name="settings_privacy_system_search_summary_off">Desactivado. Se borran todos los hitos, amigos y atuendos indexados de la búsqueda de Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa hitos guardados, amigos y atuendos para la búsqueda de Android. Nunca se indexan mensajes de chat ni credenciales.</string>
     <string name="settings_privacy_system_search_title">Indexación en búsqueda del sistema</string>

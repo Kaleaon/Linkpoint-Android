@@ -787,6 +787,9 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // Exclude unit/instrumentation test sources from Android Lint (test code is
+        // validated by Kotlin compilation, unit tests, and Spotless), aligning
+        // :app:lintDebug scope with :app:lintRelease and reducing lint time and memory.
         ignoreTestSources = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
@@ -1030,6 +1033,15 @@ androidComponents {
                 stageTask,
                 StageFilamentMaterialsAssetsTask::outputAssetsDir,
             )
+        }
+    }
+    if (isImportBuild) {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            // Compress native .so libraries inside import-build debug APKs (~103 MiB
+            // smaller) so cloud streaming emulators can download and install
+            // app-debug.apk reliably, while keeping release jniLibs uncompressed
+            // for 16 KB ELF page alignment.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
         }
     }
     onVariants(selector().withBuildType("debug")) { variant ->

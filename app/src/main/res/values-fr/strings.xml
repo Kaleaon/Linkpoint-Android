@@ -926,6 +926,8 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_open_folder_action">Ouvrir le dossier</string>
+    <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
     <string name="inventory_properties_acquired">Acquis</string>
     <string name="inventory_properties_asset_uuid">UUID de la ressource</string>
@@ -1842,6 +1844,10 @@
     <string name="system_dialog_unblock_object">Débloquer l\'objet</string>
     <string name="system_dialog_unblock_owner">Débloquer le propriétaire</string>
     <string name="system_dialog_unknown_fallback">Inconnu</string>
+    <string name="teleport_milestone_state_completed">Terminé</string>
+    <string name="teleport_milestone_state_failed">Échoué</string>
+    <string name="teleport_milestone_state_in_progress">En cours</string>
+    <string name="teleport_milestone_state_pending">En attente</string>
     <string name="thumbnail_clear_confirm_action">Effacer la miniature</string>
     <string name="thumbnail_clear_confirm_body">Supprimer la miniature actuelle de %1$s ? Cette action est irréversible.</string>
     <string name="thumbnail_clear_confirm_title">Effacer la miniature ?</string>
@@ -1928,6 +1934,9 @@
     <string name="upload_kind_text_hint">Importez des notes texte (.txt) ou des scripts LSL (.lsl)</string>
     <string name="upload_kind_text_short">Texte / LSL</string>
     <string name="upload_kind_text_title">Téléversement de note / script</string>
+    <string name="upload_pipeline_state_completed">Terminé</string>
+    <string name="upload_pipeline_state_in_progress">En cours</string>
+    <string name="upload_pipeline_state_pending">En attente</string>
     <string name="upload_quote_badge_confirming">Confirmation…</string>
     <string name="upload_quote_badge_expired">Devis expiré</string>
     <string name="upload_quote_badge_failed">Échec du devis</string>

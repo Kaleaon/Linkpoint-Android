@@ -49,7 +49,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
@@ -125,6 +125,7 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 
@@ -145,9 +146,9 @@ fun CrashDetectedDialog(
     host: ViewerHost,
     reportOverride: BugReport? = null,
 ) {
-    val crash by host.bugReporter.pendingCrashPrompt.collectAsState()
-    val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
-    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
+    val crash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
+    val endpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
     val report = reportOverride ?: crash ?: return
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -401,13 +402,13 @@ fun PostCrashLoginBanner(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
-    val allReports by host.bugReporter.reports.collectAsState()
+    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
+    val allReports by host.bugReporter.reports.collectAsStateWithLifecycle()
     LaunchedEffect(host.bugReporter) {
         host.bugReporter.ensureReportsHydratedAsync()
     }
-    val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
-    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
+    val endpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
     val crashReport = pendingCrash ?: remember(allReports) {
         allReports.firstOrNull {
             (it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR) &&
@@ -569,11 +570,11 @@ fun DiagnosticsAndBugReportsContent(
     val extra = LocalLinkpoint.current
     val scope = rememberCoroutineScope()
     val session = host.session
-    val connState by session.state.collectAsState()
-    val region by session.region.collectAsState()
-    val caps by session.capabilities.collectAsState()
-    val simTelemetry by session.simTelemetry.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val connState by session.state.collectAsStateWithLifecycle()
+    val region by session.region.collectAsStateWithLifecycle()
+    val caps by session.capabilities.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
     // C.17: age must advance even when no new sample arrives, so live flips to stale.
     var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -584,16 +585,16 @@ fun DiagnosticsAndBugReportsContent(
         }
     }
     val clipboard = LocalClipboard.current
-    val reports by host.bugReporter.reports.collectAsState()
-    val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
-    val autoUpload by host.bugReporter.autoUploadEnabled.collectAsState()
-    val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
-    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
-    val lastUploadSummary by host.bugReporter.lastUploadSummary.collectAsState()
-    val lastDownloadsExport by host.bugReporter.lastDownloadsExport.collectAsState()
-    val savedEndpoint by host.bugReporter.uploadEndpoint.collectAsState()
-    val cachedViewportSnap by host.lastCapturedSnapshot.collectAsState()
-    val materialRecords by MobileMaterialCompiler.records.collectAsState()
+    val reports by host.bugReporter.reports.collectAsStateWithLifecycle()
+    val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
+    val autoUpload by host.bugReporter.autoUploadEnabled.collectAsStateWithLifecycle()
+    val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
+    val lastUploadSummary by host.bugReporter.lastUploadSummary.collectAsStateWithLifecycle()
+    val lastDownloadsExport by host.bugReporter.lastDownloadsExport.collectAsStateWithLifecycle()
+    val savedEndpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
+    val cachedViewportSnap by host.lastCapturedSnapshot.collectAsStateWithLifecycle()
+    val materialRecords by MobileMaterialCompiler.records.collectAsStateWithLifecycle()
 
     var endpointDraft by remember(savedEndpoint) { mutableStateOf(savedEndpoint) }
     var manualTitle by remember { mutableStateOf("") }
@@ -702,7 +703,7 @@ fun DiagnosticsAndBugReportsContent(
                     } else {
                         stringResource(R.string.shell_bug_report_session_diag_title)
                     },
-                    subtitle = "${connState.name} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
+                    subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
                     modifier = Modifier.testTag(
                         if (gridProfileFilter != null) {
                             "diagnostics_profile_${gridProfileFilter.lowercase()}"
@@ -1013,7 +1014,7 @@ fun DiagnosticsAndBugReportsContent(
                         summary = if (activeSnapshot != null) {
                             stringResource(
                                 R.string.shell_bug_report_snapshot_attached_summary,
-                                activeSnapshot.sourceLabel,
+                                stringResource(activeSnapshot.source.labelRes()),
                                 activeSnapshot.width,
                                 activeSnapshot.height,
                             )
@@ -1081,11 +1082,12 @@ fun DiagnosticsAndBugReportsContent(
                                 modifier = Modifier.padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                val snapshotSourceLabel = stringResource(activeSnapshot.source.labelRes())
                                 val previewBmp = activePreviewBitmap
                                 if (previewBmp != null) {
                                     Image(
                                         bitmap = previewBmp,
-                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, activeSnapshot.sourceLabel),
+                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, snapshotSourceLabel),
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1108,7 +1110,7 @@ fun DiagnosticsAndBugReportsContent(
                                     }
                                 }
                                 Text(
-                                    text = "${activeSnapshot.sourceLabel} · ${activeSnapshot.width}x${activeSnapshot.height}",
+                                    text = "$snapshotSourceLabel · ${activeSnapshot.width}x${activeSnapshot.height}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -1941,8 +1943,8 @@ fun MeshAssetIntegrityScannerPanel(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val scope = rememberCoroutineScope()
-    val savedEndpoint by host.bugReporter.uploadEndpoint.collectAsState()
-    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
+    val savedEndpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
     var includePrimsAndAvatar by remember { mutableStateOf(true) }
     var scanSummary by remember { mutableStateOf<SceneMeshScanSummary?>(null) }
     var filter by remember { mutableStateOf(MeshScanFilter.ALL) }

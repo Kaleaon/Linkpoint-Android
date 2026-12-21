@@ -15,6 +15,7 @@
     <string name="app_functions_error_routine_not_found">Aucune routine rapide enregistrée ne correspond à id=\'%1$s\' name=\'%2$s\'. Routines disponibles : %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner n\'est pas initialisé.</string>
     <string name="app_functions_error_runtime_unavailable">Le moteur d\'exécution Linkpoint MCP n\'est pas disponible.</string>
+    <string name="app_functions_error_tool_disabled">Autorisation refusée : l\'outil « %1$s » est désactivé (Désactivé) par l\'utilisateur.</string>
     <string name="app_functions_error_unexpected">Erreur inattendue lors de l\'exécution d\'AppFunction.</string>
     <string name="app_functions_error_unknown_function">AppFunction inconnue ou non autorisée : « %1$s ».</string>
     <string name="automation_routine_copy_name">Copie de %1$s</string>
@@ -1939,6 +1940,7 @@
     <string name="settings_parcel_script_info_toggle_show">Infos scripts</string>
     <string name="settings_parcel_script_info_unavailable">Les infos scripts de la parcelle sont indisponibles sur cette grille ou hors ligne.</string>
     <string name="settings_parcel_terraform_mode_tab">Pinceau de terraformation</string>
+    <string name="settings_privacy_lookat_section_title">Confidentialité LookAt et réticules</string>
     <string name="settings_privacy_system_search_summary_off">Désactivé. Tous les repères, amis et tenues indexés sont effacés de la recherche Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexer les repères, amis et tenues enregistrés pour la recherche Android. Les messages et identifiants ne sont jamais indexés.</string>
     <string name="settings_privacy_system_search_title">Indexation dans la recherche système</string>

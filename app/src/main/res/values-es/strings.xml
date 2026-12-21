@@ -926,6 +926,8 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_open_folder_action">Abrir carpeta</string>
+    <string name="inventory_open_item_action">Abrir elemento</string>
     <string name="inventory_picker_root_my_inventory">Mi inventario</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_asset_uuid">UUID del recurso</string>
@@ -1842,6 +1844,10 @@
     <string name="system_dialog_unblock_object">Desbloquear objeto</string>
     <string name="system_dialog_unblock_owner">Desbloquear propietario</string>
     <string name="system_dialog_unknown_fallback">Desconocido</string>
+    <string name="teleport_milestone_state_completed">Completado</string>
+    <string name="teleport_milestone_state_failed">Fallido</string>
+    <string name="teleport_milestone_state_in_progress">En curso</string>
+    <string name="teleport_milestone_state_pending">Pendiente</string>
     <string name="thumbnail_clear_confirm_action">Borrar miniatura</string>
     <string name="thumbnail_clear_confirm_body">¿Eliminar la miniatura actual de %1$s? Esta acción no se puede deshacer.</string>
     <string name="thumbnail_clear_confirm_title">¿Borrar miniatura?</string>
@@ -1928,6 +1934,9 @@
     <string name="upload_kind_text_hint">Importa tarjetas de texto (.txt) o scripts LSL (.lsl)</string>
     <string name="upload_kind_text_short">Texto / LSL</string>
     <string name="upload_kind_text_title">Subida de nota / script</string>
+    <string name="upload_pipeline_state_completed">Completado</string>
+    <string name="upload_pipeline_state_in_progress">En curso</string>
+    <string name="upload_pipeline_state_pending">Pendiente</string>
     <string name="upload_quote_badge_confirming">Confirmando…</string>
     <string name="upload_quote_badge_expired">Cotización expirada</string>
     <string name="upload_quote_badge_failed">Error de cotización</string>

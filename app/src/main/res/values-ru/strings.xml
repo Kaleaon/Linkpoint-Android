@@ -961,6 +961,8 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_open_folder_action">Открыть папку</string>
+    <string name="inventory_open_item_action">Открыть предмет</string>
     <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>
     <string name="inventory_properties_acquired">Получено</string>
     <string name="inventory_properties_asset_uuid">UUID ресурса</string>
@@ -1899,6 +1901,10 @@
     <string name="system_dialog_unblock_object">Разблокировать объект</string>
     <string name="system_dialog_unblock_owner">Разблокировать владельца</string>
     <string name="system_dialog_unknown_fallback">Неизвестно</string>
+    <string name="teleport_milestone_state_completed">Завершено</string>
+    <string name="teleport_milestone_state_failed">Не удалось</string>
+    <string name="teleport_milestone_state_in_progress">Выполняется</string>
+    <string name="teleport_milestone_state_pending">Ожидает</string>
     <string name="thumbnail_clear_confirm_action">Очистить миниатюру</string>
     <string name="thumbnail_clear_confirm_body">Удалить текущую миниатюру для %1$s? Это действие нельзя отменить.</string>
     <string name="thumbnail_clear_confirm_title">Очистить миниатюру?</string>
@@ -1985,6 +1991,9 @@
     <string name="upload_kind_text_hint">Импорт текстовых заметок (.txt) или скриптов LSL (.lsl)</string>
     <string name="upload_kind_text_short">Текст / LSL</string>
     <string name="upload_kind_text_title">Загрузка заметки / скрипта</string>
+    <string name="upload_pipeline_state_completed">Завершено</string>
+    <string name="upload_pipeline_state_in_progress">Выполняется</string>
+    <string name="upload_pipeline_state_pending">Ожидает</string>
     <string name="upload_quote_badge_confirming">Подтверждение…</string>
     <string name="upload_quote_badge_expired">Расчёт устарел</string>
     <string name="upload_quote_badge_failed">Ошибка расчёта</string>

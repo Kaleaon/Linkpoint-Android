@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,30 +75,30 @@ fun QuickPrefsDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
-    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
+    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
-    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
-    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
-    val drawDistance by host.drawDistanceMeters.collectAsState()
-    val maxComplexity by host.maxAvatarComplexity.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val batterySaver by host.batterySaverEnabled.collectAsState()
-    val frameRateCap by host.frameRateCap.collectAsState()
-    val showHoverText by host.showHoverText.collectAsState()
-    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
-    val showPropertyLines by host.showPropertyLines.collectAsState()
-    val showLandOwners by host.showLandOwners.collectAsState()
-    val banLineMode by host.banLineMode.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
-    val renderDebugFilter by host.renderDebugFilter.collectAsState()
-    val presenceCfg by host.session.presenceConfig.collectAsState()
-    val phototoolsSky by host.phototoolsSkyState.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsStateWithLifecycle()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
+    val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
+    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
+    val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
+    val presenceCfg by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val phototoolsSky by host.phototoolsSkyState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
@@ -107,7 +106,7 @@ fun QuickPrefsDrawer(
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
-    val audioCfg by host.audioSettings.collectAsState()
+    val audioCfg by host.audioSettings.collectAsStateWithLifecycle()
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed: () -> Unit = {
@@ -159,6 +158,7 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setPrivacyShieldManualEnabled,
                 modifier = Modifier.testTag("quick_prefs_privacy_shield"),
             )
+            QuickPrefsLookAtPrivacySection(host = host)
 
             ThemedHorizontalDivider()
 
@@ -447,23 +447,14 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_my_environments"),
                 )
-                for (
-                (preset, presetLabelRes) in listOf(
-                    "Region" to R.string.world_quick_prefs_sky_preset_region,
-                    "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-                    "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-                    "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
-                    "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-                    "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-                )
-                ) {
+                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
                     ThemedChip(
                         selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
                         },
-                        label = { Text(stringResource(presetLabelRes)) },
+                        label = { Text(stringResource(skyPresetLabelRes(preset))) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),
@@ -644,6 +635,59 @@ fun QuickPrefsDrawer(
             }
         }
     }
+}
+
+@Composable
+private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
+    val hideLookAtFromOthers by host.hideLookAtFromOthers.collectAsStateWithLifecycle()
+    val dontSendAnyLookAt by host.dontSendAnyLookAt.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
+        checked = hideLookAtFromOthers,
+        onCheckedChange = host::setHideLookAtFromOthers,
+        modifier = Modifier.testTag("quick_prefs_lookat_hide_others"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_summary),
+        checked = dontSendAnyLookAt,
+        onCheckedChange = host::setDontSendAnyLookAt,
+        modifier = Modifier.testTag("quick_prefs_lookat_dont_send_any"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_summary),
+        checked = showLookAtCrosshairs,
+        onCheckedChange = host::setShowLookAtCrosshairs,
+        modifier = Modifier.testTag("quick_prefs_lookat_show_crosshairs"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_names_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_names_summary),
+        checked = showLookAtNames,
+        onCheckedChange = host::setShowLookAtNames,
+        modifier = Modifier.testTag("quick_prefs_lookat_show_names"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_hide_own_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_hide_own_summary),
+        checked = hideOwnLookAtCrosshair,
+        onCheckedChange = host::setHideOwnLookAtCrosshair,
+        modifier = Modifier.testTag("quick_prefs_lookat_hide_own"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_lines_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_lines_summary),
+        checked = showLookAtLines,
+        onCheckedChange = host::setShowLookAtLines,
+        modifier = Modifier.testTag("quick_prefs_lookat_show_lines"),
+    )
 }
 
 private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {

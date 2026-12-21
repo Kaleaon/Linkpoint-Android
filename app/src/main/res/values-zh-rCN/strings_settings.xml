@@ -13,6 +13,7 @@
     <string name="app_functions_error_routine_not_found">未找到匹配 id=\'%1$s\' name=\'%2$s\' 的已保存快捷例程。可用例程：%3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner 尚未初始化。</string>
     <string name="app_functions_error_runtime_unavailable">Linkpoint MCP 运行时不可用。</string>
+    <string name="app_functions_error_tool_disabled">权限被拒绝：工具“%1$s”已被用户禁用（已关闭）。</string>
     <string name="app_functions_error_unexpected">执行 AppFunction 时发生意外错误。</string>
     <string name="app_functions_error_unknown_function">未知或不允许的 AppFunction：“%1$s”。</string>
     <string name="automation_routine_copy_name">%1$s 副本</string>
@@ -1853,6 +1854,7 @@
     <string name="settings_parcel_script_info_toggle_show">脚本信息</string>
     <string name="settings_parcel_script_info_unavailable">当前网格或未连接时无法获取地块脚本信息。</string>
     <string name="settings_parcel_terraform_mode_tab">地形画笔</string>
+    <string name="settings_privacy_lookat_section_title">注视点隐私与准星</string>
     <string name="settings_privacy_system_search_summary_off">已关闭。所有已索引的地标、好友和服装将从 Android 系统搜索中清除。</string>
     <string name="settings_privacy_system_search_summary_on">为已保存的地标、好友和服装建立 Android 系统搜索索引。绝不会索引聊天正文或账号凭据。</string>
     <string name="settings_privacy_system_search_title">系统搜索索引</string>

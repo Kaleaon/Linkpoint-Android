@@ -1142,19 +1142,15 @@ private fun Main(
                 inventoryShareTarget = inventoryShareTarget,
             )
         }
-        val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
-        if (showNotificationDrawer) {
-            NotificationCenterDrawer(
-                host = host,
-                onDismiss = host::closeNotificationDrawer,
-                onOpenNotificationSettings = {
-                    host.closeNotificationDrawer()
-                    host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
-                    host.openSettingsRequested.value = true
-                    destination = NavDestination.MORE
-                },
-            )
-        }
+        RootNotificationDrawerHost(
+            host = host,
+            onOpenSettings = {
+                host.closeNotificationDrawer()
+                host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
+                host.openSettingsRequested.value = true
+                destination = NavDestination.MORE
+            },
+        )
         val showPlacesDrawer by host.placesDrawerOpen.collectAsStateWithLifecycle()
         if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
@@ -1162,6 +1158,25 @@ private fun Main(
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
+    }
+}
+
+@Composable
+private fun RootNotificationDrawerHost(
+    host: ViewerHost,
+    onOpenSettings: () -> Unit,
+) {
+    val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
+    if (showNotificationDrawer) {
+        NotificationCenterDrawer(
+            host = host,
+            onDismiss = host::closeNotificationDrawer,
+            onOpenFullScreen = {
+                host.notificationDrawerOpen.value = false
+                host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
+            },
+            onOpenNotificationSettings = onOpenSettings,
+        )
     }
 }
 
@@ -3027,8 +3042,10 @@ internal fun HeaderActionIcons(state: ShellChromeState) {
 }
 
 /**
- * Shared top-center overlay container that applies top inset padding once and stacks active alert
- * toasts and [PrivacyShieldScreenshotBanner] vertically without overlapping.
+ * Shared top-center overlay container that applies safe-area and IME inset padding once,
+ * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
+ * active alert toasts, quick-reply toasts, and [PrivacyShieldScreenshotBanner] vertically
+ * without overlapping.
  */
 @Composable
 internal fun TopOverlayStack(
@@ -3062,9 +3079,11 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
-            .safeTopBarPadding()
+            .safeAreaChromePadding()
+            .imePadding()
             .widthIn(max = 460.dp)
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("top_overlay_stack"),
         verticalArrangement = Arrangement.spacedBy(8.dp),

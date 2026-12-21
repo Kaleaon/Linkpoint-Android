@@ -17,7 +17,24 @@ class PhototoolsAndEepStudioTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -78,12 +95,39 @@ class PhototoolsAndEepStudioTest {
         for (tag in listOf(
             "eep_editor_dialog",
             "eep_tab_\${tab.name.lowercase()}",
+            "eep_tab_body",
+            "eep_pinned_footer",
             "eep_sun_az",
             "eep_revert_local",
             "eep_apply_parcel",
             "eep_apply_region",
+            "eep_load_inventory_button",
+            "eep_open_save_dialog_button",
+            "eep_save_inventory_button",
+            "eep_asset_name_input",
         )) {
             assertTrue("EepEditorDialog must preserve testTag '$tag'", eep.contains(tag))
+        }
+
+        // Pin mode tabs and commit/inventory chrome outside the weighted scrollable slider body.
+        for ((message, snippet) in listOf(
+            "EepEditorDialog must pass scrollableBody = false to ThemedToolPanel" to "scrollableBody = false",
+            "EepEditorDialog must apply weight(1f, fill = false) to the inner tab body" to ".weight(1f, fill = false)",
+            "EepEditorDialog must apply verticalScroll to the inner tab body" to ".verticalScroll(",
+            "EepEditorDialog must reset inner scroll position when activeTab changes" to "LaunchedEffect(activeTab)",
+        )) {
+            assertTrue(message, eep.contains(snippet))
+        }
+
+        // Inventory load and save controls must not be gated behind EepTab.DAY_CYCLE.
+        val dayCycleBranch = eep
+            .substringAfter("EepTab.DAY_CYCLE ->")
+            .substringBefore("ThemedHorizontalDivider()")
+        for (tag in listOf("eep_load_inventory_button", "eep_save_inventory_button", "eep_asset_name_input")) {
+            assertFalse(
+                "EepEditorDialog must not gate '$tag' behind EepTab.DAY_CYCLE",
+                dayCycleBranch.contains(tag),
+            )
         }
     }
 
@@ -137,7 +181,7 @@ class PhototoolsAndEepStudioTest {
             "PhototoolsDrawer saved look input must wire worldTextInputFocus(host.worldInput)",
             drawer.contains(".worldTextInputFocus(host.worldInput)"),
         )
-        assertTrue("PhototoolsDrawer must collect host.savedLookPresets", drawer.contains("host.savedLookPresets.collectAsState()"))
+        assertTrue("PhototoolsDrawer must collect host.savedLookPresets", drawer.contains("host.savedLookPresets.collectAsStateWithLifecycle()"))
         assertTrue("PhototoolsDrawer must call host.saveCurrentLookPreset", drawer.contains("host.saveCurrentLookPreset("))
         assertTrue("PhototoolsDrawer must call host.applySavedLookPreset", drawer.contains("host.applySavedLookPreset("))
         assertTrue("PhototoolsDrawer must call host.deleteSavedLookPreset", drawer.contains("host.deleteSavedLookPreset("))

@@ -57,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -1051,20 +1050,20 @@ fun BuildStudioSheet(
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
-    val propsMap by session.objectProperties.collectAsState()
-    val groups by session.groups.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val taskInventories by session.taskInventories.collectAsState()
-    val taskInventoryStates by session.taskInventoryStates.collectAsState()
-    val scriptStatusMap by session.scriptRunningStates.collectAsState()
-    val inventoryState by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
-    val capabilities by session.capabilities.collectAsState()
-    val sceneStructuralRevision by session.scene.structuralRevision.collectAsState()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val taskInventories by session.taskInventories.collectAsStateWithLifecycle()
+    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
+    val scriptStatusMap by session.scriptRunningStates.collectAsStateWithLifecycle()
+    val inventoryState by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val sceneStructuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
@@ -1107,7 +1106,7 @@ fun BuildStudioSheet(
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
     val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
-    val activeGroupId by session.activeGroupId.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val canModifyObject =
         remember(inspectInfo, session.selfId, activeGroupId) {
             ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
@@ -1142,7 +1141,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.ALIGN,
             )
         }
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val hasSelectedObject = selectedObject != null
     var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
     var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
@@ -1182,7 +1181,7 @@ fun BuildStudioSheet(
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
-    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
     }
@@ -1237,10 +1236,14 @@ fun BuildStudioSheet(
         }
     }
 
-    LaunchedEffect(selectedObjectId, activeTab, isConnected) {
+    val selectedTaskInventoryMissing = objId != null && taskInventories[objId] == null && taskInventoryStates[objId] == null
+    LaunchedEffect(selectedObjectId, activeTab, isConnected, selectedTaskInventoryMissing) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            val _ = runConnectedSessionAction(session) {
-                session.requestTaskInventory(selectedObject.localId)
+            val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
+            if (selectedTaskInventoryMissing || !alreadyLoading) {
+                val _ = runConnectedSessionAction(session) {
+                    session.requestTaskInventory(selectedObject.localId)
+                }
             }
         }
     }
@@ -1282,7 +1285,7 @@ fun BuildStudioSheet(
     val initialEuler = remember(selectedObjectId, baselineRotation) {
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
-    val gridSettings by host.buildGridSettings.collectAsState()
+    val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
     val posSizeDecimals = gridSettings.decimalPrecision
     val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
         1
@@ -2629,7 +2632,7 @@ private fun BuildStudioObjectTab(
         onStatus = onStatus,
     )
 
-    val transformClipboard by host.buildTransformClipboard.collectAsState()
+    val transformClipboard by host.buildTransformClipboard.collectAsStateWithLifecycle()
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
     val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
     val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
@@ -3326,12 +3329,16 @@ private fun BuildStudioPermissionsTab(
     val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
     val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
 
+    val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
+    val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
+    val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val ownerSummary =
         buildList {
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
-        }.ifEmpty { listOf("None") }.joinToString(" · ")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add(permModifyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add(permCopyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
+        }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
 
     ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
     Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
@@ -4541,7 +4548,7 @@ internal fun BuildStudioContentsTab(
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
-    val activeGroupId by session.activeGroupId.collectAsState()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
     val canModify =
         remember(inspectInfo, session.selfId, activeGroupId) {
             ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
@@ -4754,7 +4761,6 @@ internal fun BuildStudioContentsTab(
             }
         val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
         val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
-        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4822,25 +4828,26 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_and_wear))
             }
         }
-        if (copyWearFeedback is AsyncActionFeedback.Running) {
-            val runningLabel = copyWearFeedback.label
-                ?.takeIf { it.isNotBlank() }
-                ?: copyingContentsLabel
-            LinkpointLoadingState(
-                layout = LinkpointLoadingLayout.Inline,
-                label = runningLabel,
-                modifier = Modifier.testTag("contents_copying_indicator"),
-            )
-        } else {
-            LinkpointInlineStatusBanner(
-                feedback = copyWearFeedback,
-                onDismiss = {
-                    onClearCopyWearError()
-                    host.dismissUnpackProgress()
-                },
-                testTag = "contents_copy_wear_feedback",
-            )
-        }
+    }
+    if (copyWearFeedback is AsyncActionFeedback.Running) {
+        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
+        val runningLabel = copyWearFeedback.label
+            ?.takeIf { it.isNotBlank() }
+            ?: copyingContentsLabel
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = runningLabel,
+            modifier = Modifier.testTag("contents_copying_indicator"),
+        )
+    } else {
+        LinkpointInlineStatusBanner(
+            feedback = copyWearFeedback,
+            onDismiss = {
+                onClearCopyWearError()
+                host.dismissUnpackProgress()
+            },
+            testTag = "contents_copy_wear_feedback",
+        )
     }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
@@ -4900,7 +4907,7 @@ internal fun BuildStudioContentsTab(
             }
         }
 
-        loadState is TaskInventoryLoadState.Loading || items == null -> {
+        items == null -> {
             Text(
                 stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
                 style = MaterialTheme.typography.bodySmall,
@@ -5158,7 +5165,13 @@ internal fun BuildStudioContentsTab(
                             ) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
-                                    contentDescription = stringResource(R.string.world_build_copy_to_inventory_cd),
+                                    contentDescription = stringResource(
+                                        if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
+                                            R.string.world_build_move_to_inventory_cd
+                                        } else {
+                                            R.string.world_build_copy_to_inventory_cd
+                                        },
+                                    ),
                                     tint = cs.primary,
                                 )
                             }
@@ -5290,7 +5303,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
     }
 }
 
-private fun handleTaskItemCopyOutcome(
+internal fun handleTaskItemCopyOutcome(
     outcome: TaskItemCopyResult,
     itemName: String,
     context: Context,
@@ -5298,7 +5311,12 @@ private fun handleTaskItemCopyOutcome(
 ) {
     when (outcome) {
         is TaskItemCopyResult.Verified -> {
-            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+            val statusRes = if (outcome.wasMoved) {
+                R.string.world_build_studio_status_moved_to_inventory
+            } else {
+                R.string.world_build_studio_status_copied_to_inventory
+            }
+            onStatus(context.getString(statusRes, itemName), false)
         }
 
         is TaskItemCopyResult.PermissionDenied -> {
@@ -5438,7 +5456,7 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsState()
+    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {

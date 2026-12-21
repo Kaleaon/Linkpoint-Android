@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">ルーチンを編集</string>
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
+    <string name="automation_camera_preset_reset">リセット</string>
     <string name="automation_cancel_button">キャンセル</string>
     <string name="automation_cancel_edit_button">編集をキャンセル</string>
     <string name="automation_cooldown_section_title">クールダウン時間</string>
@@ -1006,6 +1007,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>
+    <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
     <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
@@ -1464,6 +1466,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">無効なノーマルテクスチャUUIDです</string>
     <string name="world_build_studio_status_invalid_texture_uuid">無効なテクスチャUUIDです。%1$s</string>
     <string name="world_build_studio_status_moved_item">%1$sを移動しました</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$sをインベントリへ移動しました</string>
     <string name="world_build_studio_status_multi_select_off">複数選択オフ</string>
     <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
@@ -1939,6 +1942,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">経過時間不明</string>
+    <string name="world_lag_meter_bottleneck_badge">ボトルネック</string>
+    <string name="world_lag_meter_bottleneck_state">主なラグのボトルネック</string>
     <string name="world_lag_meter_cause_client_high_vram">クライアントラグ: グラフィックメモリ使用量が高いです。画質またはアバター複雑度を下げてください。</string>
     <string name="world_lag_meter_cause_client_loading_assets">クライアントラグ: テクスチャとメッシュを読み込み中です。少し待つか描画距離を下げてください。</string>
     <string name="world_lag_meter_cause_client_low_fps">クライアントラグ: 端末のフレームレートが低下しています。描画距離や影を下げてみてください。</string>
@@ -1975,6 +1980,10 @@
     <string name="world_lag_meter_section_network">ネットワーク</string>
     <string name="world_lag_meter_section_simulator">シミュレーター</string>
     <string name="world_lag_meter_server_chip">サーバー %1$s</string>
+    <string name="world_lag_meter_severity_critical">重大</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">不明</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">エージェント %1$s · スクリプト %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · 時間遅延 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">すべてのシステムが正常です。</string>
@@ -2713,6 +2722,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">プライバシー保護の有効中は非表示（保存した設定は維持されます）</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">すべての送信LookAtパケットを抑制します</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">LookAtターゲットを送信しない</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">中立な前方カメラ焦点を送信します</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">他の住民にLookAtを隠す</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">自分のカメラ照準を除外します</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">自分のクロスヘアを隠す</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">近くのアバターの注目マーカーを投影します</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAtクロスヘアを表示</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">近くのアバターから破線の視線を描画します</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">ターゲットラインを表示</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">クロスヘアに住民名を表示します</string>
+    <string name="world_quick_prefs_lookat_show_names_title">アバター名を表示</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">最大アバター複雑度</string>
     <string name="world_quick_prefs_panel_title">クイック設定</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
@@ -2724,6 +2745,7 @@
     <string name="world_quick_prefs_property_lines">区画境界線</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">空とライティング</string>
+    <string name="world_quick_prefs_sky_preset_custom">カスタム</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">ゴールデンアワー</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">真夜中</string>

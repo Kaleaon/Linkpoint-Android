@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">تعديل الروتين</string>
     <string name="automation_builder_new_title">روتين جديد</string>
     <string name="automation_builtin_routines_heading">الروتين المدمج</string>
+    <string name="automation_camera_preset_reset">إعادة تعيين</string>
     <string name="automation_cancel_button">إلغاء</string>
     <string name="automation_cancel_edit_button">إلغاء التعديل</string>
     <string name="automation_cooldown_section_title">فترة التهدئة</string>
@@ -1236,6 +1237,7 @@
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
@@ -1749,6 +1751,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">معرّف UUID لنسيج الخريطة العمودية غير صالح</string>
     <string name="world_build_studio_status_invalid_texture_uuid">معرّف UUID للنسيج غير صالح. %1$s</string>
     <string name="world_build_studio_status_moved_item">تم نقل %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">تم نقل %1$s إلى المخزون</string>
     <string name="world_build_studio_status_multi_select_off">التحديد المتعدد معطّل</string>
     <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
@@ -2294,6 +2297,8 @@
     <string name="world_lag_meter_age_minutes">منذ %1$d د</string>
     <string name="world_lag_meter_age_seconds">منذ %1$d ث</string>
     <string name="world_lag_meter_age_unknown">العمر غير معروف</string>
+    <string name="world_lag_meter_bottleneck_badge">عنق زجاجة</string>
+    <string name="world_lag_meter_bottleneck_state">عنق الزجاجة الرئيسي للتأخير</string>
     <string name="world_lag_meter_cause_client_high_vram">تأخير العميل: استهلاك مرتفع لذاكرة الرسوميات؛ خفّض جودة الرسوميات أو تعقيد الأفاتار.</string>
     <string name="world_lag_meter_cause_client_loading_assets">تأخير العميل: جارٍ تحميل الخامات والمجسمات؛ انتظر قليلاً أو قلّل مسافة الرسم.</string>
     <string name="world_lag_meter_cause_client_low_fps">تأخير العميل: معدل إطارات الجهاز منخفض؛ جرّب تقليل مسافة الرسم أو الظلال.</string>
@@ -2335,6 +2340,10 @@
     <string name="world_lag_meter_section_network">الشبكة</string>
     <string name="world_lag_meter_section_simulator">المحاكي</string>
     <string name="world_lag_meter_server_chip">الخادم %1$s</string>
+    <string name="world_lag_meter_severity_critical">حرج</string>
+    <string name="world_lag_meter_severity_normal">طبيعي</string>
+    <string name="world_lag_meter_severity_unknown">غير معروف</string>
+    <string name="world_lag_meter_severity_warning">تحذير</string>
     <string name="world_lag_meter_sim_counts">العملاء %1$s · السكربتات %2$s</string>
     <string name="world_lag_meter_sim_summary">إطارات المحاكي %1$s · التمدد %2$s · الفيزياء %3$s</string>
     <string name="world_lag_meter_status_healthy">جميع الأنظمة طبيعية.</string>
@@ -3158,6 +3167,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">مخفي أثناء تفعيل درع الخصوصية (يُحتفظ بالإعداد المحفوظ)</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
     <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">إيقاف إرسال جميع حزم نقطة النظر الصادرة</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">عدم إرسال أي أهداف نظر</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">بث تركيز كاميرا أمامي محايد للآخرين</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">إخفاء نقطة النظر عن الآخرين</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">استبعاد مؤشر الكاميرا الخاص بك</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">إخفاء مؤشر النظر الخاص بك</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">إسقاط علامات تركيز الصور الرمزية القريبة</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">إظهار مؤشرات نقطة النظر</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">رسم خطوط رؤية متقطعة من الصور الرمزية القريبة</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">إظهار خطوط الهدف</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">عرض أسماء المقيمين على مؤشرات النظر</string>
+    <string name="world_quick_prefs_lookat_show_names_title">إظهار أسماء الصور الرمزية</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">أقصى تعقيد للأفاتار</string>
     <string name="world_quick_prefs_panel_title">تفضيلات سريعة</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
@@ -3169,6 +3190,7 @@
     <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
+    <string name="world_quick_prefs_sky_preset_custom">مخصص</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">الساعة الذهبية</string>
     <string name="world_quick_prefs_sky_preset_midday">منتصف النهار</string>
     <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
