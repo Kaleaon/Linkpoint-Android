@@ -10,6 +10,7 @@ import app.linkpoint.core.chat.ChatIntelligenceEngine
 import app.linkpoint.core.chat.ExtractiveChatDigestEngine
 import app.linkpoint.core.chat.SecondLifeSmartReplyRanker
 import app.linkpoint.core.chat.SmartReplyResult
+import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.tasks.Task
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.genai.common.DownloadCallback
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -56,26 +58,97 @@ internal interface MlKitSmartReplyBackend {
     fun close() {}
 }
 
-internal class AndroidGenAiSummarizerBackend(
-    private val context: Context,
-) : GenAiSummarizerBackend {
-    private val lock = Any()
-    private var summarizer: Summarizer? = null
+internal interface GenAiSummarizerClient {
+    suspend fun checkFeatureStatus(): Int
 
-    private fun getOrCreateClient(): Summarizer = synchronized(lock) {
-        summarizer ?: Summarization.getClient(
-            SummarizerOptions.builder(context.applicationContext)
-                .setInputType(SummarizerOptions.InputType.CONVERSATION)
-                .setOutputType(SummarizerOptions.OutputType.THREE_BULLETS)
-                .setLanguage(SummarizerOptions.Language.ENGLISH)
-                .setLongInputAutoTruncationEnabled(true)
-                .build(),
-        ).also { summarizer = it }
+    suspend fun downloadFeature()
+
+    suspend fun summarize(transcript: String): String?
+
+    fun close()
+}
+
+private class MlKitGenAiSummarizerClient(
+    private val delegate: Summarizer,
+) : GenAiSummarizerClient {
+    override suspend fun checkFeatureStatus(): Int = delegate.checkFeatureStatus().awaitListenableCancellable()
+
+    override suspend fun downloadFeature() {
+        val callback = object : DownloadCallback {
+            override fun onDownloadStarted(bytesToDownload: Long) = Unit
+
+            override fun onDownloadFailed(e: GenAiException) = Unit
+
+            override fun onDownloadProgress(totalBytesDownloaded: Long) = Unit
+
+            override fun onDownloadCompleted() = Unit
+        }
+        delegate.downloadFeature(callback).awaitListenableCancellable()
+    }
+
+    override suspend fun summarize(transcript: String): String? {
+        val request = SummarizationRequest.builder(transcript).build()
+        val result = delegate.runInference(request).awaitListenableCancellable()
+        return result?.summary?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    override fun close() {
+        delegate.close()
+    }
+}
+
+internal class AndroidGenAiSummarizerBackend internal constructor(
+    private val activeLocaleTagProvider: () -> String,
+    private val clientFactory: (Int) -> GenAiSummarizerClient,
+) : GenAiSummarizerBackend {
+    constructor(context: Context) : this(
+        activeLocaleTagProvider = { AppLocaleController.activeLocaleTag(context) },
+        clientFactory = { language ->
+            MlKitGenAiSummarizerClient(
+                Summarization.getClient(
+                    SummarizerOptions.builder(context.applicationContext)
+                        .setInputType(SummarizerOptions.InputType.CONVERSATION)
+                        .setOutputType(SummarizerOptions.OutputType.THREE_BULLETS)
+                        .setLanguage(language)
+                        .setLongInputAutoTruncationEnabled(true)
+                        .build(),
+                ),
+            )
+        },
+    )
+    private val lock = Any()
+    private var summarizer: GenAiSummarizerClient? = null
+    private var cachedLanguage: Int? = null
+
+    private fun getOrCreateClient(): GenAiSummarizerClient? {
+        val targetLanguage = resolveSummarizerLanguage(activeLocaleTagProvider())
+        var staleClient: GenAiSummarizerClient? = null
+        val activeClient = synchronized(lock) {
+            if (targetLanguage == null) {
+                staleClient = summarizer
+                summarizer = null
+                cachedLanguage = null
+                return@synchronized null
+            }
+            val existing = summarizer
+            if (existing != null && cachedLanguage == targetLanguage) {
+                return@synchronized existing
+            }
+            staleClient = existing
+            val created = clientFactory(targetLanguage)
+            summarizer = created
+            cachedLanguage = targetLanguage
+            created
+        }
+        if (staleClient != null) {
+            val _ = runCatching { staleClient.close() }
+        }
+        return activeClient
     }
 
     override suspend fun checkFeatureStatus(): ChatAiCapabilityStatus = try {
-        val status = getOrCreateClient().checkFeatureStatus().awaitListenableCancellable()
-        when (status) {
+        val client = getOrCreateClient() ?: return ChatAiCapabilityStatus.UNAVAILABLE
+        when (client.checkFeatureStatus()) {
             FeatureStatus.AVAILABLE -> ChatAiCapabilityStatus.AVAILABLE
             FeatureStatus.DOWNLOADABLE -> ChatAiCapabilityStatus.DOWNLOADABLE
             FeatureStatus.DOWNLOADING -> ChatAiCapabilityStatus.DOWNLOADING
@@ -88,17 +161,8 @@ internal class AndroidGenAiSummarizerBackend(
     }
 
     override suspend fun downloadFeatureIfSupported(): Boolean = try {
-        val client = getOrCreateClient()
-        val callback = object : DownloadCallback {
-            override fun onDownloadStarted(bytesToDownload: Long) = Unit
-
-            override fun onDownloadFailed(e: GenAiException) = Unit
-
-            override fun onDownloadProgress(totalBytesDownloaded: Long) = Unit
-
-            override fun onDownloadCompleted() = Unit
-        }
-        client.downloadFeature(callback).awaitListenableCancellable()
+        val client = getOrCreateClient() ?: return false
+        client.downloadFeature()
         true
     } catch (e: CancellationException) {
         throw e
@@ -107,9 +171,8 @@ internal class AndroidGenAiSummarizerBackend(
     }
 
     override suspend fun summarizeConversation(transcript: String): String? = try {
-        val request = SummarizationRequest.builder(transcript).build()
-        val result = getOrCreateClient().runInference(request).awaitListenableCancellable()
-        result?.summary?.trim()?.takeIf { it.isNotEmpty() }
+        val client = getOrCreateClient() ?: return null
+        client.summarize(transcript)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Throwable) {
@@ -120,9 +183,33 @@ internal class AndroidGenAiSummarizerBackend(
         val toClose = synchronized(lock) {
             val existing = summarizer
             summarizer = null
+            cachedLanguage = null
             existing
         }
         val _ = runCatching { toClose?.close() }
+    }
+
+    companion object {
+        /**
+         * Maps the active BCP-47 locale tag (or comma-separated tag list) to a language supported
+         * by `com.google.mlkit:genai-summarization:1.0.0-beta1`, or `null` when unsupported so
+         * callers fall back to localized Tier 2 highlights instead of emitting English output.
+         */
+        internal fun resolveSummarizerLanguage(localeTag: String): Int? {
+            val primaryTag = localeTag
+                .split(',')
+                .firstOrNull { it.isNotBlank() }
+                ?.trim()
+                ?.replace('_', '-')
+                ?: return null
+            val languageCode = Locale.forLanguageTag(primaryTag).language.lowercase(Locale.ROOT)
+            return when (languageCode) {
+                "en" -> SummarizerOptions.Language.ENGLISH
+                "ja" -> SummarizerOptions.Language.JAPANESE
+                "ko" -> SummarizerOptions.Language.KOREAN
+                else -> null
+            }
+        }
     }
 }
 
@@ -347,10 +434,11 @@ class MlKitChatIntelligenceEngine internal constructor(
     private fun formatConversationForGenAi(request: ChatDigestRequest): String {
         val sb = StringBuilder()
         for (msg in request.messages.filter { !it.isSystem && it.text.isNotBlank() }.takeLast(MAX_GENAI_TURNS)) {
-            val speaker = msg.senderName.trim().ifEmpty { "Resident" }
-            val line = "$speaker: ${msg.text.trim()}\n"
+            val speaker = msg.senderName.trim()
+            val text = msg.text.trim()
+            val line = if (speaker.isNotEmpty()) "$speaker: $text\n" else "$text\n"
             if (sb.length + line.length > MAX_GENAI_INPUT_CHARS) break
-            sb.append(line)
+            val _ = sb.append(line)
         }
         return sb.toString().trim()
     }

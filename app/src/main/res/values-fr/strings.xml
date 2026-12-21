@@ -1846,6 +1846,12 @@
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
+    <string name="uri_routine_confirm_body">Confirmez avant d\'exécuter cette routine déclenchée depuis %1$s :</string>
+    <string name="uri_routine_confirm_run">Exécuter la routine</string>
+    <string name="uri_routine_confirm_steps_header">Étapes (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origine : %1$s</string>
+    <string name="uri_routine_confirm_title">Exécuter la routine ?</string>
+    <string name="uri_routine_confirm_unknown_body">Aucune routine enregistrée ne correspond à \"%1$s\" (source : %2$s).</string>
     <string name="voice_action_busy_calling">Connexion de l’appel vocal…</string>
     <string name="voice_action_busy_moderating">Mise à jour de la modération vocale…</string>
     <string name="voice_action_busy_switching">Mise à jour du canal vocal…</string>
