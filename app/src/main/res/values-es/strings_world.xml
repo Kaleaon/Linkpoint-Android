@@ -2157,6 +2157,17 @@
     <string name="world_map_home_set_success">Ubicación de inicio fijada en la posición actual</string>
     <string name="world_map_hud_coords">Red %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Número no válido</string>
+    <string name="world_map_item_type_adult_event">Evento para adultos</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terreno para adultos en venta</string>
+    <string name="world_map_item_type_classified">Clasificado</string>
+    <string name="world_map_item_type_general_event">Evento general</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terreno en venta</string>
+    <string name="world_map_item_type_moderate_event">Evento moderado</string>
+    <string name="world_map_item_type_popular_place">Lugar popular</string>
+    <string name="world_map_item_type_residents">Residentes</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Elemento del mapa</string>
     <string name="world_map_jump_dialog_title">Ir a coordenadas del grid</string>
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Red X (0–65535)</string>
