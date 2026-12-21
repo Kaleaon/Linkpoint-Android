@@ -922,6 +922,7 @@
         <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR 가져오기 실패: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">선택한 OAR 아카이브를 열 수 없습니다</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
     </plurals>

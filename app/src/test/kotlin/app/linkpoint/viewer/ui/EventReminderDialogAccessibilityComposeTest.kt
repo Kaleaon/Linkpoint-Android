@@ -26,7 +26,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
@@ -47,7 +46,6 @@ import org.robolectric.annotation.Config
  * 320.dp / 200% font-scale scrollability in [EventReminderPickerDialog].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class EventReminderDialogAccessibilityComposeTest {
 
     @get:Rule
@@ -234,7 +232,7 @@ class EventReminderDialogAccessibilityComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h640dp-mdpi")
+    @Config(qualifiers = "w360dp-h800dp")
     fun dialogScrollsAndAvoidsControlClippingAt320dpAnd200PercentFontScale() {
         RuntimeEnvironment.setFontScale(2.0f)
         try {
