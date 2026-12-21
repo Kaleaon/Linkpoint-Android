@@ -1,14 +1,28 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.media.Image
 import android.net.Uri
 import android.provider.Settings
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageInfo
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -44,10 +58,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.poser.LiveCameraCapturePreview
 import app.linkpoint.viewer.ui.poser.POSER_HAND_POSE_OPTIONS
+import app.linkpoint.viewer.ui.poser.PoseCaptureCameraProvider
+import app.linkpoint.viewer.ui.poser.PoseCaptureCameraProviderLoader
+import app.linkpoint.viewer.ui.poser.PoseCaptureCameraSessionBinder
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
+import app.linkpoint.viewer.ui.poser.PoseCaptureFrameAnalyzer
 import app.linkpoint.viewer.ui.poser.PoseCaptureMode
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
+import app.linkpoint.viewer.ui.poser.createLiveCaptureImageAnalysis
+import app.linkpoint.viewer.ui.poser.defaultPoseCaptureCameraSessionBinder
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +82,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -1002,5 +1026,292 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("poser_capture_pick_photo_button")
             .assertIsDisplayed()
             .assertIsEnabled()
+    }
+
+    private class FakePoseCaptureImageProxy : ImageProxy {
+        var closed: Boolean = false
+            private set
+
+        override fun close() {
+            closed = true
+        }
+
+        override fun getCropRect(): Rect = Rect(0, 0, 640, 480)
+
+        override fun setCropRect(rect: Rect?) = Unit
+
+        override fun getFormat(): Int = ImageFormat.YUV_420_888
+
+        override fun getHeight(): Int = 480
+
+        override fun getWidth(): Int = 640
+
+        override fun getPlanes(): Array<ImageProxy.PlaneProxy> = emptyArray()
+
+        override fun getImageInfo(): ImageInfo = throw UnsupportedOperationException("Not used in fake analyzer")
+
+        @ExperimentalGetImage
+        override fun getImage(): Image? = null
+    }
+
+    private class FakePoseCaptureCameraProvider(
+        private val availableSelectors: Set<CameraSelector> = setOf(
+            CameraSelector.DEFAULT_BACK_CAMERA,
+            CameraSelector.DEFAULT_FRONT_CAMERA,
+        ),
+    ) : PoseCaptureCameraProvider {
+        val boundSelectors = ArrayList<CameraSelector>()
+        val boundPreviews = ArrayList<Preview>()
+        val boundAnalyses = ArrayList<ImageAnalysis>()
+        val unboundUseCases = ArrayList<UseCase>()
+
+        override fun hasCamera(cameraSelector: CameraSelector): Boolean = cameraSelector in availableSelectors
+
+        override fun bindToLifecycle(
+            lifecycleOwner: LifecycleOwner,
+            cameraSelector: CameraSelector,
+            preview: Preview,
+            analysis: ImageAnalysis,
+        ) {
+            boundSelectors += cameraSelector
+            boundPreviews += preview
+            boundAnalyses += analysis
+        }
+
+        override fun unbind(vararg useCases: UseCase) {
+            unboundUseCases += useCases
+        }
+    }
+
+    @Test
+    fun liveCameraCapturePreviewDoesNotRebindOnRecompositionAndRebindsOnModeOrLensSwitch() {
+        val fakeLifecycleOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var captureMode by mutableStateOf(PoseCaptureMode.BODY)
+        var useFrontCamera by mutableStateOf(false)
+        var visible by mutableStateOf(true)
+        var parentTick by mutableIntStateOf(0)
+
+        val boundConfigs = ArrayList<Pair<PoseCaptureMode, Boolean>>()
+        val disposeCalls = AtomicInteger(0)
+        var latestOnCameraError: ((Throwable) -> Unit)? = null
+        val observedErrors = ArrayList<Pair<Int, String?>>()
+
+        val fakeBinder: PoseCaptureCameraSessionBinder = { _, mode, front, _, _, _, _, onCameraError ->
+            boundConfigs += mode to front
+            latestOnCameraError = onCameraError
+            {
+                val _ = disposeCalls.incrementAndGet()
+            }
+        }
+
+        composeRule.setContent {
+            val tick = parentTick
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (visible) {
+                        LiveCameraCapturePreview(
+                            captureMode = captureMode,
+                            useFrontCamera = useFrontCamera,
+                            onLandmarksDetected = {},
+                            onFaceDetected = {},
+                            onDetectionError = {},
+                            onCameraError = { err -> observedErrors += tick to err.message },
+                            cameraSessionBinder = fakeBinder,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(PoseCaptureMode.BODY to false), boundConfigs)
+        assertEquals(0, disposeCalls.get())
+
+        // Recomposition with new inline callbacks must not rebind CameraX.
+        composeRule.runOnIdle { parentTick = 1 }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { parentTick = 2 }
+        composeRule.waitForIdle()
+        assertEquals(1, boundConfigs.size)
+        assertEquals(0, disposeCalls.get())
+
+        latestOnCameraError?.invoke(IllegalStateException("Camera hardware busy"))
+        assertEquals(listOf(2 to "Camera hardware busy"), observedErrors)
+
+        // Toggling front/back camera disposes previous binding and rebinds once.
+        composeRule.runOnIdle { useFrontCamera = true }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(PoseCaptureMode.BODY to false, PoseCaptureMode.BODY to true),
+            boundConfigs,
+        )
+        assertEquals(1, disposeCalls.get())
+
+        // Switching capture mode disposes previous binding and rebinds once.
+        composeRule.runOnIdle { captureMode = PoseCaptureMode.FACE }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                PoseCaptureMode.BODY to false,
+                PoseCaptureMode.BODY to true,
+                PoseCaptureMode.FACE to true,
+            ),
+            boundConfigs,
+        )
+        assertEquals(2, disposeCalls.get())
+
+        // Removing composable disposes the active session.
+        composeRule.runOnIdle { visible = false }
+        composeRule.waitForIdle()
+        assertEquals(3, disposeCalls.get())
+    }
+
+    @Test
+    fun defaultPoseCaptureCameraSessionBinderSkipsBindSuppressesErrorAndClosesResourcesOnEarlyDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+
+        var pendingOnReady: ((() -> PoseCaptureCameraProvider) -> Unit)? = null
+        var getProviderCalls = 0
+        var analyzerClosed = false
+        val executor = Executors.newSingleThreadExecutor()
+        val errors = ArrayList<Throwable>()
+
+        val dispose = defaultPoseCaptureCameraSessionBinder(
+            previewView = previewView,
+            captureMode = PoseCaptureMode.BODY,
+            useFrontCamera = false,
+            lifecycleOwner = owner,
+            onLandmarksDetected = {},
+            onFaceDetected = {},
+            onDetectionError = {},
+            onCameraError = { errors += it },
+            providerLoader = PoseCaptureCameraProviderLoader { _, _, onReady ->
+                pendingOnReady = onReady
+            },
+            frameAnalyzerFactory = { _, _, _, _, _ ->
+                Result.success(
+                    object : PoseCaptureFrameAnalyzer {
+                        override fun analyze(imageProxy: ImageProxy) {
+                            imageProxy.close()
+                        }
+
+                        override fun close() {
+                            analyzerClosed = true
+                        }
+                    },
+                )
+            },
+            mainExecutorProvider = { Executor { it.run() } },
+            analysisExecutorFactory = { executor },
+        )
+
+        assertNotNull(pendingOnReady)
+
+        // Dispose BEFORE providerFuture resolves.
+        dispose()
+
+        assertTrue("Detector/landmarker must be closed on dispose", analyzerClosed)
+        assertTrue("Analysis executor must be shut down on dispose", executor.isShutdown)
+
+        // Resolving after disposal must skip get()/bindToLifecycle and suppress errors.
+        pendingOnReady?.invoke {
+            getProviderCalls++
+            throw IllegalStateException("Should not resolve provider after disposal")
+        }
+
+        assertEquals(0, getProviderCalls)
+        assertTrue("Camera errors must be suppressed after disposal", errors.isEmpty())
+    }
+
+    @Test
+    fun defaultPoseCaptureCameraSessionBinderUnbindsSelectivelyAndClosesLateImageProxyFrames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+
+        val fakeProvider = FakePoseCaptureCameraProvider()
+        val executor = Executors.newSingleThreadExecutor()
+        var capturedAnalyzer: ImageAnalysis.Analyzer? = null
+        var analyzedFrames = 0
+        var analyzerClosed = false
+
+        val dispose = defaultPoseCaptureCameraSessionBinder(
+            previewView = previewView,
+            captureMode = PoseCaptureMode.FACE,
+            useFrontCamera = true,
+            lifecycleOwner = owner,
+            onLandmarksDetected = {},
+            onFaceDetected = {},
+            onDetectionError = {},
+            onCameraError = {},
+            providerLoader = PoseCaptureCameraProviderLoader { _, _, onReady ->
+                onReady { fakeProvider }
+            },
+            frameAnalyzerFactory = { _, _, _, _, _ ->
+                Result.success(
+                    object : PoseCaptureFrameAnalyzer {
+                        override fun analyze(imageProxy: ImageProxy) {
+                            check(!analyzerClosed) { "Analyzer invoked after close()" }
+                            analyzedFrames++
+                            imageProxy.close()
+                        }
+
+                        override fun close() {
+                            analyzerClosed = true
+                        }
+                    },
+                )
+            },
+            mainExecutorProvider = { Executor { it.run() } },
+            analysisExecutorFactory = { executor },
+            imageAnalysisFactory = { analysisExec, analyzer ->
+                capturedAnalyzer = analyzer
+                createLiveCaptureImageAnalysis().apply {
+                    setAnalyzer(analysisExec, analyzer)
+                }
+            },
+        )
+
+        assertEquals(listOf(CameraSelector.DEFAULT_FRONT_CAMERA), fakeProvider.boundSelectors)
+        assertEquals(1, fakeProvider.boundPreviews.size)
+        assertEquals(1, fakeProvider.boundAnalyses.size)
+        val analyzer = capturedAnalyzer
+        assertNotNull(analyzer)
+
+        // Active frame before disposal is processed and closed.
+        val activeFrame = FakePoseCaptureImageProxy()
+        analyzer?.analyze(activeFrame)
+        assertEquals(1, analyzedFrames)
+        assertTrue(activeFrame.closed)
+
+        // Dispose selectively unbinds only bound Preview and ImageAnalysis, closes detector, shuts down executor.
+        dispose()
+        assertEquals(
+            listOf<UseCase>(fakeProvider.boundPreviews.single(), fakeProvider.boundAnalyses.single()),
+            fakeProvider.unboundUseCases,
+        )
+        assertTrue(analyzerClosed)
+        assertTrue(executor.isShutdown)
+
+        // Late frame arriving after disposal must close ImageProxy immediately without calling closed detector.
+        val lateFrame = FakePoseCaptureImageProxy()
+        analyzer?.analyze(lateFrame)
+        assertTrue("Late ImageProxy must be closed immediately after disposal", lateFrame.closed)
+        assertEquals("Closed detector must not be invoked for late frames", 1, analyzedFrames)
     }
 }
