@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.AssetBlacklistEntry
@@ -25,12 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ViewerHostRemoveSavedAccountRobolectricTest {
 
     @Test
@@ -255,5 +254,61 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         assertEquals(populatedAo, host.aoProfile.value)
         assertEquals(populatedRuntime, host.aoRuntime.value)
         assertEquals(listOf(permanentEntry), host.assetBlacklistStore.state.value.permanentEntries)
+    }
+
+    @Test
+    fun removeSavedAccountRefreshesCacheOverviewAfterCleanupCompletes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        val aliceAgni = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident")
+        val bobAgni = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident")
+        val _ = host.prefs.upsertSavedAccount(aliceAgni)
+        val _ = host.prefs.upsertSavedAccount(bobAgni)
+
+        val aliceScope = host.prefs.canonicalAccountScope(aliceAgni.gridKey, aliceAgni.residentName)
+        val bobScope = host.prefs.canonicalAccountScope(bobAgni.gridKey, bobAgni.residentName)
+        val agniCacheKey = GridCacheKey.fromGrid(Grid.AGNI)
+
+        // Seed externalStorageContributors (lookbook, chat logs, notecard drafts) for Alice and Bob.
+        assertTrue(host.outfitLookbookStore.saveThumbnailBytes(aliceScope, UUID.randomUUID(), ByteArray(4096) { 0x5A }))
+        assertTrue(host.outfitLookbookStore.saveThumbnailBytes(bobScope, UUID.randomUUID(), ByteArray(1024) { 0x3C }))
+        host.chatLogStore.append(
+            aliceScope,
+            ChatLogRecord(
+                timestampMs = 1_700_000_000_000L,
+                channelKey = "local",
+                channelLabel = "Nearby",
+                senderName = "Alice",
+                message = "Alice chat history payload ".repeat(32),
+                outgoing = true,
+            ),
+        )
+        val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+        assertTrue(host.notecardDraftStore.save(aliceScope, draftKey, NotecardDraft(draftKey, "Alice", "Body ".repeat(64), 1L)))
+
+        val beforeOverview = host.caches.overview()
+        host.cacheOverview.value = beforeOverview
+        val agniBytesBefore = beforeOverview.gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed
+        assertTrue("Expected seeded AGNI bytes before account removal", agniBytesBefore > 0L)
+
+        host.removeSavedAccount(aliceAgni)
+        runBlocking {
+            withTimeout(5_000L) {
+                host.lastAccountCleanupJob?.join()
+            }
+        }
+
+        val afterOverview = host.cacheOverview.value
+        val agniBytesAfter = afterOverview.gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed
+        assertTrue(
+            "cacheOverview AGNI bytes must decrease after removeSavedAccount ($agniBytesBefore -> $agniBytesAfter)",
+            agniBytesAfter < agniBytesBefore,
+        )
+        assertEquals(
+            "cacheOverview must match live caches.overview() after lastAccountCleanupJob",
+            host.caches.overview().gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed,
+            agniBytesAfter,
+        )
     }
 }

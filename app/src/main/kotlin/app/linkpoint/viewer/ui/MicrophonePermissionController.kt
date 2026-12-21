@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,6 +54,8 @@ enum class MicrophonePermissionReason {
 enum class CameraPermissionReason {
     TEXTURE_CAPTURE,
     POSE_CAPTURE,
+    CAMERA_PASSTHROUGH,
+    LIVE_FACE_PUPPETEERING,
 }
 
 internal enum class RuntimePermissionAction {
@@ -105,10 +106,14 @@ internal fun cameraRecoveryConfig(
     titleRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_title
         CameraPermissionReason.POSE_CAPTURE -> R.string.camera_permission_recovery_pose_title
+        CameraPermissionReason.CAMERA_PASSTHROUGH -> R.string.camera_permission_recovery_passthrough_title
+        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_title
     },
     bodyRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_body
         CameraPermissionReason.POSE_CAPTURE -> R.string.camera_permission_recovery_pose_body
+        CameraPermissionReason.CAMERA_PASSTHROUGH -> R.string.camera_permission_recovery_passthrough_body
+        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_body
     },
     dialogTag = "camera_permission_recovery_dialog",
     openSettingsTag = "camera_permission_open_settings_button",
@@ -180,7 +185,7 @@ internal fun shouldShowRuntimePermissionRationale(
     permission: String,
 ): Boolean {
     val activity = context.findActivity() ?: return false
-    return ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+    return activity.shouldShowRequestPermissionRationale(permission)
 }
 
 internal fun hasRecordAudioPermission(context: Context): Boolean = hasRuntimePermission(
@@ -248,7 +253,7 @@ typealias CameraPermissionRequester = RuntimePermissionRequester
  * Creates a shared Compose controller for `RECORD_AUDIO` requests that:
  * 1. Launches the runtime permission dialog on first request or single denial.
  * 2. Detects permanent denial before and after requests using [ViewerHost.hasRequestedMicrophonePermission]
- *    and [ActivityCompat.shouldShowRequestPermissionRationale] on the safely unwrapped host `Activity`.
+ *    and [android.app.Activity.shouldShowRequestPermissionRationale] on the safely unwrapped host `Activity`.
  * 3. Displays a [ThemedAlertDialog] routing the user to Android App Settings.
  * 4. Observes [Lifecycle.Event.ON_RESUME] and resumes the pending continuation automatically if
  *    `RECORD_AUDIO` was granted in App Settings.

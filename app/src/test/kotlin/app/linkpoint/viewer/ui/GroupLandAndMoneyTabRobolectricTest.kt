@@ -40,7 +40,6 @@ import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.SubViewEntry
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -52,11 +51,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class GroupLandAndMoneyTabRobolectricTest {
 
     @get:Rule

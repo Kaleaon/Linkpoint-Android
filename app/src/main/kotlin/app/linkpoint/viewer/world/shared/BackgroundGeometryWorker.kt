@@ -35,6 +35,8 @@ sealed interface GeometryBuildSpec {
         val sculptType: Int,
         val mirrorMask: Int,
         val gridSize: Int,
+        val scale: Vec3 = Vec3(1f, 1f, 1f),
+        val textures: TextureEntry? = null,
     ) : GeometryBuildSpec
 
     data class FoliageTree(
@@ -56,6 +58,8 @@ sealed interface GeometryBuildSpec {
     data class Mesh(
         val rawFaces: List<MeshFace>,
         val mirrorMask: Int,
+        val scale: Vec3 = Vec3(1f, 1f, 1f),
+        val textures: TextureEntry? = null,
     ) : GeometryBuildSpec
 
     /** Pack already-built CPU [MeshFace]s into Filament direct buffers off the UI thread. */
@@ -628,7 +632,9 @@ class BackgroundGeometryWorker(
             }
 
             is GeometryBuildSpec.Sculpt -> {
-                listOf(Geometry.mirrorFace(Sculpt.build(spec.image, spec.sculptType, maxGrid = spec.gridSize), spec.mirrorMask))
+                val built = Sculpt.build(spec.image, spec.sculptType, maxGrid = spec.gridSize)
+                val mirrored = listOf(if (spec.mirrorMask != 0) Geometry.mirrorFace(built, spec.mirrorMask) else built)
+                PlanarUvProjector.applyIfNeeded(mirrored, spec.scale, spec.textures)
             }
 
             is GeometryBuildSpec.FoliageTree -> {
@@ -649,7 +655,12 @@ class BackgroundGeometryWorker(
             }
 
             is GeometryBuildSpec.Mesh -> {
-                if (spec.rawFaces.isEmpty()) null else mirrorIfNeeded(spec.rawFaces, spec.mirrorMask)
+                if (spec.rawFaces.isEmpty()) {
+                    null
+                } else {
+                    val mirrored = mirrorIfNeeded(spec.rawFaces, spec.mirrorMask)
+                    PlanarUvProjector.applyIfNeeded(mirrored, spec.scale, spec.textures)
+                }
             }
 
             is GeometryBuildSpec.PackOnly -> {

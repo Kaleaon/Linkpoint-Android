@@ -1,10 +1,18 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.gles.GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_BALANCED_HALF_EXTENT
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_BALANCED_HALF_EXTENT
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_HALF_EXTENT
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_FAR
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_HALF_EXTENT
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_LIGHT_DIST
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_CASTERS_BALANCED
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED_BALANCED
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_CASTERS_FULL
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_NEAR
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -13,9 +21,14 @@ import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesSunShadowCasterPolicy
 import app.linkpoint.viewer.world.gles.buildGlesSunShadowLightView
+import app.linkpoint.viewer.world.gles.collectGlesSunShadowCasters
+import app.linkpoint.viewer.world.gles.isDrawItemEligibleGlesSunShadowCaster
 import app.linkpoint.viewer.world.gles.isDrawItemInGlesSunShadowVolume
 import app.linkpoint.viewer.world.gles.isSphereInGlesSunShadowVolume
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowCasterPolicy
+import app.linkpoint.viewer.world.gles.shouldRedrawGlesSunShadowMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -419,5 +432,212 @@ class GlesAlphaMaskedShadowTest {
         assertTrue(isDrawItemInGlesSunShadowVolume(drawItem("unknown_bounds"), lightView))
         assertTrue(isSphereInGlesSunShadowVolume(lightView, Float.NaN, 0f, 0f, 1f))
         assertTrue(isSphereInGlesSunShadowVolume(lightView, 0f, 0f, 0f, -1f))
+    }
+
+    @Test
+    fun resolveGlesSunShadowCasterPolicyScalesHalfExtentCutoffsAndCapByTierAndCascadeReduction() {
+        val fullHigh = resolveGlesSunShadowCasterPolicy(DeviceTier.HIGH_END, sunCascadeReduction = 0)
+        val fullStd = resolveGlesSunShadowCasterPolicy(DeviceTier.STANDARD, sunCascadeReduction = 0)
+        assertEquals(GLES_SUN_SHADOW_HALF_EXTENT, fullHigh.halfExtent, 0.001f)
+        assertEquals(GLES_SUN_SHADOW_MAX_CASTERS_FULL, fullHigh.maxCasters)
+        assertEquals(fullHigh, fullStd)
+
+        val balancedStd = resolveGlesSunShadowCasterPolicy(DeviceTier.STANDARD, sunCascadeReduction = 1)
+        assertEquals(GLES_SUN_SHADOW_BALANCED_HALF_EXTENT, balancedStd.halfExtent, 0.001f)
+        assertEquals(GLES_SUN_SHADOW_MAX_CASTERS_BALANCED, balancedStd.maxCasters)
+        assertTrue(balancedStd.halfExtent < fullStd.halfExtent)
+        assertTrue(balancedStd.maxCasters < fullStd.maxCasters)
+
+        val constrainedFull = resolveGlesSunShadowCasterPolicy(DeviceTier.CONSTRAINED, sunCascadeReduction = 0)
+        assertEquals(GLES_SUN_SHADOW_CONSTRAINED_HALF_EXTENT, constrainedFull.halfExtent, 0.001f)
+        assertEquals(GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED, constrainedFull.maxCasters)
+        assertTrue(constrainedFull.halfExtent < balancedStd.halfExtent)
+        assertTrue(constrainedFull.maxCasters < balancedStd.maxCasters)
+
+        val constrainedBalanced = resolveGlesSunShadowCasterPolicy(DeviceTier.CONSTRAINED, sunCascadeReduction = 1)
+        assertEquals(GLES_SUN_SHADOW_CONSTRAINED_BALANCED_HALF_EXTENT, constrainedBalanced.halfExtent, 0.001f)
+        assertEquals(GLES_SUN_SHADOW_MAX_CASTERS_CONSTRAINED_BALANCED, constrainedBalanced.maxCasters)
+        assertTrue(constrainedBalanced.halfExtent < constrainedFull.halfExtent)
+        assertTrue(constrainedBalanced.maxCasters < constrainedFull.maxCasters)
+    }
+
+    @Test
+    fun shouldRedrawGlesSunShadowMapInvalidatesCacheWhenHalfExtentChanges() {
+        assertFalse(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = false,
+                halfExtentChanged = false,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = false,
+                halfExtentChanged = true,
+            ),
+        )
+    }
+
+    @Test
+    fun glesSunShadowCasterFilterRejectsLowAlphaAndDistantTinyPropsWhilePreservingUnknownBoundsAndRigged() {
+        val policy = resolveGlesSunShadowCasterPolicy(DeviceTier.CONSTRAINED, sunCascadeReduction = 0)
+        val lightView = FloatArray(16)
+        buildGlesSunShadowLightView(
+            focusX = 128f,
+            focusY = 128f,
+            focusZ = 25f,
+            dirX = 0f,
+            dirY = 0f,
+            dirZ = 1f,
+            shadowSize = 1024,
+            outLightView = lightView,
+            halfExtent = policy.halfExtent,
+        )
+
+        fun worldItem(
+            mesh: String,
+            x: Float = 128f,
+            y: Float = 128f,
+            z: Float = 25f,
+            radius: Float = 1.0f,
+            distSq: Float = 100f,
+            colorA: Float = 1f,
+            isRigged: Boolean = false,
+        ): GlesDrawItem<String> = GlesDrawItem(
+            localId = 1L,
+            mesh = mesh,
+            modelMatrix = FloatArray(16).apply {
+                this[0] = 1f
+                this[5] = 1f
+                this[10] = 1f
+                this[15] = 1f
+                this[12] = x
+                this[13] = y
+                this[14] = z
+            },
+            textureGlId = 7,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = colorA,
+            isRigged = isRigged,
+            distSq = distSq,
+            worldBoundingRadius = radius,
+        )
+
+        // Low-alpha face below SHADOW_MIN_OPAQUE_ALPHA is rejected.
+        assertFalse(isDrawItemEligibleGlesSunShadowCaster(worldItem("faint", colorA = 0.2f), lightView, policy))
+        assertTrue(isDrawItemEligibleGlesSunShadowCaster(worldItem("solid", colorA = 0.5f), lightView, policy))
+
+        // Distant tiny static prop is rejected, while nearby tiny prop is retained.
+        assertFalse(
+            isDrawItemEligibleGlesSunShadowCaster(
+                worldItem("tiny_far", radius = 0.25f, distSq = 20f * 20f),
+                lightView,
+                policy,
+            ),
+        )
+        assertTrue(
+            isDrawItemEligibleGlesSunShadowCaster(
+                worldItem("tiny_near", radius = 0.25f, distSq = 10f * 10f),
+                lightView,
+                policy,
+            ),
+        )
+
+        // Unknown / non-finite worldBoundingRadius and rigged casters bypass tiny-object rejection.
+        assertTrue(
+            isDrawItemEligibleGlesSunShadowCaster(
+                worldItem("unknown_radius", radius = Float.POSITIVE_INFINITY, distSq = 25f * 25f),
+                lightView,
+                policy,
+            ),
+        )
+        assertTrue(
+            isDrawItemEligibleGlesSunShadowCaster(
+                worldItem("rigged_small", radius = 0.20f, distSq = 25f * 25f, isRigged = true),
+                lightView,
+                policy,
+            ),
+        )
+
+        // Tightened CONSTRAINED halfExtent (32m) culls casters at 40m that FULL (48m) would include.
+        val midDistanceItem = worldItem("mid_40m", x = 128f + 40f, radius = 1.0f, distSq = 40f * 40f)
+        assertFalse(isDrawItemEligibleGlesSunShadowCaster(midDistanceItem, lightView, policy))
+        val fullPolicy = resolveGlesSunShadowCasterPolicy(DeviceTier.STANDARD, sunCascadeReduction = 0)
+        assertTrue(isDrawItemEligibleGlesSunShadowCaster(midDistanceItem, lightView, fullPolicy))
+    }
+
+    @Test
+    fun collectGlesSunShadowCastersCapsNearestFirstEvenWhenInputIsShaderSorted() {
+        val lightView = FloatArray(16)
+        val policy = GlesSunShadowCasterPolicy(
+            halfExtent = GLES_SUN_SHADOW_CONSTRAINED_HALF_EXTENT,
+            tinyObjectRadiusMeters = 0.45f,
+            tinyObjectMaxDistanceMeters = 16f,
+            maxCasters = 3,
+        )
+        buildGlesSunShadowLightView(
+            focusX = 128f,
+            focusY = 128f,
+            focusZ = 25f,
+            dirX = 0f,
+            dirY = 0f,
+            dirZ = 1f,
+            shadowSize = 1024,
+            outLightView = lightView,
+            halfExtent = policy.halfExtent,
+        )
+
+        fun centeredItem(mesh: String, distSq: Float, isRigged: Boolean = false): GlesDrawItem<String> = GlesDrawItem(
+            localId = 1L,
+            mesh = mesh,
+            modelMatrix = FloatArray(16).apply {
+                this[0] = 1f
+                this[5] = 1f
+                this[10] = 1f
+                this[15] = 1f
+                this[12] = 128f
+                this[13] = 128f
+                this[14] = 25f
+            },
+            textureGlId = 7,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            isRigged = isRigged,
+            distSq = distSq,
+            worldBoundingRadius = 1.5f,
+        )
+
+        // Mimic OPAQUE_COMPARATOR order: distant static items appear before nearby rigged avatars.
+        val opaqueItems = listOf(
+            centeredItem("static_far_1", distSq = 400f),
+            centeredItem("static_far_2", distSq = 300f),
+            centeredItem("static_mid", distSq = 100f),
+            centeredItem("rigged_near_1", distSq = 16f, isRigged = true),
+            centeredItem("rigged_near_2", distSq = 36f, isRigged = true),
+        )
+        val out = ArrayList<GlesDrawItem<String>>()
+        val count = collectGlesSunShadowCasters(opaqueItems, lightView, policy, out)
+
+        assertEquals(3, count)
+        assertEquals(listOf("rigged_near_1", "rigged_near_2", "static_mid"), out.map { it.mesh })
     }
 }

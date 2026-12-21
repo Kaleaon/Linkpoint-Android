@@ -72,7 +72,7 @@ object OutfitLinkPlanner {
         for (item in wornItems) {
             if (item.assetType == ASSET_TYPE_LINK_FOLDER) continue
             val targetId = inventory.validatedLinkTargetId(item)
-            if (targetId == null || targetId in confirmedMissingItemIds) {
+            if (targetId == null || (targetId in confirmedMissingItemIds && inventory.findItem(targetId) == null)) {
                 skippedBrokenLinkCount++
                 continue
             }
@@ -114,9 +114,10 @@ object OutfitLinkPlanner {
 
         for ((slot, layers) in wornWearables.entries.sortedBy { it.key.code }) {
             for (worn in layers) {
-                if (worn.itemId == Messages.NULL_UUID || worn.itemId in confirmedMissingItemIds) continue
+                if (worn.itemId == Messages.NULL_UUID) continue
                 if (worn.itemId in desiredLinksByTarget) continue
                 val resolved = inventory.findItem(worn.itemId)
+                if (resolved == null && worn.itemId in confirmedMissingItemIds) continue
                 val label = worn.name.ifBlank { resolved?.name ?: slot.label }
                 val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
                     slot = slot,
@@ -150,7 +151,7 @@ object OutfitLinkPlanner {
                 gesture.itemId
             }
             if (targetId == Messages.NULL_UUID ||
-                targetId in confirmedMissingItemIds ||
+                (targetId in confirmedMissingItemIds && inventory.findItem(targetId) == null) ||
                 targetId in desiredLinksByTarget
             ) {
                 continue

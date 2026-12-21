@@ -41,7 +41,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1200dp", application = TestLinkpointApp::class)
 class FriendsParityAndTieredActionsRobolectricTest {
 
     @get:Rule
@@ -245,7 +244,7 @@ class FriendsParityAndTieredActionsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h1200dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun friendDetailSheetGroupsActionsIntoSocialUtilitiesAndModerationWithDivider() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val aliceId = UUID.fromString("44444444-aaaa-4444-4444-444444444444")
