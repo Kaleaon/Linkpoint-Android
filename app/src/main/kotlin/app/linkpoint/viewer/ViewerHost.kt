@@ -10750,6 +10750,10 @@ class ViewerHost(
             val cleanTab = tab.trim().uppercase()
             activeAppTab.value = cleanTab
             pendingTabNavigation.value = stamp to cleanTab
+            bugReporter.noteCurrentScreen(cleanTab)
+            if (cleanTab != "MORE" && moreScreen.isNullOrBlank() && !clearMoreScreen) {
+                activeMoreSubscreen.value = null
+            }
         }
         if (clearMoreScreen) {
             activeMoreSubscreen.value = null
@@ -10758,6 +10762,7 @@ class ViewerHost(
             val cleanMore = moreScreen.trim().uppercase()
             activeMoreSubscreen.value = cleanMore
             pendingMoreNavigation.value = stamp to cleanMore
+            bugReporter.noteCurrentScreen(cleanMore)
         }
         if (!worldTool.isNullOrBlank()) {
             val cleanTool = worldTool.trim().uppercase()
@@ -10776,6 +10781,10 @@ class ViewerHost(
     }
 
     fun reportAppTab(tabName: String) {
+        val pending = pendingTabNavigation.value
+        if (pending != null && !pending.second.equals(tabName, ignoreCase = true)) {
+            return
+        }
         activeAppTab.value = tabName
         bugReporter.noteCurrentScreen(tabName)
     }
@@ -10844,6 +10853,10 @@ class ViewerHost(
     }
 
     fun reportMoreSubscreen(screenName: String?) {
+        val pending = pendingMoreNavigation.value
+        if (pending != null && !pending.second.equals(screenName, ignoreCase = true)) {
+            return
+        }
         activeMoreSubscreen.value = screenName
         if (screenName != null) bugReporter.noteCurrentScreen(screenName)
     }
