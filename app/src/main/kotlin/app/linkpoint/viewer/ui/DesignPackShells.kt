@@ -19,13 +19,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -50,6 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 /**
  * Non-blocking, pointer-transparent CRT phosphor scanline and subtle vignette overlay
@@ -73,39 +81,61 @@ fun CrtScanlineOverlay(
     val glowColor = cs.primary.copy(alpha = if (isLight) 0.03f else 0.045f)
     val vignetteEdge = if (isLight) cs.onSurface.copy(alpha = 0.06f) else lp.overlayScrim.copy(alpha = 0.22f)
 
-    Canvas(
+    Spacer(
         modifier = modifier
             .fillMaxSize()
-            .testTag("pipboy_crt_scanline_overlay"),
-    ) {
-        val stepPx = 3.dp.toPx().coerceAtLeast(3f)
-        val strokePx = 1.dp.toPx().coerceAtLeast(1f)
-        var y = 0f
-        while (y < size.height) {
-            drawLine(
-                color = lineColor,
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = strokePx,
-            )
-            y += stepPx
-        }
-        // Subtle phosphor glow + soft CRT bezel vignette at corners
-        val radius = maxOf(size.width, size.height) * 0.78f
-        if (radius > 1f) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to glowColor,
-                        0.68f to Color.Transparent,
-                        1.0f to vignetteEdge,
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.45f),
-                    radius = radius,
-                ),
-            )
-        }
-    }
+            .testTag("pipboy_crt_scanline_overlay")
+            .drawWithCache {
+                val widthPx = size.width
+                val heightPx = size.height
+                val stepPx = 3.dp.toPx().roundToInt().coerceAtLeast(3)
+                val strokePx = 1.dp.toPx().coerceAtLeast(1f)
+                val scanlineBrush = if (widthPx >= 1f && heightPx >= 1f && stepPx >= 1) {
+                    val tile = ImageBitmap(width = 1, height = stepPx)
+                    val tileCanvas = ComposeCanvas(tile)
+                    val linePaint = Paint().apply { color = lineColor }
+                    tileCanvas.drawRect(
+                        left = 0f,
+                        top = 0f,
+                        right = 1f,
+                        bottom = strokePx.coerceAtMost(stepPx.toFloat()),
+                        paint = linePaint,
+                    )
+                    ShaderBrush(
+                        ImageShader(
+                            image = tile,
+                            tileModeX = TileMode.Repeated,
+                            tileModeY = TileMode.Repeated,
+                        ),
+                    )
+                } else {
+                    null
+                }
+                // Subtle phosphor glow + soft CRT bezel vignette at corners
+                val radius = maxOf(widthPx, heightPx) * 0.78f
+                val vignetteBrush = if (widthPx >= 1f && heightPx >= 1f && radius > 1f) {
+                    Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to glowColor,
+                            0.68f to Color.Transparent,
+                            1.0f to vignetteEdge,
+                        ),
+                        center = Offset(widthPx * 0.5f, heightPx * 0.45f),
+                        radius = radius,
+                    )
+                } else {
+                    null
+                }
+                onDrawBehind {
+                    if (scanlineBrush != null) {
+                        drawRect(brush = scanlineBrush)
+                    }
+                    if (vignetteBrush != null) {
+                        drawRect(brush = vignetteBrush)
+                    }
+                }
+            },
+    )
 }
 
 /**
@@ -350,7 +380,7 @@ internal fun PipBoyConsoleShell(
                 content = content,
             )
         }
-        CrtScanlineOverlay(enabled = crtEnabled)
+        CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)
     }
 }
 

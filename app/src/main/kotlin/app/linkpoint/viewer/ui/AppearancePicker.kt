@@ -583,7 +583,7 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
@@ -627,7 +627,7 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
@@ -1187,8 +1187,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1206,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),
