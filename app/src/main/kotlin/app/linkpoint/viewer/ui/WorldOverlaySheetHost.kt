@@ -1004,7 +1004,10 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     gyroController.recenter()
                                 },
-                                onEdit2dHudLayout = { enterHud2dEditLayoutMode() },
+                                onOpenHudLayoutSettings = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    onOpenHudLayoutSettings()
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
