@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.InventoryFolder
@@ -32,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,13 +42,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class ChangeThumbnailSheetRobolectricTest {
 
     @get:Rule
@@ -875,6 +880,203 @@ class ChangeThumbnailSheetRobolectricTest {
             if (!captured.isRecycled) {
                 captured.recycle()
             }
+        }
+    }
+
+    private fun solidRgbaLevel(width: Int, height: Int, r: Int, g: Int, b: Int, a: Int = 255): ByteArray {
+        val bytes = ByteArray(width * height * 4)
+        var i = 0
+        while (i < bytes.size) {
+            bytes[i] = r.toByte()
+            bytes[i + 1] = g.toByte()
+            bytes[i + 2] = b.toByte()
+            bytes[i + 3] = a.toByte()
+            i += 4
+        }
+        return bytes
+    }
+
+    private fun pixelRgba(bitmap: Bitmap, x: Int, y: Int): List<Int> {
+        val buf = ByteBuffer.allocate(bitmap.width * bitmap.height * 4)
+        bitmap.copyPixelsToBuffer(buf)
+        val bytes = buf.array()
+        val o = (y * bitmap.width + x) * 4
+        return listOf(
+            bytes[o].toInt() and 0xFF,
+            bytes[o + 1].toInt() and 0xFF,
+            bytes[o + 2].toInt() and 0xFF,
+            bytes[o + 3].toInt() and 0xFF,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun toBoundedThumbnailBitmapSelects256x256MipLevelFrom2048x2048MultiMipTexture() {
+        val mip0 = solidRgbaLevel(2048, 2048, r = 255, g = 0, b = 0)
+        val mip1 = solidRgbaLevel(1024, 1024, r = 255, g = 0, b = 0)
+        val mip2 = solidRgbaLevel(512, 512, r = 255, g = 0, b = 0)
+        val mip3 = solidRgbaLevel(256, 256, r = 0, g = 255, b = 0)
+        val mip4 = solidRgbaLevel(128, 128, r = 0, g = 0, b = 255)
+        val texture = TextureData(
+            width = 2048,
+            height = 2048,
+            hasAlpha = true,
+            levels = listOf(mip0, mip1, mip2, mip3, mip4),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+
+        assertEquals(3, texture.selectThumbnailMipLevelIndex())
+
+        val bitmap = texture.toBoundedThumbnailBitmap()
+        assertNotNull(bitmap)
+        try {
+            val bmp = bitmap!!
+            assertEquals(256, bmp.width)
+            assertEquals(256, bmp.height)
+            assertEquals(listOf(0, 255, 0, 255), pixelRgba(bmp, 128, 128))
+        } finally {
+            bitmap?.recycle()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun toBoundedThumbnailBitmapHonorsIsTopDownWithoutFlippingAndFlipsBottomUp() {
+        val w = 4
+        val h = 4
+        val bytes = ByteArray(w * h * 4)
+        // Row 0 = RED, Row 3 = BLUE
+        for (x in 0 until w) {
+            val topIdx = x * 4
+            bytes[topIdx] = 255.toByte()
+            bytes[topIdx + 1] = 0
+            bytes[topIdx + 2] = 0
+            bytes[topIdx + 3] = 255.toByte()
+
+            val botIdx = ((h - 1) * w + x) * 4
+            bytes[botIdx] = 0
+            bytes[botIdx + 1] = 0
+            bytes[botIdx + 2] = 255.toByte()
+            bytes[botIdx + 3] = 255.toByte()
+        }
+
+        val topDown = TextureData(
+            width = w,
+            height = h,
+            hasAlpha = true,
+            levels = listOf(bytes),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        val bottomUp = TextureData(
+            width = w,
+            height = h,
+            hasAlpha = true,
+            levels = listOf(bytes),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+
+        val topDownBmp = topDown.toBoundedThumbnailBitmap()
+        val bottomUpBmp = bottomUp.toBoundedThumbnailBitmap()
+        assertNotNull(topDownBmp)
+        assertNotNull(bottomUpBmp)
+        try {
+            assertEquals(listOf(255, 0, 0, 255), pixelRgba(topDownBmp!!, 0, 0))
+            assertEquals(listOf(0, 0, 255, 255), pixelRgba(topDownBmp, 0, h - 1))
+
+            assertEquals(listOf(0, 0, 255, 255), pixelRgba(bottomUpBmp!!, 0, 0))
+            assertEquals(listOf(255, 0, 0, 255), pixelRgba(bottomUpBmp, 0, h - 1))
+        } finally {
+            topDownBmp?.recycle()
+            bottomUpBmp?.recycle()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun toBoundedThumbnailBitmapRejectsNonRgba8AndFallsBackCleanlyForSingleLevelAndNonSquareMips() {
+        val compressed = TextureData(
+            width = 256,
+            height = 256,
+            hasAlpha = true,
+            levels = listOf(ByteArray(256 * 256)),
+            pixelFormat = TexturePixelFormat.ASTC_4X4,
+            isTopDown = true,
+        )
+        assertEquals(-1, compressed.selectThumbnailMipLevelIndex())
+        assertNull(compressed.toBoundedThumbnailBitmap())
+
+        // Single-level 512x512 falls back cleanly to mip 0 and downscales to 256x256.
+        val singleLevel = TextureData(
+            width = 512,
+            height = 512,
+            hasAlpha = true,
+            levels = listOf(solidRgbaLevel(512, 512, r = 255, g = 0, b = 255)),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        assertEquals(0, singleLevel.selectThumbnailMipLevelIndex())
+        val singleBmp = singleLevel.toBoundedThumbnailBitmap()
+        assertNotNull(singleBmp)
+        try {
+            assertEquals(256, singleBmp!!.width)
+            assertEquals(256, singleBmp.height)
+            assertEquals(listOf(255, 0, 255, 255), pixelRgba(singleBmp, 64, 64))
+        } finally {
+            singleBmp?.recycle()
+        }
+
+        // Portrait 1024x2048 targets 160x320 -> selects mip 2 (256x512) and downscales to 160x320.
+        val portrait = TextureData(
+            width = 1024,
+            height = 2048,
+            hasAlpha = true,
+            levels = listOf(
+                solidRgbaLevel(1024, 2048, r = 255, g = 0, b = 0),
+                solidRgbaLevel(512, 1024, r = 255, g = 0, b = 0),
+                solidRgbaLevel(256, 512, r = 0, g = 255, b = 255),
+                solidRgbaLevel(128, 256, r = 0, g = 0, b = 255),
+            ),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        assertEquals(2, portrait.selectThumbnailMipLevelIndex())
+        val portraitBmp = portrait.toBoundedThumbnailBitmap()
+        assertNotNull(portraitBmp)
+        try {
+            assertEquals(160, portraitBmp!!.width)
+            assertEquals(320, portraitBmp.height)
+            assertEquals(listOf(0, 255, 255, 255), pixelRgba(portraitBmp, 80, 160))
+        } finally {
+            portraitBmp?.recycle()
+        }
+
+        // Landscape 2048x1024 targets 256x128 -> selects mip 3 (256x128) directly.
+        val landscape = TextureData(
+            width = 2048,
+            height = 1024,
+            hasAlpha = true,
+            levels = listOf(
+                solidRgbaLevel(2048, 1024, r = 255, g = 0, b = 0),
+                solidRgbaLevel(1024, 512, r = 255, g = 0, b = 0),
+                solidRgbaLevel(512, 256, r = 255, g = 0, b = 0),
+                solidRgbaLevel(256, 128, r = 255, g = 255, b = 0),
+                solidRgbaLevel(128, 64, r = 0, g = 0, b = 255),
+            ),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        assertEquals(3, landscape.selectThumbnailMipLevelIndex())
+        val landscapeBmp = landscape.toBoundedThumbnailBitmap()
+        assertNotNull(landscapeBmp)
+        try {
+            assertEquals(256, landscapeBmp!!.width)
+            assertEquals(128, landscapeBmp.height)
+            assertEquals(listOf(255, 255, 0, 255), pixelRgba(landscapeBmp, 128, 64))
+        } finally {
+            landscapeBmp?.recycle()
         }
     }
 }

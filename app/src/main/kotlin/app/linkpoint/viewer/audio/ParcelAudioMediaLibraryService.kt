@@ -22,10 +22,22 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamLibraryCodec
+import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import com.google.common.util.concurrent.SettableFuture
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 
 /** Localized labels for [ParcelAudioBrowseTree] so pure JVM tests stay deterministic without Context. */
@@ -547,12 +559,29 @@ internal class ParcelAudioBridgePlayer(
  */
 @OptIn(UnstableApi::class)
 class ParcelAudioMediaLibraryService : MediaLibraryService() {
-    private var librarySession: MediaLibrarySession? = null
-    private var bridgePlayer: ParcelAudioBridgePlayer? = null
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    internal var streamLibraryLoader: (Context) -> StreamLibrarySnapshot = { context ->
+        StreamLibraryStore(StreamLibraryStore.defaultFile(context)).load()
+    }
+
+    internal var librarySession: MediaLibrarySession? = null
+        private set
+
+    internal var bridgePlayer: ParcelAudioBridgePlayer? = null
+        private set
+
+    internal var libraryCallback: MediaLibrarySession.Callback? = null
+        private set
+
+    @Volatile
     private var attachedParcelAudio: ParcelAudioPlayer? = null
+
+    private var serviceScope: CoroutineScope? = null
 
     override fun onCreate() {
         super.onCreate()
+        serviceScope = CoroutineScope(SupervisorJob() + ioDispatcher)
         val appContext = applicationContext
         val router = ParcelAudioAutoCommandRouter(
             isMasterMuted = {
@@ -602,7 +631,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+        val callback = LibraryCallback()
+        libraryCallback = callback
+        val session = MediaLibrarySession.Builder(this, player, callback)
             .setId(ParcelAudioMediaSessionController.SESSION_ID)
             .setSessionActivity(sessionActivity)
             .build()
@@ -616,6 +647,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = librarySession
 
     override fun onDestroy() {
+        val scope = serviceScope
+        serviceScope = null
+        scope?.cancel()
         val session = librarySession
         librarySession = null
         val parcelAudio = attachedParcelAudio
@@ -624,6 +658,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             parcelAudio?.detachLibrarySession(session)
             session.release()
         }
+        libraryCallback = null
         bridgePlayer = null
         super.onDestroy()
     }
@@ -631,8 +666,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     private fun ensureParcelAudioAttached(): ParcelAudioPlayer? {
         val already = attachedParcelAudio
         if (already != null) return already
-        val app = applicationContext as? LinkpointApp ?: return null
-        val parcelAudio = app.host.parcelAudio
+        val parcelAudio = (applicationContext as? LinkpointApp)?.hostOrNull?.parcelAudio ?: return null
         val session = librarySession
         val player = bridgePlayer
         if (session != null && player != null) {
@@ -657,35 +691,86 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         }
     }
 
-    private fun currentBrowseSnapshot(): ParcelAudioBrowseSnapshot {
+    private fun activeHostBrowseSnapshot(): ParcelAudioBrowseSnapshot? {
+        val host = (applicationContext as? LinkpointApp)?.hostOrNull ?: return null
+        val session = librarySession
+        val player = bridgePlayer
+        if (attachedParcelAudio == null && session != null && player != null) {
+            attachToParcelAudio(host.parcelAudio, session, player)
+        }
+        return host.parcelAudio.browseStateSnapshot()
+    }
+
+    private suspend fun currentBrowseSnapshot(): ParcelAudioBrowseSnapshot {
         val appContext = applicationContext
-        val host = (appContext as? LinkpointApp)?.hostOrNull
-        if (host != null) {
-            val session = librarySession
-            val player = bridgePlayer
-            if (attachedParcelAudio == null && session != null && player != null) {
-                attachToParcelAudio(host.parcelAudio, session, player)
-            }
+        (appContext as? LinkpointApp)?.hostOrNull?.let { host ->
             return host.parcelAudio.browseStateSnapshot()
         }
-        val prefs = Prefs(appContext)
-        val offlineBookmarks = StreamLibraryStore(StreamLibraryStore.defaultFile(appContext)).load().bookmarks
-        return ParcelAudioBrowseSnapshot(
-            connected = false,
-            parcelName = null,
-            regionName = null,
-            parcelMusicUrl = null,
-            musicMeta = StreamMeta(),
-            parcelMediaUrl = null,
-            mediaMeta = StreamMeta(),
-            customMusicUrl = prefs.customMusicUrl.trim(),
-            hideLocation = prefs.privacyShieldManualEnabled,
-            masterMuted = false,
-            meteredBlocked = false,
-            isMusicPlaying = false,
-            isMediaPlaying = false,
-            bookmarks = offlineBookmarks,
+        return withContext(ioDispatcher) {
+            val prefs = Prefs(appContext)
+            val offlineBookmarks = streamLibraryLoader(appContext).bookmarks
+            ParcelAudioBrowseSnapshot(
+                connected = false,
+                parcelName = null,
+                regionName = null,
+                parcelMusicUrl = null,
+                musicMeta = StreamMeta(),
+                parcelMediaUrl = null,
+                mediaMeta = StreamMeta(),
+                customMusicUrl = prefs.customMusicUrl.trim(),
+                hideLocation = prefs.privacyShieldManualEnabled,
+                masterMuted = false,
+                meteredBlocked = false,
+                isMusicPlaying = false,
+                isMediaPlaying = false,
+                bookmarks = offlineBookmarks,
+            )
+        }
+    }
+
+    private fun <T> browseFuture(
+        buildResult: (ParcelAudioBrowseSnapshot, ParcelAudioBrowseLabels) -> T,
+    ): ListenableFuture<T> {
+        val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+        activeHostBrowseSnapshot()?.let { snapshot ->
+            return Futures.immediateFuture(buildResult(snapshot, labels))
+        }
+        val scope = serviceScope ?: return Futures.immediateCancelledFuture()
+        val future = SettableFuture.create<T>()
+        val job = scope.launch {
+            try {
+                val snapshot = currentBrowseSnapshot()
+                ensureActive()
+                val _ = future.set(buildResult(snapshot, labels))
+            } catch (cancelled: CancellationException) {
+                val _ = future.cancel(false)
+                throw cancelled
+            } catch (t: Throwable) {
+                val _ = future.setException(t)
+            }
+        }
+        val _ = job.invokeOnCompletion { cause ->
+            if (!future.isDone) {
+                when (cause) {
+                    null, is CancellationException -> {
+                        val _ = future.cancel(false)
+                    }
+
+                    else -> {
+                        val _ = future.setException(cause)
+                    }
+                }
+            }
+        }
+        future.addListener(
+            {
+                if (future.isCancelled) {
+                    job.cancel()
+                }
+            },
+            MoreExecutors.directExecutor(),
         )
+        return future
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
@@ -707,33 +792,29 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             page: Int,
             pageSize: Int,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = browseFuture { snapshot, labels ->
             val children = ParcelAudioBrowseTree.childrenOf(
                 parentId = parentId,
-                snapshot = currentBrowseSnapshot(),
+                snapshot = snapshot,
                 labels = labels,
             )
-            return Futures.immediateFuture(
-                LibraryResult.ofItemList(ImmutableList.copyOf(children), params),
-            )
+            LibraryResult.ofItemList(ImmutableList.copyOf(children), params)
         }
 
         override fun onGetItem(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             mediaId: String,
-        ): ListenableFuture<LibraryResult<MediaItem>> {
-            val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+        ): ListenableFuture<LibraryResult<MediaItem>> = browseFuture { snapshot, labels ->
             val item = ParcelAudioBrowseTree.itemFor(
                 mediaId = mediaId,
-                snapshot = currentBrowseSnapshot(),
+                snapshot = snapshot,
                 labels = labels,
             )
-            return if (item != null) {
-                Futures.immediateFuture(LibraryResult.ofItem(item, null))
+            if (item != null) {
+                LibraryResult.ofItem(item, null)
             } else {
-                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+                LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
             }
         }
 
@@ -743,7 +824,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             query: String,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> {
-            // Results are computed synchronously in onGetSearchResult from the
+            // Results are computed in onGetSearchResult from the
             // current browse snapshot; nothing to pre-fetch here.
             return Futures.immediateFuture(LibraryResult.ofVoid(params))
         }
@@ -755,18 +836,15 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             page: Int,
             pageSize: Int,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = browseFuture { snapshot, labels ->
             val results = ParcelAudioBrowseTree.searchItems(
                 query = query,
-                snapshot = currentBrowseSnapshot(),
+                snapshot = snapshot,
                 labels = labels,
             )
             val from = (page.coerceAtLeast(0) * pageSize.coerceAtLeast(1)).coerceAtMost(results.size)
             val to = (from + pageSize.coerceAtLeast(1)).coerceAtMost(results.size)
-            return Futures.immediateFuture(
-                LibraryResult.ofItemList(ImmutableList.copyOf(results.subList(from, to)), params),
-            )
+            LibraryResult.ofItemList(ImmutableList.copyOf(results.subList(from, to)), params)
         }
 
         override fun onAddMediaItems(
@@ -774,13 +852,14 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
-            val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
-            val resolved = ParcelAudioBrowseTree.resolveMediaItems(
-                requestedItems = mediaItems,
-                snapshot = currentBrowseSnapshot(),
-                labels = labels,
-            ).toMutableList()
-            return Futures.immediateFuture(resolved)
+            val requestedItems = mediaItems.toList()
+            return browseFuture { snapshot, labels ->
+                ParcelAudioBrowseTree.resolveMediaItems(
+                    requestedItems = requestedItems,
+                    snapshot = snapshot,
+                    labels = labels,
+                ).toMutableList()
+            }
         }
     }
 

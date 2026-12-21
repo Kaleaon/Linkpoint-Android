@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -69,8 +70,36 @@ data class NotecardDraft(
  */
 class NotecardDraftStore(
     private val rootDir: File,
+    maxDraftsPerAccount: Int = DEFAULT_MAX_DRAFTS_PER_ACCOUNT,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
+
+    @Volatile
+    private var effectiveMaxDraftsPerAccount: Int = maxDraftsPerAccount.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    internal val maxDraftsPerAccount: Int get() = effectiveMaxDraftsPerAccount
+    internal val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates per-account draft count and global byte limits in place and immediately evicts
+     * oldest modified drafts across all canonical and legacy account directories.
+     */
+    fun updateLimits(
+        maxDraftsPerAccount: Int,
+        maxTotalBytes: Long,
+    ) {
+        val clampedDrafts = maxDraftsPerAccount.coerceAtLeast(1)
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(lock) {
+            effectiveMaxDraftsPerAccount = clampedDrafts
+            effectiveMaxTotalBytes = clampedBytes
+            enforceLimitsLocked(protectedFile = null)
+        }
+    }
 
     /** True when a draft file currently exists on disk for this key and account. */
     fun exists(
@@ -166,6 +195,7 @@ class NotecardDraftStore(
                     val _ = runCatching { legacy.delete() }
                     pruneEmptyParents(legacy.parentFile)
                 }
+                enforceLimitsLocked(protectedFile = target.primaryFile)
             }
             saved
         }
@@ -278,6 +308,125 @@ class NotecardDraftStore(
         total
     }
 
+    /** Total bytes occupied by all `.draft` files across canonical and legacy directories. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        collectAllDraftEntriesLocked().sumOf { it.sizeBytes }
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes by deleting the oldest modified `.draft` files across
+     * all accounts (canonical and legacy), never touching in-flight `.tmp` files.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val candidates = collectAllDraftEntriesLocked().sortedWith(EVICTION_COMPARATOR)
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (entry in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += entry.sizeBytes
+                    pruneEmptyParents(entry.file.parentFile)
+                }
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+    }
+
+    private data class DraftFileEntry(
+        val file: File,
+        val sizeBytes: Long,
+        val lastModifiedMs: Long,
+        val updatedAtMs: Long,
+    )
+
+    private fun readDraftUpdatedAtMs(file: File): Long = runCatching {
+        file.bufferedReader(Charsets.UTF_8).use { reader ->
+            val magic = reader.readLine()
+            val targetKey = reader.readLine()
+            val updatedAt = reader.readLine()
+            if (magic == MAGIC && !targetKey.isNullOrEmpty()) {
+                updatedAt?.toLongOrNull() ?: file.lastModified()
+            } else {
+                file.lastModified()
+            }
+        }
+    }.getOrDefault(file.lastModified())
+
+    private fun toDraftFileEntry(file: File): DraftFileEntry = DraftFileEntry(
+        file = file,
+        sizeBytes = file.length().coerceAtLeast(0L),
+        lastModifiedMs = file.lastModified(),
+        updatedAtMs = readDraftUpdatedAtMs(file),
+    )
+
+    private fun collectAccountDirsLocked(): List<File> {
+        if (!rootDir.isDirectory) return emptyList()
+        val children = rootDir.listFiles() ?: return emptyList()
+        val dirs = ArrayList<File>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            if (draftFiles(child).isNotEmpty()) {
+                val _ = dirs.add(child)
+            }
+            val grandChildren = child.listFiles() ?: continue
+            for (grandChild in grandChildren) {
+                if (grandChild.isDirectory && draftFiles(grandChild).isNotEmpty()) {
+                    val _ = dirs.add(grandChild)
+                }
+            }
+        }
+        return dirs
+    }
+
+    private fun collectAllDraftEntriesLocked(): List<DraftFileEntry> {
+        val out = ArrayList<DraftFileEntry>()
+        for (dir in collectAccountDirsLocked()) {
+            for (file in draftFiles(dir)) {
+                val _ = out.add(toDraftFileEntry(file))
+            }
+        }
+        return out
+    }
+
+    private fun enforceLimitsLocked(protectedFile: File?) {
+        val protectedPath = protectedFile?.let { f ->
+            runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
+        }
+        val maxPerAccount = effectiveMaxDraftsPerAccount
+        for (dir in collectAccountDirsLocked()) {
+            val entries = draftFiles(dir).map(::toDraftFileEntry)
+            if (entries.size <= maxPerAccount) continue
+            var remaining = entries.size
+            for (entry in entries.sortedWith(EVICTION_COMPARATOR)) {
+                if (remaining <= maxPerAccount) break
+                val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
+                if (protectedPath != null && entryPath == protectedPath) continue
+                if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                    remaining--
+                    pruneEmptyParents(entry.file.parentFile)
+                }
+            }
+        }
+
+        val budget = effectiveMaxTotalBytes
+        if (budget <= 0L) return
+        val allEntries = collectAllDraftEntriesLocked()
+        var totalBytes = allEntries.sumOf { it.sizeBytes }
+        if (totalBytes <= budget) return
+        for (entry in allEntries.sortedWith(EVICTION_COMPARATOR)) {
+            if (totalBytes <= budget) break
+            val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
+            if (protectedPath != null && entryPath == protectedPath) continue
+            if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
+                pruneEmptyParents(entry.file.parentFile)
+            }
+        }
+    }
+
     internal fun dirForAccount(accountKey: String): File? {
         val normalized = accountKey.trim()
         if (normalized.isEmpty()) return null
@@ -372,6 +521,12 @@ class NotecardDraftStore(
 
         /** Matches the editor's saveable-text cap; longer bodies are rejected, never truncated. */
         const val MAX_BODY_CHARS: Int = 131_072
+        const val DEFAULT_MAX_DRAFTS_PER_ACCOUNT: Int = 64
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 16L * 1024L * 1024L
+
+        private val EVICTION_COMPARATOR = compareBy<DraftFileEntry> { it.lastModifiedMs }
+            .thenBy { it.updatedAtMs }
+            .thenBy { it.file.absolutePath }
 
         private const val MAGIC: String = "linkpoint-notecard-draft-v1"
         private const val FIELD_COUNT: Int = 5

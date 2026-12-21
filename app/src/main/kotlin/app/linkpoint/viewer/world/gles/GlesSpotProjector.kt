@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.NearbyLight
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.projectorLod
 import app.linkpoint.core.scene.resolveFilamentLightsInto
 import app.linkpoint.core.scene.resolveSpotProjector
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
@@ -240,6 +241,17 @@ internal class GlesProjectorUniformBuffers {
     var activeCount: Int = 0
         private set
 
+    fun clear() {
+        activeCount = 0
+        originNear.fill(0f)
+        axisTanHalf.fill(0f)
+        rightAspect.fill(0f)
+        upRange.fill(0f)
+        centerSize.fill(0f)
+        colorFalloff.fill(0f)
+        focusAmbLodFlip.fill(0f)
+    }
+
     fun pack(projectors: List<GlesActiveProjector>) {
         val count = minOf(projectors.size, GlesShaderCatalog.MAX_SPOT_PROJECTORS)
         activeCount = count
@@ -283,6 +295,73 @@ internal class GlesProjectorUniformBuffers {
             focusAmbLodFlip[off + 3] = if (active.flipY) 1f else 0f
         }
     }
+}
+
+/** Add all active spotlight projector texture UUIDs into [out] for texture-cache eviction protection. */
+internal fun collectActiveGlesProjectorTextures(
+    projectors: List<GlesActiveProjector>,
+    out: MutableSet<UUID>,
+) {
+    for (i in projectors.indices) {
+        val _ = out.add(projectors[i].projector.texture)
+    }
+}
+
+/**
+ * Scrub [activeProjectors] when GL texture [oldGlId] is about to be destroyed.
+ *
+ * When [replacementGlId] is a valid non-zero handle (preview-mip promotion or media texture
+ * replacement), matching entries are updated in place with the replacement handle,
+ * [replacementFlipY], and updated `projLod` (when [replacementWidth] is positive). When
+ * [replacementGlId] is null or zero (eviction/pruning), matching entries are removed. Whenever any
+ * entry changes, [buffers] is re-packed so subsequent draw passes never bind a deleted handle.
+ */
+internal fun scrubGlesActiveProjectorsOnTextureDestroy(
+    activeProjectors: MutableList<GlesActiveProjector>,
+    buffers: GlesProjectorUniformBuffers,
+    oldGlId: Int,
+    replacementGlId: Int?,
+    replacementFlipY: Boolean = false,
+    replacementWidth: Int? = null,
+): Boolean {
+    if (oldGlId == 0 || activeProjectors.isEmpty()) return false
+    val validReplacement = replacementGlId?.takeIf { it != 0 }
+    val updatedProjLod = replacementWidth?.takeIf { it > 0 }?.let { projectorLod(it) }
+    var changed = false
+    for (i in activeProjectors.lastIndex downTo 0) {
+        val entry = activeProjectors[i]
+        if (entry.textureGlId != oldGlId) continue
+        changed = true
+        if (validReplacement != null) {
+            val updatedProjector =
+                if (updatedProjLod != null) {
+                    entry.projector.copy(projLod = updatedProjLod)
+                } else {
+                    entry.projector
+                }
+            activeProjectors[i] =
+                entry.copy(
+                    projector = updatedProjector,
+                    textureGlId = validReplacement,
+                    flipY = replacementFlipY,
+                )
+        } else {
+            val _ = activeProjectors.removeAt(i)
+        }
+    }
+    if (changed) {
+        buffers.pack(activeProjectors)
+    }
+    return changed
+}
+
+/** Clear [activeProjectors] and reset [buffers] without issuing GL calls (safe for context loss and teardown). */
+internal fun clearGlesActiveProjectors(
+    activeProjectors: MutableList<GlesActiveProjector>,
+    buffers: GlesProjectorUniformBuffers,
+) {
+    activeProjectors.clear()
+    buffers.clear()
 }
 
 /** Upload ES 3.0 spotlight projector frustum uniforms and bind 2D projection textures to consecutive units. */
