@@ -1025,7 +1025,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
                 assertTrue(cofEntries.all { it.invType == 20 })
 
                 val cofPostCalls = calls.filter {
-                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$cofId")
+                    it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$cofId")
                 }
                 assertEquals(
                     "Batch gesture activation should sync COF in a single batched AIS request",
@@ -1048,7 +1048,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
                 delay(150L)
                 assertTrue(
                     "Batch-activating gestures must not trigger SSA bake",
-                    calls.none { it.url == "http://sim.test/bake" },
+                    calls.none { it.url == "https://sim.test/bake" },
                 )
                 assertTrue(
                     "Batch-activating gestures must not send AgentSetAppearance",
@@ -1184,7 +1184,7 @@ class GestureCofSyncAndOutfitReconciliationTest {
                 delay(150L)
                 assertTrue(
                     "Batch-deactivating gestures must not trigger SSA bake",
-                    calls.none { it.url == "http://sim.test/bake" },
+                    calls.none { it.url == "https://sim.test/bake" },
                 )
                 assertTrue(
                     "Batch-deactivating gestures must not send AgentSetAppearance",

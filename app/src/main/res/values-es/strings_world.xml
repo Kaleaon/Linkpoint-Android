@@ -1099,6 +1099,7 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformación</string>
+    <string name="world_build_move_to_inventory_cd">Mover elemento al inventario</string>
     <string name="world_build_redo_kind_applied">Edición de %1$s rehecha</string>
     <string name="world_build_redo_kind_cd">Rehacer %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
@@ -1579,6 +1580,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de textura normal no válido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de textura no válido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Movido %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">Movido %1$s al inventario</string>
     <string name="world_build_studio_status_multi_select_off">Selección múltiple desactivada</string>
     <string name="world_build_studio_status_multi_select_on">Selección múltiple activada: toca prims en la vista (el último tocado es la raíz)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID del objeto no disponible</string>
@@ -2082,6 +2084,8 @@
     <string name="world_lag_meter_age_minutes">hace %1$dm</string>
     <string name="world_lag_meter_age_seconds">hace %1$ds</string>
     <string name="world_lag_meter_age_unknown">antigüedad desconocida</string>
+    <string name="world_lag_meter_bottleneck_badge">Cuello</string>
+    <string name="world_lag_meter_bottleneck_state">Principal cuello de botella de lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag del cliente: uso alto de memoria gráfica; reduce la calidad o complejidad de avatares.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag del cliente: cargando texturas y mallas; espera o reduce la distancia de dibujo.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag del cliente: baja velocidad de fotogramas; intenta reducir la distancia de dibujo o sombras.</string>
@@ -2120,6 +2124,10 @@
     <string name="world_lag_meter_section_network">Red</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_severity_critical">Crítico</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Desconocido</string>
+    <string name="world_lag_meter_severity_warning">Advertencia</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Guiones %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim IPS %1$s · Dilatación %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos los sistemas normales.</string>

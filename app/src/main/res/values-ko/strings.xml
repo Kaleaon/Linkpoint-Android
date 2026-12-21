@@ -856,6 +856,8 @@
     <string name="inventory_multi_select_done">출구 선택 형태</string>
     <string name="inventory_multi_select_select_all">모든 제품</string>
     <string name="inventory_multi_select_toggle">제품 선택</string>
+    <string name="inventory_open_folder_action">폴더 열기</string>
+    <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
     <string name="inventory_properties_acquired">인증 및 인증</string>
     <string name="inventory_properties_asset_uuid">에셋 UUID</string>
@@ -1320,6 +1322,7 @@
     <string name="outfits_tag_facet_style">스타일</string>
     <string name="outfits_tag_filter_all">모든 태그</string>
     <string name="outfits_update_in_place_fallback_success">활성 의상이 업데이트되었습니다</string>
+    <string name="outfits_updating_folder_status">%1$s 업데이트 중…</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
     <string name="phototools_action_2d_photo">2D 사진</string>
@@ -1728,6 +1731,10 @@
     <string name="system_dialog_unblock_object">오브젝트 차단 해제</string>
     <string name="system_dialog_unblock_owner">소유자 차단 해제</string>
     <string name="system_dialog_unknown_fallback">알 수 없음</string>
+    <string name="teleport_milestone_state_completed">완료</string>
+    <string name="teleport_milestone_state_failed">실패</string>
+    <string name="teleport_milestone_state_in_progress">진행 중</string>
+    <string name="teleport_milestone_state_pending">대기 중</string>
     <string name="thumbnail_clear_confirm_action">썸네일 지우기</string>
     <string name="thumbnail_clear_confirm_body">%1$s의 현재 썸네일을 제거할까요? 이 작업은 되돌릴 수 없습니다.</string>
     <string name="thumbnail_clear_confirm_title">썸네일을 지울까요?</string>

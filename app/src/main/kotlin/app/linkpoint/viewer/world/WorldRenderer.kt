@@ -7452,22 +7452,16 @@ class WorldRenderer(
             val d = drawn[localId] ?: continue
             val skin = d.riggedSkin ?: continue
             if (!skin.hasSkeletonOverrides) continue
-            when {
-                d.isAnimesh -> {
-                    val animeshRootId = d.animeshRootLocalId ?: localId
-                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }
-                        .add(SharedAvatarPoseCoordinator.createRiggedSkinCandidate(session.scene, localId, skin))
-                }
-
-                d.isRiggedAttachment && d.ownerAvatarLocalId != null ->
-                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }
-                        .add(SharedAvatarPoseCoordinator.createRiggedSkinCandidate(session.scene, localId, skin))
+            val candidate = SharedAvatarPoseCoordinator.createRiggedSkinCandidate(session.scene, localId, skin)
+            if (d.isAnimesh) {
+                animeshSkins.getOrPut(d.animeshRootLocalId ?: localId) { ArrayList() }.add(candidate)
+            } else if (d.isRiggedAttachment && d.ownerAvatarLocalId != null) {
+                avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(candidate)
             }
         }
-        avatarRenderer.updateJointOverrides(
-            SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins),
-            SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins),
-        )
+        val sortedAvatarSkins = SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins)
+        val sortedAnimeshSkins = SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins)
+        avatarRenderer.updateJointOverrides(sortedAvatarSkins, sortedAnimeshSkins)
     }
 
     /**
