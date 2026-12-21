@@ -1536,6 +1536,8 @@
     <string name="shell_update_retry">Повторить</string>
     <string name="shell_update_skip_version">Пропустить эту версию</string>
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Не удалось сохранить снимок на телефоне</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Откройте 3D-вид на телефоне, чтобы сделать снимок</string>
     <string name="state_block_loading_progress_cd">Ход загрузки</string>
     <string name="system_dialog_experience_allow">Разрешить</string>
     <string name="system_dialog_experience_allow_cd">Разрешить опыт %1$s (Владелец: %2$s)</string>

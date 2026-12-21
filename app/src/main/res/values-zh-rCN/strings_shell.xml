@@ -1383,6 +1383,8 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="shell_wear_snapshot_save_failed">无法在手机上保存快照</string>
+    <string name="shell_wear_snapshot_viewport_inactive">在手机上打开 3D 视图以拍摄快照</string>
     <string name="state_block_loading_progress_cd">加载进度</string>
     <string name="system_dialog_experience_allow">允许</string>
     <string name="system_dialog_experience_allow_cd">允许体验 %1$s（所有者：%2$s）</string>

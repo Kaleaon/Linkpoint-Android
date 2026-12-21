@@ -1441,6 +1441,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Could not save snapshot on phone</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Open the 3D view on your phone to capture a snapshot</string>
     <string name="state_block_loading_progress_cd">Loading progress</string>
     <string name="system_dialog_experience_allow">Allow</string>
     <string name="system_dialog_experience_allow_cd">Allow Experience %1$s (Owner: %2$s)</string>
