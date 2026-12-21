@@ -1089,6 +1089,7 @@ class ViewerSession(
     private val eventQueueElapsedLastMs = AtomicLong(-1L)
     private val eventQueueElapsedMaxMs = AtomicLong(-1L)
     private val eventQueueIdleTimeoutCount = AtomicLong(0L)
+    private val eventQueueErrorPollCount = AtomicLong(0L)
 
     private fun recordEventQueuePollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -1105,6 +1106,10 @@ class ViewerSession(
         val _ = eventQueueIdleTimeoutCount.incrementAndGet()
     }
 
+    private fun recordEventQueueErrorPoll() {
+        val _ = eventQueueErrorPollCount.incrementAndGet()
+    }
+
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
@@ -1114,10 +1119,18 @@ class ViewerSession(
         val activeCircuit = circuit
         val eqCount = eventQueueElapsedPollCount.get()
         val idleTimeouts = eventQueueIdleTimeoutCount.get()
-        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L) return null
+        val errorPolls = eventQueueErrorPollCount.get()
+        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L && errorPolls <= 0L) return null
         val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
         if (eqCount <= 0L) {
-            return if (idleTimeouts > 0L) base.copy(eventQueueIdleTimeouts = idleTimeouts) else base
+            return if (idleTimeouts > 0L || errorPolls > 0L) {
+                base.copy(
+                    eventQueueIdleTimeouts = idleTimeouts,
+                    eventQueueErrorPollCount = errorPolls,
+                )
+            } else {
+                base
+            }
         }
         val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
         val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
@@ -1128,6 +1141,7 @@ class ViewerSession(
             eventQueueAvgPollMs = avg,
             eventQueueMaxPollMs = max,
             eventQueueIdleTimeouts = idleTimeouts,
+            eventQueueErrorPollCount = errorPolls,
         )
     }
 
@@ -7068,11 +7082,16 @@ class ViewerSession(
                                 "message=$messageName error=${err.message ?: err::class.simpleName}",
                             )
                         },
-                        onPollElapsed = { elapsedMs, _ ->
-                            recordEventQueuePollElapsed(elapsedMs)
+                        onPollElapsed = { elapsedMs, status ->
+                            if (status in 200..299) {
+                                recordEventQueuePollElapsed(elapsedMs)
+                            }
                         },
                         onIdleTimeout = { _, _ ->
                             recordEventQueueIdleTimeout()
+                        },
+                        onErrorPoll = { _, _ ->
+                            recordEventQueueErrorPoll()
                         },
                     )
                     when (exit) {
@@ -35383,6 +35402,8 @@ class ViewerSession(
         eventQueueElapsedTotalMs.set(0L)
         eventQueueElapsedLastMs.set(-1L)
         eventQueueElapsedMaxMs.set(-1L)
+        eventQueueIdleTimeoutCount.set(0L)
+        eventQueueErrorPollCount.set(0L)
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false

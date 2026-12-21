@@ -220,7 +220,11 @@ data class EventQueuePollTelemetry(
     val avgPollMs: Float? = null,
     val maxPollMs: Long? = null,
     val idleTimeoutCount: Long = 0L,
-)
+    val errorPollCount: Long = 0L,
+) {
+    /** Alias for [idleTimeoutCount] (held HTTP 499/502 idle long-poll expirations). */
+    val idleHoldCount: Long get() = idleTimeoutCount
+}
 
 /**
  * Long-polls the EventQueueGet capability. Teleports, region crossings and many other messages
@@ -269,6 +273,7 @@ class EventQueue(
     private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val idleTimeoutCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val errorPollCounter = java.util.concurrent.atomic.AtomicLong(0L)
 
     private fun recordPollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -281,11 +286,17 @@ class EventQueue(
         }
     }
 
-    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, and last/avg/max latency in ms. */
+    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, error polls, and last/avg/max latency in ms. */
     fun pollLatencySnapshot(): EventQueuePollTelemetry {
         val count = pollCountCounter.get()
         val idleTimeouts = idleTimeoutCounter.get()
-        if (count <= 0L) return EventQueuePollTelemetry(idleTimeoutCount = idleTimeouts)
+        val errorPolls = errorPollCounter.get()
+        if (count <= 0L) {
+            return EventQueuePollTelemetry(
+                idleTimeoutCount = idleTimeouts,
+                errorPollCount = errorPolls,
+            )
+        }
         val last = pollLastMsCounter.get().takeIf { it >= 0L }
         val max = pollMaxMsCounter.get().takeIf { it >= 0L }
         val avg = (pollTotalMsCounter.get().toDouble() / count.toDouble()).toFloat()
@@ -295,6 +306,7 @@ class EventQueue(
             avgPollMs = avg,
             maxPollMs = max,
             idleTimeoutCount = idleTimeouts,
+            errorPollCount = errorPolls,
         )
     }
 
@@ -316,6 +328,7 @@ class EventQueue(
         onEventError: (messageName: String, error: Throwable) -> Unit = { _, _ -> },
         onPollElapsed: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
         onIdleTimeout: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
+        onErrorPoll: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
     ): EventQueueExit {
         var ack: Int? = initialAck
         var failures = 0
@@ -357,7 +370,8 @@ class EventQueue(
                     }
 
                     !r.ok -> {
-                        onPollElapsed(elapsedMs, r.status)
+                        val _ = errorPollCounter.incrementAndGet()
+                        onErrorPoll(elapsedMs, r.status)
                         throw HttpStatusException(
                             r.status,
                             "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
