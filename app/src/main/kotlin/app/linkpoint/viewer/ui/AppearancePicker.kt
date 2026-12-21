@@ -992,7 +992,6 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
 ): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
@@ -1187,8 +1186,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1205,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),

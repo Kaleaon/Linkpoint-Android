@@ -41,6 +41,7 @@ class PackChromeModalSheetBadgeRobolectricTest {
     private val representativePackKeys = listOf(
         "firestorm", // FLAT rounded
         "pipboy", // CHAMFER
+        "stargate", // CHAMFER (Stargate Command)
         "win95", // CAP
         "metro", // 0dp BOX
     )
