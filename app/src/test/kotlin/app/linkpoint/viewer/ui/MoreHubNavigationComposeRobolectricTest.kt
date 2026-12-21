@@ -35,6 +35,16 @@ class MoreHubNavigationComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Declutter slice 9 (#2444): SYSTEM_AND_ACCOUNT starts collapsed; expand it. */
+    private fun expandSystemSection() {
+        val toggle = "more_section_toggle_system_and_account"
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(toggle))
+        composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(toggle).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun moreHubRendersCanonicalSectionsBalancedQuickTilesAndAllExposedRoutesWithTouchTargets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -108,6 +118,7 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_grid_console",
             "more_item_developer_settings",
         )
+        expandSystemSection()
         expectedSectionTags.forEach { tag ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
             val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -153,6 +164,7 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_grid_console" to "GRID_CONSOLE",
             "more_item_developer_settings" to "DEVELOPER_SETTINGS",
         )
+        expandSystemSection()
         subscreenRoutes.forEach { (tag, expectedSubscreen) ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
             val _ = composeRule.onNodeWithTag(tag).performClick()

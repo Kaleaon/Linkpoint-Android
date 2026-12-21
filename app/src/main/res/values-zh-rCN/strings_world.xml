@@ -379,8 +379,19 @@
         <item quantity="other">%1$d 步 · 运行中</item>
     </plurals>
     <string name="quick_routines_stop_button">停止</string>
+    <string name="render_auto_reason_driver_denylisted">由于此 GPU 驱动（%1$s）位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">由于此设备的 GPU 驱动位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_gpu_unverified">由于尚未能验证 GPU 驱动名称，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_runtime_crash_latched">由于此前在此系统版本上发生过 Vulkan 原生崩溃，自动模式已切换至 OpenGL ES。点按“重试 Vulkan”可再次测试。</string>
+    <string name="render_auto_reason_sdk_too_old">由于自动 Vulkan 需要 Android API %1$d 及以上版本（当前设备为 API %2$d），自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_vulkan_unavailable">由于此设备不支持 Vulkan 1.1+ 硬件加速，自动模式已选择 OpenGL ES。</string>
+    <string name="render_auto_reason_vulkan_unsupported">由于此设备报告的版本为 Vulkan %1$d.%2$d（需要 Vulkan 1.1+），自动模式已选择 OpenGL ES。</string>
+    <string name="render_engine_status_requested_active">已请求：%1$s · 当前：%2$s</string>
+    <string name="render_fallback_dismiss_action">关闭</string>
     <string name="render_fallback_filament_init_failed">Filament无法在此GPU(%1$s)上初始化. Linkpoint自动切换到OpenGL ES引擎.</string>
     <string name="render_fallback_gles_too_low">这个设备报告OpenGL ES %1$d. %2$d,而Filament则需要OpenGL ES 3.0+. Linkpoint自动切换到OpenGL ES引擎.</string>
+    <string name="render_fallback_retry_filament">重试 Filament</string>
+    <string name="render_fallback_retry_vulkan">重试 Vulkan</string>
     <string name="render_fallback_running_gles">运行于OpenGL ES(%1$s)上.</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan无法在这个GPU(%1$s)上初始化. Filament自动切换到OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">这个设备上没有Vulkan 1.1+硬件支持. Filament自动切换到OpenGL ES.</string>
@@ -1503,6 +1514,7 @@
     <string name="world_eep_editor_confirm_parcel_title">申请Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint 环境</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 环境工作室</string>
     <string name="world_eep_editor_fixed_sky_water">固定天+水</string>
     <string name="world_eep_editor_peek_collapse">折叠 EEP 编辑器以检查 三维场景</string>
@@ -2167,7 +2179,17 @@
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>
+    <string name="world_perf_overlay_asset_cache">缓存: RAM %1$s · 磁盘 %2$s · 未命中 %3$s · 错误 %4$s (%5$s 活动)</string>
+    <string name="world_perf_overlay_asset_decode">解码: 纹理 %1$s · 网格 %2$s · 材质 %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">流式: %1$s 队列 · %2$s 活动 · %3$s GPU (%4$sMB) · %5$s 失败</string>
     <string name="world_perf_overlay_hide_cd">隐藏性能监控悬浮层</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (均值 %3$s, 峰值 %4$s)</string>
+    <string name="world_perf_overlay_network_sim">模拟器: %1$s FPS · TD %2$s · 物理 %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · 丢包 %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">资源管线</string>
+    <string name="world_perf_overlay_section_collapsed">已折叠</string>
+    <string name="world_perf_overlay_section_expanded">已展开</string>
+    <string name="world_perf_overlay_section_network_sim">网络与模拟器</string>
     <string name="world_phototools_aperture_label">光圈 (f 值)</string>
     <string name="world_phototools_atmosphere_aurora">大气层和奥罗拉</string>
     <string name="world_phototools_aurora_dynamic_weather">奥罗拉动态天气</string>
@@ -2945,13 +2967,16 @@
     <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">绘制: %1$s 调用 · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>
     <string name="world_world_performance_perf_fps">性能 [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">阶段: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
+    <string name="world_world_performance_source_fallback">回退</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">请坐</string>
     <string name="world_world_tap_any_3d_object_or">将任何三维对象或附件相接以检查</string>

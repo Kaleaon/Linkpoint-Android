@@ -13,6 +13,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontListFontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.activeAccentForeground
@@ -241,7 +243,8 @@ class ThemeAndLayoutTest {
         assertEquals(0.dp, LayoutPacks.RULE_RAIL.cornerSmall)
         assertEquals(0.dp, LayoutPacks.RULE_RAIL.cornerMedium)
         assertEquals(0.dp, LayoutPacks.RULE_RAIL.cornerLarge)
-        assertEquals(FontFamily.Serif, LayoutPacks.PRESS.bodyFontFamily)
+        assertEquals(PackFontRegistry.JOST, LayoutPacks.PRESS.displayFontFamily)
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, LayoutPacks.PRESS.bodyFontFamily)
 
         // Canonical display names for newly registered packs
         assertEquals("Swiss Grid", LayoutPacks.SWISS.name)
@@ -281,6 +284,96 @@ class ThemeAndLayoutTest {
         assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("bauhaus").family())
         assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("midcentury").family())
         assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("vaulttec").family())
+    }
+
+    @Test
+    fun canonicalFontTokenRegistryAssignsDistinctOflFamiliesAndValidWeights() {
+        val expectedOflBindings = mapOf(
+            "lcars" to (PackFontRegistry.ANTONIO to PackFontRegistry.NUNITO_SANS),
+            "rule_rail" to (PackFontRegistry.JOST to PackFontRegistry.JOST),
+            "press" to (PackFontRegistry.JOST to PackFontRegistry.SOURCE_SERIF_4),
+            "pipboy" to (PackFontRegistry.SHARE_TECH_MONO to PackFontRegistry.SHARE_TECH_MONO),
+            "terminal" to (PackFontRegistry.JETBRAINS_MONO to PackFontRegistry.JETBRAINS_MONO),
+            "cyberpunk" to (PackFontRegistry.JETBRAINS_MONO to PackFontRegistry.JETBRAINS_MONO),
+            "winamp" to (PackFontRegistry.JETBRAINS_MONO to PackFontRegistry.JETBRAINS_MONO),
+            "frutiger_aero" to (PackFontRegistry.NUNITO_SANS to PackFontRegistry.NUNITO_SANS),
+            "metro" to (PackFontRegistry.OPEN_SANS to PackFontRegistry.OPEN_SANS),
+            "polished" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "orbital" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "compact" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "stargate" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "psp_xmb" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+        )
+        val expectedSystemBindings = mapOf(
+            "liquid_glass" to (FontFamily.SansSerif to FontFamily.SansSerif),
+            "m3_expressive" to (FontFamily.SansSerif to FontFamily.SansSerif),
+            "swiss" to (FontFamily.SansSerif to FontFamily.SansSerif),
+            "brutalist" to (FontFamily.Monospace to FontFamily.SansSerif),
+            "skeuomorph" to (FontFamily.SansSerif to FontFamily.SansSerif),
+            "win95" to (FontFamily.SansSerif to FontFamily.SansSerif),
+            "mac_aqua" to (FontFamily.SansSerif to FontFamily.SansSerif),
+        )
+        assertEquals(21, expectedOflBindings.size + expectedSystemBindings.size)
+
+        val genericFallbacks = setOf<FontFamily>(
+            FontFamily.SansSerif,
+            FontFamily.Serif,
+            FontFamily.Monospace,
+        )
+
+        for ((key, expected) in expectedOflBindings) {
+            val pack = LayoutPacks.byKey(key)
+            assertEquals("$key displayFontFamily", expected.first, pack.displayFontFamily)
+            assertEquals("$key bodyFontFamily", expected.second, pack.bodyFontFamily)
+            assertFalse(
+                "$key displayFontFamily must not collapse to a generic system family",
+                pack.displayFontFamily in genericFallbacks,
+            )
+            assertFalse(
+                "$key bodyFontFamily must not collapse to a generic system family",
+                pack.bodyFontFamily in genericFallbacks,
+            )
+        }
+
+        for ((key, expected) in expectedSystemBindings) {
+            val pack = LayoutPacks.byKey(key)
+            assertEquals("$key displayFontFamily", expected.first, pack.displayFontFamily)
+            assertEquals("$key bodyFontFamily", expected.second, pack.bodyFontFamily)
+        }
+
+        // Verify weight coverage for every bundled OFL family matches LayoutPacks.typographyFor requirements.
+        fun weightsOf(family: FontFamily): Set<FontWeight> = (family as FontListFontFamily).fonts.map { it.weight }.toSet()
+
+        assertTrue(
+            weightsOf(PackFontRegistry.ANTONIO).containsAll(
+                setOf(FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold),
+            ),
+        )
+        for (standardFamily in listOf(
+            PackFontRegistry.NUNITO_SANS,
+            PackFontRegistry.JOST,
+            PackFontRegistry.SOURCE_SERIF_4,
+            PackFontRegistry.JETBRAINS_MONO,
+        )) {
+            assertTrue(
+                weightsOf(standardFamily).containsAll(
+                    setOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
+                ),
+            )
+        }
+        for (lightFamily in listOf(PackFontRegistry.INTER, PackFontRegistry.OPEN_SANS)) {
+            assertTrue(
+                weightsOf(lightFamily).containsAll(
+                    setOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
+                ),
+            )
+        }
+        assertEquals(setOf(FontWeight.Normal), weightsOf(PackFontRegistry.SHARE_TECH_MONO))
+
+        for (token in PackFontToken.entries) {
+            val resolved = PackFontRegistry.fontFamilyFor(token)
+            assertEquals(token.isBundledOfl, resolved is FontListFontFamily)
+        }
     }
 
     @Test

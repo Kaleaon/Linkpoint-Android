@@ -380,8 +380,19 @@
         <item quantity="other">%1$d steps · Running</item>
     </plurals>
     <string name="quick_routines_stop_button">Stop</string>
+    <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
+    <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
+    <string name="render_auto_reason_runtime_crash_latched">Auto mode switched to OpenGL ES after a previous Vulkan native crash on this OS build. Tap Retry Vulkan to test Vulkan again.</string>
+    <string name="render_auto_reason_sdk_too_old">Auto mode selected OpenGL ES because automatic Vulkan requires Android API %1$d+ (device is API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">Auto mode selected OpenGL ES because Vulkan 1.1+ hardware support is unavailable on this device.</string>
+    <string name="render_auto_reason_vulkan_unsupported">Auto mode selected OpenGL ES because this device reports Vulkan %1$d.%2$d (Vulkan 1.1+ required).</string>
+    <string name="render_engine_status_requested_active">Requested: %1$s · Active: %2$s</string>
+    <string name="render_fallback_dismiss_action">Dismiss</string>
     <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically switched to the OpenGL ES engine.</string>
     <string name="render_fallback_gles_too_low">This device reports OpenGL ES %1$d.%2$d, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.</string>
+    <string name="render_fallback_retry_filament">Retry Filament</string>
+    <string name="render_fallback_retry_vulkan">Retry Vulkan</string>
     <string name="render_fallback_running_gles">Running on OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
@@ -1556,6 +1567,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Apply to Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Overwrite the EEP environment for region \"%1$s\"? All residents in this region will immediately see this change.</string>
     <string name="world_eep_editor_confirm_region_title">Apply to Region?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint Environment</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor to inspect 3D scene</string>
@@ -2241,7 +2253,17 @@
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>
+    <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
+    <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
+    <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
+    <string name="world_perf_overlay_section_collapsed">Collapsed</string>
+    <string name="world_perf_overlay_section_expanded">Expanded</string>
+    <string name="world_perf_overlay_section_network_sim">Network &amp; Simulator</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamic Weather</string>
@@ -3038,13 +3060,16 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tap: Walk · Hold: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phases: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Queue: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scene: %1$s/%2$s drawn (%3$s culled) · %4$s lights · %5$s water</string>
+    <string name="world_world_performance_source_fallback">Fallback</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sit</string>
     <string name="world_world_tap_any_3d_object_or">Tap any 3D object or attachment to inspect</string>

@@ -389,8 +389,19 @@
         <item quantity="other">%1$d خطوة · قيد التشغيل</item>
     </plurals>
     <string name="quick_routines_stop_button">إيقاف</string>
+    <string name="render_auto_reason_driver_denylisted">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات (%1$s) مدرج في قائمة استبعاد استقرار Vulkan.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات في هذا الجهاز مدرج في قائمة استبعاد استقرار Vulkan.</string>
+    <string name="render_auto_reason_gpu_unverified">اختار الوضع التلقائي OpenGL ES لأنه تعذر التحقق من اسم برنامج تشغيل وحدة الرسوميات بعد.</string>
+    <string name="render_auto_reason_runtime_crash_latched">تحوّل الوضع التلقائي إلى OpenGL ES بعد تعطل أصلي سابق في Vulkan على إصدار النظام هذا. اضغط على إعادة محاولة Vulkan لاختباره مجددًا.</string>
+    <string name="render_auto_reason_sdk_too_old">اختار الوضع التلقائي OpenGL ES لأن Vulkan التلقائي يتطلب Android API %1$d+ (الجهاز يعمل بإصدار API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">اختار الوضع التلقائي OpenGL ES لأن دعم عتاد Vulkan 1.1+ غير متوفر على هذا الجهاز.</string>
+    <string name="render_auto_reason_vulkan_unsupported">اختار الوضع التلقائي OpenGL ES لأن هذا الجهاز يبلّغ عن Vulkan %1$d.%2$d (يتطلب Vulkan 1.1+).</string>
+    <string name="render_engine_status_requested_active">المطلوب: %1$s · النشط: %2$s</string>
+    <string name="render_fallback_dismiss_action">تجاهل</string>
     <string name="render_fallback_filament_init_failed">تعذر تهيئة Filament على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى محرك OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">ويفيد هذا الجهاز بأن OpenGL ES %1$d.%2$d، في حين أن Filament تتطلب OpenGL ES 3.0+. Linkpoint تحولت تلقائيا إلى محرك OpenGL ES.</string>
+    <string name="render_fallback_retry_filament">إعادة محاولة Filament</string>
+    <string name="render_fallback_retry_vulkan">إعادة محاولة Vulkan</string>
     <string name="render_fallback_running_gles">تشغيل على OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">تعذر تهيئة Filament Vulkan على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">دعم أجهزة Vulkan 1.1+ غير متوفر على هذا الجهاز. تم تبديل Filament تلقائيًا إلى OpenGL ES.</string>
@@ -1773,6 +1784,7 @@
     <string name="world_eep_editor_confirm_parcel_title">هل تقدم طلبًا إلى (بارسيل)؟</string>
     <string name="world_eep_editor_confirm_region_body">أشرف على بيئة EEP لمنطقة \"%1$s\"؟ جميع المقيمين في هذه المنطقة سيرون هذا التغيير على الفور.</string>
     <string name="world_eep_editor_confirm_region_title">تطبيق على المنطقة؟</string>
+    <string name="world_eep_editor_default_asset_name">بيئة Linkpoint</string>
     <string name="world_eep_editor_eep_environment_studio">استوديو بيئة EEP</string>
     <string name="world_eep_editor_fixed_sky_water">سماء ثابتة + ماء</string>
     <string name="world_eep_editor_peek_collapse">طي محرر EEP لمعاينة المشهد ثلاثي الأبعاد</string>
@@ -2527,7 +2539,17 @@
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
+    <string name="world_perf_overlay_asset_cache">الذاكرة: RAM %1$s · قرص %2$s · فقد %3$s · خطأ %4$s (%5$s نشط)</string>
+    <string name="world_perf_overlay_asset_decode">فك التشفير: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">البث: %1$s صف · %2$s نشط · %3$s GPU (%4$sMB) · %5$s فشل</string>
     <string name="world_perf_overlay_hide_cd">إخفاء طبقة مراقب الأداء</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (متوسط %3$s، أقصى %4$s)</string>
+    <string name="world_perf_overlay_network_sim">المحاكي: %1$s FPS · TD %2$s · فيزياء %3$s · عم:%4$s نص:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · فقد %3$s · إ:%4$s ف:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">مسار الأصول</string>
+    <string name="world_perf_overlay_section_collapsed">مطوي</string>
+    <string name="world_perf_overlay_section_expanded">موسّع</string>
+    <string name="world_perf_overlay_section_network_sim">الشبكة والمحاكي</string>
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">الغلاف الجوي والشفق القطبي</string>
     <string name="world_phototools_aurora_dynamic_weather">الطقس الديناميكي للشفق</string>
@@ -3375,13 +3397,16 @@
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">الرسم: %1$s نداءات · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · تعثر: %4$s</string>
     <string name="world_world_performance_perf_fps">الأداء [%1$s] · %2$s/%3$s إطار/ث · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">المراحل: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">الانتظار: %1$sm/%2$st (%3$s فشل) · جسيمات: %4$s · تحميل مسبق: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">المشهد: %1$s/%2$s مرسوم (%3$s مستبعد) · %4$s أضواء · %5$s ماء</string>
+    <string name="world_world_performance_source_fallback">بديل</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · مزامنة: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">اجلس</string>
     <string name="world_world_tap_any_3d_object_or">تصاميم أي شيء من 3D أو ملحق بالتفتيش</string>

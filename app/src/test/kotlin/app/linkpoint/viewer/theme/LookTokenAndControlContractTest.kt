@@ -14,12 +14,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
@@ -1275,6 +1277,52 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun themedDividerStyleResolvesPackThicknessAndWcagContrastAcrossAllPalettesAndPacks() {
+        val heavyBorderPacks = setOf(
+            LayoutPacks.PIP_BOY.key,
+            LayoutPacks.WIN95.key,
+            LayoutPacks.WINAMP.key,
+        )
+        val borderlessPacks = setOf(
+            LayoutPacks.LCARS.key,
+            LayoutPacks.METRO.key,
+            LayoutPacks.PSP_XMB.key,
+        )
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, scheme, extra)
+                val cardBgRef = if (resolved.cardSurface == Color.Transparent) scheme.surface else resolved.cardSurface
+
+                val single = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SINGLE)
+                assertEquals("$tag SINGLE thickness must match controlBorderWidth", resolved.controlBorderWidth, single.thickness)
+                assertMinContrast("$tag SINGLE divider color", single.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+
+                when (layout.key) {
+                    in heavyBorderPacks -> assertEquals("$tag heavy pack SINGLE thickness must be 1.5.dp", 1.5.dp, single.thickness)
+                    in borderlessPacks -> assertEquals("$tag borderless pack SINGLE thickness must clamp to 1.dp", 1.dp, single.thickness)
+                    else -> assertEquals("$tag standard pack SINGLE thickness must be 1.dp", 1.dp, single.thickness)
+                }
+
+                val editorial = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                assertTrue("$tag DOUBLE_EDITORIAL primary thickness must be >= 1.5.dp", editorial.thickness >= 1.5.dp)
+                assertEquals("$tag DOUBLE_EDITORIAL secondary thickness must be 0.5.dp", 0.5.dp, editorial.secondaryThickness)
+                assertEquals("$tag DOUBLE_EDITORIAL gap must be 2.dp", 2.dp, editorial.doubleRuleGap)
+                assertMinContrast("$tag DOUBLE_EDITORIAL primary color", editorial.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+
+                val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
+                assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
+                assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
+                assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+            }
+        }
+    }
+
+    @Test
     fun densityTokensAndCheckboxShapesScaleAndMatchAcrossAll21Packs() {
         val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
         val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
@@ -1283,6 +1331,21 @@ class LookTokenAndControlContractTest {
         assertEquals(6.dp, compact.rowVerticalPadding)
         assertEquals(10.dp, standard.rowVerticalPadding)
         assertEquals(14.dp, comfortable.rowVerticalPadding)
+        assertEquals(6.dp, compact.textButtonHorizontalPadding)
+        assertEquals(8.dp, standard.textButtonHorizontalPadding)
+        assertEquals(10.dp, comfortable.textButtonHorizontalPadding)
+        assertTrue(
+            "Compact textButtonHorizontalPadding must be smaller than controlHorizontalPadding",
+            compact.textButtonHorizontalPadding < compact.controlHorizontalPadding,
+        )
+        assertTrue(
+            "Standard textButtonHorizontalPadding must be smaller than controlHorizontalPadding",
+            standard.textButtonHorizontalPadding < standard.controlHorizontalPadding,
+        )
+        assertTrue(
+            "Comfortable textButtonHorizontalPadding must be smaller than controlHorizontalPadding",
+            comfortable.textButtonHorizontalPadding < comfortable.controlHorizontalPadding,
+        )
         assertEquals(48.dp, compact.minTouchTarget)
         assertEquals(48.dp, standard.minTouchTarget)
         assertEquals(48.dp, comfortable.minTouchTarget)

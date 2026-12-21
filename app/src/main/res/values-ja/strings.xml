@@ -777,7 +777,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">リンクとして貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_cd">%1$sを%2$sに貼り付け</string>
+    <string name="inventory_clipboard_paste_failed">貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_link_cd">%1$sへのリンクを%2$sに貼り付け</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
@@ -1542,6 +1544,13 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">端末にテキスト読み上げエンジンがありません。Android の設定で音声サービスをインストールまたは有効にしてください。</string>
     <string name="sound_spoken_readout_unmute_chip">ミュート解除</string>
     <string name="sound_spoken_readout_volume_label">読み上げ音量</string>
+    <string name="spoken_readout_dialog_choices_inline">選択肢：%1$s。</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">%2$sなど%1$d件の選択肢があります。</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">スクリプトオブジェクト</string>
+    <string name="spoken_readout_dialog_header">%1$sからのダイアログ。</string>
+    <string name="spoken_readout_dialog_text_reply_requested">テキストでの返信が求められています。</string>
     <string name="system_dialog_anonymous_resident">ある住人</string>
     <string name="system_dialog_block_object">オブジェクトをブロック</string>
     <string name="system_dialog_block_owner">所有者をブロック</string>
@@ -1605,6 +1614,8 @@
     <string name="thumbnail_status_synced">%1$s のサムネイルを同期しました。</string>
     <string name="thumbnail_status_update_failed">%1$s のサムネイルを更新できませんでした: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">このリージョンではテクスチャアップロード機能を利用できません。</string>
+    <string name="thumbnail_upload_asset_description">%1$sのサムネイル</string>
+    <string name="thumbnail_upload_asset_name">%1$s サムネイル</string>
     <string name="thumbnail_upload_confirm_balance">残高: L$%1$d · 残り: L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">このサムネイルテクスチャを Second Life にアップロードするには L$%1$d かかります。アップロードしてビューワー間で同期するには確認してください。</string>
     <string name="thumbnail_upload_confirm_body_free">このサムネイルテクスチャのアップロードは無料（L$0）です。アップロードしてビューワー間で同期するには確認してください。</string>
@@ -1723,6 +1734,7 @@
     <string name="voice_active_channel">アクティブボイスコール</string>
     <string name="voice_call_accept_failed">音声通話に応答できませんでした。もう一度お試しください。</string>
     <string name="voice_call_decline_failed">音声通話を拒否できませんでした。もう一度お試しください。</string>
+    <string name="voice_call_default_label">音声通話</string>
     <string name="voice_call_start_failed">音声通話を開始できませんでした。もう一度お試しください。</string>
     <string name="voice_error_listen_only_fallback">マイク入力を利用できないため、聞き専モードのままになりました。マイク権限または他の音声アプリを確認してもう一度お試しください。</string>
     <string name="voice_error_missing_call_capability">このリージョンでは音声通話がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>

@@ -7,9 +7,11 @@ import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_BALANCED_CADE
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_CADENCE_FRAMES
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_FULL_CADENCE_FRAMES
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_STALE_FRAMES
+import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.recordGlesSurfaceErrorSkippedFrame
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMotionCadence
 import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
@@ -17,6 +19,7 @@ import app.linkpoint.viewer.world.gles.shouldRedrawGlesSunShadowMap
 import app.linkpoint.viewer.world.gles.shouldRenderGlesSunShadowMap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -712,7 +715,8 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(0L, baseline.adpfGpuDurationNanos)
         assertEquals(5_000_000L, baseline.adpfTotalDurationNanos)
 
-        // 2. Healthy GLES frame with swapBuffers V-Sync wait (swapInterval == 1) excludes idle wait from ADPF GPU time.
+        // 2. Healthy frame with measured GPU timing (swapInterval == 1) forwards gpuWaitNanos to ADPF
+        // without inflating adpfTotalDurationNanos when backpressureActive is false.
         nowNs += 16_666_667L
         val glesSwapWait = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -725,7 +729,7 @@ class SharedFramePacingCoordinatorTest {
         assertFalse(glesSwapWait.deadlineMissed)
         assertEquals(7_500_000L, glesSwapWait.effectiveFrameDurationNanos)
         assertEquals(4_500_000L, glesSwapWait.adpfCpuDurationNanos)
-        assertEquals(0L, glesSwapWait.adpfGpuDurationNanos)
+        assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
         assertEquals(4_500_000L, glesSwapWait.adpfTotalDurationNanos)
 
         // 2b. Healthy GLES frame with swapInterval > 1 (e.g. 30 FPS on 60 Hz panel) also excludes display wait from ADPF GPU time.
@@ -806,6 +810,165 @@ class SharedFramePacingCoordinatorTest {
             skipped.adpfTotalDurationNanos > target60Ns,
         )
         assertEquals(0L, skipped.adpfGpuDurationNanos)
+    }
+
+    @Test
+    fun `non-zero gpuWaitNanos forwards adpfGpuDurationNanos into RenderPerformanceHintController on API 35`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var reportedTotal = 0L
+        var reportedCpu = 0L
+        var reportedGpu = 0L
+        var reportedStart = 0L
+        val controller = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, _ ->
+                object : PerformanceHintSessionAdapter {
+                    override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                        reportedTotal = actualDurationNanos
+                    }
+
+                    override fun reportActualWorkDuration(
+                        totalDurationNanos: Long,
+                        cpuDurationNanos: Long,
+                        gpuDurationNanos: Long,
+                        workPeriodStartTimestampNanos: Long,
+                    ) {
+                        reportedTotal = totalDurationNanos
+                        reportedCpu = cpuDurationNanos
+                        reportedGpu = gpuDurationNanos
+                        reportedStart = workPeriodStartTimestampNanos
+                    }
+
+                    override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+
+                    override fun close() = Unit
+                }
+            },
+            tidProvider = { 1234 },
+        )
+
+        val workStartNs = 2_000_000_000L
+        val result = coordinator.recordRenderedFrame(
+            frameTimeNanos = workStartNs,
+            workNanos = 5_200_000L,
+            gpuWaitNanos = 7_400_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+        )
+        assertEquals(5_200_000L, result.adpfCpuDurationNanos)
+        assertEquals(7_400_000L, result.adpfGpuDurationNanos)
+        assertEquals(5_200_000L, result.adpfTotalDurationNanos)
+
+        controller.reportActualWorkDuration(
+            totalDurationNanos = result.adpfTotalDurationNanos,
+            cpuDurationNanos = result.adpfCpuDurationNanos,
+            gpuDurationNanos = result.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = workStartNs,
+            targetFps = 60f,
+        )
+        assertEquals(5_200_000L, reportedTotal)
+        assertEquals(5_200_000L, reportedCpu)
+        assertEquals(7_400_000L, reportedGpu)
+        assertEquals(workStartNs, reportedStart)
+        controller.close()
+    }
+
+    @Test
+    fun `FilamentGpuFenceTracker measures non-blocking GPU completion bounds slots and destroys fences on stop`() {
+        var nextId = 1
+        val completedIds = HashSet<Int>()
+        val destroyedIds = ArrayList<Int>()
+        val tracker = FilamentGpuFenceTracker(
+            maxSlots = 4,
+            createFence = { nextId++ },
+            pollFenceCompleted = { id -> id in completedIds },
+            destroyFence = { id -> destroyedIds.add(id) },
+        )
+
+        // Frame 1 submitted at t = 10ms; polling while incomplete returns 0L and keeps fence alive.
+        assertTrue(tracker.recordSubmission(10_000_000L))
+        assertEquals(1, tracker.activeFenceCount)
+        assertEquals(0L, tracker.pollCompleted(14_000_000L))
+        assertTrue(destroyedIds.isEmpty())
+
+        // Mark fence 1 completed and poll at t = 18ms -> measures 8ms GPU duration and destroys fence 1.
+        val _ = completedIds.add(1)
+        assertEquals(8_000_000L, tracker.pollCompleted(18_000_000L))
+        assertEquals(0, tracker.activeFenceCount)
+        assertEquals(listOf(1), destroyedIds)
+
+        // Fill all 4 slots without completing any fence, then submit a 5th -> evicts and destroys oldest (id 2).
+        assertTrue(tracker.recordSubmission(20_000_000L)) // id 2
+        assertTrue(tracker.recordSubmission(30_000_000L)) // id 3
+        assertTrue(tracker.recordSubmission(40_000_000L)) // id 4
+        assertTrue(tracker.recordSubmission(50_000_000L)) // id 5
+        assertEquals(4, tracker.activeFenceCount)
+
+        assertTrue(tracker.recordSubmission(60_000_000L)) // id 6 -> evicts id 2
+        assertEquals(4, tracker.activeFenceCount)
+        assertEquals(listOf(1, 2), destroyedIds)
+
+        // Lifecycle stop/destroy cleans up all remaining pending fences and resets measured duration.
+        tracker.clearAndDestroyAll()
+        assertEquals(0, tracker.activeFenceCount)
+        assertEquals(0L, tracker.lastCompletedGpuDurationNanos)
+        assertEquals(setOf(1, 2, 3, 4, 5, 6), destroyedIds.toSet())
+    }
+
+    @Test
+    fun `GlesWorldRenderer surface error and not-ready statuses record skipped frames in telemetry`() {
+        val telemetry = FramePacingTelemetry(windowSize = 16)
+
+        assertFalse(
+            recordGlesSurfaceErrorSkippedFrame(
+                status = GlesEglStatus.OK,
+                frameTelemetry = telemetry,
+                targetFps = 60f,
+                workNanos = 4_000_000L,
+            ),
+        )
+        assertFalse(
+            recordGlesSurfaceErrorSkippedFrame(
+                status = GlesEglStatus.CONTEXT_LOST,
+                frameTelemetry = telemetry,
+                targetFps = 60f,
+                workNanos = 4_000_000L,
+            ),
+        )
+        assertEquals(0, telemetry.snapshot().sampleCount)
+
+        assertTrue(
+            recordGlesSurfaceErrorSkippedFrame(
+                status = GlesEglStatus.SURFACE_ERROR,
+                frameTelemetry = telemetry,
+                targetFps = 60f,
+                workNanos = 5_000_000L,
+            ),
+        )
+        assertTrue(
+            recordGlesSurfaceErrorSkippedFrame(
+                status = GlesEglStatus.NOT_READY,
+                frameTelemetry = telemetry,
+                targetFps = 60f,
+                workNanos = 3_000_000L,
+            ),
+        )
+
+        val snap = telemetry.snapshot()
+        assertEquals(2, snap.sampleCount)
+        assertEquals(2, snap.jankFrames)
+        assertEquals(100f, snap.jankPercent, 0.01f)
+        assertEquals(4.0f, snap.cpuFrameMs, 0.01f)
     }
 
     @Test
@@ -1882,7 +2045,8 @@ class SharedFramePacingCoordinatorTest {
             targetFps = 60f,
             gpuWaitNanos = 2_000_000L,
         )
-        assertEquals(0L, baseline.adpfGpuDurationNanos)
+        assertEquals(2_000_000L, baseline.adpfGpuDurationNanos)
+        assertEquals(6_000_000L, baseline.adpfTotalDurationNanos)
 
         // Explicit Filament GPU backpressure with non-zero frameSwapPhaseNs -> non-zero adpfGpuDurationNanos.
         val swapWaitNanos = 8_500_000L
