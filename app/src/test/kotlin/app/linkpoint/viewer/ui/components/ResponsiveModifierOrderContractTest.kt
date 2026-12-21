@@ -176,6 +176,7 @@ class ResponsiveModifierOrderContractTest {
             NavDestination.CHAT,
             NavDestination.INVENTORY,
             NavDestination.RADAR,
+            NavDestination.MAP,
             NavDestination.OUTFITS,
             NavDestination.OBJECTS,
             NavDestination.PARCEL,
