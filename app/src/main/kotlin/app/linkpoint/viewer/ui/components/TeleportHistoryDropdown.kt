@@ -41,8 +41,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import android.content.Context
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,17 +63,21 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.opaqueContainerColors
 
-internal fun formatRecentTeleportAge(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+internal fun formatRecentTeleportAge(
+    timestampMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    context: Context? = null,
+): String {
     if (timestampMs <= 0L) return ""
     val deltaMs = (nowMs - timestampMs).coerceAtLeast(0L)
     val mins = deltaMs / 60_000L
     val hours = mins / 60L
     val days = hours / 24L
     return when {
-        mins < 1L -> "Just now"
-        mins < 60L -> "${mins}m ago"
-        hours < 24L -> "${hours}h ago"
-        else -> "${days}d ago"
+        mins < 1L -> context?.getString(R.string.social_recent_time_just_now) ?: "Just now"
+        mins < 60L -> context?.getString(R.string.social_recent_time_minutes_ago, mins) ?: "${mins}m ago"
+        hours < 24L -> context?.getString(R.string.social_recent_time_hours_ago, hours) ?: "${hours}h ago"
+        else -> context?.getString(R.string.social_recent_time_days_ago, days) ?: "${days}d ago"
     }
 }
 
@@ -376,7 +382,7 @@ fun SearchableTeleportHistoryDropdown(
                                     if (idx > 0) {
                                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                                     }
-                                    val ageLabel = formatRecentTeleportAge(entry.timestampMs)
+                                    val ageLabel = formatRecentTeleportAge(entry.timestampMs, context = LocalContext.current)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
