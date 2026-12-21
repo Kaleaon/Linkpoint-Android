@@ -5819,6 +5819,7 @@ class WorldRenderer(
                     }
                     patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
                 }
+                scheduleBackgroundCullingIfStale()
                 if (!currentBudget.predictivePreloadsAllowed) {
                     predictivePreloadCoordinator.clearAll()
                 } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
@@ -6249,6 +6250,101 @@ class WorldRenderer(
         }
     }
 
+    private fun scheduleBackgroundCullingIfStale() {
+        if (destroyed) return
+        val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
+            cubemapOverride = activeFrameCubemapToken.pose,
+            monoPose = lastCameraPose,
+            monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
+            stereoEyes = lastStereoEyes,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            fovDegrees = fovDegrees,
+        )
+        if (cullingParams.bypassBackgroundPrepCache) return
+        val me = session.selfId
+        val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
+        val baseFilter = renderDebugFilter
+        val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+        val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && selfLocalId != null && baseFilter.isolatedLocalId == null) {
+            baseFilter.copy(isolatedLocalId = selfLocalId, showSky = false, showWater = false, showTerrain = false)
+        } else {
+            baseFilter
+        }
+        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+        val drawDist = effectiveDrawDistanceMeters()
+        val maxObjects = effectiveMaxDrawnObjects()
+        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            budget = currentBudget,
+        )
+        val sceneVersion = session.scene.structuralVersion
+        val blVer = blacklistVersion.get()
+        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+            deviceTier = deviceTier,
+            thermalTier = appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
+        val vpHeight = cullingParams.viewportHeightPx
+        val currentFov = cullingParams.fovYDegrees
+        val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
+        val jellyStateVer = avatarRenderer.jellyDollStateVersion
+        if (bgPrepWorker.hasFreshOrInFlight(
+                sceneVersion = sceneVersion,
+                camPos = cullingParams.camPos,
+                drawDistanceMeters = drawDist,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blVer,
+                camForward = cullingParams.camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
+                meshDecodeVersion = meshDecodeVer,
+                jellyDollStateVersion = jellyStateVer,
+                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxObjects,
+                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            )
+        ) {
+            return
+        }
+        val jellySnapshot = HashSet<Long>()
+        for (av in session.scene.avatars()) {
+            if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
+        }
+        bgPrepWorker.schedule(
+            scene = session.scene,
+            camPos = cullingParams.camPos,
+            drawDistanceMeters = drawDist,
+            culler = frustumCuller,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            isMouselook = isMouselook,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = assetBlacklist.objectAndAvatarIds,
+            selfAvatarId = me,
+            blacklistVersion = blVer,
+            camForward = cullingParams.camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
+            meshDecodeVersion = meshDecodeVer,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            jellyDollStateVersion = jellyStateVer,
+            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+            maxDrawnObjects = maxObjects,
+            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+        )
+    }
+
     private fun syncObjects(now: Long, dt: Float = 0f) {
         try {
             batchScope.withLocalTransformTransaction {
@@ -6416,38 +6512,6 @@ class WorldRenderer(
         lastVisibleCandidateIds.clear()
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
-        }
-        if (!cullingParams.bypassBackgroundPrepCache) {
-            val jellySnapshot = HashSet<Long>()
-            for (av in session.scene.avatars()) {
-                if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
-            }
-            bgPrepWorker.schedule(
-                scene = session.scene,
-                camPos = camVec,
-                drawDistanceMeters = drawDist,
-                culler = culler,
-                filter = filter,
-                selfLocalId = selfLocalId,
-                isMouselook = isMouselook,
-                waterHiddenLocalIds = emptySet(),
-                isJellyDolledSnapshot = jellySnapshot,
-                derenderedIds = derenderedIds,
-                selfAvatarId = me,
-                blacklistVersion = blVer,
-                camForward = camForward,
-                minScreenSizePx = minScreenSizePx,
-                viewportHeightPx = vpHeight,
-                fovYDegrees = currentFov,
-                exemptLocalIds = exemptIds,
-                priorVisibleLocalIds = lastVisibleCandidateIds,
-                meshDecodeVersion = meshDecodeVer,
-                isHeadRiggedMesh = meshes::peekIsHeadRigged,
-                jellyDollStateVersion = jellyStateVer,
-                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                maxDrawnObjects = maxObjects,
-                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            )
         }
         val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
             candidates = candidates,
