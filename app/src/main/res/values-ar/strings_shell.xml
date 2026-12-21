@@ -358,9 +358,25 @@
     <string name="offline_dressing_room_light_soft_studio">استوديو ناعم</string>
     <string name="offline_dressing_room_light_warm_portrait">بورتريه دافئ</string>
     <string name="offline_dressing_room_lighting_label">إضاءة الاستوديو</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="zero">%1$d مجسمات</item>
+        <item quantity="one">مجسم واحد (%1$d)</item>
+        <item quantity="two">مجسمان (%1$d)</item>
+        <item quantity="few">%1$d مجسمات</item>
+        <item quantity="many">%1$d مجسمًا</item>
+        <item quantity="other">%1$d مجسم</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="zero">%1$d خامات/مواد</item>
+        <item quantity="one">خامة/مادة واحدة (%1$d)</item>
+        <item quantity="two">خامتان/مادتان (%1$d)</item>
+        <item quantity="few">%1$d خامات/مواد</item>
+        <item quantity="many">%1$d خامة/مادة</item>
+        <item quantity="other">%1$d خامة/مادة</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">لا توجد لقطة مظهر ثلاثية الأبعاد مخزنة مؤقتاً لهذا الزي بعد. ارتده أو احفظه أثناء الاتصال لتفعيل المعاينة ثلاثية الأبعاد دون اتصال.</string>
     <string name="offline_dressing_room_open_preview_cd">فتح معاينة ثلاثية الأبعاد لـ %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$d مجسمات، %2$d خامات/مواد). يتم عرض الأجزاء المتاحة.</string>
+    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$s، %2$s). يتم عرض الأجزاء المتاحة.</string>
     <string name="offline_dressing_room_portrait_failed">تعذر التقاط صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_portrait_saved">تم حفظ صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_pose_editorial">تحريري</string>
@@ -1424,7 +1440,14 @@
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
-    <string name="shell_notification_bell_unread_cd">%1$d غير مقروءة</string>
+    <plurals name="shell_notification_bell_unread_cd">
+        <item quantity="zero">%1$d إشعارات غير مقروءة</item>
+        <item quantity="one">إشعار واحد غير مقروء (%1$d)</item>
+        <item quantity="two">إشعاران غير مقروءين (%1$d)</item>
+        <item quantity="few">%1$d إشعارات غير مقروءة</item>
+        <item quantity="many">%1$d إشعارًا غير مقروء</item>
+        <item quantity="other">%1$d إشعار غير مقروء</item>
+    </plurals>
     <string name="shell_notification_center_accept">قبول</string>
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
@@ -1467,8 +1490,6 @@
     <string name="shell_root_by">بواسطة %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">طي اللوحة السفلية</string>
     <string name="shell_root_collapse_side_cockpit">طي اللوحة الجانبية</string>
-    <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
-    <string name="shell_side_pane_show">إظهار اللوحة الجانبية</string>
     <string name="shell_root_confirm_logout_message">انفصال عن دورة الحياة الثانية الحالية/الحياة المفتوحة والعودة إلى الشاشة الخشبية؟</string>
     <string name="shell_root_confirm_logout_title">-أخرجوا؟</string>
     <string name="shell_root_connecting">التواصل…</string>
@@ -1531,6 +1552,8 @@
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
+    <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
+    <string name="shell_side_pane_show">إظهار اللوحة الجانبية</string>
     <string name="shell_skin_switch_metro_off">إيقاف</string>
     <string name="shell_skin_switch_metro_on">تشغيل</string>
     <string name="shell_skin_switch_off">إيقاف</string>

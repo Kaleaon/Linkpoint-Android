@@ -1125,7 +1125,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Experiences allowed to run scripts across this estate.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Experiences blocked from running scripts across this estate.</string>
     <string name="settings_land_experiences_estate_helper_key">Key Experiences enabled across this estate.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Loading Experiences…</string>
     <string name="settings_land_experiences_owner_only">Owner: %1$s</string>
@@ -1326,7 +1325,7 @@
     <string name="settings_mcp_control_center_status_failed">Failed: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Running · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Running · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Starting MCP server...</string>
+    <string name="settings_mcp_control_center_status_starting">Starting MCP server…</string>
     <string name="settings_mcp_control_center_status_stopped">Stopped · Toggle on to control &amp; test Linkpoint via MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Switch quickly between locked-down read-only governance and unattended Full App Control &amp; E2E Testing (World Building always stays Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Certificate SHA-256 Fingerprint (Client Pinning)</string>
@@ -1334,13 +1333,24 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS Relay URL updated</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action Request</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Extended timer for %1$s. %2$d seconds remaining.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">%1$d seconds remaining to approve or deny %2$s.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="one">Extended timer for %1$s. %2$d second remaining.</item>
+        <item quantity="other">Extended timer for %1$s. %2$d seconds remaining.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="one">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d second.</item>
+        <item quantity="other">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="one">%1$d second remaining to approve or deny %2$s.</item>
+        <item quantity="other">%1$d seconds remaining to approve or deny %2$s.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">MCP emergency kill switch engaged. All agent actions halted.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d pending MCP approvals.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="one">%1$d pending MCP approval.</item>
+        <item quantity="other">%1$d pending MCP approvals.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">No pending MCP approvals.</string>
-    <string name="settings_mcp_hud_announce_pending_one">1 pending MCP approval.</string>
     <string name="settings_mcp_hud_approve">Approve</string>
     <string name="settings_mcp_hud_chip_halted">MCP Halted</string>
     <string name="settings_mcp_hud_chip_kill">Kill MCP</string>

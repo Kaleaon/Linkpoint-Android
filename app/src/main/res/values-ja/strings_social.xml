@@ -765,7 +765,6 @@
     <string name="social_inventory_complete_failed">%1$s を完了できませんでした</string>
     <string name="social_inventory_notecard_load_failed">ノートカードを読み込めませんでした。</string>
     <string name="social_inventory_notecard_no_asset_id">この埋め込みノートカードには読み取り可能なアセットIDがありません。</string>
-    <string name="social_inventory_save_outfit_failed">アウトフィットを保存できませんでした。</string>
     <string name="social_inventory_save_outfit_not_connected">Second Lifeに接続されていません。アウトフィットを保存するには先に接続してください。</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="other">アウトフィット「%1$s」を保存しました（%2$d件）</item>

@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +72,10 @@ data class McpHudAnnouncementLabels(
     val pendingNone: String = "No pending MCP approvals.",
     val pendingOne: String = "1 pending MCP approval.",
     val pendingMany: String = "%1\$d pending MCP approvals.",
+    val formatApprovalRequest: ((clientName: String, toolTitle: String, categoryLabel: String, remainingSec: Long) -> String)? = null,
+    val formatExpiryWarning: ((remainingSec: Long, toolTitle: String) -> String)? = null,
+    val formatApprovalExtended: ((toolTitle: String, remainingSec: Long) -> String)? = null,
+    val formatPendingCount: ((pendingCount: Int) -> String)? = null,
 )
 
 private fun String.mcpHudFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
@@ -84,7 +89,12 @@ object McpHudAnnouncementDefaults {
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
     ): String {
         val sec = initialRemainingSec.coerceAtLeast(0L)
-        return labels.approvalRequest.mcpHudFormat(
+        return labels.formatApprovalRequest?.invoke(
+            pending.clientName,
+            pending.toolTitle,
+            pending.category.label,
+            sec,
+        ) ?: labels.approvalRequest.mcpHudFormat(
             pending.clientName,
             pending.toolTitle,
             pending.category.label,
@@ -98,7 +108,8 @@ object McpHudAnnouncementDefaults {
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
     ): String {
         val sec = remainingSec.coerceAtLeast(1L)
-        return labels.expiryWarning.mcpHudFormat(sec, toolTitle)
+        return labels.formatExpiryWarning?.invoke(sec, toolTitle)
+            ?: labels.expiryWarning.mcpHudFormat(sec, toolTitle)
     }
 
     fun formatApprovalExtendedAnnouncement(
@@ -107,7 +118,8 @@ object McpHudAnnouncementDefaults {
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
     ): String {
         val sec = newRemainingSec.coerceAtLeast(1L)
-        return labels.approvalExtended.mcpHudFormat(toolTitle, sec)
+        return labels.formatApprovalExtended?.invoke(toolTitle, sec)
+            ?: labels.approvalExtended.mcpHudFormat(toolTitle, sec)
     }
 
     fun formatKillSwitchAlert(
@@ -117,23 +129,59 @@ object McpHudAnnouncementDefaults {
     fun formatPendingCountStatus(
         pendingCount: Int,
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
-    ): String = when (pendingCount) {
-        0 -> labels.pendingNone
-        1 -> labels.pendingOne
+    ): String = when {
+        pendingCount <= 0 -> labels.pendingNone
+        labels.formatPendingCount != null -> labels.formatPendingCount.invoke(pendingCount)
+        pendingCount == 1 -> labels.pendingOne
         else -> labels.pendingMany.mcpHudFormat(pendingCount)
     }
 }
 
 @Composable
-private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels = McpHudAnnouncementLabels(
-    approvalRequest = stringResource(R.string.settings_mcp_hud_announce_approval_request),
-    expiryWarning = stringResource(R.string.settings_mcp_hud_announce_expiry_warning),
-    approvalExtended = stringResource(R.string.settings_mcp_hud_announce_approval_extended),
-    killSwitchAlert = stringResource(R.string.settings_mcp_hud_announce_kill_switch),
-    pendingNone = stringResource(R.string.settings_mcp_hud_announce_pending_none),
-    pendingOne = stringResource(R.string.settings_mcp_hud_announce_pending_one),
-    pendingMany = stringResource(R.string.settings_mcp_hud_announce_pending_many),
-)
+private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels {
+    val resources = LocalContext.current.resources
+    val killSwitchAlert = stringResource(R.string.settings_mcp_hud_announce_kill_switch)
+    val pendingNone = stringResource(R.string.settings_mcp_hud_announce_pending_none)
+    return remember(resources, killSwitchAlert, pendingNone) {
+        McpHudAnnouncementLabels(
+            killSwitchAlert = killSwitchAlert,
+            pendingNone = pendingNone,
+            formatApprovalRequest = { clientName, toolTitle, categoryLabel, sec ->
+                resources.getQuantityString(
+                    R.plurals.settings_mcp_hud_announce_approval_request,
+                    sec.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    clientName,
+                    toolTitle,
+                    categoryLabel,
+                    sec,
+                )
+            },
+            formatExpiryWarning = { sec, toolTitle ->
+                resources.getQuantityString(
+                    R.plurals.settings_mcp_hud_announce_expiry_warning,
+                    sec.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    sec,
+                    toolTitle,
+                )
+            },
+            formatApprovalExtended = { toolTitle, sec ->
+                resources.getQuantityString(
+                    R.plurals.settings_mcp_hud_announce_approval_extended,
+                    sec.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    toolTitle,
+                    sec,
+                )
+            },
+            formatPendingCount = { count ->
+                resources.getQuantityString(
+                    R.plurals.settings_mcp_hud_announce_pending,
+                    count,
+                    count,
+                )
+            },
+        )
+    }
+}
 
 /**
  * Pure state machine that emits at most one assertive expiry warning per deadline window when

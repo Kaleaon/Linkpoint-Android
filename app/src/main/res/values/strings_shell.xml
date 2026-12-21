@@ -327,9 +327,17 @@
     <string name="offline_dressing_room_light_soft_studio">Soft Studio</string>
     <string name="offline_dressing_room_light_warm_portrait">Warm Portrait</string>
     <string name="offline_dressing_room_lighting_label">Studio Lighting</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d mesh</item>
+        <item quantity="other">%1$d meshes</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d texture/material</item>
+        <item quantity="other">%1$d textures/materials</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">No 3D appearance snapshot is cached for this outfit yet. Wear or save it while connected to enable 3D inspection offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Open 3D preview for %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$d meshes, %2$d textures/materials). Showing available cached parts.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$s, %2$s). Showing available cached parts.</string>
     <string name="offline_dressing_room_portrait_failed">Could not capture a new portrait thumbnail.</string>
     <string name="offline_dressing_room_portrait_saved">Saved new lookbook portrait thumbnail.</string>
     <string name="offline_dressing_room_pose_editorial">Editorial</string>
@@ -1253,7 +1261,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
-    <string name="shell_notification_bell_unread_cd">%1$d unread</string>
+    <plurals name="shell_notification_bell_unread_cd">
+        <item quantity="one">%1$d unread notification</item>
+        <item quantity="other">%1$d unread notifications</item>
+    </plurals>
     <string name="shell_notification_center_accept">Accept</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_call_back">Call Back</string>
@@ -1294,8 +1305,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">by %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Collapse bottom cockpit</string>
     <string name="shell_root_collapse_side_cockpit">Collapse side cockpit</string>
-    <string name="shell_side_pane_hide">Hide side pane</string>
-    <string name="shell_side_pane_show">Show side pane</string>
     <string name="shell_root_confirm_logout_message">Disconnect from the current Second Life / OpenSim session and return to the login screen?</string>
     <string name="shell_root_confirm_logout_title">Log Out?</string>
     <string name="shell_root_connecting">Connecting…</string>
@@ -1350,6 +1359,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
+    <string name="shell_side_pane_hide">Hide side pane</string>
+    <string name="shell_side_pane_show">Show side pane</string>
     <string name="shell_skin_switch_metro_off">Off</string>
     <string name="shell_skin_switch_metro_on">On</string>
     <string name="shell_skin_switch_off">OFF</string>

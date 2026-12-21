@@ -1722,6 +1722,12 @@
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="uri_routine_confirm_body">%1$s에서 실행된 이 루틴을 시작하기 전에 확인하세요:</string>
+    <string name="uri_routine_confirm_run">루틴 실행</string>
+    <string name="uri_routine_confirm_steps_header">단계 (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">출처: %1$s</string>
+    <string name="uri_routine_confirm_title">루틴을 실행할까요?</string>
+    <string name="uri_routine_confirm_unknown_body">\"%1$s\"와(과) 일치하는 저장된 루틴이 없습니다(출처: %2$s).</string>
     <string name="voice_action_busy_calling">음성 통화 연결 중…</string>
     <string name="voice_action_busy_moderating">음성 관리 설정 업데이트 중…</string>
     <string name="voice_action_busy_switching">음성 채널 업데이트 중…</string>

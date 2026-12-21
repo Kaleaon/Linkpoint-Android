@@ -1834,6 +1834,12 @@
     <string name="uri_parcel_inspector_no_description">Sin descripción.</string>
     <string name="uri_parcel_inspector_title">Información del Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Los detalles del Parcel no se pueden cargar.</string>
+    <string name="uri_routine_confirm_body">Confirma antes de ejecutar esta rutina activada desde %1$s:</string>
+    <string name="uri_routine_confirm_run">Ejecutar rutina</string>
+    <string name="uri_routine_confirm_steps_header">Pasos (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origen: %1$s</string>
+    <string name="uri_routine_confirm_title">¿Ejecutar rutina?</string>
+    <string name="uri_routine_confirm_unknown_body">Ninguna rutina guardada coincide con \"%1$s\" (origen: %2$s).</string>
     <string name="voice_action_busy_calling">Conectando llamada de voz…</string>
     <string name="voice_action_busy_moderating">Actualizando moderación de voz…</string>
     <string name="voice_action_busy_switching">Actualizando canal de voz…</string>

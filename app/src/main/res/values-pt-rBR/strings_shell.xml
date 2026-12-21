@@ -334,9 +334,19 @@
     <string name="offline_dressing_room_light_soft_studio">Estúdio suave</string>
     <string name="offline_dressing_room_light_warm_portrait">Retrato quente</string>
     <string name="offline_dressing_room_lighting_label">Iluminação de estúdio</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d malha</item>
+        <item quantity="many">%1$d malhas</item>
+        <item quantity="other">%1$d malhas</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d textura/material</item>
+        <item quantity="many">%1$d texturas/materiais</item>
+        <item quantity="other">%1$d texturas/materiais</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Nenhum instantâneo 3D de aparência está em cache para este visual. Vista-o ou salve-o conectado para ativar a visualização 3D offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Abrir visualização 3D de %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Faltam alguns recursos em cache (%1$d malhas, %2$d texturas/materiais). Exibindo as partes disponíveis.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Faltam alguns recursos em cache (%1$s, %2$s). Exibindo as partes disponíveis.</string>
     <string name="offline_dressing_room_portrait_failed">Não foi possível capturar uma nova miniatura de retrato.</string>
     <string name="offline_dressing_room_portrait_saved">Nova miniatura de retrato salva no catálogo.</string>
     <string name="offline_dressing_room_pose_editorial">Passarela</string>
@@ -652,8 +662,8 @@
     <string name="service_action_mute_audio">Silenciar áudio do mundo</string>
     <string name="service_action_unmute_audio">Reativar áudio do mundo</string>
     <string name="service_live_update_chip_event">Evento</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_region_restart_mins">Reg %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Reg &lt;1m</string>
     <string name="service_live_update_chip_teleport">Telep…</string>
     <string name="service_live_update_chip_unpack">Abrir</string>
     <string name="service_live_update_chip_upload">Enviar</string>
@@ -1292,7 +1302,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_where_region_slurl">Onde (região / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
-    <string name="shell_notification_bell_unread_cd">%1$d não lidas</string>
+    <plurals name="shell_notification_bell_unread_cd">
+        <item quantity="one">%1$d notificação não lida</item>
+        <item quantity="many">%1$d notificações não lidas</item>
+        <item quantity="other">%1$d notificações não lidas</item>
+    </plurals>
     <string name="shell_notification_center_accept">Aceitar</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
@@ -1332,8 +1346,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">Por %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Recolher painel inferior</string>
     <string name="shell_root_collapse_side_cockpit">Recolher painel lateral</string>
-    <string name="shell_side_pane_hide">Ocultar painel lateral</string>
-    <string name="shell_side_pane_show">Mostrar painel lateral</string>
     <string name="shell_root_confirm_logout_message">Desligar da sessão atual Second Life / OpenSim e voltar para a tela de login?</string>
     <string name="shell_root_confirm_logout_title">Sair?</string>
     <string name="shell_root_connecting">Conectando…</string>
@@ -1390,6 +1402,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
+    <string name="shell_side_pane_hide">Ocultar painel lateral</string>
+    <string name="shell_side_pane_show">Mostrar painel lateral</string>
     <string name="shell_skin_switch_metro_off">Desativado</string>
     <string name="shell_skin_switch_metro_on">Ativado</string>
     <string name="shell_skin_switch_off">NÃO</string>

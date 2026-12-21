@@ -1122,7 +1122,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Erlebnisse, die auf diesem Estate Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_key">Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Erlebnisse werden geladen…</string>
     <string name="settings_land_experiences_owner_only">Eigentümer: %1$s</string>
@@ -1322,20 +1321,31 @@
     <string name="settings_mcp_control_center_status_failed">Fehlgeschlagen: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Läuft · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Läuft · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">MCP-Server wird gestartet...</string>
+    <string name="settings_mcp_control_center_status_starting">MCP-Server wird gestartet…</string>
     <string name="settings_mcp_control_center_status_stopped">Gestoppt · Einschalten, um Linkpoint über MCP zu steuern und zu testen</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Wechseln Sie schnell zwischen gesperrter schreibgeschützter Governance und unbeaufsichtigter Full App Control &amp; E2E Testing (World Building bleibt immer Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Zertifikat SHA-256 Fingerabdruck (Client Pinning)</string>
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS-Relay-URL aktualisiert</string>
     <string name="settings_mcp_hud_agent_action_request">Agent-Aktionsanfrage</string>
     <string name="settings_mcp_hud_allow_for_session">Erlauben Sie die Sitzung</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Timer für %1$s verlängert. Noch %2$d Sekunden.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Agentenaktionsanfrage: %1$s möchte %2$s ausführen (%3$s). Läuft in %4$d Sekunden ab.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">Noch %1$d Sekunden, um %2$s zu genehmigen oder abzulehnen.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="one">Timer für %1$s verlängert. Noch %2$d Sekunde.</item>
+        <item quantity="other">Timer für %1$s verlängert. Noch %2$d Sekunden.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="one">Agentenaktionsanfrage: %1$s möchte %2$s ausführen (%3$s). Läuft in %4$d Sekunde ab.</item>
+        <item quantity="other">Agentenaktionsanfrage: %1$s möchte %2$s ausführen (%3$s). Läuft in %4$d Sekunden ab.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="one">Noch %1$d Sekunde, um %2$s zu genehmigen oder abzulehnen.</item>
+        <item quantity="other">Noch %1$d Sekunden, um %2$s zu genehmigen oder abzulehnen.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">MCP-Notabschaltung aktiviert. Alle Agentenaktionen angehalten.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d ausstehende MCP-Genehmigungen.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="one">%1$d ausstehende MCP-Genehmigung.</item>
+        <item quantity="other">%1$d ausstehende MCP-Genehmigungen.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">Keine ausstehenden MCP-Genehmigungen.</string>
-    <string name="settings_mcp_hud_announce_pending_one">1 ausstehende MCP-Genehmigung.</string>
     <string name="settings_mcp_hud_approve">Genehmigen</string>
     <string name="settings_mcp_hud_chip_halted">MCP angehalten</string>
     <string name="settings_mcp_hud_chip_kill">MCP stoppen</string>

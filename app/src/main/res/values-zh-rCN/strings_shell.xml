@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">柔光棚拍</string>
     <string name="offline_dressing_room_light_warm_portrait">暖色人像</string>
     <string name="offline_dressing_room_lighting_label">棚拍灯光</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">%1$d 个网格</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">%1$d 个纹理/材质</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">该套装尚未缓存 3D 外观快照。请在联机时穿戴或保存该套装以启用离线 3D 预览。</string>
     <string name="offline_dressing_room_open_preview_cd">打开 %1$s 的 3D 预览</string>
-    <string name="offline_dressing_room_partial_assets_banner">部分缓存资源缺失（%1$d 个网格，%2$d 个纹理/材质），当前显示可用部件。</string>
+    <string name="offline_dressing_room_partial_assets_banner">部分缓存资源缺失（%1$s，%2$s），当前显示可用部件。</string>
     <string name="offline_dressing_room_portrait_failed">无法捕获新的人像缩略图。</string>
     <string name="offline_dressing_room_portrait_saved">已保存新的造型人像缩略图。</string>
     <string name="offline_dressing_room_pose_editorial">时尚</string>
@@ -1204,7 +1210,9 @@
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
-    <string name="shell_notification_bell_unread_cd">未读 %1$d 条</string>
+    <plurals name="shell_notification_bell_unread_cd">
+        <item quantity="other">未读通知 %1$d 条</item>
+    </plurals>
     <string name="shell_notification_center_accept">接受</string>
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
@@ -1242,8 +1250,6 @@
     <string name="shell_root_by">%1$s号</string>
     <string name="shell_root_collapse_bottom_cockpit">收起底部面板</string>
     <string name="shell_root_collapse_side_cockpit">收起侧边面板</string>
-    <string name="shell_side_pane_hide">隐藏侧边面板</string>
-    <string name="shell_side_pane_show">显示侧边面板</string>
     <string name="shell_root_confirm_logout_message">断开当前 Second Life / OpenSim 会话, 返回登录屏幕 ?</string>
     <string name="shell_root_confirm_logout_title">登出吗?</string>
     <string name="shell_root_connecting">正在连接…</string>
@@ -1296,6 +1302,8 @@
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
+    <string name="shell_side_pane_hide">隐藏侧边面板</string>
+    <string name="shell_side_pane_show">显示侧边面板</string>
     <string name="shell_skin_switch_metro_off">关</string>
     <string name="shell_skin_switch_metro_on">开</string>
     <string name="shell_skin_switch_off">关</string>

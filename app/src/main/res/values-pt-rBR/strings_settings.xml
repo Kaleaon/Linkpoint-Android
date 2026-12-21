@@ -1147,7 +1147,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Experiências com permissão para executar scripts nesta propriedade.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Experiências bloqueadas de executar scripts nesta propriedade.</string>
     <string name="settings_land_experiences_estate_helper_key">Experiências principais ativadas nesta propriedade.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Digite um UUID de experiência válido (ex.: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Carregando experiências…</string>
     <string name="settings_land_experiences_owner_only">Proprietário: %1$s</string>
@@ -1355,20 +1354,35 @@
     <string name="settings_mcp_control_center_status_failed">Falhou: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Em execução · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Em execução · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Iniciando o servidor MCP...</string>
+    <string name="settings_mcp_control_center_status_starting">Iniciando o servidor MCP…</string>
     <string name="settings_mcp_control_center_status_stopped">Parado · Ative para controlar e testar o Linkpoint via MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Troque rapidamente entre a governança de leitura fechada e o controle de aplicativo completo e teste E2E (o edifício mundial sempre fica perguntando).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">Certificado TLS Impressões digitais SHA-256 (Client Pinning)</string>
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">URL do relay WSS atualizada</string>
     <string name="settings_mcp_hud_agent_action_request">Pedido de ação do agente.</string>
     <string name="settings_mcp_hud_allow_for_session">Permitir a Sessão</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Temporizador estendido para %1$s. Restam %2$d segundos.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Solicitação de ação de agente: %1$s quer executar %2$s (%3$s). Expira em %4$d segundos.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">Restam %1$d segundos para aprovar ou negar %2$s.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="one">Temporizador estendido para %1$s. Resta %2$d segundo.</item>
+        <item quantity="many">Temporizador estendido para %1$s. Restam %2$d segundos.</item>
+        <item quantity="other">Temporizador estendido para %1$s. Restam %2$d segundos.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="one">Solicitação de ação de agente: %1$s quer executar %2$s (%3$s). Expira em %4$d segundo.</item>
+        <item quantity="many">Solicitação de ação de agente: %1$s quer executar %2$s (%3$s). Expira em %4$d segundos.</item>
+        <item quantity="other">Solicitação de ação de agente: %1$s quer executar %2$s (%3$s). Expira em %4$d segundos.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="one">Resta %1$d segundo para aprovar ou negar %2$s.</item>
+        <item quantity="many">Restam %1$d segundos para aprovar ou negar %2$s.</item>
+        <item quantity="other">Restam %1$d segundos para aprovar ou negar %2$s.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">Interruptor de emergência MCP acionado. Todas as ações de agentes foram interrompidas.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d aprovações MCP pendentes.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="one">%1$d aprovação MCP pendente.</item>
+        <item quantity="many">%1$d aprovações MCP pendentes.</item>
+        <item quantity="other">%1$d aprovações MCP pendentes.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">Nenhuma aprovação MCP pendente.</string>
-    <string name="settings_mcp_hud_announce_pending_one">1 aprovação MCP pendente.</string>
     <string name="settings_mcp_hud_approve">Aprovar</string>
     <string name="settings_mcp_hud_chip_halted">MCP interrompido</string>
     <string name="settings_mcp_hud_chip_kill">Interromper MCP</string>

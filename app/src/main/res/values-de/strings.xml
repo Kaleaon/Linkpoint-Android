@@ -1778,6 +1778,12 @@
     <string name="uri_parcel_inspector_no_description">Keine Beschreibung.</string>
     <string name="uri_parcel_inspector_title">Paketinformationen</string>
     <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
+    <string name="uri_routine_confirm_body">Bestätige vor dem Ausführen dieser von %1$s ausgelösten Routine:</string>
+    <string name="uri_routine_confirm_run">Routine ausführen</string>
+    <string name="uri_routine_confirm_steps_header">Schritte (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Quelle: %1$s</string>
+    <string name="uri_routine_confirm_title">Routine ausführen?</string>
+    <string name="uri_routine_confirm_unknown_body">Keine gespeicherte Routine entspricht \"%1$s\" (Quelle: %2$s).</string>
     <string name="voice_action_busy_calling">Sprachanruf wird verbunden…</string>
     <string name="voice_action_busy_moderating">Sprachmoderation wird aktualisiert…</string>
     <string name="voice_action_busy_switching">Sprachkanal wird aktualisiert…</string>

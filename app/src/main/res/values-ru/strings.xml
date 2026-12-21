@@ -1890,6 +1890,12 @@
     <string name="uri_parcel_inspector_no_description">Нет описания.</string>
     <string name="uri_parcel_inspector_title">Инфо участка</string>
     <string name="uri_parcel_inspector_unavailable">Не удалось загрузить сведения об участке.</string>
+    <string name="uri_routine_confirm_body">Подтвердите запуск этой рутины, вызванной из %1$s:</string>
+    <string name="uri_routine_confirm_run">Запустить рутину</string>
+    <string name="uri_routine_confirm_steps_header">Шаги (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Источник: %1$s</string>
+    <string name="uri_routine_confirm_title">Запустить рутину?</string>
+    <string name="uri_routine_confirm_unknown_body">Сохранённая рутина «%1$s» не найдена (источник: %2$s).</string>
     <string name="voice_action_busy_calling">Подключение голосового вызова…</string>
     <string name="voice_action_busy_moderating">Обновление модерации голоса…</string>
     <string name="voice_action_busy_switching">Обновление голосового канала…</string>

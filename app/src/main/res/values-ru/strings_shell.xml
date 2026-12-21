@@ -342,9 +342,21 @@
     <string name="offline_dressing_room_light_soft_studio">Мягкая студия</string>
     <string name="offline_dressing_room_light_warm_portrait">Тёплый портрет</string>
     <string name="offline_dressing_room_lighting_label">Студийный свет</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d меш</item>
+        <item quantity="few">%1$d меша</item>
+        <item quantity="many">%1$d мешей</item>
+        <item quantity="other">%1$d мешей</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d текстура/материал</item>
+        <item quantity="few">%1$d текстуры/материала</item>
+        <item quantity="many">%1$d текстур/материалов</item>
+        <item quantity="other">%1$d текстур/материалов</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Для этого образа ещё нет кэшированного 3D-снимка. Наденьте или сохраните его в сети, чтобы включить офлайн 3D-просмотр.</string>
     <string name="offline_dressing_room_open_preview_cd">Открыть 3D-просмотр для %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$d мешей, %2$d текстур/материалов). Показаны доступные части.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Часть кэшированных ресурсов отсутствует (%1$s, %2$s). Показаны доступные части.</string>
     <string name="offline_dressing_room_portrait_failed">Не удалось сохранить новую портретную миниатюру.</string>
     <string name="offline_dressing_room_portrait_saved">Новая портретная миниатюра сохранена.</string>
     <string name="offline_dressing_room_pose_editorial">Подиум</string>
@@ -1336,7 +1348,12 @@
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
-    <string name="shell_notification_bell_unread_cd">непрочитанных: %1$d</string>
+    <plurals name="shell_notification_bell_unread_cd">
+        <item quantity="one">%1$d непрочитанное уведомление</item>
+        <item quantity="few">%1$d непрочитанных уведомления</item>
+        <item quantity="many">%1$d непрочитанных уведомлений</item>
+        <item quantity="other">%1$d непрочитанных уведомлений</item>
+    </plurals>
     <string name="shell_notification_center_accept">Принять</string>
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
@@ -1377,8 +1394,6 @@
     <string name="shell_root_by">от %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Свернуть нижнюю панель</string>
     <string name="shell_root_collapse_side_cockpit">Свернуть боковую панель</string>
-    <string name="shell_side_pane_hide">Скрыть боковую панель</string>
-    <string name="shell_side_pane_show">Показать боковую панель</string>
     <string name="shell_root_confirm_logout_message">Отключиться от текущего сеанса Second Life / OpenSim и вернуться на экран входа?</string>
     <string name="shell_root_confirm_logout_title">Выйти из аккаунта?</string>
     <string name="shell_root_connecting">Подключение…</string>
@@ -1437,6 +1452,8 @@
     <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
     <string name="shell_root_voice_status_cd">Управление голосом</string>
     <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
+    <string name="shell_side_pane_hide">Скрыть боковую панель</string>
+    <string name="shell_side_pane_show">Показать боковую панель</string>
     <string name="shell_skin_switch_metro_off">Выкл</string>
     <string name="shell_skin_switch_metro_on">Вкл</string>
     <string name="shell_skin_switch_off">ВЫКЛ</string>

@@ -841,7 +841,6 @@
     <string name="social_inventory_complete_failed">No se pudo completar %1$s</string>
     <string name="social_inventory_notecard_load_failed">No se pudo cargar la nota.</string>
     <string name="social_inventory_notecard_no_asset_id">Esta nota incrustada no tiene un ID de recurso legible.</string>
-    <string name="social_inventory_save_outfit_failed">No se pudo guardar el atuendo.</string>
     <string name="social_inventory_save_outfit_not_connected">No conectado a Second Life. Conéctate primero para guardar un atuendo.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Atuendo \"%1$s\" guardado (%2$d objeto)</item>
