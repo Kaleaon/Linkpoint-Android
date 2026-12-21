@@ -79,7 +79,7 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:lp\.(?:ok|warn)|cs\.error)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
     private val inlineSelfTintedFillExemptionRegex = Regex("""//\s*guardrail-allow-self-tinted-fill:\s*\S+""")
-    private val borderAssignmentLineRegex = Regex("""\b(?:val|var)\s+[A-Za-z0-9_]*[Bb]order[A-Za-z0-9_]*\s*=|\bborder\s*=""")
+    private val borderAssignmentLineRegex = Regex("""\b(?:val|var)\s+[A-Za-z0-9_]*[Bb]order[A-Za-z0-9_]*\s*=|\bborder(?:Color)?\s*=""")
     private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
     private val selfTintedSemanticFillHelperExemptFiles = setOf(
         "components/AccessibleControls.kt",
@@ -208,7 +208,7 @@ class UiSemanticTokenGuardrailTest {
     private val rawSnackbarHostCallRegex = Regex("""(?<![A-Za-z0-9_])SnackbarHost\s*\(""")
     private val rawSurfaceCallRegex = Regex("""(?<![A-Za-z0-9_.])Surface\s*\(""")
     private val rawBorderStrokeCallRegex = Regex("""(?<![A-Za-z0-9_.])BorderStroke\s*\(""")
-    private val rawBorderModifierCallRegex = Regex("""\.border\s*\(""")
+    private val rawModifierBorderCallRegex = Regex("""\.border\s*\(""")
     private val shadowElevationLiteralRegex = Regex("""\bshadowElevation\s*=\s*([0-9]+(?:\.[0-9]+)?)\.dp\b""")
     private val tonalElevationLiteralRegex = Regex("""\btonalElevation\s*=\s*([0-9]+(?:\.[0-9]+)?)\.dp\b""")
     private val rawDividerCallRegex = Regex("""(?<![A-Za-z0-9_.])(?:HorizontalDivider|VerticalDivider)\s*\(""")
@@ -219,6 +219,7 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
     private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
 
@@ -281,7 +282,6 @@ class UiSemanticTokenGuardrailTest {
         "McpHudOverlays.kt",
         "MeshUploadDialog.kt",
         "MyEnvironmentsPickerSheet.kt",
-        "NotecardReaderSheet.kt",
         "NotificationsAndConnectionSettingsSection.kt",
         "ObjectBuySheet.kt",
         "OutfitBomDialogs.kt",
@@ -393,24 +393,19 @@ class UiSemanticTokenGuardrailTest {
         "AdaptiveSplitCockpit.kt" to 2,
         "AddCustomGridDialog.kt" to 1,
         "AnimationExplorerPanel.kt" to 1,
-        "AppearancePicker.kt" to 5,
         "AreaSearchPanel.kt" to 3,
-        "AssetUploadPreviewCards.kt" to 12,
         "AvatarComplexityComponents.kt" to 2,
         "AvatarHealthSheet.kt" to 3,
         "BlockedListScreen.kt" to 2,
         "BodyShapeStudio.kt" to 4,
         "BomLayerCards.kt" to 6,
         "BomLayerManagerTab.kt" to 1,
-        "BugReportUi.kt" to 8,
         "BuildStudioAlignTab.kt" to 5,
-        "BuildStudioSheet.kt" to 18,
         "BuyLandModal.kt" to 3,
         "CacheSettingsSection.kt" to 4,
         "ChangeThumbnailSheet.kt" to 2,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatScreen.kt" to 8,
         "ChatTranslationComponents.kt" to 1,
         "CockpitDragAndDrop.kt" to 1,
         "ConnectedSessionActions.kt" to 1,
@@ -431,7 +426,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
         "InboundShareDestinationSheet.kt" to 1,
-        "InfoScreens.kt" to 11,
         "InventoryAssetPickerSheet.kt" to 3,
         "InventoryDialogs.kt" to 1,
         "InventoryMediaPreviewSheet.kt" to 4,
@@ -439,9 +433,7 @@ class UiSemanticTokenGuardrailTest {
         "InventoryShoppingToolsUi.kt" to 3,
         "LindenPaymentModal.kt" to 4,
         "LindenSpendGuardrailUi.kt" to 1,
-        "LoginScreen.kt" to 14,
         "LslScriptEditorDialog.kt" to 1,
-        "MapScreen.kt" to 13,
         "McpHudOverlays.kt" to 1,
         "MeshUploadDialog.kt" to 3,
         "MoreScreens.kt" to 4,
@@ -453,9 +445,6 @@ class UiSemanticTokenGuardrailTest {
         "OfflineOutboxUi.kt" to 2,
         "OutfitBomDialogs.kt" to 3,
         "OutfitLookbookSheet.kt" to 1,
-        "OutfitsAppearanceScreen.kt" to 11,
-        "ParcelAdminScreen.kt" to 12,
-        "PeopleScreens.kt" to 10,
         "PostDisconnectChatSheet.kt" to 3,
         "PresenceAndLogsUi.kt" to 4,
         "ProfileExtrasDialog.kt" to 4,
@@ -466,7 +455,6 @@ class UiSemanticTokenGuardrailTest {
         "RecentPeopleScreen.kt" to 2,
         "ReportAbuseDialog.kt" to 3,
         "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 7,
         "RoutinesAndRulesScreen.kt" to 3,
         "SavedOutfitContentsList.kt" to 2,
         "ScriptDebugConsoleSheet.kt" to 1,
@@ -477,14 +465,11 @@ class UiSemanticTokenGuardrailTest {
         "SoundScreen.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
         "SystemDialogSheetHost.kt" to 4,
-        "VoiceUi.kt" to 8,
         "WardrobeLayerPickerSheet.kt" to 4,
         "WorldActionSheet.kt" to 2,
-        "WorldChatBar.kt" to 9,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapSimInfoCard.kt" to 2,
         "WorldMinimapOverlay.kt" to 1,
-        "WorldScreen.kt" to 9,
         "WorldTouchCockpit.kt" to 2,
         "components/AccessibleControls.kt" to 4,
         "components/KeywordAlertBadge.kt" to 1,
@@ -509,9 +494,7 @@ class UiSemanticTokenGuardrailTest {
         "AdaptiveSplitCockpit.kt" to 2,
         "AddCustomGridDialog.kt" to 2,
         "AnimationExplorerPanel.kt" to 1,
-        "AppearancePicker.kt" to 15,
         "AreaSearchPanel.kt" to 2,
-        "AssetUploadPreviewCards.kt" to 12,
         "AutoReplaceSettingsScreen.kt" to 1,
         "AvatarComplexityComponents.kt" to 2,
         "AvatarHealthSheet.kt" to 3,
@@ -519,16 +502,13 @@ class UiSemanticTokenGuardrailTest {
         "BodyShapeStudio.kt" to 4,
         "BomLayerCards.kt" to 4,
         "BomLayerManagerTab.kt" to 1,
-        "BugReportUi.kt" to 8,
         "BuildStudioAlignTab.kt" to 5,
-        "BuildStudioSheet.kt" to 13,
         "BuyLandModal.kt" to 3,
         "CacheSettingsSection.kt" to 3,
         "CameraTextureCaptureDialog.kt" to 1,
         "CanonicalPackShells.kt" to 10,
         "ChangeThumbnailSheet.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatScreen.kt" to 5,
         "CockpitDragAndDrop.kt" to 1,
         "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 3,
@@ -548,7 +528,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
         "InboundShareDestinationSheet.kt" to 1,
-        "InfoScreens.kt" to 8,
         "InventoryAssetPickerSheet.kt" to 3,
         "InventoryLinkManagerSheet.kt" to 3,
         "InventoryMediaPreviewSheet.kt" to 5,
@@ -557,9 +536,7 @@ class UiSemanticTokenGuardrailTest {
         "LindenPaymentModal.kt" to 4,
         "LindenSpendGuardrailUi.kt" to 1,
         "LocalTexturePickerSheet.kt" to 1,
-        "LoginScreen.kt" to 9,
         "LslScriptEditorDialog.kt" to 1,
-        "MapScreen.kt" to 12,
         "McpControlCenterScreen.kt" to 1,
         "McpHudOverlays.kt" to 2,
         "MeshUploadDialog.kt" to 4,
@@ -570,9 +547,6 @@ class UiSemanticTokenGuardrailTest {
         "ObjectBuySheet.kt" to 5,
         "OutfitBomDialogs.kt" to 3,
         "OutfitLookbookSheet.kt" to 1,
-        "OutfitsAppearanceScreen.kt" to 13,
-        "ParcelAdminScreen.kt" to 11,
-        "PeopleScreens.kt" to 11,
         "PhototoolsDrawer.kt" to 6,
         "PlacesDrawer.kt" to 11,
         "PlanetScreen.kt" to 1,
@@ -589,7 +563,6 @@ class UiSemanticTokenGuardrailTest {
         "RegionRestartEvacuationUi.kt" to 2,
         "ReportAbuseDialog.kt" to 2,
         "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 7,
         "RoutinesAndRulesScreen.kt" to 3,
         "ScriptDebugConsoleSheet.kt" to 1,
         "SellLandModal.kt" to 2,
@@ -597,15 +570,12 @@ class UiSemanticTokenGuardrailTest {
         "SharedMediaSheet.kt" to 2,
         "StylusHoverReticleOverlay.kt" to 1,
         "SystemDialogSheetHost.kt" to 5,
-        "VoiceUi.kt" to 11,
         "WardrobeLayerPickerSheet.kt" to 2,
         "WorldActionSheet.kt" to 2,
-        "WorldChatBar.kt" to 4,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapSimInfoCard.kt" to 1,
         "WorldMinimapOverlay.kt" to 2,
         "WorldRadialPieMenu.kt" to 2,
-        "WorldScreen.kt" to 11,
         "WorldTouchCockpit.kt" to 2,
         "WornHudPanel.kt" to 1,
         "components/AccessibleControls.kt" to 7,
@@ -623,12 +593,12 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Ratcheted legacy allowlist of UI files outside [coreChromeWrapperFiles] that still call
-     * raw `.border(` modifiers directly, mapped to their exact observed occurrence count. Migrate
-     * incrementally to `ThemedSurface` / `ThemedCard` / `LocalLinkpointLook.current` border tokens
-     * and ratchet caps down as calls are removed.
+     * Ratcheted legacy allowlist of UI files outside [coreChromeWrapperFiles] that still invoke
+     * raw `Modifier.border(` directly, mapped to their exact observed occurrence count. Migrate
+     * incrementally to `ThemedSurface`, `ThemedCard`, or `LocalLinkpointLook.current.borderStroke`
+     * and lower/remove entries as files are migrated.
      */
-    private val legacyBorderModifierAllowlist = mapOf(
+    private val legacyModifierBorderAllowlist = mapOf(
         "AppearancePicker.kt" to 3,
         "AssetUploadPreviewCards.kt" to 2,
         "BuildStudioMediaSection.kt" to 1,
@@ -746,7 +716,11 @@ class UiSemanticTokenGuardrailTest {
      * radar markers (`PeopleScreens.kt`).
      */
     private val circularClickableSurfaceAllowlist = setOf("MapScreen.kt")
-    private val circularSurfaceAllowlist = setOf("MapScreen.kt", "PeopleScreens.kt")
+    private val circularSurfaceAllowlist = emptySet<String>()
+    private val circularThemedSurfaceAllowlist = mapOf(
+        "MapScreen.kt" to 2,
+        "PeopleScreens.kt" to 1,
+    )
 
     /**
      * Ratcheted per-file count caps for legitimate circular non-badge [Box] usages: small
@@ -1099,14 +1073,17 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private fun countCircularBoxCalls(lines: List<String>): List<Pair<Int, String>> {
+    private fun countCircularControlCalls(
+        lines: List<String>,
+        targetControl: String,
+    ): List<Pair<Int, String>> {
         val hits = mutableListOf<Pair<Int, String>>()
         lines.forEachIndexed { idx, line ->
             val trimmed = line.trim()
             if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
             var match = circleShapeGuardedControlRegex.find(line)
             while (match != null) {
-                if (match.groupValues[1] == "Box") {
+                if (match.groupValues[1] == targetControl) {
                     val callArgs = extractCallArgs(lines, idx, match.range.first)
                     if (circleShapeRegex.find(callArgs) != null) {
                         hits += (idx + 1) to trimmed
@@ -1118,12 +1095,17 @@ class UiSemanticTokenGuardrailTest {
         return hits
     }
 
+    private fun countCircularBoxCalls(lines: List<String>): List<Pair<Int, String>> = countCircularControlCalls(lines, "Box")
+
+    private fun countCircularThemedSurfaceCalls(lines: List<String>): List<Pair<Int, String>> = countCircularControlCalls(lines, "ThemedSurface")
+
     private fun findAdHocCircleShapeViolations(
         relPath: String,
         lines: List<String>,
         allowFileAllowlist: Boolean = true,
         matchedAllowlistHits: MutableSet<Pair<String, String>>? = null,
         includeCircularBox: Boolean = true,
+        includeCircularThemedSurface: Boolean = true,
     ): List<String> {
         val violations = mutableListOf<String>()
         lines.forEachIndexed { idx, line ->
@@ -1132,7 +1114,9 @@ class UiSemanticTokenGuardrailTest {
             var match = circleShapeGuardedControlRegex.find(line)
             while (match != null) {
                 val controlName = match.groupValues[1]
-                if (controlName == "Box" && !includeCircularBox) {
+                if ((controlName == "Box" && !includeCircularBox) ||
+                    (controlName == "ThemedSurface" && !includeCircularThemedSurface)
+                ) {
                     match = match.next()
                     continue
                 }
@@ -1141,6 +1125,7 @@ class UiSemanticTokenGuardrailTest {
                     val isAllowed = allowFileAllowlist && when (controlName) {
                         "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
                         "Surface" -> relPath in circularSurfaceAllowlist
+                        "ThemedSurface" -> relPath in circularThemedSurfaceAllowlist
                         "Box" -> relPath in circularBoxAllowlist
                         else -> false
                     }
@@ -1333,6 +1318,7 @@ class UiSemanticTokenGuardrailTest {
                 lines = lines,
                 matchedAllowlistHits = matchedAllowlistHits,
                 includeCircularBox = false,
+                includeCircularThemedSurface = false,
             )
         }
 
@@ -1348,6 +1334,14 @@ class UiSemanticTokenGuardrailTest {
                     "(0 remaining Surface CircleShape hits; remove from allowlist)"
             }
         }
+
+        violations += evaluateCountRatchetGuardrail(
+            files = files,
+            allowlist = circularThemedSurfaceAllowlist,
+            allowlistName = "circularThemedSurfaceAllowlist",
+            itemLabel = "ThemedSurface CircleShape",
+            hitCounter = { _, lines -> countCircularThemedSurfaceCalls(lines) },
+        )
 
         violations += evaluateCountRatchetGuardrail(
             files = files,
@@ -1435,13 +1429,13 @@ class UiSemanticTokenGuardrailTest {
             "Expected exactly 2 Box CircleShape violations, got: $circleBoxViolations",
             circleBoxViolations.size == 2,
         )
-        val allowedRadarViolations = findAdHocCircleShapeViolations(
+        val unallowlistedRadarSurfaceViolations = findAdHocCircleShapeViolations(
             relPath = "PeopleScreens.kt",
             lines = listOf("Surface(shape = CircleShape) {}"),
         )
         assertTrue(
-            "Expected radar Surface CircleShape in PeopleScreens.kt to remain allowlisted, got: $allowedRadarViolations",
-            allowedRadarViolations.isEmpty(),
+            "Expected raw Surface CircleShape in PeopleScreens.kt to be rejected after migrating to ThemedSurface, got: $unallowlistedRadarSurfaceViolations",
+            unallowlistedRadarSurfaceViolations.size == 1,
         )
         val allowedMapPinViolations = findAdHocCircleShapeViolations(
             relPath = "MapScreen.kt",
@@ -1834,6 +1828,7 @@ class UiSemanticTokenGuardrailTest {
             val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
             val startTrimmed = lines[startLineIdx].trim()
             if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
             val hasExemption = (startLineIdx..endLineIdx).any { lineIdx ->
                 inlineContainerAlphaExemptionRegex.find(lines[lineIdx]) != null
             }
@@ -2130,6 +2125,21 @@ class UiSemanticTokenGuardrailTest {
         return hits
     }
 
+    private fun countModifierBorderCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
+            generateSequence(rawModifierBorderCallRegex.find(line)) { it.next() }.forEach {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
     private fun countRawDividerCalls(lines: List<String>): List<Pair<Int, String>> {
         val hits = mutableListOf<Pair<Int, String>>()
         lines.forEachIndexed { idx, line ->
@@ -2139,21 +2149,6 @@ class UiSemanticTokenGuardrailTest {
             }
             if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
             generateSequence(rawDividerCallRegex.find(line)) { it.next() }.forEach {
-                hits += (idx + 1) to trimmed
-            }
-        }
-        return hits
-    }
-
-    private fun countBorderModifierCalls(lines: List<String>): List<Pair<Int, String>> {
-        val hits = mutableListOf<Pair<Int, String>>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-                return@forEachIndexed
-            }
-            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
-            generateSequence(rawBorderModifierCallRegex.find(line)) { it.next() }.forEach {
                 hits += (idx + 1) to trimmed
             }
         }
@@ -2274,20 +2269,58 @@ class UiSemanticTokenGuardrailTest {
         hitCounter = { _, lines -> countRawDividerCalls(lines) },
     )
 
+    private fun evaluateRawSurfaceGuardrail(
+        files: List<Pair<String, List<String>>>,
+        allowlist: Map<String, Int>,
+        wrappers: Set<String>,
+    ): List<String> = evaluateCountRatchetGuardrail(
+        files = files,
+        allowlist = allowlist,
+        allowlistName = "legacyRawSurfaceAllowlist",
+        itemLabel = "raw Surface( call",
+        wrappers = wrappers,
+        wrappersName = "coreChromeWrapperFiles",
+        hitCounter = { _, lines -> countRawSurfaceCalls(lines) },
+    )
+
+    private fun evaluateBorderStrokeGuardrail(
+        files: List<Pair<String, List<String>>>,
+        allowlist: Map<String, Int>,
+        wrappers: Set<String>,
+    ): List<String> = evaluateCountRatchetGuardrail(
+        files = files,
+        allowlist = allowlist,
+        allowlistName = "legacyBorderStrokeAllowlist",
+        itemLabel = "raw BorderStroke( call",
+        wrappers = wrappers,
+        wrappersName = "coreChromeWrapperFiles",
+        hitCounter = { _, lines -> countBorderStrokeCalls(lines) },
+    )
+
+    private fun evaluateModifierBorderGuardrail(
+        files: List<Pair<String, List<String>>>,
+        allowlist: Map<String, Int>,
+        wrappers: Set<String>,
+    ): List<String> = evaluateCountRatchetGuardrail(
+        files = files,
+        allowlist = allowlist,
+        allowlistName = "legacyModifierBorderAllowlist",
+        itemLabel = "raw Modifier.border( call",
+        wrappers = wrappers,
+        wrappersName = "coreChromeWrapperFiles",
+        hitCounter = { _, lines -> countModifierBorderCalls(lines) },
+    )
+
     @Test
     fun noNewRawSurfaceCallsOutsideAllowlist() {
         val uiDir = resolveUiDir()
         val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
             relPath to readSourceLines(file)
         }
-        val violations = evaluateCountRatchetGuardrail(
+        val violations = evaluateRawSurfaceGuardrail(
             files = files,
             allowlist = legacyRawSurfaceAllowlist,
-            allowlistName = "legacyRawSurfaceAllowlist",
-            itemLabel = "raw Surface call",
             wrappers = coreChromeWrapperFiles,
-            wrappersName = "coreChromeWrapperFiles",
-            hitCounter = { _, lines -> countRawSurfaceCalls(lines) },
         )
 
         assertTrue(
@@ -2304,14 +2337,10 @@ class UiSemanticTokenGuardrailTest {
         val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
             relPath to readSourceLines(file)
         }
-        val violations = evaluateCountRatchetGuardrail(
+        val violations = evaluateBorderStrokeGuardrail(
             files = files,
             allowlist = legacyBorderStrokeAllowlist,
-            allowlistName = "legacyBorderStrokeAllowlist",
-            itemLabel = "raw BorderStroke call",
             wrappers = coreChromeWrapperFiles,
-            wrappersName = "coreChromeWrapperFiles",
-            hitCounter = { _, lines -> countBorderStrokeCalls(lines) },
         )
 
         assertTrue(
@@ -2323,24 +2352,20 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
-    fun noNewBorderModifierCallsOutsideAllowlist() {
+    fun noNewModifierBorderCallsOutsideAllowlist() {
         val uiDir = resolveUiDir()
         val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
             relPath to readSourceLines(file)
         }
-        val violations = evaluateCountRatchetGuardrail(
+        val violations = evaluateModifierBorderGuardrail(
             files = files,
-            allowlist = legacyBorderModifierAllowlist,
-            allowlistName = "legacyBorderModifierAllowlist",
-            itemLabel = "raw .border( call",
+            allowlist = legacyModifierBorderAllowlist,
             wrappers = coreChromeWrapperFiles,
-            wrappersName = "coreChromeWrapperFiles",
-            hitCounter = { _, lines -> countBorderModifierCalls(lines) },
         )
 
         assertTrue(
-            "Found new raw .border( modifier calls outside core chrome wrappers and the ratcheted legacy allowlist " +
-                "(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current border tokens instead):\n" +
+            "Found new raw Modifier.border( calls outside core chrome wrappers and the ratcheted legacy allowlist " +
+                "(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current.borderStroke instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -2387,6 +2412,77 @@ class UiSemanticTokenGuardrailTest {
                 "(use ThemedSurface/ThemedCard elevation tokens or 0.dp resets for flat packs):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawSurfaceBorderStrokeAndModifierBorderGuardrailsRejectUnlistedGrowthStaleAndOversizedCaps() {
+        val syntheticFiles = listOf(
+            "components/ThemedControls.kt" to listOf(
+                "Surface(color = cs.surface) {}",
+                "val b = BorderStroke(1.dp, cs.outline)",
+                "Modifier.border(1.dp, cs.outline)",
+            ),
+            "NewScreen.kt" to listOf(
+                "Surface(color = cs.surface) {}",
+                "val b = BorderStroke(1.dp, cs.outline)",
+                "Modifier.border(1.dp, cs.outline)",
+                "// Surface(color = cs.surface) {}",
+                "// BorderStroke(1.dp, cs.outline)",
+                "// Modifier.border(1.dp, cs.outline)",
+            ),
+            "GrewScreen.kt" to listOf(
+                "Surface(color = cs.surface) {}",
+                "Surface(color = cs.surface) {}",
+                "val b1 = BorderStroke(1.dp, cs.outline)",
+                "val b2 = BorderStroke(1.dp, cs.outline)",
+                "Modifier.border(1.dp, cs.outline)",
+                "Modifier.border(1.dp, cs.outline)",
+            ),
+            "OverSizedScreen.kt" to listOf(
+                "Surface(color = cs.surface) {}",
+                "val b1 = BorderStroke(1.dp, cs.outline)",
+                "Modifier.border(1.dp, cs.outline)",
+            ),
+            "MigratedScreen.kt" to listOf(
+                "ThemedSurface(borderColor = cs.outline) {}",
+            ),
+        )
+        val allowlist = mapOf(
+            "GrewScreen.kt" to 1,
+            "OverSizedScreen.kt" to 3,
+            "MigratedScreen.kt" to 2,
+        )
+        val wrappers = setOf("components/ThemedControls.kt")
+
+        val surfaceViolations = evaluateRawSurfaceGuardrail(syntheticFiles, allowlist, wrappers)
+        assertTrue(
+            "Expected unlisted, growth, stale, and over-sized Surface violations, got: $surfaceViolations",
+            surfaceViolations.size == 4 &&
+                surfaceViolations.any { it.startsWith("NewScreen.kt:1 (unlisted raw Surface( call)") } &&
+                surfaceViolations.any { it.startsWith("GrewScreen.kt: raw Surface( call count grew from ceiling 1 to 2") } &&
+                surfaceViolations.any { it.startsWith("OverSizedScreen.kt: over-sized legacyRawSurfaceAllowlist cap") } &&
+                surfaceViolations.any { it.startsWith("MigratedScreen.kt: stale legacyRawSurfaceAllowlist entry") },
+        )
+
+        val borderStrokeViolations = evaluateBorderStrokeGuardrail(syntheticFiles, allowlist, wrappers)
+        assertTrue(
+            "Expected unlisted, growth, stale, and over-sized BorderStroke violations, got: $borderStrokeViolations",
+            borderStrokeViolations.size == 4 &&
+                borderStrokeViolations.any { it.startsWith("NewScreen.kt:2 (unlisted raw BorderStroke( call)") } &&
+                borderStrokeViolations.any { it.startsWith("GrewScreen.kt: raw BorderStroke( call count grew from ceiling 1 to 2") } &&
+                borderStrokeViolations.any { it.startsWith("OverSizedScreen.kt: over-sized legacyBorderStrokeAllowlist cap") } &&
+                borderStrokeViolations.any { it.startsWith("MigratedScreen.kt: stale legacyBorderStrokeAllowlist entry") },
+        )
+
+        val modifierBorderViolations = evaluateModifierBorderGuardrail(syntheticFiles, allowlist, wrappers)
+        assertTrue(
+            "Expected unlisted, growth, stale, and over-sized Modifier.border violations, got: $modifierBorderViolations",
+            modifierBorderViolations.size == 4 &&
+                modifierBorderViolations.any { it.startsWith("NewScreen.kt:3 (unlisted raw Modifier.border( call)") } &&
+                modifierBorderViolations.any { it.startsWith("GrewScreen.kt: raw Modifier.border( call count grew from ceiling 1 to 2") } &&
+                modifierBorderViolations.any { it.startsWith("OverSizedScreen.kt: over-sized legacyModifierBorderAllowlist cap") } &&
+                modifierBorderViolations.any { it.startsWith("MigratedScreen.kt: stale legacyModifierBorderAllowlist entry") },
         )
     }
 
@@ -2707,6 +2803,52 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private fun findHardcodedMonospaceViolations(relPath: String, lines: List<String>): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (hardcodedMonospaceRegex.find(line) != null) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noHardcodedFontFamilyMonospaceInUiFiles() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findHardcodedMonospaceViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found hardcoded FontFamily.Monospace usage(s) in app/src/main/kotlin/app/linkpoint/viewer/ui/ " +
+                "(use LocalLinkpointLook.current.monoFontFamily instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedMonospaceGuardrailHelperRejectsRawMonospaceAndIgnoresComments() {
+        val sample = listOf(
+            "Text(text = \"FPS\", fontFamily = LocalLinkpointLook.current.monoFontFamily)",
+            "// Legacy FontFamily.Monospace comment is ignored",
+            " * KDoc mentioning FontFamily.Monospace is ignored",
+            "Text(text = \"RAW\", fontFamily = FontFamily.Monospace)",
+            "val style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)",
+        )
+        val violations = findHardcodedMonospaceViolations("SampleOverlay.kt", sample)
+        assertEquals(
+            "Expected exactly 2 hardcoded FontFamily.Monospace violations, got: $violations",
+            2,
+            violations.size,
+        )
+    }
+
     @Test
     fun unifiedCountRatchetHelperRejectsGrowthLooseCapsStaleEntriesAndHonorsWrappers() {
         val syntheticFiles = listOf(
@@ -2743,7 +2885,7 @@ class UiSemanticTokenGuardrailTest {
             itemLabel = "raw .border( call",
             wrappers = setOf("components/ThemedControls.kt", "components/MissingWrapper.kt"),
             wrappersName = "syntheticWrappers",
-            hitCounter = { _, lines -> countBorderModifierCalls(lines) },
+            hitCounter = { _, lines -> countModifierBorderCalls(lines) },
         )
         assertTrue(
             "Expected unlisted violation for UnlistedScreen.kt, got: $violations",
@@ -2808,7 +2950,7 @@ class UiSemanticTokenGuardrailTest {
             "* Modifier.border(1.dp, cs.outline) in KDoc",
             "/* Modifier.border(1.dp, cs.outline) in block comment */",
         )
-        val borderHits = countBorderModifierCalls(borderLines)
+        val borderHits = countModifierBorderCalls(borderLines)
         assertEquals("Expected exactly 2 .border( hits, got: $borderHits", 2, borderHits.size)
 
         val shadowLines = listOf(
@@ -2840,11 +2982,11 @@ class UiSemanticTokenGuardrailTest {
                 "components/ThemedDialog.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
             ),
             allowlist = emptyMap(),
-            allowlistName = "legacyBorderModifierAllowlist",
+            allowlistName = "legacyModifierBorderAllowlist",
             itemLabel = "raw .border( call",
             wrappers = coreChromeWrapperFiles,
             wrappersName = "coreChromeWrapperFiles",
-            hitCounter = { _, lines -> countBorderModifierCalls(lines) },
+            hitCounter = { _, lines -> countModifierBorderCalls(lines) },
         )
         assertTrue(
             "Expected coreChromeWrapperFiles to be exempt from .border( guardrail, got: $wrapperViolations",

@@ -231,4 +231,52 @@ class ThemedSurfaceOverlaysContractTest {
             val _ = composeRule.onNodeWithTag("region_restart_countdown_badge").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun semanticBorderColorUsesLookControlBorderWidthAndYieldsToExplicitBorder() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.WIN95, LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO)) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val tint = scheme.primary
+
+            val defaultStroke = look.borderStroke()
+            assertEquals(look.controlBorderWidth, defaultStroke.width)
+            assertEquals(androidx.compose.ui.graphics.SolidColor(look.controlBorder), defaultStroke.brush)
+
+            val tintedStroke = look.borderStroke(tint)
+            assertEquals(look.controlBorderWidth, tintedStroke.width)
+            assertEquals(androidx.compose.ui.graphics.SolidColor(tint), tintedStroke.brush)
+
+            val (surfaceStyle, surfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                borderColor = tint,
+                useDefaultBorder = false,
+            )
+            assertEquals(tintedStroke, surfaceStyle.border)
+            assertEquals(tintedStroke, surfacePolicy.surfaceBorder)
+
+            val cardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                borderColor = tint,
+                useDefaultBorder = false,
+            )
+            assertEquals(tintedStroke, cardPolicy.surfaceBorder)
+
+            val explicitOverride = look.borderStroke(scheme.error, width = 2.dp)
+            val (_, overridePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                border = explicitOverride,
+                borderColor = tint,
+            )
+            assertEquals(explicitOverride, overridePolicy.surfaceBorder)
+        }
+    }
 }
