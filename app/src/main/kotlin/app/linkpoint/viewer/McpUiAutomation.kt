@@ -308,9 +308,8 @@ fun mcpUiRedactionBounds(
  * so keyword checks on the value node alone never fire.
  */
 fun maskSensitiveSiblingText(nodes: List<McpUiNodeSnapshot>): List<McpUiNodeSnapshot> {
-    fun isSensitiveLabel(node: McpUiNodeSnapshot): Boolean =
-        listOfNotNull(node.text, node.contentDescription, node.hintText, node.testTag)
-            .any { haystack -> SENSITIVE_KEYWORDS.any { haystack.contains(it, ignoreCase = true) } }
+    fun isSensitiveLabel(node: McpUiNodeSnapshot): Boolean = listOfNotNull(node.text, node.contentDescription, node.hintText, node.testTag)
+        .any { haystack -> SENSITIVE_KEYWORDS.any { haystack.contains(it, ignoreCase = true) } }
     val sensitiveParents = nodes.filter(::isSensitiveLabel)
         .map { it.id.substringBeforeLast('/', "") }
         .filter { it.isNotEmpty() }
