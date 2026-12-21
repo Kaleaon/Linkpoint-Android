@@ -1366,11 +1366,11 @@ jobs:
           STEP_OUTCOME: ${{ steps.run-benchmarks.outcome }}
         run: |
           set -euo pipefail
-          mkdir -p build/reports
           RERUN_FILE="build/reports/p95_rerun_suites.txt"
-          PASS1_SUMMARY="build/reports/benchmark_pass1_summary.md"
-          PASS1_OUT="build/reports/benchmark_pass1_stdout.txt"
-          rm -f "${RERUN_FILE}" "${PASS1_SUMMARY}" "${PASS1_OUT}"
+          SUMMARY_PASS1="build/reports/benchmark_summary_pass1.md"
+          STDOUT_PASS1="build/reports/benchmark_stdout_pass1.txt"
+          mkdir -p build/reports
+          rm -f "${RERUN_FILE}" "${SUMMARY_PASS1}" "${STDOUT_PASS1}"
 
           set +e
           python3 tools/ci/report_benchmarks.py \
@@ -1380,57 +1380,49 @@ jobs:
             --baseline tools/ci/benchmark_baseline.json \
             --step-outcome "$STEP_OUTCOME" \
             --write-p95-rerun-suites "${RERUN_FILE}" \
-            --summary-file "${PASS1_SUMMARY}" > "${PASS1_OUT}"
-          RC=$?
+            --summary-file "${SUMMARY_PASS1}" \
+            > "${STDOUT_PASS1}"
+          PASS1_RC=$?
           set -e
 
-          if [ "${RC}" -ne 0 ] && [ -s "${RERUN_FILE}" ]; then
-            echo "p95-only hard regression detected; scheduling single targeted confirmation rerun for:"
-            cat "${RERUN_FILE}"
-            echo "needs_p95_confirm=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ "${PASS1_RC}" -eq 0 ] || [ ! -s "${RERUN_FILE}" ]; then
+            cat "${STDOUT_PASS1}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${SUMMARY_PASS1}" ]; then
+              cat "${SUMMARY_PASS1}" >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            echo "needs_confirm=false" >> "${GITHUB_OUTPUT}"
+            exit "${PASS1_RC}"
           fi
 
-          cat "${PASS1_OUT}"
-          if [ -f "${PASS1_SUMMARY}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            cat "${PASS1_SUMMARY}" >> "${GITHUB_STEP_SUMMARY}"
-          fi
-          echo "needs_p95_confirm=false" >> "$GITHUB_OUTPUT"
-          exit "${RC}"
+          rm -rf build/reports/benchmarks-pass1
+          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/app
+          cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/core/ 2>/dev/null || true
+          cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
-      - name: Confirm p95-only benchmark regressions
-        id: confirm-p95-benchmarks
-        if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_p95_confirm == 'true' }}
+          echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
+          echo "p95-only hard threshold breach detected; scheduling single targeted confirmation rerun for:"
+          cat "${RERUN_FILE}"
+
+      - name: Confirm p95-only benchmark failures
+        if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_confirm == 'true' }}
         run: |
           set -euo pipefail
           RERUN_FILE="build/reports/p95_rerun_suites.txt"
-          rm -rf build/reports/benchmarks-pass1 build/reports/benchmarks-confirm
-          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/app \
-            build/reports/benchmarks-confirm/core build/reports/benchmarks-confirm/app
-
-          if [ -d core/build/reports/benchmarks ]; then
-            cp -a core/build/reports/benchmarks/. build/reports/benchmarks-pass1/core/
-          fi
-          if [ -d app/build/reports/benchmarks ]; then
-            cp -a app/build/reports/benchmarks/. build/reports/benchmarks-pass1/app/
-          fi
-
           CORE_TESTS=()
           APP_TESTS=()
           while IFS= read -r suite; do
             [ -z "${suite}" ] && continue
-            matched=0
             if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
               CORE_TESTS+=(--tests "*${suite}")
-              matched=1
-            fi
-            if [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
+            elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
               APP_TESTS+=(--tests "*${suite}")
-              matched=1
-            fi
-            if [ "${matched}" -eq 0 ]; then
+            elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               CORE_TESTS+=(--tests "*${suite}")
+            elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
+            else
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core or :app for p95 confirmation rerun."
+              exit 1
             fi
           done < "${RERUN_FILE}"
 
@@ -1452,11 +1444,13 @@ jobs:
             --no-daemon \
             --stacktrace
 
-          if [ "${#CORE_TESTS[@]}" -gt 0 ] && [ -d core/build/reports/benchmarks ]; then
-            cp -a core/build/reports/benchmarks/. build/reports/benchmarks-confirm/core/
+          rm -rf build/reports/benchmarks-confirm
+          mkdir -p build/reports/benchmarks-confirm
+          if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
+            cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
           fi
-          if [ "${#APP_TESTS[@]}" -gt 0 ] && [ -d app/build/reports/benchmarks ]; then
-            cp -a app/build/reports/benchmarks/. build/reports/benchmarks-confirm/app/
+          if [ "${#APP_TESTS[@]}" -gt 0 ]; then
+            cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
           fi
 
           python3 tools/ci/report_benchmarks.py \

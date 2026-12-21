@@ -55,11 +55,16 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 17 core and 6 optional materials without overlap`() {
+    fun `material catalog partitions 17 core and 8 optional materials without overlap`() {
         assertEquals(17, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(6, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(8, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
+        assertEquals(
+            "TIER_STAGEABLE_MATERIAL_NAMES must not contain duplicate entries",
+            Materials.TIER_STAGEABLE_MATERIAL_NAMES.size,
+            Materials.TIER_STAGEABLE_MATERIAL_NAMES.toSet().size,
+        )
         assertTrue("Core materials must include prim_mask", "prim_mask" in Materials.CORE_MATERIAL_NAMES)
         assertTrue("Core materials must include prim_lit_blend", "prim_lit_blend" in Materials.CORE_MATERIAL_NAMES)
         assertTrue("Core materials must include prim_lit_blend_2pass", "prim_lit_blend_2pass" in Materials.CORE_MATERIAL_NAMES)
@@ -72,6 +77,8 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "weather_precip",
                 "probe_ggx_prefilter",
                 "avatar_silhouette",
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_WATER_LIT,
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )

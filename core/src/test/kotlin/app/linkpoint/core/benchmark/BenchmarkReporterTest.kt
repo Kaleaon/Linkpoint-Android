@@ -118,8 +118,8 @@ class BenchmarkReporterTest {
     }
 
     @Test
-    fun computePercentileUsesType7LinearInterpolationForSmallSamples() {
-        // n = 1: single element returns itself
+    fun computePercentileUsesLinearInterpolationForSmallSampleArrays() {
+        // n = 1
         assertEquals(42.0, BenchmarkReporter.computePercentile(doubleArrayOf(42.0), 95), 1e-6)
 
         // n = 3: pos = 0.95 * 2 = 1.9 -> 2.0 + 0.9 * (3.0 - 2.0) = 2.9
@@ -129,8 +129,17 @@ class BenchmarkReporterTest {
         val ten = doubleArrayOf(2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0)
         assertEquals(19.1, BenchmarkReporter.computePercentile(ten, 95), 1e-6)
 
-        // n = 15 with single outlier spike: pos = 0.95 * 14 = 13.3 -> 14.0 + 0.3 * (100.0 - 14.0) = 39.8
-        val fifteen = DoubleArray(15) { idx -> if (idx == 14) 100.0 else (idx + 1).toDouble() }
-        assertEquals(39.8, BenchmarkReporter.computePercentile(fifteen, 95), 1e-6)
+        // n = 15: pos = 0.95 * 14 = 13.3 -> 14.0 + 0.3 * (15.0 - 14.0) = 14.3
+        val fifteen = DoubleArray(15) { (it + 1).toDouble() }
+        assertEquals(14.3, BenchmarkReporter.computePercentile(fifteen, 95), 1e-6)
+
+        // Single-sample spike dampening at n = 15: 14 steady samples + 1 outlier
+        // pos = 13.3 -> 1.0 + 0.3 * (101.0 - 1.0) = 31.0 (not 101.0)
+        val spiked = DoubleArray(15) { idx -> if (idx == 14) 101.0 else 1.0 }
+        assertEquals(31.0, BenchmarkReporter.computePercentile(spiked, 95), 1e-6)
+
+        // Boundary percentiles 0 and 100
+        assertEquals(1.0, BenchmarkReporter.computePercentile(fifteen, 0), 1e-6)
+        assertEquals(15.0, BenchmarkReporter.computePercentile(fifteen, 100), 1e-6)
     }
 }

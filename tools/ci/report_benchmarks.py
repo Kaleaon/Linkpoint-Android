@@ -1214,7 +1214,7 @@ def extract_p95_only_rerun_suites(
     parse_errors: list[dict[str, str]],
     file_count: int,
 ) -> list[str]:
-    """Return sorted unique suite names when only p95_regression hard failures occurred."""
+    """Return sorted unique suite names when failures are exclusively p95_regression."""
     if file_count == 0 or parse_errors:
         return []
     failures = comparison.get("failures") or []
@@ -1222,15 +1222,12 @@ def extract_p95_only_rerun_suites(
         return []
     if any(item.get("kind") != "p95_regression" for item in failures):
         return []
-    row_suites = {
-        row["key"]: str(row["suite"])
-        for row in (comparison.get("rows") or [])
-        if isinstance(row, dict) and row.get("key") and row.get("suite")
-    }
+    rows_by_key = {row["key"]: row for row in (comparison.get("rows") or []) if "key" in row}
     suites: set[str] = set()
     for item in failures:
         key = str(item.get("key") or "")
-        suite = row_suites.get(key) or (key.split("::", 1)[0] if "::" in key else "")
+        row = rows_by_key.get(key)
+        suite = str(row["suite"]) if row and row.get("suite") else key.split("::", 1)[0]
         if suite:
             suites.add(suite)
     return sorted(suites)
@@ -1241,136 +1238,173 @@ def apply_p95_confirmation(
     confirm_records: dict[str, dict[str, Any]],
     baseline: dict[str, Any] | None,
     *,
-    soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
-    p95_soft_threshold_pct: float | None = None,
     p95_hard_threshold_pct: float | None = None,
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
-    min_samples: int | None = None,
-    tier: str | None = None,
-) -> dict[str, Any]:
-    """Reconcile pass-1 p95_regression failures against targeted confirmation rerun reports."""
-    pass1_failures = list(comparison.get("failures") or [])
-    p95_failures = [item for item in pass1_failures if item.get("kind") == "p95_regression"]
-    if not p95_failures:
-        return comparison
+) -> None:
+    """Reconcile pass-1 p95_regression failures against targeted confirmation rerun records.
 
-    row_by_key = {row["key"]: row for row in comparison["rows"]}
-    p95_suites = sorted({
-        str(row_by_key[item["key"]]["suite"])
-        if item["key"] in row_by_key
-        else item["key"].split("::", 1)[0]
-        for item in p95_failures
-    })
-    confirm_comp = compare_against_baseline(
-        confirm_records,
-        baseline,
-        soft_threshold_pct=soft_threshold_pct,
-        hard_threshold_pct=hard_threshold_pct,
-        p95_soft_threshold_pct=p95_soft_threshold_pct,
-        p95_hard_threshold_pct=p95_hard_threshold_pct,
-        min_delta_abs=min_delta_abs,
-        min_delta_rel_cap=min_delta_rel_cap,
-        min_samples=min_samples,
-        in_ci=False,
-        tier=tier,
-        suites=p95_suites,
+    Clears a pass-1 p95_regression to a WARN entry (recording both pass-1 and confirmation
+    values) only when the confirmation pass is below p95HardThresholdPct (or within the noise
+    floor) and does not introduce a hard median regression. Repeated p95 breaches, missing
+    confirmation reports, and non-p95 failures (hard median regressions, missing metrics)
+    remain FAIL.
+    """
+    failures = comparison.get("failures")
+    if not failures:
+        return
+    if not isinstance(baseline, dict) or not isinstance(baseline.get("benchmarks"), dict):
+        return
+
+    defaults = comparison.get("defaults", {})
+    default_hard = (
+        float(hard_threshold_pct)
+        if hard_threshold_pct is not None
+        else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
     )
-    confirm_rows = {row["key"]: row for row in confirm_comp["rows"]}
-    confirm_hard_kinds_by_key: dict[str, set[str]] = {}
-    for fail in confirm_comp["failures"]:
-        confirm_hard_kinds_by_key.setdefault(fail["key"], set()).add(fail["kind"])
+    default_p95_hard = (
+        float(p95_hard_threshold_pct)
+        if p95_hard_threshold_pct is not None
+        else float(defaults.get("p95HardThresholdPct", DEFAULT_P95_HARD_THRESHOLD_PCT))
+    )
+    default_min_abs = (
+        float(min_delta_abs)
+        if min_delta_abs is not None
+        else float(defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS))
+    )
+    default_min_rel_cap = (
+        float(min_delta_rel_cap)
+        if min_delta_rel_cap is not None
+        else float(defaults.get("minDeltaRelCap", DEFAULT_MIN_DELTA_REL_CAP))
+    )
+    unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
+    if min_delta_abs is not None:
+        unit_floors = {u: float(min_delta_abs) for u in unit_floors}
 
-    non_p95_failure_keys = {
-        item["key"] for item in pass1_failures if item.get("kind") != "p95_regression"
-    }
+    baseline_benchmarks = baseline["benchmarks"]
+    rows_by_key = {row["key"]: row for row in comparison.get("rows", []) if "key" in row}
+    warnings = comparison.setdefault("warnings", [])
 
-    updated_failures: list[dict[str, str]] = []
-    updated_warnings: list[dict[str, str]] = list(comparison["warnings"])
-    cleared_keys: list[str] = []
-    confirmed_keys: list[str] = []
+    remaining_failures: list[dict[str, str]] = []
+    cleared_keys: set[str] = set()
 
-    for item in pass1_failures:
+    for item in failures:
         if item.get("kind") != "p95_regression":
-            updated_failures.append(item)
+            remaining_failures.append(item)
             continue
 
-        key = item["key"]
-        row = row_by_key.get(key)
-        confirm_row = confirm_rows.get(key)
-        confirm_kinds = confirm_hard_kinds_by_key.get(key, set())
+        key = str(item.get("key") or "")
+        row = rows_by_key.get(key)
+        base = baseline_benchmarks.get(key)
+        confirm_rec = confirm_records.get(key)
 
-        if confirm_row is None or confirm_row.get("actualP95") is None:
-            confirmed_keys.append(key)
-            updated_failures.append({
+        if row is None or not isinstance(base, dict):
+            remaining_failures.append(item)
+            continue
+
+        unit = str(row.get("unit") or base.get("unit") or "")
+        direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
+        base_median = float(base.get("median", 0.0))
+        base_p95_raw = base.get("p95")
+        base_p95 = (
+            float(base_p95_raw)
+            if isinstance(base_p95_raw, (int, float))
+            and not isinstance(base_p95_raw, bool)
+            and math.isfinite(float(base_p95_raw))
+            else None
+        )
+        if base_p95 is None:
+            remaining_failures.append(item)
+            continue
+
+        pass1_p95 = row.get("actualP95")
+        pass1_p95_reg = row.get("p95RegressionPct")
+        hard_pct = float(base.get("hardThresholdPct", default_hard))
+        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
+        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
+
+        if confirm_rec is None:
+            remaining_failures.append({
                 "key": key,
                 "kind": "p95_regression",
                 "message": (
-                    f"{item['message']} Confirmation rerun did not report {key}; "
-                    f"keeping hard p95 failure."
+                    f"{item['message']} "
+                    f"Confirmation rerun did not produce a report for {key}; keeping FAIL."
                 ),
             })
             continue
 
-        unit = str(row["unit"]) if row else str(confirm_row["unit"])
-        p1_p95 = float(row["actualP95"]) if (row and row.get("actualP95") is not None) else 0.0
-        p1_reg = float(row["p95RegressionPct"]) if (row and row.get("p95RegressionPct") is not None) else 0.0
-        p2_p95 = float(confirm_row["actualP95"])
-        p2_reg = (
-            float(confirm_row["p95RegressionPct"])
-            if confirm_row.get("p95RegressionPct") is not None
-            else 0.0
+        confirm_p95 = float(confirm_rec["p95"])
+        confirm_median = float(confirm_rec["median"])
+        p95_noise_floor = resolve_noise_floor(
+            base_p95,
+            unit,
+            metric_override=metric_min_abs_override,
+            default_min_abs=default_min_abs,
+            min_delta_abs_by_unit=unit_floors,
+            min_delta_rel_cap=default_min_rel_cap,
+            allow_uncapped=allow_uncapped,
         )
-        base_p95 = (
-            float(confirm_row["baselineP95"])
-            if confirm_row.get("baselineP95") is not None
-            else 0.0
+        median_noise_floor = resolve_noise_floor(
+            base_median,
+            unit,
+            metric_override=metric_min_abs_override,
+            default_min_abs=default_min_abs,
+            min_delta_abs_by_unit=unit_floors,
+            min_delta_rel_cap=default_min_rel_cap,
+            allow_uncapped=allow_uncapped,
         )
-        p95_hard_pct = float(confirm_row["p95HardThresholdPct"])
+        confirm_p95_abs_diff = abs(confirm_p95 - base_p95)
+        confirm_p95_reg = compute_regression_pct(confirm_p95, base_p95, direction)
+        confirm_p95_delta = _raw_delta_pct(confirm_p95, base_p95)
+        confirm_med_abs_diff = abs(confirm_median - base_median)
+        confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
 
-        if row is not None:
-            row["confirmP95"] = p2_p95
-            row["confirmP95DeltaPct"] = confirm_row.get("p95DeltaPct")
+        row["confirmP95"] = confirm_p95
+        row["confirmP95DeltaPct"] = confirm_p95_delta
 
-        if "p95_regression" in confirm_kinds or "regression" in confirm_kinds:
-            confirmed_keys.append(key)
-            updated_failures.append({
+        pass1_p95_str = f"{float(pass1_p95):.4f} {unit}".strip() if pass1_p95 is not None else "n/a"
+        pass1_reg_str = f"{float(pass1_p95_reg):+.1f}%" if pass1_p95_reg is not None else "n/a"
+
+        confirm_p95_breached = confirm_p95_abs_diff >= p95_noise_floor and confirm_p95_reg >= p95_hard_pct
+        confirm_med_breached = confirm_med_abs_diff >= median_noise_floor and confirm_med_reg >= hard_pct
+
+        if not confirm_p95_breached and not confirm_med_breached:
+            cleared_keys.add(key)
+            warnings.append({
+                "key": key,
+                "kind": "p95_confirmation_cleared",
+                "message": (
+                    f"Transient p95 spike in {key} cleared on confirmation rerun: "
+                    f"pass1 p95={pass1_p95_str} ({pass1_reg_str}), "
+                    f"confirm p95={confirm_p95:.4f} {unit} ({confirm_p95_reg:+.1f}%) "
+                    f"vs baseline p95={base_p95:.4f} {unit} (hard threshold={p95_hard_pct:.1f}%)."
+                ),
+            })
+        else:
+            reason = (
+                f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%, hard threshold={hard_pct:.1f}%)"
+                if confirm_med_breached and not confirm_p95_breached
+                else f"confirm p95={confirm_p95:.4f} {unit} ({confirm_p95_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
+            )
+            remaining_failures.append({
                 "key": key,
                 "kind": "p95_regression",
                 "message": (
                     f"Confirmed hard p95 regression in {key}: "
-                    f"pass 1 p95={p1_p95:.4f} {unit} ({p1_reg:+.1f}%), "
-                    f"confirmation p95={p2_p95:.4f} {unit} ({p2_reg:+.1f}%) "
-                    f"vs baseline p95={base_p95:.4f} {unit} "
-                    f"(hard threshold={p95_hard_pct:.1f}%)."
+                    f"pass1 p95={pass1_p95_str} ({pass1_reg_str}), "
+                    f"{reason} vs baseline p95={base_p95:.4f} {unit}."
                 ),
             })
-        else:
-            cleared_keys.append(key)
-            updated_warnings.append({
-                "key": key,
-                "kind": "p95_flake_cleared",
-                "message": (
-                    f"Transient p95 spike in {key} cleared on confirmation rerun: "
-                    f"pass 1 p95={p1_p95:.4f} {unit} ({p1_reg:+.1f}%), "
-                    f"confirmation p95={p2_p95:.4f} {unit} ({p2_reg:+.1f}%) "
-                    f"vs baseline p95={base_p95:.4f} {unit} "
-                    f"(hard threshold={p95_hard_pct:.1f}%)."
-                ),
-            })
-            if row is not None and key not in non_p95_failure_keys:
-                row["status"] = STATUS_WARN
 
-    updated = dict(comparison)
-    updated["warnings"] = updated_warnings
-    updated["failures"] = updated_failures
-    updated["p95Confirmation"] = {
-        "suites": p95_suites,
-        "cleared": sorted(cleared_keys),
-        "confirmed": sorted(confirmed_keys),
-    }
-    return updated
+    comparison["failures"] = remaining_failures
+    remaining_failure_keys = {item["key"] for item in remaining_failures}
+    for key in cleared_keys:
+        row = rows_by_key.get(key)
+        if row is not None and key not in remaining_failure_keys:
+            row["status"] = STATUS_WARN
 
 
 def build_baseline_document(
@@ -1579,15 +1613,6 @@ def render_markdown(
         lines.append(f"**Frame Timing Mode:** {', '.join(f'`{m}`' for m in timing_modes)}")
     if write_baseline_path and not upstream_failed:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
-    p95_confirm = comparison.get("p95Confirmation")
-    if isinstance(p95_confirm, dict):
-        suites_str = ", ".join(f"`{s}`" for s in p95_confirm.get("suites") or [])
-        cleared_cnt = len(p95_confirm.get("cleared") or [])
-        confirmed_cnt = len(p95_confirm.get("confirmed") or [])
-        lines.append(
-            f"**p95 Confirmation Rerun:** suites {suites_str} "
-            f"(`{cleared_cnt}` cleared to WARN, `{confirmed_cnt}` confirmed FAIL)"
-        )
     cpu_fallback_cases = sorted({
         row["metric"].split(".", 1)[0]
         for row in display_rows
@@ -1780,8 +1805,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--write-p95-rerun-suites",
         default="",
         help=(
-            "Write sorted suite names (one per line) to this path when only p95_regression "
-            "hard failures occurred (writes an empty file otherwise)."
+            "Write sorted suite names (one per line) to this path when hard failures are "
+            "exclusively p95_regression (with zero median regressions, missing metrics, or "
+            "parse errors); otherwise write an empty file."
         ),
     )
     ap.add_argument(
@@ -1790,8 +1816,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help=(
-            "Directory, JSON file, or glob pattern containing targeted confirmation rerun reports "
-            "for pass-1 p95_regression suites (may be repeated)."
+            "Directory, JSON file, or glob pattern containing targeted confirmation rerun "
+            "reports (may be repeated). Clears pass-1 p95_regression failures to WARN only "
+            "when the confirmation pass is below p95HardThresholdPct."
         ),
     )
     ap.add_argument(
@@ -1864,20 +1891,16 @@ def main(argv: list[str] | None = None) -> int:
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
 
     if args.confirm_results and not upstream_failed:
-        confirm_records, confirm_parse_errors, _ = parse_benchmark_reports(args.confirm_results)
+        confirm_records, confirm_parse_errors, _ = parse_benchmark_reports(list(args.confirm_results))
         parse_errors.extend(confirm_parse_errors)
-        comparison = apply_p95_confirmation(
+        apply_p95_confirmation(
             comparison,
             confirm_records,
             baseline_data,
-            soft_threshold_pct=args.soft_threshold_pct,
             hard_threshold_pct=args.hard_threshold_pct,
-            p95_soft_threshold_pct=args.p95_soft_threshold_pct,
             p95_hard_threshold_pct=args.p95_hard_threshold_pct,
             min_delta_abs=args.min_delta_abs,
             min_delta_rel_cap=args.min_delta_rel_cap,
-            min_samples=args.min_samples,
-            tier=args.tier,
         )
 
     if args.write_p95_rerun_suites:

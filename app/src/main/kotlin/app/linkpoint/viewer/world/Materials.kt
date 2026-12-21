@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.Context
 import android.os.Handler
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
@@ -110,36 +111,100 @@ internal object LocalBoxProbeBindingLogic {
         }
     }
 
+    /**
+     * Resolves the calibrated scene-referred radiance scale (`0f..1f`) for oriented box reflection
+     * probes captured by [LocalProbeCapturePass] at the 1.0 exposure baseline.
+     *
+     * Decoupled from [DynamicSH.iblIntensity] so scene-referred local cubemaps never receive the
+     * 4x sky-SH multiplier before `getExposure()` runs in `postLightingColor`.
+     */
+    fun resolveRadianceScale(probeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST): Float {
+        if (!probeScale.isFinite()) return 1f
+        return Amblit.probeMixWeights(probeScale).probeWeight.toFloat().coerceIn(0f, 1f)
+    }
+
+    /**
+     * Delta mask describing which oriented box reflection probe uniforms need to be written for a
+     * broadcast. During 0.35s probe cross-fades where only `uLocalProbeWeight` moves, only
+     * [writeWeight] is set — cutting per-instance JNI writes from 8 to 1.
+     */
+    data class BoxProbeUpdateDelta(
+        val writeMap: Boolean = false,
+        val writeWeight: Boolean = false,
+        val writeGeometry: Boolean = false,
+        val writeParams: Boolean = false,
+    ) {
+        val hasChanges: Boolean
+            get() = writeMap || writeWeight || writeGeometry || writeParams
+
+        companion object {
+            val NONE = BoxProbeUpdateDelta()
+
+            /** Used at MaterialInstance creation or initial bind to write all 8 parameters. */
+            val FULL = BoxProbeUpdateDelta(
+                writeMap = true,
+                writeWeight = true,
+                writeGeometry = true,
+                writeParams = true,
+            )
+
+            /** Used when disabling an active box probe back to `whiteCubemap` with weight 0. */
+            val UNBIND = BoxProbeUpdateDelta(
+                writeMap = true,
+                writeWeight = true,
+                writeGeometry = false,
+                writeParams = false,
+            )
+        }
+    }
+
     inline fun <T : Any> applyBoxProbeParams(
         probeTexture: T?,
         fallbackCubemap: T,
         uniforms: BoxProbeUniforms?,
         caps: BoxProbeParamCaps,
+        delta: BoxProbeUpdateDelta = BoxProbeUpdateDelta.FULL,
         setFloat: (String, Float) -> Unit,
         setFloat3: (String, Float, Float, Float) -> Unit,
         setFloat4: (String, Float, Float, Float, Float) -> Unit,
         setCubemap: (String, T) -> Unit,
     ) {
-        if (!caps.hasBoxProbeParams) return
+        if (!caps.hasBoxProbeParams || !delta.hasChanges) return
         val active = probeTexture != null && uniforms != null && uniforms.weight > 1e-4f
         if (active) {
-            setCubemap(PARAM_MAP, probeTexture)
-            setFloat(PARAM_WEIGHT, uniforms.weight)
-            setFloat3(PARAM_CENTER, uniforms.center.x, uniforms.center.y, uniforms.center.z)
-            setFloat3(PARAM_AXIS_X, uniforms.axisX.x, uniforms.axisX.y, uniforms.axisX.z)
-            setFloat3(PARAM_AXIS_Y, uniforms.axisY.x, uniforms.axisY.y, uniforms.axisY.z)
-            setFloat3(PARAM_AXIS_Z, uniforms.axisZ.x, uniforms.axisZ.y, uniforms.axisZ.z)
-            setFloat3(PARAM_HALF_EXTENTS, uniforms.halfExtents.x, uniforms.halfExtents.y, uniforms.halfExtents.z)
-            setFloat4(PARAM_PARAMS, uniforms.maxMipLevel, uniforms.iblIntensity, 0f, 0f)
+            if (delta.writeMap) {
+                setCubemap(PARAM_MAP, probeTexture)
+            }
+            if (delta.writeWeight) {
+                setFloat(PARAM_WEIGHT, uniforms.weight)
+            }
+            if (delta.writeGeometry) {
+                setFloat3(PARAM_CENTER, uniforms.center.x, uniforms.center.y, uniforms.center.z)
+                setFloat3(PARAM_AXIS_X, uniforms.axisX.x, uniforms.axisX.y, uniforms.axisX.z)
+                setFloat3(PARAM_AXIS_Y, uniforms.axisY.x, uniforms.axisY.y, uniforms.axisY.z)
+                setFloat3(PARAM_AXIS_Z, uniforms.axisZ.x, uniforms.axisZ.y, uniforms.axisZ.z)
+                setFloat3(PARAM_HALF_EXTENTS, uniforms.halfExtents.x, uniforms.halfExtents.y, uniforms.halfExtents.z)
+            }
+            if (delta.writeParams) {
+                setFloat4(PARAM_PARAMS, uniforms.maxMipLevel, uniforms.iblIntensity, 0f, 0f)
+            }
         } else {
-            setCubemap(PARAM_MAP, fallbackCubemap)
-            setFloat(PARAM_WEIGHT, 0f)
-            setFloat3(PARAM_CENTER, 0f, 0f, 0f)
-            setFloat3(PARAM_AXIS_X, 1f, 0f, 0f)
-            setFloat3(PARAM_AXIS_Y, 0f, 1f, 0f)
-            setFloat3(PARAM_AXIS_Z, 0f, 0f, 1f)
-            setFloat3(PARAM_HALF_EXTENTS, 1f, 1f, 1f)
-            setFloat4(PARAM_PARAMS, 0f, 0f, 0f, 0f)
+            if (delta.writeMap) {
+                setCubemap(PARAM_MAP, fallbackCubemap)
+            }
+            if (delta.writeWeight) {
+                setFloat(PARAM_WEIGHT, 0f)
+            }
+            if (delta.writeGeometry) {
+                setFloat3(PARAM_CENTER, 0f, 0f, 0f)
+                setFloat3(PARAM_AXIS_X, 1f, 0f, 0f)
+                setFloat3(PARAM_AXIS_Y, 0f, 1f, 0f)
+                setFloat3(PARAM_AXIS_Z, 0f, 0f, 1f)
+                setFloat3(PARAM_HALF_EXTENTS, 1f, 1f, 1f)
+            }
+            if (delta.writeParams) {
+                setFloat4(PARAM_PARAMS, 0f, 0f, 0f, 0f)
+            }
         }
     }
 
@@ -187,15 +252,47 @@ internal class LocalBoxProbeBindingState<T : Any> {
     fun update(
         texture: T?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    ): Boolean {
+    ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
         val effectiveTex = if (texture != null && uniforms != null && uniforms.weight > 1e-4f) texture else null
         val effectiveUniforms = if (effectiveTex != null) uniforms else null
-        if (effectiveTex === currentTexture && uniformsClose(effectiveUniforms, currentUniforms)) {
-            return false
+        val prevTex = currentTexture
+        val prevUniforms = currentUniforms
+        if (effectiveTex == null) {
+            if (prevTex == null && prevUniforms == null) {
+                return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
+            }
+            currentTexture = null
+            currentUniforms = null
+            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND
         }
-        currentTexture = effectiveTex
-        currentUniforms = effectiveUniforms
-        return true
+        if (prevTex == null || prevUniforms == null) {
+            currentTexture = effectiveTex
+            currentUniforms = effectiveUniforms
+            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL
+        }
+        val nextUniforms = effectiveUniforms!!
+        val delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(
+            writeMap = effectiveTex !== prevTex,
+            writeWeight = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight) > UNIFORM_EPSILON,
+            writeGeometry = !geometryClose(nextUniforms, prevUniforms),
+            writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
+                kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON,
+        )
+        if (!delta.hasChanges) {
+            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
+        }
+        currentTexture = if (delta.writeMap) effectiveTex else prevTex
+        currentUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms(
+            center = if (delta.writeGeometry) nextUniforms.center else prevUniforms.center,
+            axisX = if (delta.writeGeometry) nextUniforms.axisX else prevUniforms.axisX,
+            axisY = if (delta.writeGeometry) nextUniforms.axisY else prevUniforms.axisY,
+            axisZ = if (delta.writeGeometry) nextUniforms.axisZ else prevUniforms.axisZ,
+            halfExtents = if (delta.writeGeometry) nextUniforms.halfExtents else prevUniforms.halfExtents,
+            maxMipLevel = if (delta.writeParams) nextUniforms.maxMipLevel else prevUniforms.maxMipLevel,
+            iblIntensity = if (delta.writeParams) nextUniforms.iblIntensity else prevUniforms.iblIntensity,
+            weight = if (delta.writeWeight) nextUniforms.weight else prevUniforms.weight,
+        )
+        return delta
     }
 
     fun clear(): Boolean {
@@ -210,25 +307,22 @@ internal class LocalBoxProbeBindingState<T : Any> {
         return textures.any { it === current }
     }
 
-    private fun uniformsClose(
-        a: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-        b: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    ): Boolean {
-        if (a === b) return true
-        if (a == null || b == null) return false
-        return kotlin.math.abs(a.weight - b.weight) <= 1e-3f &&
-            kotlin.math.abs(a.maxMipLevel - b.maxMipLevel) <= 1e-3f &&
-            kotlin.math.abs(a.iblIntensity - b.iblIntensity) <= 1e-3f &&
-            vecClose(a.center, b.center) &&
-            vecClose(a.axisX, b.axisX) &&
-            vecClose(a.axisY, b.axisY) &&
-            vecClose(a.axisZ, b.axisZ) &&
-            vecClose(a.halfExtents, b.halfExtents)
-    }
+    private fun geometryClose(
+        a: LocalBoxProbeBindingLogic.BoxProbeUniforms,
+        b: LocalBoxProbeBindingLogic.BoxProbeUniforms,
+    ): Boolean = vecClose(a.center, b.center) &&
+        vecClose(a.axisX, b.axisX) &&
+        vecClose(a.axisY, b.axisY) &&
+        vecClose(a.axisZ, b.axisZ) &&
+        vecClose(a.halfExtents, b.halfExtents)
 
-    private fun vecClose(a: Vec3, b: Vec3): Boolean = kotlin.math.abs(a.x - b.x) <= 1e-3f &&
-        kotlin.math.abs(a.y - b.y) <= 1e-3f &&
-        kotlin.math.abs(a.z - b.z) <= 1e-3f
+    private fun vecClose(a: Vec3, b: Vec3): Boolean = kotlin.math.abs(a.x - b.x) <= UNIFORM_EPSILON &&
+        kotlin.math.abs(a.y - b.y) <= UNIFORM_EPSILON &&
+        kotlin.math.abs(a.z - b.z) <= UNIFORM_EPSILON
+
+    companion object {
+        private const val UNIFORM_EPSILON = 1e-3f
+    }
 }
 
 /**
@@ -1726,10 +1820,10 @@ class Materials(
     val water = load("water")
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
-    var waterLit: Material? = if (shouldLoadWaterLitAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
-    } else {
+    var waterLit: Material? = if (!shouldLoadWaterLitAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
     }
         private set
 
@@ -1775,10 +1869,10 @@ class Materials(
         private set
 
     /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, gated on [RenderTierPolicy.allowPlanarMirrors]). */
-    var primMirror: Material? = if (shouldLoadPrimMirrorAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
-    } else {
+    var primMirror: Material? = if (!shouldLoadPrimMirrorAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_MIRROR, targetApi = targetApi)
     }
         private set
 
@@ -3528,6 +3622,7 @@ class Materials(
         mi: MaterialInstance,
         probeTexture: Texture?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
     ) {
         val caps = localBoxProbeCapsFor(mi.material)
         LocalBoxProbeBindingLogic.applyBoxProbeParams(
@@ -3535,6 +3630,7 @@ class Materials(
             fallbackCubemap = whiteCubemap,
             uniforms = uniforms,
             caps = caps,
+            delta = delta,
             setFloat = { name, value -> mi.setParameter(name, value) },
             setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
             setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
@@ -3553,12 +3649,13 @@ class Materials(
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     ) {
         val validTex = validBindableTexture(probeTexture)
-        if (!localBoxProbeState.update(validTex, uniforms)) return
+        val delta = localBoxProbeState.update(validTex, uniforms)
+        if (!delta.hasChanges) return
         val boundTex = localBoxProbeState.currentTexture
         val boundUniforms = localBoxProbeState.currentUniforms
         forEachLitPrimInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms)
+                applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta)
             }
         }
     }
@@ -3985,13 +4082,13 @@ class Materials(
             "weather_precip",
             "probe_ggx_prefilter",
             "avatar_silhouette",
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_WATER_LIT,
         )
 
         /** Optional and tier-gated materials eligible for async staging on runtime tier upgrades. */
         val TIER_STAGEABLE_MATERIAL_NAMES: List<String> =
             OPTIONAL_MATERIAL_NAMES + listOf(
-                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
-                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -4007,10 +4104,10 @@ class Materials(
         }
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
+        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
 
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
+        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],

@@ -1519,14 +1519,13 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertIs(report_benchmarks.validate_baseline_document(good_doc, require_commit=True), good_doc)
         self.assertEqual(report_benchmarks.compare_against_baseline(records, good_doc, in_ci=True)["warnings"], [])
 
-    def test_write_p95_rerun_suites_only_for_p95_only_failures(self) -> None:
+    def test_write_p95_rerun_suites_emits_sorted_suites_only_for_p95_only_failures(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             baseline_path = os.path.join(tmp, "baseline.json")
             _write_json(
                 baseline_path,
                 {
                     "schemaVersion": 1,
-                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
                     "defaults": {
                         "softThresholdPct": 35.0,
                         "hardThresholdPct": 100.0,
@@ -1535,21 +1534,21 @@ class ReportBenchmarksTest(unittest.TestCase):
                         "minDeltaAbs": 0.05,
                     },
                     "benchmarks": {
-                        "SuiteB::op_b": {
-                            "suite": "SuiteB",
-                            "metric": "op_b",
+                        "SuiteZ::op1": {
+                            "suite": "SuiteZ",
+                            "metric": "op1",
                             "unit": "ms",
                             "direction": "lower_is_better",
-                            "sampleCount": 20,
+                            "sampleCount": 25,
                             "median": 10.0,
                             "p95": 12.0,
                         },
-                        "SuiteA::op_a": {
+                        "SuiteA::op2": {
                             "suite": "SuiteA",
-                            "metric": "op_a",
+                            "metric": "op2",
                             "unit": "ms",
                             "direction": "lower_is_better",
-                            "sampleCount": 20,
+                            "sampleCount": 25,
                             "median": 10.0,
                             "p95": 12.0,
                         },
@@ -1557,106 +1556,223 @@ class ReportBenchmarksTest(unittest.TestCase):
                 },
             )
 
-            # 1) p95-only breach across two suites -> sorted suite names written, exit 1
+            # Case 1: p95-only hard failures across two suites -> sorted suite names written, exit 1
             p95_dir = os.path.join(tmp, "p95_only")
             rerun_file = os.path.join(tmp, "rerun_p95.txt")
-            summary_file = os.path.join(tmp, "summary_p95.md")
+            summary_path = os.path.join(tmp, "summary_p95.md")
             _write_json(
-                os.path.join(p95_dir, "SuiteB.json"),
-                _suite_envelope("SuiteB", [{"metric": "op_b", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 10.0, "p95": 35.0}]),
+                os.path.join(p95_dir, "SuiteZ.json"),
+                _suite_envelope("SuiteZ", [{"metric": "op1", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 40.0}]),
             )
             _write_json(
                 os.path.join(p95_dir, "SuiteA.json"),
-                _suite_envelope("SuiteA", [{"metric": "op_a", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 10.0, "p95": 40.0}]),
+                _suite_envelope("SuiteA", [{"metric": "op2", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.5, "p95": 35.0}]),
             )
             with mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
                     "--results-dir", p95_dir,
                     "--baseline", baseline_path,
                     "--write-p95-rerun-suites", rerun_file,
-                    "--summary-file", summary_file,
+                    "--summary-file", summary_path,
                 ])
             self.assertEqual(rc, 1)
             with open(rerun_file, encoding="utf-8") as fh:
-                self.assertEqual(fh.read().splitlines(), ["SuiteA", "SuiteB"])
+                self.assertEqual(fh.read().splitlines(), ["SuiteA", "SuiteZ"])
 
-            # 2) Hard median regression alongside p95 breach -> empty rerun file, exit 1
+            # Case 2: hard median regression alongside p95 regression -> empty rerun file, exit 1
             median_dir = os.path.join(tmp, "median_fail")
             rerun_median = os.path.join(tmp, "rerun_median.txt")
             _write_json(
-                os.path.join(median_dir, "SuiteB.json"),
-                _suite_envelope("SuiteB", [{"metric": "op_b", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 25.0, "p95": 35.0}]),
+                os.path.join(median_dir, "SuiteZ.json"),
+                _suite_envelope("SuiteZ", [{"metric": "op1", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 25.0, "p95": 40.0}]),
             )
             _write_json(
                 os.path.join(median_dir, "SuiteA.json"),
-                _suite_envelope("SuiteA", [{"metric": "op_a", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 10.0, "p95": 40.0}]),
+                _suite_envelope("SuiteA", [{"metric": "op2", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 40.0}]),
             )
             with mock.patch.object(sys, "stdout", io.StringIO()):
-                rc_median = report_benchmarks.main([
+                rc = report_benchmarks.main([
                     "--results-dir", median_dir,
                     "--baseline", baseline_path,
                     "--write-p95-rerun-suites", rerun_median,
-                    "--summary-file", summary_file,
+                    "--summary-file", summary_path,
                 ])
-            self.assertEqual(rc_median, 1)
+            self.assertEqual(rc, 1)
             with open(rerun_median, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "")
 
-            # 3) Missing metric alongside p95 breach -> empty rerun file, exit 1
+            # Case 3: missing metric alongside p95 regression -> empty rerun file, exit 1
             missing_dir = os.path.join(tmp, "missing_fail")
             rerun_missing = os.path.join(tmp, "rerun_missing.txt")
             _write_json(
-                os.path.join(missing_dir, "SuiteA.json"),
-                _suite_envelope("SuiteA", [{"metric": "op_a", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 10.0, "p95": 40.0}]),
+                os.path.join(missing_dir, "SuiteZ.json"),
+                _suite_envelope("SuiteZ", [{"metric": "op1", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 40.0}]),
             )
             with mock.patch.object(sys, "stdout", io.StringIO()):
-                rc_missing = report_benchmarks.main([
+                rc = report_benchmarks.main([
                     "--results-dir", missing_dir,
                     "--baseline", baseline_path,
                     "--write-p95-rerun-suites", rerun_missing,
-                    "--summary-file", summary_file,
+                    "--summary-file", summary_path,
                 ])
-            self.assertEqual(rc_missing, 1)
+            self.assertEqual(rc, 1)
             with open(rerun_missing, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "")
 
-            # 4) Parse error alongside p95 breach -> empty rerun file, exit 1
+            # Case 4: parse error alongside p95 regression -> empty rerun file, exit 1
             parse_dir = os.path.join(tmp, "parse_fail")
             rerun_parse = os.path.join(tmp, "rerun_parse.txt")
             _write_json(
-                os.path.join(parse_dir, "SuiteA.json"),
-                _suite_envelope("SuiteA", [{"metric": "op_a", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 10.0, "p95": 40.0}]),
+                os.path.join(parse_dir, "SuiteZ.json"),
+                _suite_envelope("SuiteZ", [{"metric": "op1", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 40.0}]),
             )
             _write_json(
-                os.path.join(parse_dir, "SuiteB.json"),
-                _suite_envelope("SuiteB", [{"metric": "op_b", "unit": "ms", "direction": "lower_is_better", "sampleCount": 20, "median": 10.0, "p95": 12.0}]),
+                os.path.join(parse_dir, "SuiteA.json"),
+                _suite_envelope("SuiteA", [{"metric": "op2", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 12.0}]),
             )
             with open(os.path.join(parse_dir, "broken.json"), "w", encoding="utf-8") as fh:
-                fh.write("{bad-json")
+                fh.write("{bad json")
             with mock.patch.object(sys, "stdout", io.StringIO()):
-                rc_parse = report_benchmarks.main([
+                rc = report_benchmarks.main([
                     "--results-dir", parse_dir,
                     "--baseline", baseline_path,
                     "--write-p95-rerun-suites", rerun_parse,
-                    "--summary-file", summary_file,
+                    "--summary-file", summary_path,
                 ])
-            self.assertEqual(rc_parse, 1)
+            self.assertEqual(rc, 1)
             with open(rerun_parse, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "")
 
-            # 5) Upstream step failure alongside p95 breach -> empty rerun file, exit 0
-            rerun_upstream = os.path.join(tmp, "rerun_upstream.txt")
+            # Case 5: passing run -> empty rerun file, exit 0
+            ok_dir = os.path.join(tmp, "ok_run")
+            rerun_ok = os.path.join(tmp, "rerun_ok.txt")
+            _write_json(
+                os.path.join(ok_dir, "SuiteZ.json"),
+                _suite_envelope("SuiteZ", [{"metric": "op1", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 12.5}]),
+            )
+            _write_json(
+                os.path.join(ok_dir, "SuiteA.json"),
+                _suite_envelope("SuiteA", [{"metric": "op2", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 12.0}]),
+            )
             with mock.patch.object(sys, "stdout", io.StringIO()):
-                rc_upstream = report_benchmarks.main([
-                    "--results-dir", p95_dir,
+                rc = report_benchmarks.main([
+                    "--results-dir", ok_dir,
                     "--baseline", baseline_path,
-                    "--step-outcome", "failure",
-                    "--write-p95-rerun-suites", rerun_upstream,
-                    "--summary-file", summary_file,
+                    "--write-p95-rerun-suites", rerun_ok,
+                    "--summary-file", summary_path,
                 ])
-            self.assertEqual(rc_upstream, 0)
-            with open(rerun_upstream, encoding="utf-8") as fh:
+            self.assertEqual(rc, 0)
+            with open(rerun_ok, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "")
+
+    def test_confirm_results_dir_clears_transient_p95_spike_and_fails_repeated_breach(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 35.0,
+                        "hardThresholdPct": 100.0,
+                        "p95SoftThresholdPct": 50.0,
+                        "p95HardThresholdPct": 150.0,
+                        "minDeltaAbs": 0.05,
+                    },
+                    "benchmarks": {
+                        "SuiteP95::probe": {
+                            "suite": "SuiteP95",
+                            "metric": "probe",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 25,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        }
+                    },
+                },
+            )
+            pass1_dir = os.path.join(tmp, "pass1")
+            _write_json(
+                os.path.join(pass1_dir, "SuiteP95.json"),
+                _suite_envelope("SuiteP95", [{"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.2, "p95": 36.0}]),
+            )
+
+            # Confirmation pass below p95HardThresholdPct (12 -> 14 is +16.7%) -> downgraded to WARN, exit 0
+            confirm_ok_dir = os.path.join(tmp, "confirm_ok")
+            summary_ok = os.path.join(tmp, "summary_ok.md")
+            _write_json(
+                os.path.join(confirm_ok_dir, "SuiteP95.json"),
+                _suite_envelope("SuiteP95", [{"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.1, "p95": 14.0}]),
+            )
+            stdout_ok = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_ok):
+                rc_ok = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_ok_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_ok,
+                ])
+            self.assertEqual(rc_ok, 0)
+            self.assertIn("::warning title=SuiteP95%3A%3Aprobe::", stdout_ok.getvalue())
+            self.assertNotIn("::error", stdout_ok.getvalue())
+            with open(summary_ok, encoding="utf-8") as fh:
+                md_ok = fh.read()
+            self.assertIn("**WARN**", md_ok)
+            self.assertIn("36.0000 ms", md_ok)
+            self.assertIn("14.0000 ms", md_ok)
+
+            # Confirmation pass repeats hard p95 breach (12 -> 34 is +183.3%) -> remains FAIL, exit 1
+            confirm_fail_dir = os.path.join(tmp, "confirm_fail")
+            summary_fail = os.path.join(tmp, "summary_fail.md")
+            _write_json(
+                os.path.join(confirm_fail_dir, "SuiteP95.json"),
+                _suite_envelope("SuiteP95", [{"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.3, "p95": 34.0}]),
+            )
+            stdout_fail = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_fail):
+                rc_fail = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_fail_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_fail,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("::error title=SuiteP95%3A%3Aprobe::", stdout_fail.getvalue())
+            with open(summary_fail, encoding="utf-8") as fh:
+                md_fail = fh.read()
+            self.assertIn("**FAIL**", md_fail)
+            self.assertIn("36.0000 ms", md_fail)
+            self.assertIn("34.0000 ms", md_fail)
+
+            # Missing confirmation report -> remains FAIL, exit 1
+            confirm_empty_dir = os.path.join(tmp, "confirm_empty")
+            os.makedirs(confirm_empty_dir, exist_ok=True)
+            summary_empty = os.path.join(tmp, "summary_empty.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_empty = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_empty_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_empty,
+                ])
+            self.assertEqual(rc_empty, 1)
+
+            # Hard median regression is NEVER cleared by confirmation rerun
+            pass1_median_dir = os.path.join(tmp, "pass1_median")
+            _write_json(
+                os.path.join(pass1_median_dir, "SuiteP95.json"),
+                _suite_envelope("SuiteP95", [{"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 25.0, "p95": 36.0}]),
+            )
+            summary_median = os.path.join(tmp, "summary_median.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_median = report_benchmarks.main([
+                    "--results-dir", pass1_median_dir,
+                    "--confirm-results-dir", confirm_ok_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_median,
+                ])
+            self.assertEqual(rc_median, 1)
 
     def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
         # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap
@@ -2015,6 +2131,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             baseline_path = os.path.join(tmp, "baseline.json")
             summary_path = os.path.join(tmp, "summary.md")
             write_baseline_path = os.path.join(tmp, "candidate.json")
+            rerun_file = os.path.join(tmp, "rerun.txt")
 
             _write_json(
                 baseline_path,
@@ -2041,6 +2158,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--results-dir", report_dir,
                     "--baseline", baseline_path,
                     "--write-baseline", write_baseline_path,
+                    "--write-p95-rerun-suites", rerun_file,
                     "--step-outcome", "  FAILURE ",
                     "--summary-file", summary_path,
                 ])
@@ -2049,6 +2167,8 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertNotIn("::error", stdout_buf.getvalue())
             self.assertNotIn("::warning", stdout_buf.getvalue())
             self.assertFalse(os.path.exists(write_baseline_path))
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "")
 
             with open(summary_path, encoding="utf-8") as fh:
                 summary = fh.read()
@@ -2201,91 +2321,6 @@ class ReportBenchmarksTest(unittest.TestCase):
                         summary = fh.read()
                     self.assertIn("**Status:** `FAILED", summary)
                     self.assertIn("**MISSING**", summary)
-
-    def test_confirm_results_dir_clears_transient_p95_spike_and_fails_persistent_breach(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            baseline_path = os.path.join(tmp, "baseline.json")
-            pass1_dir = os.path.join(tmp, "pass1")
-            confirm_ok_dir = os.path.join(tmp, "confirm_ok")
-            confirm_fail_dir = os.path.join(tmp, "confirm_fail")
-            summary_ok = os.path.join(tmp, "summary_ok.md")
-            summary_fail = os.path.join(tmp, "summary_fail.md")
-
-            _write_json(
-                baseline_path,
-                {
-                    "schemaVersion": 1,
-                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
-                    "defaults": {
-                        "softThresholdPct": 35.0,
-                        "hardThresholdPct": 100.0,
-                        "p95SoftThresholdPct": 50.0,
-                        "p95HardThresholdPct": 150.0,
-                        "minDeltaAbs": 0.05,
-                    },
-                    "benchmarks": {
-                        "SuiteP95::latency": {
-                            "suite": "SuiteP95",
-                            "metric": "latency",
-                            "unit": "ms",
-                            "direction": "lower_is_better",
-                            "sampleCount": 25,
-                            "median": 10.0,
-                            "p95": 12.0,
-                        }
-                    },
-                },
-            )
-            # Pass 1: median flat, p95 +200% (12 -> 36) -> hard p95_regression
-            _write_json(
-                os.path.join(pass1_dir, "SuiteP95.json"),
-                _suite_envelope("SuiteP95", [{"metric": "latency", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.0, "p95": 36.0}]),
-            )
-
-            # Confirmation pass OK: p95 +25% (12 -> 15, below 150%) -> downgraded to WARN, exit 0
-            _write_json(
-                os.path.join(confirm_ok_dir, "SuiteP95.json"),
-                _suite_envelope("SuiteP95", [{"metric": "latency", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.1, "p95": 15.0}]),
-            )
-            stdout_ok = io.StringIO()
-            with mock.patch.object(sys, "stdout", stdout_ok):
-                rc_ok = report_benchmarks.main([
-                    "--results-dir", pass1_dir,
-                    "--confirm-results-dir", confirm_ok_dir,
-                    "--baseline", baseline_path,
-                    "--summary-file", summary_ok,
-                ])
-            self.assertEqual(rc_ok, 0)
-            self.assertIn("::warning title=SuiteP95%3A%3Alatency::", stdout_ok.getvalue())
-            self.assertNotIn("::error title=SuiteP95%3A%3Alatency::", stdout_ok.getvalue())
-            with open(summary_ok, encoding="utf-8") as fh:
-                md_ok = fh.read()
-            self.assertIn("**WARN**", md_ok)
-            self.assertIn("pass 1 p95=36.0000 ms (+200.0%)", md_ok)
-            self.assertIn("confirmation p95=15.0000 ms (+25.0%)", md_ok)
-            self.assertIn("`1` cleared to WARN, `0` confirmed FAIL", md_ok)
-
-            # Confirmation pass repeats breach: p95 +175% (12 -> 33) -> stays FAIL, exit 1
-            _write_json(
-                os.path.join(confirm_fail_dir, "SuiteP95.json"),
-                _suite_envelope("SuiteP95", [{"metric": "latency", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 10.2, "p95": 33.0}]),
-            )
-            stdout_fail = io.StringIO()
-            with mock.patch.object(sys, "stdout", stdout_fail):
-                rc_fail = report_benchmarks.main([
-                    "--results-dir", pass1_dir,
-                    "--confirm-results-dir", confirm_fail_dir,
-                    "--baseline", baseline_path,
-                    "--summary-file", summary_fail,
-                ])
-            self.assertEqual(rc_fail, 1)
-            self.assertIn("::error title=SuiteP95%3A%3Alatency::", stdout_fail.getvalue())
-            with open(summary_fail, encoding="utf-8") as fh:
-                md_fail = fh.read()
-            self.assertIn("**FAIL**", md_fail)
-            self.assertIn("pass 1 p95=36.0000 ms (+200.0%)", md_fail)
-            self.assertIn("confirmation p95=33.0000 ms (+175.0%)", md_fail)
-            self.assertIn("`0` cleared to WARN, `1` confirmed FAIL", md_fail)
 
 
 if __name__ == "__main__":

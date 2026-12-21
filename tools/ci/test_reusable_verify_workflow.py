@@ -1239,30 +1239,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for s in save_steps:
             self.assertIn("app-macrobenchmark", str(s.get("with", {}).get("key") or ""))
 
-    def test_benchmarks_job_wires_single_targeted_p95_confirmation_rerun(self) -> None:
-        bench_job = self._jobs["benchmarks"]
-        steps = bench_job["steps"]
-        compare_steps = [
-            s for s in steps
-            if isinstance(s, dict) and s.get("id") == "compare-benchmarks"
-        ]
-        confirm_steps = [
-            s for s in steps
-            if isinstance(s, dict) and s.get("id") == "confirm-p95-benchmarks"
-        ]
-        self.assertEqual(len(compare_steps), 1)
-        self.assertEqual(len(confirm_steps), 1)
-
-        compare_run = str(compare_steps[0].get("run") or "")
-        self.assertIn("--write-p95-rerun-suites", compare_run)
-        self.assertIn("needs_p95_confirm=true", compare_run)
-
-        confirm_if = str(confirm_steps[0].get("if") or "")
-        self.assertIn("steps.compare-benchmarks.outputs.needs_p95_confirm == 'true'", confirm_if)
-        confirm_run = str(confirm_steps[0].get("run") or "")
-        self.assertIn("--rerun-tasks", confirm_run)
-        self.assertIn("--tests", confirm_run)
-        self.assertIn("--confirm-results-dir", confirm_run)
+    def test_benchmarks_job_wires_targeted_p95_confirmation_rerun_and_stays_required(self) -> None:
+        raw = REUSABLE_VERIFY_YML.read_text(encoding="utf-8")
+        self.assertIn("--write-p95-rerun-suites", raw)
+        self.assertIn("needs_confirm == 'true'", raw)
+        self.assertIn("--tests \"*${suite}\"", raw)
+        self.assertIn("--rerun-tasks", raw)
+        self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
+        self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
 
 
 if __name__ == "__main__":
