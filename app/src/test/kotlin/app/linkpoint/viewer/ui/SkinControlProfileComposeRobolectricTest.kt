@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -96,6 +97,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.COMPACT.key to "login_header_compact",
             LayoutPacks.RULE_RAIL.key to "login_header_artdeco",
             LayoutPacks.METRO.key to "login_header_metro",
+            LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
         )
         app.host.setLayout(packToTag.first().first)
 
@@ -227,5 +229,37 @@ class SkinControlProfileComposeRobolectricTest {
                     .assertExists()
             }
         }
+    }
+
+    @Test
+    fun m3ExpressiveSliderRendersVerticalBarThumb() {
+        assertEquals(
+            SliderThumbStyle.M3_EXPRESSIVE_BAR,
+            LookResolver.controlProfileFor(LayoutPacks.M3_EXPRESSIVE).sliderThumbStyle,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                Box(modifier = Modifier.width(200.dp)) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        modifier = Modifier.testTag("m3_expressive_slider"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("m3_expressive_slider").assertExists()
+        val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_m3_expressive", useUnmergedTree = true)
+        val _ = thumbNode.assertExists()
+        val thumbBounds = thumbNode.getBoundsInRoot()
+        val thumbWidth = thumbBounds.right - thumbBounds.left
+        val thumbHeight = thumbBounds.bottom - thumbBounds.top
+        assertTrue(
+            "Expected M3 Expressive vertical bar thumb (height > width), got $thumbWidth x $thumbHeight",
+            thumbHeight > thumbWidth,
+        )
     }
 }
