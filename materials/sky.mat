@@ -110,11 +110,16 @@ fragment {
             float sunVert = 1.0 + (1.0 - sunDir.z) * 0.2;
             vec2 sunUV = discUV(dir, sunDir, sunHalf * sunHoriz, sunHalf * sunVert);
             float sunMask = step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
-            vec4 sunTex = mix(texture(materialParams_uSunTexture, sunUV), texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);
-            if (materialParams.uUseSunTexture > 1.5) {
-                sunTex.rgb = srgbToLinear(sunTex.rgb);
+            if (sunMask > 0.0) {
+                vec4 sunTex = texture(materialParams_uSunTexture, sunUV);
+                if (materialParams.uSunBlend > 0.001) {
+                    sunTex = mix(sunTex, texture(materialParams_uSunTextureNext, sunUV), materialParams.uSunBlend);
+                }
+                if (materialParams.uUseSunTexture > 1.5) {
+                    sunTex.rgb = srgbToLinear(sunTex.rgb);
+                }
+                color += sunTex.rgb * sunTex.a * sunMask;
             }
-            color += sunTex.rgb * sunTex.a * sunMask;
         }
         // Moon: the texture × moon_brightness, alpha × the horizon fade (moonF.glsl:40-54) —
         // fade = clamp(moon_dir.z² × 4, 0, 1) while the moon is above the horizon, 1.0 below it
@@ -128,13 +133,15 @@ fragment {
             float moonVert = 1.0 + (1.0 - moonDir.z) * 0.2;
             vec2 moonUV = discUV(dir, moonDir, moonHalf * moonHoriz, moonHalf * moonVert);
             float moonMask = step(0.0, moonUV.x) * step(moonUV.x, 1.0) * step(0.0, moonUV.y) * step(moonUV.y, 1.0);
-            float fade = 1.0;
-            if (moonDir.z > 0.0) fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);
-            vec4 moonTex = texture(materialParams_uMoonTexture, moonUV);
-            if (materialParams.uUseMoonTexture > 1.5) {
-                moonTex.rgb = srgbToLinear(moonTex.rgb);
+            if (moonMask > 0.0) {
+                float fade = 1.0;
+                if (moonDir.z > 0.0) fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);
+                vec4 moonTex = texture(materialParams_uMoonTexture, moonUV);
+                if (materialParams.uUseMoonTexture > 1.5) {
+                    moonTex.rgb = srgbToLinear(moonTex.rgb);
+                }
+                color += moonTex.rgb * materialParams.uMoonBrightness * moonTex.a * fade * moonMask;
             }
-            color += moonTex.rgb * materialParams.uMoonBrightness * moonTex.a * fade * moonMask;
         }
         // Rainbow + 22° halo: class1/deferred/skyF.glsl rainbow() :79-96 / halo22() :98-103,
         // call site :204-209. Both take optic_d = dot(view direction, lightnorm) — the trunk's
