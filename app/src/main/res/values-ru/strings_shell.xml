@@ -1042,6 +1042,7 @@
         <item quantity="other">Экспортировано %1$d прима (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">Ошибка импорта OAR: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Не удалось открыть выбранный архив OAR</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">Импортирован %1$d прим (%2$d записей архива) из %3$s.</item>
         <item quantity="few">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
