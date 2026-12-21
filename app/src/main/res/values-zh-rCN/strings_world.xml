@@ -536,6 +536,7 @@
         <item quantity="other">“%1$s”中未收到任何项目（已验证 0/%2$d）。请检查库存或重新解包。</item>
     </plurals>
     <string name="unpack_not_connected">未连接到区域。</string>
+    <string name="unpack_not_owner">您没有权限解包 \"%1$s\"。</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="other">超时前仅在“%3$s”中验证了 %1$d/%2$d 个项目。该物体已留在世界内。</item>
     </plurals>
@@ -1007,6 +1008,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
+    <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
@@ -1465,6 +1467,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
     <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
     <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">已将 %1$s 移动到库存</string>
     <string name="world_build_studio_status_multi_select_off">多选已关闭</string>
     <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
@@ -1940,6 +1943,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分钟前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">时间未知</string>
+    <string name="world_lag_meter_bottleneck_badge">瓶颈</string>
+    <string name="world_lag_meter_bottleneck_state">主要延迟瓶颈</string>
     <string name="world_lag_meter_cause_client_high_vram">客户端延迟：显存占用过高；请降低画质或化身复杂度。</string>
     <string name="world_lag_meter_cause_client_loading_assets">客户端延迟：正在加载贴图和网格；请稍候或降低视距。</string>
     <string name="world_lag_meter_cause_client_low_fps">客户端延迟：设备帧率偏低；请尝试降低视距或阴影。</string>
@@ -1976,6 +1981,10 @@
     <string name="world_lag_meter_section_network">网络</string>
     <string name="world_lag_meter_section_simulator">模拟器</string>
     <string name="world_lag_meter_server_chip">服务器 %1$s</string>
+    <string name="world_lag_meter_severity_critical">严重</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">未知</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>
@@ -2459,6 +2468,7 @@
     <string name="world_phototools_quality_ssao_label">环境渗透(SASAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
     <string name="world_phototools_quality_ssr_title">屏幕-空间反射(SSR)</string>
+    <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
     <string name="world_phototools_reset_look">重置视图</string>
     <string name="world_phototools_saturation_label">饱和度</string>
