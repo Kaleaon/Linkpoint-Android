@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1892,9 +1893,49 @@ private fun LayoutPackTile(
     }
 }
 
+/** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
+internal fun Path.setChamferedRect(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cut: Float,
+) {
+    reset()
+    if (width <= 0f || height <= 0f) return
+    val c = cut.coerceIn(0f, minOf(width, height) / 2f)
+    val right = left + width
+    val bottom = top + height
+    moveTo(left + c, top)
+    lineTo(right - c, top)
+    lineTo(right, top + c)
+    lineTo(right, bottom - c)
+    lineTo(right - c, bottom)
+    lineTo(left + c, bottom)
+    lineTo(left, bottom - c)
+    lineTo(left, top + c)
+    close()
+}
+
+private fun DrawScope.drawChamferedRect(
+    path: Path,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cut: Float,
+    fillColor: Color,
+    strokeColor: Color,
+    strokeWidth: Float,
+) {
+    path.setChamferedRect(left = left, top = top, width = width, height = height, cut = cut)
+    drawPath(path = path, color = fillColor)
+    drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
-private fun LayoutWireframePreview(
+internal fun LayoutWireframePreview(
     chrome: NavChrome,
     selected: Boolean,
     modifier: Modifier = Modifier,
@@ -1904,6 +1945,7 @@ private fun LayoutWireframePreview(
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
     val surface = cs.surfaceVariant
+    val reusablePath = remember { Path() }
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -2137,12 +2179,39 @@ private fun LayoutWireframePreview(
 
             NavChrome.CYBERPUNK -> {
                 // Chamfered telemetry left rail + wireframe top HUD bar + main viewport
-                drawRect(color = accent.copy(alpha = 0.25f), topLeft = Offset(2f, 2f), size = Size(8f, h - 4f))
-                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(8f, h - 4f), style = Stroke(width = 1.2f))
-                drawRect(color = cs.secondary.copy(alpha = 0.22f), topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f))
-                drawRect(color = cs.secondary, topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f), style = Stroke(width = 1f))
-                drawRect(color = surface, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f))
-                drawRect(color = muted, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f), style = Stroke(width = 1f))
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 2f,
+                    width = 8f,
+                    height = h - 4f,
+                    cut = 2.5f,
+                    fillColor = accent.copy(alpha = 0.25f),
+                    strokeColor = accent,
+                    strokeWidth = 1.2f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 12f,
+                    top = 2f,
+                    width = w - 14f,
+                    height = 5.5f,
+                    cut = 2f,
+                    fillColor = cs.secondary.copy(alpha = 0.22f),
+                    strokeColor = cs.secondary,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 12f,
+                    top = 9.5f,
+                    width = w - 14f,
+                    height = h - 11.5f,
+                    cut = 3.5f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
             }
         }
     }
