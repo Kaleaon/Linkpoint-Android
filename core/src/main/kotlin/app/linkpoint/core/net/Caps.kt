@@ -1,6 +1,7 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.diagnostics.BugReportSanitizer
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -9,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A failure retrying the same request cannot fix (e.g. the endpoint is gone).
@@ -440,5 +442,104 @@ class EventQueue(
             }
         }
         return EventQueueExit.CANCELLED
+    }
+}
+
+/**
+ * Thread-safe accumulator for EventQueue poll latency, idle-timeout, and error-poll
+ * telemetry reported in [NetworkTelemetry] snapshots.
+ */
+internal class EventQueueTelemetryTracker {
+    private val elapsedPollCount = AtomicLong(0L)
+    private val elapsedTotalMs = AtomicLong(0L)
+    private val elapsedLastMs = AtomicLong(-1L)
+    private val elapsedMaxMs = AtomicLong(-1L)
+    private val idleTimeoutCount = AtomicLong(0L)
+    private val errorPollCount = AtomicLong(0L)
+
+    val lastLatencyMs: Long? get() = elapsedLastMs.get().takeIf { it >= 0L }
+
+    fun recordPollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = elapsedPollCount.incrementAndGet()
+        val _ = elapsedTotalMs.addAndGet(clamped)
+        elapsedLastMs.set(clamped)
+        var prev = elapsedMaxMs.get()
+        while (clamped > prev && !elapsedMaxMs.compareAndSet(prev, clamped)) {
+            prev = elapsedMaxMs.get()
+        }
+    }
+
+    fun recordIdleTimeout() {
+        val _ = idleTimeoutCount.incrementAndGet()
+    }
+
+    fun recordErrorPoll() {
+        val _ = errorPollCount.incrementAndGet()
+    }
+
+    fun setLatencyForTest(latencyMs: Long) {
+        elapsedLastMs.set(latencyMs)
+    }
+
+    fun seedForTest(
+        pollCount: Long,
+        totalMs: Long,
+        lastMs: Long,
+        maxMs: Long,
+        idleTimeouts: Long,
+        errorPolls: Long,
+    ) {
+        elapsedPollCount.set(pollCount)
+        elapsedTotalMs.set(totalMs)
+        elapsedLastMs.set(lastMs)
+        elapsedMaxMs.set(maxMs)
+        idleTimeoutCount.set(idleTimeouts)
+        errorPollCount.set(errorPolls)
+    }
+
+    fun pollCountForTest(): Long = elapsedPollCount.get()
+    fun totalMsForTest(): Long = elapsedTotalMs.get()
+    fun lastMsForTest(): Long = elapsedLastMs.get()
+    fun maxMsForTest(): Long = elapsedMaxMs.get()
+    fun idleTimeoutCountForTest(): Long = idleTimeoutCount.get()
+    fun errorPollCountForTest(): Long = errorPollCount.get()
+
+    fun reset() {
+        elapsedPollCount.set(0L)
+        elapsedTotalMs.set(0L)
+        elapsedLastMs.set(-1L)
+        elapsedMaxMs.set(-1L)
+        idleTimeoutCount.set(0L)
+        errorPollCount.set(0L)
+    }
+
+    fun overlayOnto(circuitTelemetry: NetworkTelemetry?): NetworkTelemetry? {
+        val eqCount = elapsedPollCount.get()
+        val idleTimeouts = idleTimeoutCount.get()
+        val errorPolls = errorPollCount.get()
+        if (circuitTelemetry == null && eqCount <= 0L && idleTimeouts <= 0L && errorPolls <= 0L) return null
+        val base = circuitTelemetry ?: NetworkTelemetry()
+        if (eqCount <= 0L) {
+            return if (idleTimeouts > 0L || errorPolls > 0L) {
+                base.copy(
+                    eventQueueIdleTimeouts = idleTimeouts,
+                    eventQueueErrorPollCount = errorPolls,
+                )
+            } else {
+                base
+            }
+        }
+        val last = elapsedLastMs.get().takeIf { it >= 0L }
+        val max = elapsedMaxMs.get().takeIf { it >= 0L }
+        val avg = (elapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
+        return base.copy(
+            eventQueuePollCount = eqCount,
+            eventQueueLastPollMs = last,
+            eventQueueAvgPollMs = avg,
+            eventQueueMaxPollMs = max,
+            eventQueueIdleTimeouts = idleTimeouts,
+            eventQueueErrorPollCount = errorPolls,
+        )
     }
 }

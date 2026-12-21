@@ -692,12 +692,14 @@ class SessionTest {
         session.wornWearablesStore.setSerialForTest(42L)
         (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).set(9)
         (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(15L)
-        (field("eventQueueElapsedPollCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(7L)
-        (field("eventQueueElapsedTotalMs").get(session) as java.util.concurrent.atomic.AtomicLong).set(350L)
-        (field("eventQueueElapsedLastMs").get(session) as java.util.concurrent.atomic.AtomicLong).set(50L)
-        (field("eventQueueElapsedMaxMs").get(session) as java.util.concurrent.atomic.AtomicLong).set(100L)
-        (field("eventQueueIdleTimeoutCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(4L)
-        (field("eventQueueErrorPollCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(3L)
+        session.eventQueueTelemetry.seedForTest(
+            pollCount = 7L,
+            totalMs = 350L,
+            lastMs = 50L,
+            maxMs = 100L,
+            idleTimeouts = 4L,
+            errorPolls = 3L,
+        )
         field("eventQueueRecoveryAttempts").setInt(session, 3)
         field("lastEventQueueUrl").set(session, "https://sim.example/eq")
         field("currentSeedCapability").set(session, "https://sim.example/seed")
@@ -732,12 +734,12 @@ class SessionTest {
         assertEquals(1L, session.wornWearablesStore.currentSerial())
         assertEquals(1, (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).get())
         assertEquals(0L, (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
-        assertEquals(0L, (field("eventQueueElapsedPollCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
-        assertEquals(0L, (field("eventQueueElapsedTotalMs").get(session) as java.util.concurrent.atomic.AtomicLong).get())
-        assertEquals(-1L, (field("eventQueueElapsedLastMs").get(session) as java.util.concurrent.atomic.AtomicLong).get())
-        assertEquals(-1L, (field("eventQueueElapsedMaxMs").get(session) as java.util.concurrent.atomic.AtomicLong).get())
-        assertEquals(0L, (field("eventQueueIdleTimeoutCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
-        assertEquals(0L, (field("eventQueueErrorPollCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
+        assertEquals(0L, session.eventQueueTelemetry.pollCountForTest())
+        assertEquals(0L, session.eventQueueTelemetry.totalMsForTest())
+        assertEquals(-1L, session.eventQueueTelemetry.lastMsForTest())
+        assertEquals(-1L, session.eventQueueTelemetry.maxMsForTest())
+        assertEquals(0L, session.eventQueueTelemetry.idleTimeoutCountForTest())
+        assertEquals(0L, session.eventQueueTelemetry.errorPollCountForTest())
         assertEquals(0, field("eventQueueRecoveryAttempts").getInt(session))
         assertEquals("", field("lastEventQueueUrl").get(session))
         assertEquals("", field("currentSeedCapability").get(session))
