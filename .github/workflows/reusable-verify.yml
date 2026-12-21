@@ -56,8 +56,52 @@ jobs:
       - name: Detect changed files
         id: changes
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_EVENT_STATE: ${{ github.event.pull_request.state }}
+          PR_EVENT_MERGED: ${{ github.event.pull_request.merged }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            PR_CLOSED="false"
+            if [ "${PR_EVENT_STATE:-}" = "closed" ] || [ "${PR_EVENT_MERGED:-false}" = "true" ]; then
+              PR_CLOSED="true"
+            elif [ -n "${PR_NUMBER:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && command -v gh >/dev/null 2>&1; then
+              PR_LIVE_INFO="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '[.state // "", ((.merged // false) | tostring)] | @tsv' 2>/dev/null || true)"
+              if [ -n "${PR_LIVE_INFO}" ]; then
+                IFS=$'\t' read -r PR_LIVE_STATE PR_LIVE_MERGED <<< "${PR_LIVE_INFO}"
+                if [ "${PR_LIVE_STATE:-}" = "closed" ] || [ "${PR_LIVE_MERGED:-false}" = "true" ]; then
+                  PR_CLOSED="true"
+                fi
+              fi
+            fi
+            if [ "${PR_CLOSED}" = "true" ]; then
+              echo "Pull request #${PR_NUMBER:-unknown} is already closed or merged; skipping downstream verification jobs."
+              if [ -n "${GITHUB_OUTPUT:-}" ]; then
+                {
+                  echo "code=false"
+                  echo "ci_helpers=false"
+                  echo "spotless=false"
+                  echo "spotless_full=false"
+                  echo "core=false"
+                  echo "mockgrid=false"
+                  echo "jvm_gradle=false"
+                  echo "jvm_tests=false"
+                  echo "app=false"
+                  echo "wear=false"
+                  echo "filament_matc=false"
+                  echo "app_build=false"
+                  echo "app_instrumentation=false"
+                  echo "import_build=false"
+                  echo "benchmarks=false"
+                  echo "sensitive=false"
+                  echo "sensitive_categories="
+                  echo "automerge_eligible=false"
+                } >> "${GITHUB_OUTPUT}"
+              fi
+              exit 0
+            fi
+          fi
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
             if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
               git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}" || true

@@ -3476,7 +3476,7 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-noop-1006",
         )
-        # Qualifying workflow_run routes by PR number, falling back to head_branch when empty.
+        # Qualifying workflow_run routes by PR number, coalescing empty pull_requests into pr-audit-sweep.
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -3519,7 +3519,7 @@ class WorkflowConfigTest(unittest.TestCase):
                     "inputs": {},
                 },
             ),
-            "pr-audit-pr-feature/fork-branch",
+            "pr-audit-sweep",
         )
         # Non-qualifying workflow_run (failed or non-pull_request) routes to unique per-run noop group.
         self.assertEqual(
@@ -3589,9 +3589,10 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
 
-        # workflow_run watches all three required check workflows on completion.
-        for wf_name in ("- CI", "- Sensitive Path Gate", "- OpenSim Live Tests"):
-            self.assertIn(wf_name, on_text)
+        # workflow_run watches only CI on completion to avoid duplicate queue pressure.
+        self.assertIn("- CI", on_text)
+        self.assertNotIn("- Sensitive Path Gate", on_text)
+        self.assertNotIn("- OpenSim Live Tests", on_text)
         self.assertIn("types: [completed]", on_text)
         self.assertIn("types: [submitted]", on_text)
 
@@ -3599,15 +3600,17 @@ class WorkflowConfigTest(unittest.TestCase):
         jobs_text = "\n".join(self._extract_top_level_block(workflow_text, "jobs"))
         self.assertIn("github.event.workflow_run.conclusion == 'success'", jobs_text)
         self.assertIn("github.event.workflow_run.event == 'pull_request'", jobs_text)
+        self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
         self.assertIn("!github.event.pull_request.draft", jobs_text)
         self.assertIn(
             "github.event.pull_request.head.repo.full_name == github.repository",
             jobs_text,
         )
 
-        # Event-triggered runs scope to single PR number when available.
+        # Event-triggered runs scope to single PR number when available and never run full sweeps on empty workflow_run.
         self.assertIn("github.event.pull_request.number", jobs_text)
         self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
+        self.assertIn('if [ "${GITHUB_EVENT_NAME:-}" = "workflow_run" ] && [ -z "${INPUT_PR_NUMBER:-}" ]; then', jobs_text)
         self.assertIn('--pr-number "${INPUT_PR_NUMBER}"', jobs_text)
 
         # Top-level permissions remain read-only while job has write permissions.
