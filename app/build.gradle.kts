@@ -49,6 +49,7 @@ val hasNativeVorbisTestSource =
     !isImportBuild && nativeVorbisTestSource.asFile.isFile
 val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
+val setupFilamentMatcScript = rootProject.layout.projectDirectory.file("tools/ci/setup_filament_matc.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
     filamentMaterialsSourceDir.asFile.isDirectory &&
@@ -69,6 +70,11 @@ constructor(
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val compileScript: org.gradle.api.file.RegularFileProperty
 
+    @get:org.gradle.api.tasks.Optional
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val setupScript: org.gradle.api.file.RegularFileProperty
+
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val matcManifestFile: org.gradle.api.file.RegularFileProperty
@@ -76,11 +82,16 @@ constructor(
     @get:org.gradle.api.tasks.Input
     abstract val filamentVersion: org.gradle.api.provider.Property<String>
 
+    @get:org.gradle.api.tasks.Input
+    abstract val autoInstallMatc: org.gradle.api.provider.Property<Boolean>
+
     @get:org.gradle.api.tasks.OutputDirectory
     abstract val outputDir: org.gradle.api.file.DirectoryProperty
 
     private fun resolveMatcExecutable(version: String): File {
-        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val osName = System.getProperty("os.name").lowercase()
+        val isWindows = osName.contains("win")
+        val isLinux = osName.contains("linux")
         val exeName = if (isWindows) "matc.exe" else "matc"
 
         val envMatc = System.getenv("MATC")?.trim()?.takeIf { it.isNotEmpty() }
@@ -111,8 +122,32 @@ constructor(
                     "$tempRoot/filament-$version"
                 }
         val cachedMatc = File(installDir, "filament/bin/$exeName")
-        if (cachedMatc.isFile && cachedMatc.canExecute()) {
+        val cachedStamp = File(installDir, ".filament-version")
+        val cachedVersionMatches =
+            cachedStamp.isFile && cachedStamp.readText(Charsets.UTF_8).trim() == version
+        if (cachedMatc.isFile && cachedMatc.canExecute() && (cachedVersionMatches || !isLinux || !autoInstallMatc.getOrElse(true))) {
             return cachedMatc
+        }
+
+        val setupFile = setupScript.orNull?.asFile
+        if (isLinux && autoInstallMatc.getOrElse(true) && setupFile != null && setupFile.isFile) {
+            logger.lifecycle(
+                "Filament 'matc' (v$version) not found locally; installing SHA-256 verified toolchain via ${setupFile.name} into $installDir...",
+            )
+            val installResult =
+                execOperations.exec {
+                    commandLine("bash", setupFile.absolutePath)
+                    environment("FILAMENT_INSTALL_DIR", installDir)
+                    isIgnoreExitValue = true
+                }
+            if (installResult.exitValue == 0 && cachedMatc.isFile && cachedMatc.canExecute()) {
+                return cachedMatc
+            }
+            throw org.gradle.api.GradleException(
+                "Automatic Filament 'matc' (v$version) setup via '${setupFile.absolutePath}' failed " +
+                    "(exit code ${installResult.exitValue}). " +
+                    "Verify network access or pre-install matc and set MATC=/path/to/filament/bin/$exeName.",
+            )
         }
 
         throw org.gradle.api.GradleException(
@@ -183,8 +218,17 @@ val compileFilamentMaterials =
             description = "Compiles Filament .mat shader sources into mobile .filamat bundles using pinned matc."
             materialsDir.set(filamentMaterialsSourceDir)
             compileScript.set(compileMaterialsScript)
+            if (setupFilamentMatcScript.asFile.isFile) {
+                setupScript.set(setupFilamentMatcScript)
+            }
             matcManifestFile.set(matcSha256Manifest)
             filamentVersion.set(libs.versions.filament)
+            autoInstallMatc.set(
+                providers
+                    .gradleProperty("linkpoint.autoInstallMatc")
+                    .map { it.equals("true", ignoreCase = true) }
+                    .orElse(true),
+            )
             outputDir.set(layout.buildDirectory.dir("generated/assets/materials"))
         }
     } else {
@@ -976,6 +1020,15 @@ androidComponents {
                 stageTask,
                 StageFilamentMaterialsAssetsTask::outputAssetsDir,
             )
+        }
+    }
+    if (isImportBuild) {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            // Compress native .so libraries inside import-build debug APKs (~103 MiB
+            // smaller) so cloud streaming emulators can download and install
+            // app-debug.apk reliably, while keeping release jniLibs uncompressed
+            // for 16 KB ELF page alignment.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
         }
     }
     onVariants(selector().withBuildType("debug")) { variant ->

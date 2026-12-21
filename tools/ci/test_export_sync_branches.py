@@ -637,6 +637,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "compose_stability.conf",
             "tools/compile_materials.sh",
             "tools/ci/filament_matc.sha256",
+            "tools/ci/setup_filament_matc.sh",
         ):
             with self.subTest(required_file=req_file):
                 _, work, _ = self._create_synthetic_repo()
@@ -1235,6 +1236,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("-Xmx5120m", exported_props)
         self.assertIn("kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n", exported_props)
         self.assertIn("org.gradle.parallel=true\n", exported_props)
+        self.assertIn("org.gradle.workers.max=2\n", exported_props)
 
         # Verify the real repository's gradle.properties contract as well.
         repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
@@ -1243,6 +1245,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
         self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+        self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.workers\.max=2\b")
 
     def test_is_transient_git_error_classifies_transient_and_permanent_errors(self) -> None:
         transient_samples = (
