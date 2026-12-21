@@ -1,5 +1,6 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.ViewerSessionInventoryFetchHandler
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
@@ -300,6 +301,7 @@ class InventoryThumbnailParsingTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val session = createTestViewerSession(noopHttp, scope)
+            val fetchHandler = ViewerSessionInventoryFetchHandler(session)
             val folderId = UUID.fromString("30000000-0000-4000-8000-000000000001")
             val itemId = UUID.fromString("30000000-0000-4000-8000-000000000002")
             val thumbId = UUID.fromString("30000000-0000-4000-8000-000000000003")
@@ -323,7 +325,7 @@ class InventoryThumbnailParsingTest {
             )
 
             // UDP-style batch preserves omitted thumbnailId and lastOwnerId.
-            session.applyFetchedInventoryBatchForTest(
+            fetchHandler.applyFetchedInventoryBatchForTest(
                 folderUpdates = emptyList(),
                 newItems = mapOf(
                     folderId to listOf(
@@ -341,7 +343,7 @@ class InventoryThumbnailParsingTest {
             assertEquals(lastOwnerId, afterUdp.lastOwnerId)
 
             // HTTP-style batch (default preserveOmittedItemMetadata = false) honors explicit clears.
-            session.applyFetchedInventoryBatchForTest(
+            fetchHandler.applyFetchedInventoryBatchForTest(
                 folderUpdates = emptyList(),
                 newItems = mapOf(
                     folderId to listOf(

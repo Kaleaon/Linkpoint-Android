@@ -31975,12 +31975,10 @@ class ViewerSession(
         folderUpdates: List<InventoryFolder>,
         newItems: Map<UUID, List<InventoryItem>>,
         refreshedParents: Set<UUID> = newItems.keys,
-        preserveOmittedItemMetadata: Boolean = false,
     ) = inventoryFetchHandler.applyFetchedInventoryBatchForTest(
         folderUpdates = folderUpdates,
         newItems = newItems,
         refreshedParents = refreshedParents,
-        preserveOmittedItemMetadata = preserveOmittedItemMetadata,
     )
 
     private fun clearOfferProvenance() {
