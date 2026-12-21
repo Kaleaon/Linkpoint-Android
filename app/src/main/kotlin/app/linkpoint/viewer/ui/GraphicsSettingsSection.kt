@@ -551,8 +551,24 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
             }
+            val vsyncBadgeKindLabel = stringResource(previewVSyncDecision.statusBadgeKind.labelRes)
+            val vsyncBadgeSuffixRes = previewVSyncDecision.statusBadgeSuffix.labelRes
+            val vsyncBadgeLabel = if (vsyncBadgeSuffixRes == null) {
+                stringResource(
+                    R.string.settings_graphics_vsync_badge,
+                    vsyncBadgeKindLabel,
+                    previewVSyncDecision.statusBadgeHz,
+                )
+            } else {
+                stringResource(
+                    R.string.settings_graphics_vsync_badge_suffixed,
+                    vsyncBadgeKindLabel,
+                    previewVSyncDecision.statusBadgeHz,
+                    stringResource(vsyncBadgeSuffixRes),
+                )
+            }
             Text(
-                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), previewVSyncDecision.statusBadge, powerLabel),
+                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), vsyncBadgeLabel, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
