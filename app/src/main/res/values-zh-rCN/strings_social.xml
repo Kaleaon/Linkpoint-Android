@@ -628,6 +628,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">传送分组</string>
     <string name="social_contact_sets_title">联系人分组</string>
+    <string name="social_contacts_delete_cd">删除联系人 %1$s</string>
     <string name="social_contacts_empty_hint">从“人员”选项卡保存好友以便在此保留。</string>
     <string name="social_contacts_no_note_or_links">无备注或链接</string>
     <string name="social_contacts_open_profile_cd">打开 %1$s 的个人资料</string>
@@ -1007,6 +1008,7 @@
     <string name="social_presence_status_chip_action">在线状态：%1$s。点按更改。</string>
     <string name="social_presence_status_chip_action_auto_response">在线状态：%1$s，自动回复已启用。点按更改。</string>
     <string name="social_presence_status_section">在线状态</string>
+    <string name="social_profile_action_im">私聊</string>
     <string name="social_profile_add_pick_here">将当前位置添加到精选</string>
     <string name="social_profile_born_on">注册日期：%1$s</string>
     <string name="social_profile_card_groups">群组</string>

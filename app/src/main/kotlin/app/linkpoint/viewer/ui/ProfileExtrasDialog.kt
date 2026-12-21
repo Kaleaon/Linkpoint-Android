@@ -2213,7 +2213,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("IM")
+                    Text(stringResource(R.string.social_profile_action_im))
                 }
             }
             onPayResident?.let { payAction ->

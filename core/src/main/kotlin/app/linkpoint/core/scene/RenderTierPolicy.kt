@@ -37,6 +37,8 @@ data class RenderTierPolicy(
     val allowLocalProbeCapture: Boolean = allowWaterRefraction,
     /** Maximum square local reflection probe cubemap dimension (px) permitted on this tier (`0` = disabled). */
     val maxLocalProbeCubemapSize: Int = if (allowLocalProbeCapture) STANDARD_MAX_LOCAL_PROBE_CUBEMAP_SIZE else CONSTRAINED_MAX_LOCAL_PROBE_CUBEMAP_SIZE,
+    /** Base square pixel dimension for dynamic sky IBL cubemap generation on this tier. */
+    val skyCubemapSize: Int = STANDARD_SKY_CUBEMAP_SIZE,
     /** Whether dedicated offscreen planar mirror passes are permitted on this tier. */
     val allowPlanarMirrors: Boolean = allowWaterRefraction,
     /** Whether MSAA (> 1x), TAA, SSAO, and SSR are permitted on this tier. */
@@ -250,6 +252,9 @@ data class RenderTierPolicy(
         const val STANDARD_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 128
         const val HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 256
 
+        const val CONSTRAINED_SKY_CUBEMAP_SIZE: Int = 32
+        const val STANDARD_SKY_CUBEMAP_SIZE: Int = 64
+
         const val CONSTRAINED_MAX_UNLIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_MASKED_INSTANCES: Int = 128
@@ -345,6 +350,7 @@ data class RenderTierPolicy(
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
             allowWaterRefraction = false,
+            skyCubemapSize = CONSTRAINED_SKY_CUBEMAP_SIZE,
             allowHeavyPostAndAa = false,
             capOptionalPostFx = true,
             maxUnlitMaterialInstances = CONSTRAINED_MAX_UNLIT_INSTANCES,
@@ -379,6 +385,7 @@ data class RenderTierPolicy(
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
+            skyCubemapSize = STANDARD_SKY_CUBEMAP_SIZE,
             allowHeavyPostAndAa = true,
             capOptionalPostFx = false,
             maxUnlitMaterialInstances = STANDARD_MAX_UNLIT_INSTANCES,

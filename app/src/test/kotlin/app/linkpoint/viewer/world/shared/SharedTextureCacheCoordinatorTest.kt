@@ -3516,4 +3516,108 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun cumulativeGpuTextureEvictionsTrackAllEvictionTrimAndFlushPathsWithoutCountingDestroy() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            var nowNs = 1_000_000L
+            val backend = object : FakeBackend() {
+                override fun estimateMediaBytes(
+                    texture: FakeHandle,
+                    requestedWidth: Int,
+                    requestedHeight: Int,
+                ): Long = texture.width.toLong() * texture.height.toLong() * 4L
+            }
+            val texData = sampleTexture(16)
+            val texBytes = TextureEviction.gpuBytes(texData)
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 16,
+                clockNs = { nowNs },
+            )
+            coordinator.budgetBytes = texBytes * 8L
+
+            // 1. evictTexture (explicit single asset eviction -> evictResident)
+            val id1 = UUID.randomUUID()
+            pool.putTexture(id1, texData)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id1))
+            coordinator.evictTexture(id1)
+            assertEquals(1L, coordinator.gpuTextureEvictions)
+            assertEquals(texBytes, coordinator.gpuTextureEvictedBytes)
+
+            // 2. evictLocalTextures (explicit local texture eviction -> evictResident)
+            val localId = UUID.fromString("4c504c54-4c54-4000-8000-000000000001")
+            pool.putTexture(localId, texData)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(localId))
+            assertEquals(1, coordinator.evictLocalTextures())
+            assertEquals(2L, coordinator.gpuTextureEvictions)
+            assertEquals(texBytes * 2L, coordinator.gpuTextureEvictedBytes)
+
+            // 3. evictMediaToBudget -> evictMedia (media LRU overflow when budgetBytes is tight)
+            val media1 = UUID.randomUUID()
+            val media2 = UUID.randomUUID()
+            val media3 = UUID.randomUUID()
+            val oneMediaBytes = 64L * 64L * 4L
+            coordinator.budgetBytes = oneMediaBytes * 2L
+            coordinator.beginFrameBudget()
+            nowNs += 1_000_000L
+            assertTrue(coordinator.updateMediaFrame(media1, mediaFrame(64, 64), 0xFF000000.toInt(), clearFirst = true))
+            repeat(3) { coordinator.beginFrameBudget() }
+            nowNs += 1_000_000L
+            assertTrue(coordinator.updateMediaFrame(media2, mediaFrame(64, 64), 0xFF000000.toInt(), clearFirst = true))
+            repeat(3) { coordinator.beginFrameBudget() }
+            nowNs += 1_000_000L
+            assertTrue(coordinator.updateMediaFrame(media3, mediaFrame(64, 64), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(3L, coordinator.gpuTextureEvictions)
+            assertEquals(texBytes * 2L + oneMediaBytes, coordinator.gpuTextureEvictedBytes)
+
+            // 4. handleLruEviction + evictFor via trimMemory
+            coordinator.budgetBytes = texBytes * 8L + oneMediaBytes * 4L
+            val trimId1 = UUID.randomUUID()
+            val trimId2 = UUID.randomUUID()
+            pool.putTexture(trimId1, texData)
+            pool.putTexture(trimId2, texData)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(trimId1))
+            assertNotNull(coordinator.get(trimId2))
+            coordinator.collectActiveTextureIds = { emptySet() }
+            val beforeTrimCount = coordinator.gpuTextureEvictions
+            val beforeTrimBytes = coordinator.gpuTextureEvictedBytes
+            coordinator.trimMemory(tier = MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertTrue("trimMemory must record evicted textures", coordinator.gpuTextureEvictions > beforeTrimCount)
+            assertTrue("trimMemory must record evicted bytes", coordinator.gpuTextureEvictedBytes > beforeTrimBytes)
+
+            // 5. flushCachedTextures
+            val flushId = UUID.randomUUID()
+            pool.putTexture(flushId, texData)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(flushId))
+            val beforeFlushCount = coordinator.gpuTextureEvictions
+            val beforeFlushBytes = coordinator.gpuTextureEvictedBytes
+            coordinator.flushCachedTextures()
+            assertTrue("flushCachedTextures must record evicted textures", coordinator.gpuTextureEvictions >= beforeFlushCount + 1L)
+            assertTrue("flushCachedTextures must record evicted bytes", coordinator.gpuTextureEvictedBytes >= beforeFlushBytes + texBytes)
+
+            // 6. destroy() teardown must NOT count as evictions
+            val finalId = UUID.randomUUID()
+            pool.putTexture(finalId, texData)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(finalId))
+            val countBeforeDestroy = coordinator.gpuTextureEvictions
+            val bytesBeforeDestroy = coordinator.gpuTextureEvictedBytes
+            coordinator.destroy()
+            assertEquals("destroy() must not increment gpuTextureEvictions", countBeforeDestroy, coordinator.gpuTextureEvictions)
+            assertEquals("destroy() must not increment gpuTextureEvictedBytes", bytesBeforeDestroy, coordinator.gpuTextureEvictedBytes)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }
