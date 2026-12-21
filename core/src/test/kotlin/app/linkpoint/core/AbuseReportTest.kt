@@ -50,7 +50,7 @@ class AbuseReportTest {
         circuitCode = 101,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Abuse",
         lastName = "Tester",
         regionX = 256000,
@@ -96,23 +96,23 @@ class AbuseReportTest {
             calls += HttpCall(method, url, contentType, body)
             signal.signal()
             return when (url) {
-                "http://sim.test/seed" -> {
+                "https://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>()
                     if (includeAbuseCap) {
-                        caps["SendUserReportWithScreenshot"] = "http://sim.test/send_user_report"
+                        caps["SendUserReportWithScreenshot"] = "https://sim.test/send_user_report"
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
                 }
 
-                "http://sim.test/send_user_report" -> {
+                "https://sim.test/send_user_report" -> {
                     HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/report_uploader", "state" to "upload"))
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/report_uploader", "state" to "upload"))
                             .toByteArray(Charsets.UTF_8),
                     )
                 }
 
-                "http://sim.test/report_uploader" -> {
+                "https://sim.test/report_uploader" -> {
                     HttpResponse(
                         200,
                         Llsd.toXml(mapOf("state" to "complete")).toByteArray(Charsets.UTF_8),
@@ -302,7 +302,7 @@ class AbuseReportTest {
                 assertTrue(result.screenshotUploaded)
                 assertNotNull(result.screenshotId)
 
-                val capCall = calls.firstOrNull { it.url == "http://sim.test/send_user_report" }
+                val capCall = calls.firstOrNull { it.url == "https://sim.test/send_user_report" }
                 assertNotNull("Expected POST to SendUserReportWithScreenshot", capCall)
                 assertEquals("application/llsd+xml", capCall!!.contentType)
                 val capPayload = Llsd.parseXml(capCall.body!!).asLlsdMap()!!
@@ -312,7 +312,7 @@ class AbuseReportTest {
                 assertEquals(result.screenshotId, capPayload["screenshot-id"])
                 assertEquals("Avatar pushing residents off platform", capPayload["summary"])
 
-                val uploadCall = calls.firstOrNull { it.url == "http://sim.test/report_uploader" }
+                val uploadCall = calls.firstOrNull { it.url == "https://sim.test/report_uploader" }
                 assertNotNull("Expected POST of J2K bytes to uploader URL", uploadCall)
                 assertEquals("application/octet-stream", uploadCall!!.contentType)
                 assertArrayEquals(j2kBytes, uploadCall.body)
@@ -336,7 +336,7 @@ class AbuseReportTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                httpSignal.awaitCondition(what = "seed HTTP call") { calls.any { it.url == "http://sim.test/seed" } }
+                httpSignal.awaitCondition(what = "seed HTTP call") { calls.any { it.url == "https://sim.test/seed" } }
                 assertFalse(session.hasAbuseReportScreenshotCapability())
 
                 val abuserId = UUID.randomUUID()
@@ -388,7 +388,7 @@ class AbuseReportTest {
 
                 assertEquals(AbuseReportTransport.UDP_FALLBACK, result.transport)
                 assertFalse(result.screenshotUploaded)
-                assertNull(calls.firstOrNull { it.url == "http://sim.test/send_user_report" })
+                assertNull(calls.firstOrNull { it.url == "https://sim.test/send_user_report" })
                 val _ = sim.awaitPacket(Msg.UserReport)
             } finally {
                 session.logout()

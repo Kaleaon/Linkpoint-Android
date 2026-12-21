@@ -76,7 +76,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kDecoder
@@ -1291,7 +1290,7 @@ fun AssetUploadScreen(
                     val quote = when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error("Mesh packaging incomplete")
+                                ?: error(ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete))
                             val resources = MeshUploadEncoder.buildAssetResources(
                                 model = mesh.parsedModel,
                                 llMeshBytes = mesh.llMeshBytes,

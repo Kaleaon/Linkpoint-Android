@@ -1,11 +1,18 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +48,12 @@ class InventoryLiveMergeTest {
         parentId: UUID,
         name: String,
         crc32: Long = 0L,
+        assetId: UUID? = UUID.randomUUID(),
+        lastOwnerId: UUID = Messages.NULL_UUID,
+        thumbnailId: UUID? = null,
+        ownerMask: Long = InventoryItem.PERM_ALL,
+        baseMask: Long = InventoryItem.PERM_ALL,
+        nextOwnerMask: Long = InventoryItem.PERM_ALL,
     ) = InventoryItem(
         id = id,
         parentId = parentId,
@@ -48,8 +61,13 @@ class InventoryLiveMergeTest {
         assetType = 6,
         invType = 6,
         description = "",
-        assetId = UUID.randomUUID(),
+        assetId = assetId,
+        lastOwnerId = lastOwnerId,
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        nextOwnerMask = nextOwnerMask,
         crc32 = crc32,
+        thumbnailId = thumbnailId,
     )
 
     @Test
@@ -277,6 +295,269 @@ class InventoryLiveMergeTest {
             }
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun mergeLiveInventoryUpdatePreservesFolderAndItemMetadataAndComputesCrc32WithRestoredLastOwner() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = createTestViewerSession(noopHttp(), scope)
+        try {
+            val rootId = UUID.randomUUID()
+            val folderA = UUID.randomUUID()
+            val folderB = UUID.randomUUID()
+            val folderThumbA = UUID.randomUUID()
+            val folderThumbNew = UUID.randomUUID()
+            val itemId = UUID.randomUUID()
+            val assetId = UUID.randomUUID()
+            val itemThumb = UUID.randomUUID()
+            val itemThumbNew = UUID.randomUUID()
+            val lastOwner = UUID.randomUUID()
+            val newLastOwner = UUID.randomUUID()
+
+            val seededItem = makeItem(
+                id = itemId,
+                parentId = folderA,
+                name = "Synced Jacket",
+                assetId = assetId,
+                lastOwnerId = lastOwner,
+                thumbnailId = itemThumb,
+            ).withRecomputedCrc32()
+
+            session.mergeLiveInventoryUpdate(
+                folders = listOf(
+                    InventoryFolder(folderA, rootId, "Outfits", 47, 1, thumbnailId = folderThumbA),
+                    InventoryFolder(folderB, rootId, "Archive", -1, 1),
+                ),
+                items = listOf(seededItem),
+            )
+
+            // 1. Live UDP update with omitted folder thumbnailId, omitted item thumbnailId/lastOwnerId,
+            //    and crc32 == 0L must preserve cached metadata and compute crc32 with preserved lastOwnerId.
+            val udpSameFolderItem = makeItem(
+                id = itemId,
+                parentId = folderA,
+                name = "Synced Jacket Renamed",
+                assetId = assetId,
+                lastOwnerId = Messages.NULL_UUID,
+                thumbnailId = null,
+                crc32 = 0L,
+            )
+            session.mergeLiveInventoryUpdate(
+                folders = listOf(
+                    InventoryFolder(folderA, rootId, "Outfits", 47, 2, thumbnailId = null),
+                ),
+                items = listOf(udpSameFolderItem),
+            )
+
+            assertEquals(folderThumbA, session.inventory.value.folders[folderA]?.thumbnailId)
+            val afterSameFolder = session.inventory.value.items[folderA].orEmpty().single { it.id == itemId }
+            assertEquals(itemThumb, afterSameFolder.thumbnailId)
+            assertEquals(lastOwner, afterSameFolder.lastOwnerId)
+            assertEquals(
+                udpSameFolderItem.copy(lastOwnerId = lastOwner, thumbnailId = itemThumb).computeCrc32(),
+                afterSameFolder.crc32,
+            )
+            assertNotEquals(udpSameFolderItem.computeCrc32(), afterSameFolder.crc32)
+
+            // 2. Cross-folder UDP move with omitted metadata and crc32 == 0L preserves metadata across folders.
+            val udpMovedItem = makeItem(
+                id = itemId,
+                parentId = folderB,
+                name = "Moved Jacket",
+                assetId = assetId,
+                lastOwnerId = Messages.NULL_UUID,
+                thumbnailId = null,
+                crc32 = 0L,
+            )
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = listOf(udpMovedItem),
+            )
+
+            assertTrue(session.inventory.value.items[folderA].orEmpty().isEmpty())
+            val afterMove = session.inventory.value.items[folderB].orEmpty().single { it.id == itemId }
+            assertEquals(itemThumb, afterMove.thumbnailId)
+            assertEquals(lastOwner, afterMove.lastOwnerId)
+            assertEquals(
+                udpMovedItem.copy(lastOwnerId = lastOwner, thumbnailId = itemThumb).computeCrc32(),
+                afterMove.crc32,
+            )
+
+            // 3. Explicit non-null thumbnailId and non-null-UUID lastOwnerId must not be overwritten by stale cache.
+            session.mergeLiveInventoryUpdate(
+                folders = listOf(
+                    InventoryFolder(folderA, rootId, "Outfits", 47, 3, thumbnailId = folderThumbNew),
+                ),
+                items = listOf(
+                    makeItem(
+                        id = itemId,
+                        parentId = folderB,
+                        name = "Updated Metadata Jacket",
+                        assetId = assetId,
+                        lastOwnerId = newLastOwner,
+                        thumbnailId = itemThumbNew,
+                        crc32 = 0L,
+                    ),
+                ),
+            )
+
+            assertEquals(folderThumbNew, session.inventory.value.folders[folderA]?.thumbnailId)
+            val afterExplicitUpdate = session.inventory.value.items[folderB].orEmpty().single { it.id == itemId }
+            assertEquals(itemThumbNew, afterExplicitUpdate.thumbnailId)
+            assertEquals(newLastOwner, afterExplicitUpdate.lastOwnerId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun mergeLiveInventoryUpdateDeduplicatesInPlaceWhenItemParentIndexIsMissingOrStale() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = createTestViewerSession(noopHttp(), scope)
+        try {
+            val folderA = UUID.randomUUID()
+            val staleFolder = UUID.randomUUID()
+            val itemId = UUID.randomUUID()
+            val assetId = UUID.randomUUID()
+            val thumbId = UUID.randomUUID()
+            val lastOwnerId = UUID.randomUUID()
+
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = listOf(
+                    makeItem(
+                        id = itemId,
+                        parentId = folderA,
+                        name = "Existing Item",
+                        assetId = assetId,
+                        lastOwnerId = lastOwnerId,
+                        thumbnailId = thumbId,
+                    ).withRecomputedCrc32(),
+                ),
+            )
+
+            // Simulate missing itemParentIndex entry while item is still in st.items[folderA].
+            val _ = session.itemParentIndex.remove(itemId)
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = listOf(
+                    makeItem(
+                        id = itemId,
+                        parentId = folderA,
+                        name = "Updated Without Index",
+                        assetId = assetId,
+                        lastOwnerId = Messages.NULL_UUID,
+                        thumbnailId = null,
+                        crc32 = 0L,
+                    ),
+                ),
+            )
+
+            val afterMissingIndex = session.inventory.value.items[folderA].orEmpty()
+            assertEquals(1, afterMissingIndex.size)
+            assertEquals("Updated Without Index", afterMissingIndex.single().name)
+            assertEquals(thumbId, afterMissingIndex.single().thumbnailId)
+            assertEquals(lastOwnerId, afterMissingIndex.single().lastOwnerId)
+
+            // Simulate stale itemParentIndex pointing at a different folder while item is in st.items[folderA].
+            session.itemParentIndex[itemId] = staleFolder
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = listOf(
+                    makeItem(
+                        id = itemId,
+                        parentId = folderA,
+                        name = "Updated With Stale Index",
+                        assetId = assetId,
+                        lastOwnerId = Messages.NULL_UUID,
+                        thumbnailId = null,
+                        crc32 = 0L,
+                    ),
+                ),
+            )
+
+            val afterStaleIndex = session.inventory.value.items[folderA].orEmpty()
+            assertEquals(1, afterStaleIndex.size)
+            assertEquals("Updated With Stale Index", afterStaleIndex.single().name)
+            assertEquals(thumbId, afterStaleIndex.single().thumbnailId)
+            assertEquals(lastOwnerId, afterStaleIndex.single().lastOwnerId)
+            assertEquals(folderA, session.itemParentIndex[itemId])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun updateInventoryItemPropertiesAfterLiveUdpUpdateKeepsMatchingCrc32(): Unit = runBlocking {
+        val folderId = UUID(0, 9101)
+        val itemId = UUID(0, 9102)
+        val assetId = UUID(0, 9103)
+        val lastOwnerId = UUID(0, 9104)
+        val thumbId = UUID(0, 9105)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(folderId, MockGrid.INV_ROOT, "PropsFolder")
+        }
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "udp-crc-props"),
+                )
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "session capabilities") {
+                    "FetchInventoryDescendents2" in it
+                }
+
+                val initialItem = makeItem(
+                    id = itemId,
+                    parentId = folderId,
+                    name = "Jacket",
+                    assetId = assetId,
+                    lastOwnerId = lastOwnerId,
+                    thumbnailId = thumbId,
+                ).withRecomputedCrc32()
+                val expectedCrcBeforeUdp = initialItem.crc32
+
+                session.applyFetchedInventoryBatchForTest(
+                    folderUpdates = emptyList(),
+                    newItems = mapOf(folderId to listOf(initialItem)),
+                )
+
+                // Simulate a live UDP update that omits thumbnailId and lastOwnerId.
+                session.mergeLiveInventoryUpdate(
+                    folders = emptyList(),
+                    items = listOf(
+                        makeItem(
+                            id = itemId,
+                            parentId = folderId,
+                            name = "Jacket",
+                            assetId = assetId,
+                            lastOwnerId = Messages.NULL_UUID,
+                            thumbnailId = null,
+                            crc32 = 0L,
+                        ),
+                    ),
+                )
+
+                // Editing a non-ownership field (description) must recompute the exact same CRC32.
+                val updated = session.updateInventoryItemPropertiesAsync(
+                    itemId = itemId,
+                    update = InventoryItemPropertiesUpdate(description = "Fresh description"),
+                )
+                assertEquals("Fresh description", updated.description)
+                assertEquals(lastOwnerId, updated.lastOwnerId)
+                assertEquals(thumbId, updated.thumbnailId)
+                assertEquals(expectedCrcBeforeUdp, updated.crc32)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
         }
     }
 }

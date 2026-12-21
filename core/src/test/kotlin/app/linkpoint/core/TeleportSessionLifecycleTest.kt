@@ -236,12 +236,12 @@ class TeleportSessionLifecycleTest {
                 postedCalls += url to text
                 postSignal.signal()
                 return when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("AgentPreferences" to "http://sim.test/agent_prefs")).toByteArray(),
+                        Llsd.toXml(mapOf("AgentPreferences" to "https://sim.test/agent_prefs")).toByteArray(),
                     )
 
-                    "http://sim.test/agent_prefs" -> HttpResponse(200, Llsd.toXml(mapOf("hover_height" to 0.25)).toByteArray())
+                    "https://sim.test/agent_prefs" -> HttpResponse(200, Llsd.toXml(mapOf("hover_height" to 0.25)).toByteArray())
 
                     else -> HttpResponse(200, ByteArray(0))
                 }
@@ -260,7 +260,7 @@ class TeleportSessionLifecycleTest {
                 circuitCode = 42,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "Hover",
                 lastName = "Tester",
                 regionX = 256000,
@@ -278,7 +278,7 @@ class TeleportSessionLifecycleTest {
             val _ = session.capabilities.awaitState(what = "AgentPreferences capability") {
                 it["AgentPreferences"] != null
             }
-            assertEquals("http://sim.test/agent_prefs", session.capabilities.value["AgentPreferences"])
+            assertEquals("https://sim.test/agent_prefs", session.capabilities.value["AgentPreferences"])
 
             // Seed server VisualParams with a known byte at index 50 (Hair Sides).
             val serverParams = VisualParams.defaultParams().also { it[50] = 211.toByte() }
@@ -305,9 +305,9 @@ class TeleportSessionLifecycleTest {
             // Set local hover height and verify it posts LLSD XML to AgentPreferences without sending AgentSetAppearance.
             session.setLocalHoverHeight(0.25f, syncToGrid = true)
             postSignal.awaitCondition(what = "POST to AgentPreferences capability") {
-                postedCalls.any { it.first == "http://sim.test/agent_prefs" }
+                postedCalls.any { it.first == "https://sim.test/agent_prefs" }
             }
-            val prefCall = postedCalls.lastOrNull { it.first == "http://sim.test/agent_prefs" }
+            val prefCall = postedCalls.lastOrNull { it.first == "https://sim.test/agent_prefs" }
             assertNotNull("Expected POST to AgentPreferences capability", prefCall)
             val parsedBody = Llsd.parseXml(prefCall!!.second).asLlsdMap()
             assertNotNull("Expected LLSD map payload", parsedBody)
@@ -362,7 +362,7 @@ class TeleportSessionLifecycleTest {
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
                 // Deliberately omit AgentPreferences capability (legacy OpenSimulator region).
-                "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
 
                 else -> HttpResponse(200, ByteArray(0))
             }
@@ -380,7 +380,7 @@ class TeleportSessionLifecycleTest {
                 circuitCode = 43,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "Fallback",
                 lastName = "Tester",
                 regionX = 256000,
@@ -456,7 +456,7 @@ class TeleportSessionLifecycleTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 else -> HttpResponse(200, ByteArray(0))
             }
 
@@ -473,7 +473,7 @@ class TeleportSessionLifecycleTest {
                 circuitCode = 44,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "HoverIso",
                 lastName = "Tester",
                 regionX = 256000,
@@ -717,8 +717,8 @@ class TeleportSessionLifecycleTest {
         val loopback = byteArrayOf(127, 0, 0, 1)
         val queues = java.util.concurrent.ConcurrentHashMap<String, ScriptedEventQueue>()
         fun queue(sim: String) = queues.computeIfAbsent(sim) { ScriptedEventQueue() }
-        fun seed(sim: String) = "http://caps.test/$sim/seed"
-        fun eq(sim: String) = "http://caps.test/$sim/eq"
+        fun seed(sim: String) = "https://caps.test/$sim/seed"
+        fun eq(sim: String) = "https://caps.test/$sim/eq"
         fun teleportFinishEvent(sim: FakeSim, seedUrl: String) = mapOf(
             "message" to "TeleportFinish",
             "body" to mapOf(
@@ -771,7 +771,7 @@ class TeleportSessionLifecycleTest {
         }
 
         val http = FakeHttp { url, _ ->
-            val simName = url.removePrefix("http://caps.test/").substringBefore('/')
+            val simName = url.removePrefix("https://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(simName))).toByteArray())
                 url.endsWith("/eq") -> queue(simName).pollResponse()
@@ -861,14 +861,14 @@ class TeleportSessionLifecycleTest {
         val queues = ScriptedEventQueues()
         val seedPostCounts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
         val singleUseHttp = FakeHttp { url, _ ->
-            val simName = url.removePrefix("http://caps.test/").substringBefore('/')
+            val simName = url.removePrefix("https://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> {
                     val count = seedPostCounts
                         .computeIfAbsent(url) { java.util.concurrent.atomic.AtomicInteger(0) }
                         .incrementAndGet()
                     if (count == 1) {
-                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$simName/eq")).toByteArray())
+                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/$simName/eq")).toByteArray())
                     } else {
                         HttpResponse(404, ByteArray(0))
                     }
@@ -927,7 +927,7 @@ class TeleportSessionLifecycleTest {
                             circuitCode = 88,
                             simIp = "127.0.0.1",
                             simPort = origin.socket.localPort,
-                            seedCapability = "http://caps.test/origin/seed",
+                            seedCapability = "https://caps.test/origin/seed",
                             firstName = "Teleport",
                             lastName = "Dedup",
                             regionX = origin.gridX * 256,
@@ -941,10 +941,10 @@ class TeleportSessionLifecycleTest {
                     )
                     val _ = session.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
                     val _ = session.capabilities.awaitStateValue(what = "origin EventQueueGet") {
-                        it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/origin/eq" }
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/origin/eq" }
                     }
 
-                    val destSeed = "http://caps.test/dest/seed"
+                    val destSeed = "https://caps.test/dest/seed"
                     // Deliver TeleportFinish on BOTH EventQueue and UDP for the same destination.
                     queues.queue("origin").add(eqTeleportFinish(dest, destSeed))
                     origin.inject(udpTeleportFinish(origin.agent, dest, destSeed))
@@ -953,7 +953,7 @@ class TeleportSessionLifecycleTest {
                         it?.takeIf { r -> r.name == "Destination" }
                     }
                     val _ = session.capabilities.awaitStateValue(timeoutMs = 5_000, what = "dest EventQueueGet") {
-                        it["EventQueueGet"]?.takeIf { eq -> eq == "http://caps.test/dest/eq" }
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/dest/eq" }
                     }
                     assertEquals(ViewerSession.TeleportProtocolStage.IDLE, session.currentTeleportProtocolStage)
                     val destCircuit = session.currentCircuit
@@ -986,7 +986,7 @@ class TeleportSessionLifecycleTest {
                     )
                     assertNotNull("scene must not be cleared by duplicate TeleportFinish", session.scene.findByFullId(markerId))
                     assertEquals("heightmap must not be cleared by duplicate TeleportFinish", 1, session.heightmap.patchCount)
-                    assertEquals("http://caps.test/dest/eq", session.capabilities.value["EventQueueGet"])
+                    assertEquals("https://caps.test/dest/eq", session.capabilities.value["EventQueueGet"])
                     assertTrue(
                         "duplicate TeleportFinish suppression must be logged to errorRecoveryManager",
                         recovery.telemetryLogs.value.any { it.code == "REGION_HANDOFF_DUPLICATE_SUPPRESSED" },

@@ -1524,7 +1524,7 @@ class BuildAndTaskInventoryTest {
         assertFalse(noCopyItem.canOwnerCopy)
         assertTrue(copyableItem.canOwnerCopy)
 
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val refreshedFolders = java.util.concurrent.CopyOnWriteArrayList<UUID>()
         val serverItems = java.util.concurrent.atomic.AtomicReference<List<InventoryItem>>(
             listOf(noCopyItem, copyableItem),
@@ -1567,7 +1567,7 @@ class BuildAndTaskInventoryTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse {
-                if (url == "http://fake.local/seed") {
+                if (url == "https://fake.local/seed") {
                     return HttpResponse(
                         200,
                         app.linkpoint.core.llsd.Llsd.toXml(
@@ -1612,7 +1612,7 @@ class BuildAndTaskInventoryTest {
                 circuitCode = 91,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://fake.local/seed",
+                seedCapability = "https://fake.local/seed",
                 firstName = "Task",
                 lastName = "Mover",
                 regionX = 256000,
@@ -1800,7 +1800,7 @@ class BuildAndTaskInventoryTest {
                 circuitCode = 92,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://fake.local/seed",
+                seedCapability = "https://fake.local/seed",
                 firstName = "Guard",
                 lastName = "Tester",
                 regionX = 256000,
@@ -2147,8 +2147,8 @@ class BuildAndTaskInventoryTest {
         val scriptItemId = UUID.fromString("88888888-aaaa-4bbb-8ccc-888888888888")
         val oldAssetId = UUID.fromString("11111111-aaaa-4bbb-8ccc-111111111111")
         val newAssetId = UUID.fromString("99999999-aaaa-4bbb-8ccc-999999999999")
-        val updateCap = "http://fake.local/cap/update-script-task"
-        val uploaderUrl = "http://fake.local/upload/script-1"
+        val updateCap = "https://fake.local/cap/update-script-task"
+        val uploaderUrl = "https://fake.local/upload/script-1"
         val taskInvPayload = """
             inv_object	0
             {
@@ -2657,20 +2657,20 @@ class BuildAndTaskInventoryTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "UpdateGestureAgentInventory" to "http://sim.test/gesture-cap",
-                                "UpdateNotecardAgentInventory" to "http://sim.test/notecard-cap",
-                                "UpdateScriptAgent" to "http://sim.test/script-cap",
-                                "ViewerAsset" to "http://sim.test/asset",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "UpdateGestureAgentInventory" to "https://sim.test/gesture-cap",
+                                "UpdateNotecardAgentInventory" to "https://sim.test/notecard-cap",
+                                "UpdateScriptAgent" to "https://sim.test/script-cap",
+                                "ViewerAsset" to "https://sim.test/asset",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/fetch" -> HttpResponse(
+                    "https://sim.test/fetch" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -2764,32 +2764,32 @@ class BuildAndTaskInventoryTest {
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/gesture-cap" -> HttpResponse(
+                    "https://sim.test/gesture-cap" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/gesture-upload")).toByteArray(),
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/gesture-upload")).toByteArray(),
                     )
 
-                    "http://sim.test/gesture-upload" -> HttpResponse(
+                    "https://sim.test/gesture-upload" -> HttpResponse(
                         200,
                         Llsd.toXml(mapOf("state" to "complete", "new_asset" to gestureNewAsset)).toByteArray(),
                     )
 
-                    "http://sim.test/notecard-cap" -> HttpResponse(
+                    "https://sim.test/notecard-cap" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/notecard-upload")).toByteArray(),
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/notecard-upload")).toByteArray(),
                     )
 
-                    "http://sim.test/notecard-upload" -> HttpResponse(
+                    "https://sim.test/notecard-upload" -> HttpResponse(
                         200,
                         Llsd.toXml(mapOf("state" to "complete", "new_asset" to notecardNewAsset)).toByteArray(),
                     )
 
-                    "http://sim.test/script-cap" -> HttpResponse(
+                    "https://sim.test/script-cap" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/script-upload")).toByteArray(),
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/script-upload")).toByteArray(),
                     )
 
-                    "http://sim.test/script-upload" -> HttpResponse(
+                    "https://sim.test/script-upload" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -2812,7 +2812,7 @@ class BuildAndTaskInventoryTest {
                 circuitCode = 91,
                 simIp = "127.0.0.1",
                 simPort = sim.socket.localPort,
-                seedCapability = "http://sim.test/seed",
+                seedCapability = "https://sim.test/seed",
                 firstName = "Crc",
                 lastName = "Tester",
                 regionX = 256000,

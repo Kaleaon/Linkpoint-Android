@@ -19,7 +19,7 @@ jobs:
   compute-refresh:
     name: Compute Refreshed Verification Metadata
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     if: github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
@@ -108,6 +108,41 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (read-only)
+        id: restore-build-cache
+        if: steps.validate.outputs.should_run == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ steps.validate.outputs.head_sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Set up ccache
+        if: steps.validate.outputs.should_run == 'true'
+        run: |
+          set -euo pipefail
+          ./tools/ci/install_ccache.sh
+          mkdir -p "${HOME}/.cache/ccache"
+          {
+            echo "CCACHE_DIR=${HOME}/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache (read-only)
+        id: restore-ccache
+        if: steps.validate.outputs.should_run == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-app-build-ndk-28.2.13676358-
+            ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-
 
       - name: Refresh gradle/verification-metadata.xml across JVM and Android configurations
         if: steps.validate.outputs.should_run == 'true'
@@ -176,27 +211,24 @@ jobs:
             --no-daemon \
             --stacktrace
 
-          # Resolve all Android configurations (:app and :wear debug/release, unit tests, AAR metadata, lint, APKs, instrumentation APKs).
+          # Resolve all Android, Wear, and macrobenchmark configurations and compile Kotlin/AAR metadata without running unit tests, lint analysis, or full APK builds.
           ./gradlew \
+            resolveVerificationDependencies \
             :app:verifyDesignTokensParity \
-            :app:testDebugUnitTest \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
-            :app:lintDebug \
-            :app:lintRelease \
-            :app:assembleDebug \
-            :app:assembleRelease \
-            :app:assembleDebugAndroidTest \
-            :wear:testDebugUnitTest \
+            :app:compileDebugUnitTestKotlin \
+            :app:compileDebugAndroidTestKotlin \
+            :app:compileReleaseKotlin \
             :wear:checkDebugAarMetadata \
             :wear:checkReleaseAarMetadata \
-            :wear:lintDebug \
-            :wear:lintRelease \
-            :wear:assembleDebug \
-            :wear:assembleRelease \
-            :macrobenchmark:assembleBenchmark \
+            :wear:compileDebugUnitTestKotlin \
+            :wear:compileReleaseKotlin \
+            :macrobenchmark:compileBenchmarkKotlin \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
+            --no-configuration-cache \
             --build-cache \
             --no-daemon \
             --stacktrace
@@ -229,23 +261,19 @@ jobs:
             --no-daemon \
             --stacktrace
           ./gradlew \
+            resolveVerificationDependencies \
             :app:verifyDesignTokensParity \
-            :app:testDebugUnitTest \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
-            :app:lintDebug \
-            :app:lintRelease \
-            :app:assembleDebug \
-            :app:assembleRelease \
-            :app:assembleDebugAndroidTest \
-            :wear:testDebugUnitTest \
+            :app:compileDebugUnitTestKotlin \
+            :app:compileDebugAndroidTestKotlin \
+            :app:compileReleaseKotlin \
             :wear:checkDebugAarMetadata \
             :wear:checkReleaseAarMetadata \
-            :wear:lintDebug \
-            :wear:lintRelease \
-            :wear:assembleDebug \
-            :wear:assembleRelease \
-            :macrobenchmark:assembleBenchmark \
+            :wear:compileDebugUnitTestKotlin \
+            :wear:compileReleaseKotlin \
+            :macrobenchmark:compileBenchmarkKotlin \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

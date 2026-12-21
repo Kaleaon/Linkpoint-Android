@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -491,6 +493,25 @@ private fun SyncPersistedZenMode(
     }
 }
 
+@Composable
+private fun DeepLinkNavigationEffect(
+    target: Any?,
+    currentDestination: NavDestination,
+    splitCockpitAvailable: Boolean,
+    onNavigate: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit,
+) {
+    LaunchedEffect(target) {
+        if (target != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = currentDestination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
+                )
+            onNavigate(nav.destination, nav.enableSplitCockpit, nav.splitPane, nav.exitZenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -528,54 +549,36 @@ private fun Main(
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val applyDeepLinkNavigation: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit =
+        { targetDestination, enableSplitCockpit, splitPane, exitZenMode ->
+            destination = targetDestination
+            if (enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (exitZenMode && targetDestination == NavDestination.WORLD) zenMode = false
+        }
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(imTarget) {
-        if (imTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = imTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(groupTarget) {
-        if (groupTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = groupTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    LaunchedEffect(conferenceTarget) {
-        if (conferenceTarget != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
-                )
-            destination = nav.destination
-            if (nav.enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
-        }
-    }
+    DeepLinkNavigationEffect(
+        target = conferenceTarget,
+        currentDestination = destination,
+        splitCockpitAvailable = splitCockpitAvailable,
+        onNavigate = applyDeepLinkNavigation,
+    )
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
@@ -777,7 +780,6 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -954,39 +956,12 @@ private fun Main(
                             onNavigateFallback = { destination = it },
                         )
                     }
-                    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
-                    TeleportModalSheet(
-                        session = session,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        recentLocations = recentTeleportLocations,
-                        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-                        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
-                        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-                        onOpenMaturitySettings = {
-                            session.cancelTeleportSession()
-                            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-                            host.openSettingsRequested.value = true
-                            destination = NavDestination.MORE
-                        },
-                    )
-                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        AutoPilotFloatingChip(
-                            autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
-                    SystemDialogSheetHost(
+                    RootModalAndStatusOverlays(
                         host = host,
-                        modifier = Modifier.align(Alignment.BottomCenter),
                         isZen = isZen,
-                        renderPaymentModal = { target ->
-                            LindenPaymentModal(
-                                host = host,
-                                target = target,
-                                onDismiss = host::dismissPaymentModal,
-                            )
-                        },
+                        currentDestination = currentDestination,
+                        snack = snack,
+                        onNavigateToMore = { destination = NavDestination.MORE },
                     )
                 }
             }
@@ -1167,19 +1142,15 @@ private fun Main(
                 inventoryShareTarget = inventoryShareTarget,
             )
         }
-        val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
-        if (showNotificationDrawer) {
-            NotificationCenterDrawer(
-                host = host,
-                onDismiss = host::closeNotificationDrawer,
-                onOpenNotificationSettings = {
-                    host.closeNotificationDrawer()
-                    host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
-                    host.openSettingsRequested.value = true
-                    destination = NavDestination.MORE
-                },
-            )
-        }
+        RootNotificationDrawerHost(
+            host = host,
+            onOpenSettings = {
+                host.closeNotificationDrawer()
+                host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
+                host.openSettingsRequested.value = true
+                destination = NavDestination.MORE
+            },
+        )
         val showPlacesDrawer by host.placesDrawerOpen.collectAsStateWithLifecycle()
         if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
@@ -1188,6 +1159,88 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootNotificationDrawerHost(
+    host: ViewerHost,
+    onOpenSettings: () -> Unit,
+) {
+    val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
+    if (showNotificationDrawer) {
+        NotificationCenterDrawer(
+            host = host,
+            onDismiss = host::closeNotificationDrawer,
+            onOpenFullScreen = {
+                host.notificationDrawerOpen.value = false
+                host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
+            },
+            onOpenNotificationSettings = onOpenSettings,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.RootModalAndStatusOverlays(
+    host: ViewerHost,
+    isZen: Boolean,
+    currentDestination: NavDestination,
+    snack: SnackbarHostState,
+    onNavigateToMore: () -> Unit,
+) {
+    val session = host.session
+    val context = LocalContext.current
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    TeleportModalSheet(
+        session = session,
+        modifier = Modifier.align(Alignment.TopCenter),
+        recentLocations = recentTeleportLocations,
+        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
+        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+        onOpenMaturitySettings = {
+            session.cancelTeleportSession()
+            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            host.openSettingsRequested.value = true
+            onNavigateToMore()
+        },
+    )
+    RootAutoPilotChipOverlay(
+        isZen = isZen,
+        destination = currentDestination,
+        host = host,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+    SystemDialogSheetHost(
+        host = host,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        isZen = isZen,
+        renderPaymentModal = { target ->
+            LindenPaymentModal(
+                host = host,
+                target = target,
+                onDismiss = host::dismissPaymentModal,
+            )
+        },
+    )
+}
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(context.getString(R.string.world_chat_status_autopilot_stopped)) },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -1575,7 +1628,6 @@ private fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             useDefaultBorder = false,
-            tonalElevation = 4.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1599,7 +1651,6 @@ private fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             useDefaultBorder = false,
-            tonalElevation = 6.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1681,19 +1732,62 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
 private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val trigger = pending ?: return
+    UriRoutineTriggerConfirmDialogContent(
+        trigger = trigger,
+        onDismiss = host::dismissPendingRoutineTrigger,
+        onConfirm = host::confirmPendingRoutineTrigger,
+    )
+}
+
+@Composable
+internal fun UriRoutineTriggerConfirmDialogContent(
+    trigger: app.linkpoint.viewer.PendingRoutineTrigger,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val sourceLabel = LocalizedQuickRoutines.localizedTriggerSource(context, trigger.triggerSource)
     val isKnownRoutine = !trigger.routineName.isNullOrBlank()
-    val displayName = trigger.routineName?.takeIf { it.isNotBlank() } ?: trigger.routineId
+    val displayName = if (isKnownRoutine) {
+        val rawName = trigger.routineName.orEmpty()
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedName(context, trigger.routineId, rawName)
+        } else {
+            rawName
+        }
+    } else {
+        trigger.routineId
+    }
+    val displaySummary = trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { rawSummary ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedSummary(context, trigger.routineId, rawSummary)
+        } else {
+            rawSummary
+        }
+    }
+    val displaySteps = trigger.stepSummaries.mapIndexed { index, rawLabel ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedStepLabelByIndex(
+                context = context,
+                routineId = trigger.routineId,
+                zeroBasedStepIndex = index,
+                fallbackLabel = rawLabel,
+            )
+        } else {
+            rawLabel
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.uri_routine_confirm_title),
-        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, trigger.sourceLabel),
+        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, sourceLabel),
         accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingRoutineTrigger,
+        onDismissRequest = onDismiss,
         modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = host::dismissPendingRoutineTrigger,
+                onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
             ) {
@@ -1702,7 +1796,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
         },
         confirmButton = {
             ThemedButton(
-                onClick = host::confirmPendingRoutineTrigger,
+                onClick = onConfirm,
                 enabled = isKnownRoutine,
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
@@ -1713,7 +1807,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     ) {
         if (isKnownRoutine) {
             Text(
-                text = stringResource(R.string.uri_routine_confirm_body, trigger.sourceLabel),
+                text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1731,20 +1825,20 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                     )
-                    trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                    displaySummary?.let { summary ->
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    if (trigger.stepSummaries.isNotEmpty()) {
+                    if (displaySteps.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.uri_routine_confirm_steps_header, trigger.stepSummaries.size),
+                            text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        trigger.stepSummaries.forEachIndexed { index, stepLabel ->
+                        displaySteps.forEachIndexed { index, stepLabel ->
                             Text(
                                 text = "${index + 1}. $stepLabel",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1759,7 +1853,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                 text = stringResource(
                     R.string.uri_routine_confirm_unknown_body,
                     trigger.routineId,
-                    trigger.sourceLabel,
+                    sourceLabel,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
@@ -3031,7 +3125,14 @@ internal fun ShellScaffoldFrame(
         modifier = modifier,
         containerColor = containerColor,
         contentWindowInsets = safeAreaChromeInsets(),
-        snackbarHost = { LinkpointSnackbarHost(state.snack) },
+        snackbarHost = {
+            LinkpointSnackbarHost(
+                hostState = state.snack,
+                windowInsets = WindowInsets.ime
+                    .exclude(safeAreaChromeInsets())
+                    .only(WindowInsetsSides.Bottom),
+            )
+        },
         topBar = topBar,
         bottomBar = {
             if (bottomBar != null && (!hideBottomBarOnWide || !state.isWide) && !imeVisible) {
@@ -3606,9 +3707,88 @@ private fun LcarsSplitFrameShell(
             "12-SYS",
         )
 
+    val showCompactBottomBar = !state.isWide && !imeVisible
     Scaffold(
         containerColor = cs.background,
-        snackbarHost = { LinkpointSnackbarHost(state.snack) },
+        snackbarHost = {
+            LinkpointSnackbarHost(
+                hostState = state.snack,
+                windowInsets = if (showCompactBottomBar) {
+                    safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
+                } else {
+                    safeSnackbarInsets()
+                },
+            )
+        },
+        bottomBar = {
+            if (showCompactBottomBar) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    shape = RectangleShape,
+                    containerColor = cs.surface,
+                    border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
+                    useDefaultBorder = false,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .safeBottomBarPadding()
+                        .heightIn(min = dockBarHeight)
+                        .testTag("shell_lcars_bar"),
+                ) {
+                    AdaptiveCompactNavBar(
+                        items = NavDestination.COMPACT_ITEMS,
+                        selectedItem = state.selectedDestination.compactSelection(),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { dest, itemModifier, isScrollable ->
+                        val active = state.selectedDestination.compactSelection() == dest
+                        val badgeCount = state.badgeCount(dest)
+                        val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                        val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        Column(
+                            modifier =
+                            itemModifier
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(navShape)
+                                .background(pillBg)
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = navShape,
+                                    onClick = { state.onSelectDestination(dest) },
+                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
+                                .testTag("nav_tab_${dest.testTagKey}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            ShellBadgedTabIcon(
+                                destination = dest,
+                                badgeCount = badgeCount,
+                                tint = pillFg,
+                                iconSize = 18.dp,
+                                active = active,
+                            )
+                            Text(
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = pillFg,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
         val lcarsInsets = safeAreaChromeInsets()
@@ -4014,73 +4194,6 @@ private fun LcarsSplitFrameShell(
                     shadowElevation = chromeElevation,
                 ) {
                     content()
-                }
-            }
-
-            if (!state.isWide && !imeVisible) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
-                    shape = RectangleShape,
-                    containerColor = cs.surface,
-                    border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
-                    useDefaultBorder = false,
-                    tonalElevation = chromeElevation,
-                    shadowElevation = chromeElevation,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .testTag("shell_lcars_bar"),
-                ) {
-                    AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
-                        val badgeCount = state.badgeCount(dest)
-                        val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                        val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
-                        Column(
-                            modifier =
-                            itemModifier
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(navShape)
-                                .background(pillBg)
-                                .shellTabSelectable(
-                                    selected = active,
-                                    shape = navShape,
-                                    onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = pillFg,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = pillFg,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
                 }
             }
         }

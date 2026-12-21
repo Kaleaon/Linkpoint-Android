@@ -31,11 +31,11 @@
 #      (all required status checks listed in docs/AUTO-PUBLISH.md), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
 #      publish.yml has no push trigger).
-#   8. Validates .github/workflows/publish.yml gates the build job behind
-#      needs: [verify], if: github.ref == 'refs/heads/main', and
-#      environment: production-release, and also binds jobs.release to
+#   8. Validates .github/workflows/publish.yml gates jobs.build and jobs.build-wear
+#      behind needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
-#      production signing secrets or publish releases.
+#      production signing secrets, while forbidding environment: and secrets.*
+#      references on the secret-free jobs.release job.
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
@@ -527,6 +527,7 @@ fi
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
@@ -833,7 +834,6 @@ if mq
   expected_mq = {
     "grouping_strategy" => "ALLGREEN",
     "merge_method" => "MERGE",
-    "check_response_timeout_minutes" => 60,
     "max_entries_to_build" => 5,
     "max_entries_to_merge" => 5,
     "min_entries_to_merge" => 1,
@@ -847,8 +847,98 @@ if mq
   end
 end
 
+resolve_merge_group_timeout_minutes = lambda do |raw_timeout, job_label|
+  if raw_timeout.nil?
+    # GitHub Actions defaults omitted job timeout-minutes to 360 minutes.
+    next 360
+  elsif raw_timeout.is_a?(Integer)
+    if raw_timeout >= 1
+      next raw_timeout
+    end
+    errors << "#{job_label}: timeout-minutes must be a positive integer, got #{raw_timeout.inspect}"
+    next nil
+  elsif raw_timeout.is_a?(String)
+    stripped = raw_timeout.strip
+    if stripped.match?(/\A\d+\z/)
+      parsed = stripped.to_i
+      if parsed >= 1
+        next parsed
+      end
+      errors << "#{job_label}: timeout-minutes must be a positive integer, got #{raw_timeout.inspect}"
+      next nil
+    elsif (expr_match = stripped.match(/\A\$\{\{\s*(.+?)\s*\}\}\z/))
+      expr = expr_match[1]
+      if (ternary_match = expr.match(/\A(.+?)\s*&&\s*(\d+)\s*\|\|\s*(\d+)\z/))
+        cond = ternary_match[1]
+        true_val = ternary_match[2].to_i
+        false_val = ternary_match[3].to_i
+        if cond.include?("workflow_dispatch") && !cond.include?("merge_group")
+          next false_val
+        elsif cond.include?("merge_group") && !cond.include?("workflow_dispatch")
+          next true_val
+        end
+      end
+    end
+  end
+  errors << "#{job_label}: unable to resolve merge_group timeout-minutes from #{raw_timeout.inspect}"
+  nil
+end
+
+compute_workflow_critical_paths = lambda do |jobs_map, wf_label|
+  memo = {}
+  visiting = {}
+
+  visit = lambda do |job_id|
+    return memo[job_id] if memo.key?(job_id)
+    if visiting[job_id]
+      errors << "#{wf_label}: cyclic job dependency involving #{job_id.inspect}"
+      return nil
+    end
+
+    job = jobs_map[job_id]
+    unless job.is_a?(Hash)
+      errors << "#{wf_label}: referenced job #{job_id.inspect} is missing"
+      return nil
+    end
+
+    visiting[job_id] = true
+    own_timeout = if job["uses"].is_a?(String)
+                    0
+                  else
+                    resolve_merge_group_timeout_minutes.call(job["timeout-minutes"], "#{wf_label}:#{job_id}")
+                  end
+
+    raw_needs = job["needs"]
+    dep_ids = case raw_needs
+              when Array then raw_needs.map(&:to_s)
+              when String, Symbol then [raw_needs.to_s]
+              else []
+              end
+
+    best_dep = nil
+    dep_ids.each do |dep_id|
+      dep_result = visit.call(dep_id)
+      next unless dep_result
+      if best_dep.nil? || dep_result[:minutes] > best_dep[:minutes]
+        best_dep = dep_result
+      end
+    end
+
+    visiting.delete(job_id)
+    return nil if own_timeout.nil?
+
+    total_minutes = own_timeout + (best_dep ? best_dep[:minutes] : 0)
+    chain = (best_dep ? best_dep[:chain] : []) + ["#{job_id}(#{own_timeout}m)"]
+    memo[job_id] = { minutes: total_minutes, chain: chain }
+  end
+
+  jobs_map.each_key { |job_id| visit.call(job_id.to_s) }
+  memo
+end
+
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
 required_status_check_contexts = []
+workflow_job_critical_paths = {}
 if rsc
   params = rsc["parameters"] || {}
   unless params["strict_required_status_checks_policy"] == true
@@ -858,22 +948,59 @@ if rsc
   workflow_job_names = []
   %w[ci.yml sensitive-path-gate.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
-    (wf["jobs"] || {}).each do |job_id, job|
+    wf_triggers = if wf.is_a?(Hash)
+                    wf.key?("on") ? wf["on"] : wf[true]
+                  end
+    wf_trigger_names = case wf_triggers
+                       when Hash then wf_triggers.keys.map(&:to_s)
+                       when Array then wf_triggers.map(&:to_s)
+                       when String, Symbol then [wf_triggers.to_s]
+                       else []
+                       end
+    unless wf_trigger_names.include?("merge_group")
+      errors << "#{wf_name}: required merge queue workflow must trigger on merge_group"
+    end
+
+    wf_jobs = wf["jobs"] || {}
+    wf_paths = compute_workflow_critical_paths.call(wf_jobs, wf_name)
+    wf_jobs.each do |job_id, job|
       next unless job.is_a?(Hash)
 
       if job["uses"].is_a?(String) && job["uses"].start_with?("./.github/workflows/")
         caller_label = job["name"] || job_id
-        callee_path = File.join(repo_root, job["uses"].delete_prefix("./"))
+        caller_prefix = wf_paths[job_id.to_s]
+        callee_rel = job["uses"].delete_prefix("./")
+        callee_path = File.join(repo_root, callee_rel)
         if File.exist?(callee_path)
           callee = YAML.safe_load(File.read(callee_path), permitted_classes: [Symbol], aliases: true)
-          (callee["jobs"] || {}).each_value do |callee_job|
-            workflow_job_names << "#{caller_label} / #{callee_job["name"]}" if callee_job.is_a?(Hash) && callee_job["name"]
+          callee_jobs = callee["jobs"] || {}
+          callee_paths = compute_workflow_critical_paths.call(callee_jobs, callee_rel)
+          callee_jobs.each do |callee_job_id, callee_job|
+            next unless callee_job.is_a?(Hash) && callee_job["name"]
+            full_name = "#{caller_label} / #{callee_job["name"]}"
+            workflow_job_names << full_name
+            callee_cp = callee_paths[callee_job_id.to_s]
+            if callee_cp
+              prefix_minutes = caller_prefix ? caller_prefix[:minutes] : 0
+              workflow_job_critical_paths[full_name] = {
+                minutes: prefix_minutes + callee_cp[:minutes],
+                chain: callee_cp[:chain],
+                workflow: callee_rel
+              }
+            end
           end
         else
           errors << "#{wf_name}: reusable workflow #{job["uses"].inspect} does not exist"
         end
       elsif job["name"]
         workflow_job_names << job["name"]
+        if wf_paths[job_id.to_s]
+          workflow_job_critical_paths[job["name"]] = {
+            minutes: wf_paths[job_id.to_s][:minutes],
+            chain: wf_paths[job_id.to_s][:chain],
+            workflow: ".github/workflows/#{wf_name}"
+          }
+        end
       end
     end
   end
@@ -891,6 +1018,29 @@ if rsc
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
       errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/opensim-live.yml"
+    end
+  end
+end
+
+if mq
+  mq_params = mq["parameters"] || {}
+  mq_timeout = mq_params["check_response_timeout_minutes"]
+  if !mq_timeout.is_a?(Integer) || mq_timeout < 1 || mq_timeout > 360
+    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 1 and 360, got #{mq_timeout.inspect}"
+  else
+    max_critical_ctx = nil
+    max_critical_info = nil
+    required_status_check_contexts.each do |ctx|
+      info = workflow_job_critical_paths[ctx]
+      next unless info
+      if max_critical_info.nil? || info[:minutes] > max_critical_info[:minutes]
+        max_critical_ctx = ctx
+        max_critical_info = info
+      end
+    end
+
+    if max_critical_info && mq_timeout < max_critical_info[:minutes]
+      errors << "main-protection.json: merge_queue.check_response_timeout_minutes (#{mq_timeout}) must be >= required merge_group critical-path timeout (#{max_critical_info[:minutes]}m for #{max_critical_ctx.inspect} via #{max_critical_info[:chain].join(" -> ")})"
     end
   end
 end
@@ -1289,7 +1439,10 @@ if File.exist?(detect_script_path)
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
-expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2"
+expected_sdk_cache_keys = [
+  "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+  "android-sdk-linux-37.0-37.0.0-v3"
+]
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -1522,13 +1675,19 @@ else
   if sdk_cache_steps.empty?
     errors << ".github/actions/setup-android-sdk/action.yml: missing actions/cache step for Android SDK 37"
   else
+    seen_sdk_cache_keys = []
     sdk_cache_steps.each_with_index do |step, idx|
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       cache_key = with_cfg["key"].to_s.strip
-      unless cache_key == expected_sdk_cache_key
+      seen_sdk_cache_keys << cache_key
+      unless expected_sdk_cache_keys.include?(cache_key)
         step_label = step["name"] || "step ##{idx + 1}"
-        errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be #{expected_sdk_cache_key.inspect} (got #{cache_key.inspect})"
+        errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be one of #{expected_sdk_cache_keys.inspect} (got #{cache_key.inspect})"
       end
+    end
+    missing_sdk_cache_keys = expected_sdk_cache_keys - seen_sdk_cache_keys
+    unless missing_sdk_cache_keys.empty?
+      errors << ".github/actions/setup-android-sdk/action.yml: missing expected Android SDK 37 cache key(s) #{missing_sdk_cache_keys.inspect}"
     end
   end
   sdk_action_scripts = sdk_action_steps.is_a?(Array) ? sdk_action_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n") : ""
@@ -1621,16 +1780,18 @@ required_verification_tasks = %w[
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
-  :app:lintRelease
-  :app:assembleDebugAndroidTest
-  :wear:testDebugUnitTest
+  resolveVerificationDependencies
+  :app:verifyDesignTokensParity
+  :app:checkDebugAarMetadata
+  :app:checkReleaseAarMetadata
+  :app:compileDebugUnitTestKotlin
+  :app:compileDebugAndroidTestKotlin
+  :app:compileReleaseKotlin
   :wear:checkDebugAarMetadata
   :wear:checkReleaseAarMetadata
-  :wear:lintDebug
-  :wear:lintRelease
-  :wear:assembleDebug
-  :wear:assembleRelease
-  :macrobenchmark:assembleBenchmark
+  :wear:compileDebugUnitTestKotlin
+  :wear:compileReleaseKotlin
+  :macrobenchmark:compileBenchmarkKotlin
 ]
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
@@ -1823,11 +1984,27 @@ else
     end
   end
 
-  raw_release_env = release_job["environment"]
-  release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
-  unless release_env_name == "production-release"
-    errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
+  if release_job.key?("environment")
+    errors << "publish.yml (job release): must not declare environment (got #{release_job["environment"].inspect}); keep release secret-free outside production-release"
   end
+
+  check_release_secrets = lambda do |node, path_label|
+    case node
+    when Hash
+      node.each do |k, v|
+        check_release_secrets.call(v, "#{path_label}.#{k}")
+      end
+    when Array
+      node.each_with_index do |item, idx|
+        check_release_secrets.call(item, "#{path_label}[#{idx}]")
+      end
+    when String
+      if node.match?(/\bsecrets\s*(?:\.|\[)/)
+        errors << "publish.yml (job release, #{path_label}): must not reference secrets.*"
+      end
+    end
+  end
+  check_release_secrets.call(release_job, "release")
 
   forbidden_output_refs = %w[needs.build.outputs. needs.build-wear.outputs.]
   forbidden_output_refs.each do |ref|
@@ -2069,6 +2246,9 @@ else
         errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): gradle/actions/setup-gradle must set cache-read-only: true (got #{cache_ro.inspect})"
       end
     end
+    if uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")
+      errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): must not write GitHub Actions caches via #{uses} (use actions/cache/restore only)"
+    end
     has_upload = true if uses.start_with?("actions/upload-artifact@")
 
     step_refs_token = [step["run"], step["if"], with_cfg.values, step["env"].is_a?(Hash) ? step["env"].values : []]
@@ -2091,6 +2271,12 @@ else
   end
   unless has_upload
     errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/upload-artifact step"
+  end
+
+  write_cmds.each do |cmd|
+    unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
+      errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-configuration-cache"
+    end
   end
 
   required_verification_tasks.each do |task|

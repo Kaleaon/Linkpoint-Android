@@ -482,11 +482,13 @@ private fun PipelineStepPill(
         active -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerLowest
     }
-    val milestoneState = when {
-        done -> "Completed"
-        active -> "In progress"
-        else -> "Pending"
-    }
+    val milestoneState = stringResource(
+        when {
+            done -> R.string.upload_pipeline_state_completed
+            active -> R.string.upload_pipeline_state_in_progress
+            else -> R.string.upload_pipeline_state_pending
+        },
+    )
     val stepGlyph = when {
         done -> "✓"
         active -> "▶"
@@ -947,10 +949,10 @@ internal fun ServerFeeQuoteTray(
     val needsBalanceForPaidQuote = quote != null && quote.uploadPrice > 0 && balanceLinden == null
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("server_fee_quote_tray"),
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
@@ -958,7 +960,6 @@ internal fun ServerFeeQuoteTray(
             quote != null -> lp.ok.copy(alpha = 0.55f)
             else -> cs.outlineVariant
         },
-        tonalElevation = 4.dp,
     ) {
         Column(
             modifier = Modifier

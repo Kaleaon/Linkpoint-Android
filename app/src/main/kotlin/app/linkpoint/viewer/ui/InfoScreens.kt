@@ -103,6 +103,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1024,7 +1025,7 @@ private fun handleInventoryPrimaryItemTap(
 
         InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
             uiState.notecardReloadNonce = 0
-            uiState.readingNotecard = resolved
+            uiState.readingNotecard = item
         }
 
         InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> uiState.previewingTexture = resolved
@@ -1268,7 +1269,8 @@ private fun InventoryLoadingEffects(
         }
 
         // Fetch notecard asset text whenever a notecard is opened or retried.
-        LaunchedEffect(readingNotecard?.id, readingNotecard?.assetId, notecardReloadNonce) {
+        val resolvedReadingNotecard = readingNotecard?.let { inv.resolveItem(it) }
+        LaunchedEffect(readingNotecard?.id, resolvedReadingNotecard?.assetId, notecardReloadNonce) {
             val card = readingNotecard ?: return@LaunchedEffect
             notecardLoading = true
             notecardError = null
@@ -3959,6 +3961,7 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Notecard UTF-8 Reader Bottom Sheet (with embedded items copy, direct open, & SLurl extraction)
         readingNotecard?.let { notecard ->
+            val resolvedNotecard = inv.resolveItem(notecard)
             val isNestedNotecard = notecard.parentId == Messages.NULL_UUID
             fun embeddedAsInventoryItem(embedded: NotecardEmbeddedItem): InventoryItem = InventoryItem(
                 id = embedded.itemId,
@@ -3970,8 +3973,8 @@ private fun InventoryPreviewAndEditorModalsHost(
                 assetId = embedded.assetId,
             )
             NotecardReaderBottomSheet(
-                notecardKey = Triple(notecard.id, notecard.assetId, notecardReloadNonce),
-                title = notecard.name,
+                notecardKey = Triple(notecard.id, resolvedNotecard.assetId, notecardReloadNonce),
+                title = resolvedNotecard.name,
                 loading = notecardLoading,
                 error = notecardError,
                 body = notecardBody,
@@ -3996,7 +3999,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 },
                 onCopyItem = { embeddedItem ->
                     val _ = host.session.copyInventoryFromNotecardAsync(
-                        notecardItemId = notecard.id,
+                        notecardItemId = resolvedNotecard.id,
                         embeddedItem = embeddedItem,
                     )
                 },
@@ -4464,10 +4467,9 @@ private fun InventoryBulkActionBar(
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        useDefaultBorder = false,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+        shape = RectangleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("inventory_bulk_action_bar"),
@@ -6338,7 +6340,7 @@ internal fun InventoryActionBottomSheet(
                                 leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
+                                    .audioClickable(role = Role.Button) { onPrimaryReadNotecard(item) },
                             )
                             if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
@@ -6346,7 +6348,7 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) { onEditNotecard(resolved) }
+                                        .audioClickable(role = Role.Button) { onEditNotecard(item) }
                                         .testTag("inventory_sheet_edit_notecard"),
                                 )
                             }
@@ -7347,7 +7349,9 @@ private fun InventoryClipboardActionSection(
     if (target is InventoryTarget.Item &&
         InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
     ) {
-        val copyClipboardSubtitleRes = if (InventoryClipboardItem.from(target.item).canPasteCopy) {
+        val copyClipboardSubtitleRes = if (
+            InventoryClipboardItem.from(target.item).canPasteCopy || inv.isLibraryItem(target.item)
+        ) {
             R.string.inventory_action_copy_clipboard_subtitle
         } else {
             R.string.inventory_action_copy_clipboard_link_only_subtitle

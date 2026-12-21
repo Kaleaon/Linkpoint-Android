@@ -24,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -123,7 +124,7 @@ class WearingLinkResolutionSessionTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Test",
         lastName = "Resident",
         regionX = 256000,
@@ -202,9 +203,9 @@ class WearingLinkResolutionSessionTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
+            "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
 
-            "http://sim.test/inv" -> {
+            "https://sim.test/inv" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                 val responses = requestedFolders.map { fid ->
@@ -221,7 +222,7 @@ class WearingLinkResolutionSessionTest {
                 HttpResponse(200, Llsd.toXml(mapOf("folders" to responses)).toByteArray())
             }
 
-            "http://sim.test/fetch_items" -> {
+            "https://sim.test/fetch_items" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val reqIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                 onFetchItems(reqIds)
@@ -242,8 +243,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -322,8 +323,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -393,7 +394,7 @@ class WearingLinkResolutionSessionTest {
         val linkId = UUID.fromString("30000000-0000-4000-8000-000000000813")
 
         val http = buildHttp(
-            caps = mapOf("FetchInventoryDescendents2" to "http://sim.test/inv"),
+            caps = mapOf("FetchInventoryDescendents2" to "https://sim.test/inv"),
             folderItems = mapOf(
                 outfitFolderId to listOf(
                     llsdItem(
@@ -444,8 +445,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -586,8 +587,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -657,8 +658,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -723,8 +724,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -786,8 +787,8 @@ class WearingLinkResolutionSessionTest {
 
         val http = buildHttp(
             caps = mapOf(
-                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                "FetchInventory2" to "http://sim.test/fetch_items",
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
             ),
             folderItems = mapOf(
                 outfitFolderId to listOf(
@@ -827,6 +828,402 @@ class WearingLinkResolutionSessionTest {
                 assertTrue(validTargetId in session.wornAttachmentIds.value)
                 assertFalse(trashedTargetId in session.wornAttachmentIds.value)
                 assertFalse(selfCycleLinkId in session.wornAttachmentIds.value)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchLib2TransientHttpErrorAndIoExceptionDoNotPoisonConfirmedMissingAndRecoverOnRetry(): Unit = runBlocking {
+        val libTargetId = UUID.fromString("10000000-0000-4000-8000-000000000851")
+        val libLinkId = UUID.fromString("30000000-0000-4000-8000-000000000851")
+        val libFetchAttempt = AtomicInteger(0)
+
+        val caps = mapOf(
+            "FetchInventoryDescendents2" to "https://sim.test/inv",
+            "FetchInventory2" to "https://sim.test/fetch_items",
+            "FetchLib2" to "https://sim.test/fetch_lib",
+        )
+        val libItemLlsd = llsdItem(
+            id = libTargetId,
+            parentId = libObjectsId,
+            name = "Library Lantern",
+            type = 6,
+            invType = 6,
+            ownerId = libOwnerId,
+        )
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
+
+                "https://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
+                    val responses = requestedFolders.map { fid ->
+                        val items = if (fid == cofId) {
+                            listOf(llsdItem(libLinkId, cofId, "Library Lantern Link", ViewerSession.AT_LINK, 6, libTargetId))
+                        } else {
+                            emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to UUID(0, 1),
+                            "version" to 1,
+                            "descendents" to items.size,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to responses)).toByteArray())
+                }
+
+                "https://sim.test/fetch_items" -> {
+                    HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                }
+
+                "https://sim.test/fetch_lib" -> {
+                    when (libFetchAttempt.incrementAndGet()) {
+                        1 -> HttpResponse(503, "Service Unavailable".toByteArray())
+                        2 -> throw IOException("Transient FetchLib2 timeout")
+                        else -> HttpResponse(200, Llsd.toXml(mapOf("items" to listOf(libItemLlsd))).toByteArray())
+                    }
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val librarySkeleton = listOf(
+            InventoryFolder(libRootId, Messages.NULL_UUID, "Library", 8, 1),
+            InventoryFolder(libObjectsId, libRootId, "Objects", 6, 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        libraryRootId = libRootId.toString(),
+                        libraryOwnerId = libOwnerId.toString(),
+                        librarySkeleton = librarySkeleton,
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchLib2 cap") { "FetchLib2" in it }
+                session.fetchInventoryFolder(cofId)
+
+                val resolver = WearingLinkResolver(confirmedMissingItemIds = { session.confirmedMissingInventoryItemIds })
+                val libLink = session.inventory.value.findItem(libLinkId)!!
+
+                // Attempt 1: FetchInventory2 returns HTTP 200 empty, FetchLib2 returns HTTP 503.
+                val firstFetch = session.fetchInventoryItems(listOf(libTargetId))
+                assertTrue(firstFetch.isEmpty())
+                assertFalse(
+                    "HTTP 503 on FetchLib2 must not poison confirmedMissingInventoryItemIds",
+                    libTargetId in session.confirmedMissingInventoryItemIds,
+                )
+                assertTrue(resolver.resolve(libLink, session.inventory.value) is WearingLinkResolution.NeedsFetch)
+
+                // Attempt 2: FetchInventory2 returns HTTP 200 empty, FetchLib2 throws IOException.
+                val secondFetch = session.fetchInventoryItems(listOf(libTargetId))
+                assertTrue(secondFetch.isEmpty())
+                assertFalse(
+                    "IOException on FetchLib2 must not poison confirmedMissingInventoryItemIds",
+                    libTargetId in session.confirmedMissingInventoryItemIds,
+                )
+                assertTrue(resolver.resolve(libLink, session.inventory.value) is WearingLinkResolution.NeedsFetch)
+
+                // OutfitLinkPlanner keeps the valid unloaded Library link while FetchLib2 is degraded.
+                val planBeforeRecovery = OutfitLinkPlanner.plan(
+                    inventory = session.inventory.value,
+                    cofId = cofId,
+                    wornWearables = emptyMap(),
+                    confirmedMissingItemIds = session.confirmedMissingInventoryItemIds,
+                    resolveWearableSlot = { _, _ -> null },
+                )
+                assertTrue(libTargetId in planBeforeRecovery.desiredLinksByTarget)
+                assertEquals(0, planBeforeRecovery.skippedBrokenLinkCount)
+
+                // Attempt 3: FetchLib2 recovers and returns the Library item.
+                val thirdFetch = session.fetchInventoryItems(listOf(libTargetId))
+                assertEquals(listOf(libTargetId), thirdFetch.map { it.id })
+                assertFalse(libTargetId in session.confirmedMissingInventoryItemIds)
+
+                val resolved = resolver.resolve(libLink, session.inventory.value)
+                assertTrue("Expected Resolved after FetchLib2 recovery, got $resolved", resolved is WearingLinkResolution.Resolved)
+                assertEquals(libTargetId, (resolved as WearingLinkResolution.Resolved).targetId)
+
+                val planAfterRecovery = OutfitLinkPlanner.plan(
+                    inventory = session.inventory.value,
+                    cofId = cofId,
+                    wornWearables = emptyMap(),
+                    confirmedMissingItemIds = session.confirmedMissingInventoryItemIds,
+                    resolveWearableSlot = { _, _ -> null },
+                )
+                assertTrue(libTargetId in planAfterRecovery.desiredLinksByTarget)
+                assertEquals(0, planAfterRecovery.skippedBrokenLinkCount)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun libraryRootWithoutLibraryOwnerDoesNotConfirmMissingFromPersonalFetchAlone(): Unit = runBlocking {
+        val unknownTargetId = UUID.fromString("10000000-0000-4000-8000-000000000852")
+        val http = buildHttp(
+            caps = mapOf(
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                "FetchInventory2" to "https://sim.test/fetch_items",
+            ),
+            folderItems = emptyMap(),
+            fetchableItems = emptyMap(),
+        )
+        val librarySkeleton = listOf(
+            InventoryFolder(libRootId, Messages.NULL_UUID, "Library", 8, 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        libraryRootId = libRootId.toString(),
+                        libraryOwnerId = null,
+                        librarySkeleton = librarySkeleton,
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
+
+                val fetched = session.fetchInventoryItems(listOf(unknownTargetId))
+                assertTrue(fetched.isEmpty())
+                assertFalse(
+                    "Empty FetchInventory2 must not confirm missing when libraryRootId is present without libraryOwnerId",
+                    unknownTargetId in session.confirmedMissingInventoryItemIds,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchLib2EmptyWithoutFetchInventory2DoesNotConfirmMissingUnloadedPersonalItem(): Unit = runBlocking {
+        val personalTargetId = UUID.fromString("10000000-0000-4000-8000-000000000853")
+        val caps = mapOf(
+            "FetchLib2" to "https://sim.test/fetch_lib",
+        )
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                "https://sim.test/fetch_lib" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val librarySkeleton = listOf(
+            InventoryFolder(libRootId, Messages.NULL_UUID, "Library", 8, 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        libraryRootId = libRootId.toString(),
+                        libraryOwnerId = libOwnerId.toString(),
+                        librarySkeleton = librarySkeleton,
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchLib2 cap") { "FetchLib2" in it }
+
+                val fetched = session.fetchInventoryItems(listOf(personalTargetId))
+                assertTrue(fetched.isEmpty())
+                assertFalse(
+                    "Empty FetchLib2 alone must not confirm missing an unloaded personal item when FetchInventory2 is absent",
+                    personalTargetId in session.confirmedMissingInventoryItemIds,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bothPersonalAndLibraryEmptyResponsesConfirmMissingItem(): Unit = runBlocking {
+        val deletedTargetId = UUID.fromString("10000000-0000-4000-8000-000000000854")
+        val deletedLinkId = UUID.fromString("30000000-0000-4000-8000-000000000854")
+        val caps = mapOf(
+            "FetchInventoryDescendents2" to "https://sim.test/inv",
+            "FetchInventory2" to "https://sim.test/fetch_items",
+            "FetchLib2" to "https://sim.test/fetch_lib",
+        )
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(caps).toByteArray())
+
+                "https://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
+                    val responses = requestedFolders.map { fid ->
+                        val items = if (fid == outfitFolderId) {
+                            listOf(llsdItem(deletedLinkId, outfitFolderId, "Deleted Link", ViewerSession.AT_LINK, 6, deletedTargetId))
+                        } else {
+                            emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to UUID(0, 1),
+                            "version" to 1,
+                            "descendents" to items.size,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to responses)).toByteArray())
+                }
+
+                "https://sim.test/fetch_items", "https://sim.test/fetch_lib" -> {
+                    HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val librarySkeleton = listOf(
+            InventoryFolder(libRootId, Messages.NULL_UUID, "Library", 8, 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        libraryRootId = libRootId.toString(),
+                        libraryOwnerId = libOwnerId.toString(),
+                        librarySkeleton = librarySkeleton,
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "FetchLib2 cap") { "FetchLib2" in it }
+                session.fetchInventoryFolder(outfitFolderId)
+
+                val fetched = session.fetchInventoryItems(listOf(deletedTargetId))
+                assertTrue(fetched.isEmpty())
+                assertTrue(
+                    "Deleted ID omitted by both FetchInventory2 and FetchLib2 must enter confirmedMissingInventoryItemIds",
+                    deletedTargetId in session.confirmedMissingInventoryItemIds,
+                )
+
+                val resolver = WearingLinkResolver(confirmedMissingItemIds = { session.confirmedMissingInventoryItemIds })
+                val deletedLink = session.inventory.value.findItem(deletedLinkId)!!
+                val resolution = resolver.resolve(deletedLink, session.inventory.value)
+                assertTrue("Expected Broken(CONFIRMED_MISSING), got $resolution", resolution is WearingLinkResolution.Broken)
+                assertEquals(BrokenLinkReason.CONFIRMED_MISSING, (resolution as WearingLinkResolution.Broken).reason)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun folderDescendantFetchClearsNewlyLoadedItemFromConfirmedMissing(): Unit = runBlocking {
+        val loadedItemId = UUID.fromString("10000000-0000-4000-8000-000000000855")
+        val http = buildHttp(
+            caps = mapOf(
+                "FetchInventoryDescendents2" to "https://sim.test/inv",
+            ),
+            folderItems = mapOf(
+                objectsId to listOf(
+                    llsdItem(loadedItemId, objectsId, "Restored Item", 6, 6),
+                ),
+            ),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                    "FetchInventoryDescendents2" in it
+                }
+                val _ = session.confirmedMissingInventoryItemIds.add(loadedItemId)
+                assertTrue(loadedItemId in session.confirmedMissingInventoryItemIds)
+
+                session.fetchInventoryFolder(objectsId)
+
+                assertFalse(
+                    "Folder descendant fetch must clear newly loaded item ID from confirmedMissingInventoryItemIds",
+                    loadedItemId in session.confirmedMissingInventoryItemIds,
+                )
             } finally {
                 session.logout()
                 scope.cancel()

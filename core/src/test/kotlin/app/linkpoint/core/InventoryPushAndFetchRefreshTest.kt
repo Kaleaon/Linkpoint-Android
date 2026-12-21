@@ -234,8 +234,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun createLandmarkAndNotecardReplaceSyntheticIdsWithServerPushedIds() = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -353,8 +353,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun deRezAckAndAcquisitionFlowsInvalidateLoadedTargetFolders(): Unit = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
         val fetchSignal = TestSignal()
         val fetchGate = AtomicReference<CompletableDeferred<Unit>?>(null)
@@ -503,8 +503,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun fetchInventoryFolderDeduplicatesParsesStringUuidsHandlesBadFoldersAndSkipsPartialPruning() = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val postCount = AtomicInteger(0)
         val postSignal = TestSignal()
         val fetchGate = CompletableDeferred<Unit>()
@@ -737,8 +737,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun deRezAckReportsRejectionsAndRefreshesUnloadedObjectsAndTrashFolders(): Unit = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
         val http = object : Http {
@@ -874,8 +874,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun acceptOfferAutomaticallyFetchesInvalidatedFoldersAndHandlesErrors() = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val fetchedFolderIds = CopyOnWriteArrayList<UUID>()
         val fetchIdsSignal = TestSignal()
         val deliveredNotecardId = UUID.randomUUID()
@@ -1036,8 +1036,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun copyTaskInventoryToFolderInvalidatesSourceTaskInventoryCacheAndMarksDestFolderStale(): Unit = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -1115,6 +1115,8 @@ class InventoryPushAndFetchRefreshTest {
             assertTrue(sourceFullId in session.taskInventories.value)
             assertTrue(sourceFullId in session.taskInventoryStates.value)
 
+            val taskInventoryRequestsBefore =
+                sim.received.count { it == Msg.RequestTaskInventory }
             session.copyTaskInventoryToFolder(
                 localId = sourceLocalId,
                 folderId = notecardsId,
@@ -1132,6 +1134,23 @@ class InventoryPushAndFetchRefreshTest {
             assertFalse(
                 "copyTaskInventoryToFolder must still mark destination folder stale",
                 notecardsId in session.inventory.value.loaded,
+            )
+
+            // The invalidated contents list must be refilled by a delayed
+            // RequestTaskInventory refresh (not left blank, and not requested
+            // immediately enough to race MoveTaskInventory processing).
+            val refreshDeadlineMs = System.currentTimeMillis() + 5_000L
+            while (
+                sim.received.count { it == Msg.RequestTaskInventory } <=
+                taskInventoryRequestsBefore &&
+                System.currentTimeMillis() < refreshDeadlineMs
+            ) {
+                delay(25L)
+            }
+            assertTrue(
+                "copyTaskInventoryToFolder must schedule a delayed RequestTaskInventory refresh",
+                sim.received.count { it == Msg.RequestTaskInventory } >
+                    taskInventoryRequestsBefore,
             )
         } finally {
             session.logout()
@@ -1263,5 +1282,119 @@ class InventoryPushAndFetchRefreshTest {
                 agentId = agentId,
             ),
         )
+    }
+
+    @Test
+    fun evaluateBulkUnpackEligibilityCoversOwnershipGroupsMissingPropsAndMixedCopyPermissions() {
+        val agentId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val otherGroupId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+
+        val copyable1 = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objectId,
+            assetId = UUID.randomUUID(),
+            name = "Jacket",
+            description = "",
+            assetType = 5,
+            invType = 5,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerId = agentId,
+        )
+        val copyable2 = copyable1.copy(itemId = UUID.randomUUID(), name = "Pants", ownerId = null)
+        val noCopy = copyable1.copy(
+            itemId = UUID.randomUUID(),
+            name = "Rare No-Copy Hat",
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+        )
+        val ownedProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = agentId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val otherOwnerProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = otherId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val groupOwnedModProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val groupOwnedNoModProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+
+        // Object-level ownership helper checks
+        assertTrue(ObjectPermissionsLogic.canUnpackObject(ownedProps, agentId, agentId))
+        assertTrue(ObjectPermissionsLogic.canUnpackObject(null, null, agentId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(otherOwnerProps, otherId, agentId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(null, otherId, agentId))
+        assertTrue(ObjectPermissionsLogic.canUnpackObject(groupOwnedModProps, null, agentId, activeGroupId = groupId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedModProps, null, agentId, activeGroupId = otherGroupId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedNoModProps, null, agentId, activeGroupId = groupId))
+
+        // Mixed copyable + no-copy items on owned prim filters to copyable items only
+        val mixedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = ownedProps,
+            objectOwnerId = agentId,
+            items = listOf(copyable1, noCopy, copyable2),
+            agentId = agentId,
+        )
+        assertTrue(mixedResult.hasEligibleItems)
+        assertEquals(listOf(copyable1, copyable2), mixedResult.eligibleItems)
+        assertEquals(0, mixedResult.skippedNotOwnerCount)
+        assertEquals(1, mixedResult.skippedNoCopyCount)
+
+        // All no-copy items on owned prim
+        val allNoCopyResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = ownedProps,
+            objectOwnerId = agentId,
+            items = listOf(noCopy),
+            agentId = agentId,
+        )
+        assertFalse(allNoCopyResult.hasEligibleItems)
+        assertEquals(0, allNoCopyResult.skippedNotOwnerCount)
+        assertEquals(1, allNoCopyResult.skippedNoCopyCount)
+
+        // Non-owned prim marks every item NOT_OWNER
+        val nonOwnedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = otherOwnerProps,
+            objectOwnerId = otherId,
+            items = listOf(copyable1, copyable2),
+            agentId = agentId,
+        )
+        assertFalse(nonOwnedResult.hasEligibleItems)
+        assertEquals(2, nonOwnedResult.skippedNotOwnerCount)
+        assertEquals(0, nonOwnedResult.skippedNoCopyCount)
+
+        // Group-owned prim with matching active group + modify permission allows copyable items
+        val groupAllowedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = groupOwnedModProps,
+            objectOwnerId = null,
+            items = listOf(copyable2, noCopy),
+            agentId = agentId,
+            activeGroupId = groupId,
+        )
+        assertEquals(listOf(copyable2), groupAllowedResult.eligibleItems)
+        assertEquals(0, groupAllowedResult.skippedNotOwnerCount)
+        assertEquals(1, groupAllowedResult.skippedNoCopyCount)
+
+        // Missing properties gracefully falls back to item permissions
+        val missingPropsResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = null,
+            objectOwnerId = null,
+            items = listOf(copyable2, noCopy),
+            agentId = agentId,
+        )
+        assertEquals(listOf(copyable2), missingPropsResult.eligibleItems)
+        assertEquals(1, missingPropsResult.skippedNoCopyCount)
     }
 }

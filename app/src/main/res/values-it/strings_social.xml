@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e trasmettere le espressioni facciali dal vivo al tuo avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accesso alla fotocamera per espressioni facciali dal vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e usare il passthrough fotocamera negli Strumenti foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accesso alla fotocamera per passthrough fotocamera</string>
     <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
     <string name="camera_permission_recovery_pose_title">Accesso alla fotocamera per acquisizione pose</string>
     <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
@@ -326,6 +330,7 @@
         <item quantity="other">%1$d conversazioni</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Menu script in attesa di risposta</string>
+    <string name="notif_direct_reply_blocked_text">Risposta non inviata — bloccata da Privacy Shield o RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Riconnetti</string>
     <string name="notif_direct_reply_disconnected_text">Risposta non inviata — disconnesso. Tocca per riconnetterti.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -386,6 +391,8 @@
     <string name="outfits_worn_attachment_touch_desc">Attiva gli script dell\'accessorio o il menu di ridimensionamento</string>
     <string name="outfits_worn_attachment_touch_failed">Impossibile toccare %1$s.</string>
     <string name="outfits_worn_attachment_touched">%1$s toccato.</string>
+    <string name="outfits_worn_layer">%1$s · Livello %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte del corpo richiesta</string>
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>
@@ -689,6 +696,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletrasporta set</string>
     <string name="social_contact_sets_title">Set di contatti</string>
+    <string name="social_contacts_delete_cd">Elimina contatto %1$s</string>
     <string name="social_contacts_empty_hint">Salva amici dalla scheda Persone per tenerli qui.</string>
     <string name="social_contacts_no_note_or_links">Nessuna nota o link</string>
     <string name="social_contacts_open_profile_cd">Apri profilo di %1$s</string>
@@ -1025,6 +1033,7 @@
     <string name="social_people_see_online">Vedi stato online</string>
     <string name="social_people_status_unknown">Stato sconosciuto</string>
     <string name="social_people_stop">Ferma</string>
+    <string name="social_people_stopped_following">Hai smesso di seguire</string>
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>
     <string name="social_people_this_resident_fallback">questo residente</string>
@@ -1097,6 +1106,7 @@
     <string name="social_presence_status_chip_action">Stato presenza %1$s. Tocca per cambiare.</string>
     <string name="social_presence_status_chip_action_auto_response">Stato di presenza %1$s, risposta automatica attiva. Tocca per cambiare.</string>
     <string name="social_presence_status_section">Stato presenza</string>
+    <string name="social_profile_action_im">Messaggio</string>
     <string name="social_profile_add_pick_here">Aggiungi luogo preferito qui</string>
     <string name="social_profile_born_on">Nato il: %1$s</string>
     <string name="social_profile_card_groups">Gruppi</string>

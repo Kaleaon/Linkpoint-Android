@@ -36,12 +36,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +70,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
@@ -96,8 +101,21 @@ import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal fun handleDressingRoomTrimEvent(
+    tier: MemoryTrimTier,
+    onNormalTrim: (MemoryTrimTier) -> Unit,
+    onAggressiveTrim: () -> Unit,
+) {
+    if (tier.isAggressive) {
+        onAggressiveTrim()
+    } else {
+        onNormalTrim(tier)
+    }
+}
 
 private data class DressingRoomLoadState(
     val loaded: Boolean = false,
@@ -143,19 +161,41 @@ internal fun OfflineDressingRoomSheet(
     var statusNotice by remember(account.canonicalScope, entry.folderId) { mutableStateOf<DressingRoomStatusNotice?>(null) }
     var capturingThumbnail by remember(account.canonicalScope, entry.folderId) { mutableStateOf(false) }
 
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridCacheKeyResolver: (String) -> String = remember(host.prefs, customGrids) {
+        { rawGridKey ->
+            val clean = rawGridKey.trim()
+            if (clean.isEmpty()) {
+                GridCacheKey.DEFAULT
+            } else {
+                val loadedGrids = host.prefs.loadCustomGrids()
+                if (loadedGrids.any { it.key.trim().equals(clean, ignoreCase = true) }) {
+                    host.prefs.canonicalGridCacheKey(clean, loadedGrids)
+                } else {
+                    GridCacheKey.sanitize(clean)
+                }
+            }
+        }
+    }
+
     val loadState by produceState(
         initialValue = DressingRoomLoadState(),
-        key1 = account.canonicalScope,
-        key2 = entry.folderId,
-        key3 = thumbnailRefreshTick,
+        keys = arrayOf(
+            account.canonicalScope,
+            account.gridCacheKey,
+            entry.folderId,
+            thumbnailRefreshTick,
+            gridCacheKeyResolver,
+        ),
     ) {
         value = withContext(Dispatchers.IO) {
             val snapshot = host.outfitLookbookStore.loadAppearanceSnapshot(account.canonicalScope, entry.folderId)
             val audit = snapshot?.let {
                 OfflineDressingRoomAssetLoader.auditSnapshot(
                     snapshot = it,
-                    gridKey = account.gridKey,
+                    gridKey = account.gridCacheKey,
                     assetCacheManager = host.caches,
+                    gridCacheKeyResolver = gridCacheKeyResolver,
                 )
             }
             val thumb = host.outfitLookbookStore.loadThumbnailBitmap(account.canonicalScope, entry.folderId)
@@ -170,7 +210,13 @@ internal fun OfflineDressingRoomSheet(
 
     val preFlight = remember(context) { evaluateDressingRoomPreFlight(context) }
     val activeSnapshot = loadState.snapshot
-    val rendererHolder = remember(activeSnapshot, preFlight.isFilamentSupported, force2DFallback) {
+    val rendererHolder = remember(
+        activeSnapshot,
+        account.gridCacheKey,
+        gridCacheKeyResolver,
+        preFlight.isFilamentSupported,
+        force2DFallback,
+    ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
             null to false
         } else {
@@ -178,11 +224,12 @@ internal fun OfflineDressingRoomSheet(
                 val created = OfflineDressingRoomRenderer(
                     context = context,
                     snapshot = activeSnapshot,
-                    gridKey = account.gridKey,
+                    gridKey = account.gridCacheKey,
                     assetCacheManager = host.caches,
                     deviceTier = host.deviceTier,
                     memoryBudgetProfile = host.memoryBudgetProfile,
                     requestedFilamentApi = preFlight.activeFilamentApi,
+                    gridCacheKeyResolver = gridCacheKeyResolver,
                     onAssetsLoaded = { audit -> liveAudit = audit },
                 )
                 created to false
@@ -197,6 +244,20 @@ internal fun OfflineDressingRoomSheet(
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.destroy()
+        }
+    }
+
+    val currentRenderer by rememberUpdatedState(activeRenderer)
+    LaunchedEffect(host) {
+        host.dressingRoomTrimEvent.drop(1).collect { event ->
+            handleDressingRoomTrimEvent(
+                tier = event.tier,
+                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onAggressiveTrim = {
+                    currentRenderer?.destroy()
+                    force2DFallback = true
+                },
+            )
         }
     }
 
@@ -381,6 +442,7 @@ private fun DressingRoomHeader(
         }
         ThemedIconButton(
             onClick = onClose,
+            playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("offline_dressing_room_close"),

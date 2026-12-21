@@ -244,7 +244,7 @@ class MobileNetworkRecoveryTest {
         val queue =
             EventQueue(
                 http = http,
-                url = "http://caps.test/eq",
+                url = "https://caps.test/eq",
                 isOnline = online,
                 maxTransientFailures = 15,
                 baseBackoffMs = 5L,
@@ -286,7 +286,7 @@ class MobileNetworkRecoveryTest {
         val queue =
             EventQueue(
                 http = http,
-                url = "http://caps.test/eq",
+                url = "https://caps.test/eq",
                 maxTransientFailures = 15,
                 baseBackoffMs = 1L,
             )
@@ -313,7 +313,7 @@ class MobileNetworkRecoveryTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-        val queue = EventQueue(http = http, url = "http://caps.test/eq", baseBackoffMs = 1L)
+        val queue = EventQueue(http = http, url = "https://caps.test/eq", baseBackoffMs = 1L)
         val sc = scope()
         try {
             val exit =
@@ -350,7 +350,7 @@ class MobileNetworkRecoveryTest {
                             val n = seedFetches.incrementAndGet()
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq/$n")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq/$n")).toByteArray(),
                             )
                         }
 
@@ -401,7 +401,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ = withTimeout(8_000) { delivered.await() }
                 assertTrue("Expected seed capability to be refreshed after 404", seedFetches.get() >= 2)
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -724,7 +724,7 @@ class MobileNetworkRecoveryTest {
                             if (seedFetches.incrementAndGet() == 1) {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             } else {
                                 // Second Life Agni: single-use seed returns HTTP 404 on any second POST.
@@ -753,7 +753,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
                 assertEquals(1, seedFetches.get())
 
@@ -790,14 +790,14 @@ class MobileNetworkRecoveryTest {
                                 Llsd
                                     .toXml(
                                         mapOf(
-                                            "EventQueueGet" to "http://caps.test/eq",
-                                            "ExtEnvironment" to "http://caps.test/env",
+                                            "EventQueueGet" to "https://caps.test/eq",
+                                            "ExtEnvironment" to "https://caps.test/env",
                                         ),
                                     ).toByteArray(),
                             )
                         }
 
-                        url.startsWith("http://caps.test/env") -> {
+                        url.startsWith("https://caps.test/env") -> {
                             envFetches.incrementAndGet()
                             HttpResponse(404, ByteArray(0))
                         }
@@ -822,7 +822,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val _ =
                     recovery.telemetryLogs.awaitStateValue(timeoutMs = 8_000) {
                         it.firstOrNull { entry -> entry.code == "ENV_FETCH_GONE" }
@@ -854,7 +854,7 @@ class MobileNetworkRecoveryTest {
                             if (seedFetches.incrementAndGet() == 1) {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             } else {
                                 HttpResponse(404, ByteArray(0))
@@ -883,7 +883,7 @@ class MobileNetworkRecoveryTest {
                 )
             val notices = s.notices.recordIn(sc)
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 val disconnected =
                     notices.awaitStateValue(timeoutMs = 5_000) {
                         it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
@@ -919,7 +919,7 @@ class MobileNetworkRecoveryTest {
                         if (seedFetches.incrementAndGet() == 1) {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         } else {
                             HttpResponse(404, ByteArray(0))
@@ -960,7 +960,7 @@ class MobileNetworkRecoveryTest {
             )
         val notices = s.notices.recordIn(sc)
         try {
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
             sim.close()
 
@@ -997,7 +997,7 @@ class MobileNetworkRecoveryTest {
                         if (seedFetches.incrementAndGet() == 1) {
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                             )
                         } else {
                             HttpResponse(404, ByteArray(0))
@@ -1026,7 +1026,7 @@ class MobileNetworkRecoveryTest {
             )
         val notices = s.notices.recordIn(sc)
         try {
-            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
             val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
             sim.close()
 
@@ -1234,7 +1234,7 @@ class MobileNetworkRecoveryTest {
                             } else {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                                 )
                             }
                         }
@@ -1261,7 +1261,7 @@ class MobileNetworkRecoveryTest {
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 withTimeout(3_000) { firstSeedStarted.await() }
                 assertTrue("Initial capabilities must still be empty while seed fetch hangs", s.capabilities.value.isEmpty())
 
@@ -1295,7 +1295,7 @@ class MobileNetworkRecoveryTest {
                             url.endsWith("/origin/seed") -> {
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/origin/eq")).toByteArray(),
+                                    Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/origin/eq")).toByteArray(),
                                 )
                             }
 
@@ -1353,7 +1353,7 @@ class MobileNetworkRecoveryTest {
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     )
                 try {
-                    s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/origin/seed"))
+                    s.connect(login(origin.socket.localPort, origin.agent, "https://caps.test/origin/seed"))
                     withTimeout(8_000) { crossingDelivered.await() }
 
                     // Cancel capsJob immediately as the CrossedRegion event is processed.
@@ -2173,6 +2173,251 @@ class MobileNetworkRecoveryTest {
             )
         } finally {
             sc.cancel()
+        }
+    }
+
+    @Test
+    fun transportRecoveryCoordinatorOfflineHandoverDoesNotInterruptActiveWatchdog(): Unit = runBlocking {
+        val coordinator = TransportRecoveryCoordinator()
+        val sc = scope()
+        val watchdogStarted = CompletableDeferred<Unit>()
+        val releaseWatchdog = CompletableDeferred<Unit>()
+        val startedTriggers = CopyOnWriteArrayList<TransportRecoveryTrigger>()
+
+        try {
+            val job =
+                sc.launch {
+                    coordinator.requestRecovery(TransportRecoveryTrigger.WATCHDOG) { trigger, _ ->
+                        startedTriggers += trigger
+                        when (trigger) {
+                            TransportRecoveryTrigger.WATCHDOG -> {
+                                val _ = watchdogStarted.complete(Unit)
+                                releaseWatchdog.await()
+                                assertFalse(
+                                    "Offline handover must not interrupt an active WATCHDOG wait",
+                                    coordinator.shouldInterruptActiveProbe(),
+                                )
+                                assertFalse(coordinator.interruptActiveProbeFlow.value)
+                                TransportRecoveryCycleResult.RECOVERED
+                            }
+
+                            TransportRecoveryTrigger.HANDOVER -> TransportRecoveryCycleResult.RECOVERED
+
+                            TransportRecoveryTrigger.MANUAL -> TransportRecoveryCycleResult.RECOVERED
+                        }
+                    }
+                }
+
+            withTimeout(2_000) { watchdogStarted.await() }
+            coordinator.enqueue(TransportRecoveryTrigger.HANDOVER, allowInterrupt = false)
+            assertFalse(coordinator.shouldInterruptActiveProbe())
+            assertFalse(coordinator.interruptActiveProbeFlow.value)
+
+            val _ = releaseWatchdog.complete(Unit)
+            withTimeout(2_000) { job.join() }
+
+            assertEquals(
+                listOf(TransportRecoveryTrigger.WATCHDOG, TransportRecoveryTrigger.HANDOVER),
+                startedTriggers.toList(),
+            )
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun probeOrReconnectAfterHandoverWhileOfflineWaitsForOnlineRestorationAndRecoversInPlace(): Unit = runBlocking {
+        FakeSim("OfflineHandoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 5_000L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 120L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                val clientsBefore = sim.distinctClients
+                val portBefore = s.currentCircuit!!.localPort
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                val handoverJob = sc.launch { s.probeOrReconnectAfterHandover() }
+
+                // Wait well past 2 * reconnectProbeMs (240ms): offline handover must wait for
+                // connectivity rather than running doomed probes and tearing down.
+                delay(350L)
+                assertTrue("Expected offline handover to remain waiting for connectivity", handoverJob.isActive)
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals("Must not rebind UDP socket while offline", clientsBefore, sim.distinctClients)
+                assertEquals(portBefore, s.currentCircuit!!.localPort)
+
+                // Restoring connectivity lets the waiting handover rebind and recover in place.
+                monitor.setOnlineStatus(true)
+                withTimeout(2_000) { handoverJob.join() }
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue("Expected in-place UDP rebind after online restoration", sim.distinctClients > clientsBefore)
+                assertNotEquals(portBefore, s.currentCircuit!!.localPort)
+                assertTrue(
+                    "Expected no Disconnected notice when online returned within silenceTimeoutMs",
+                    notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun manualTransportRecoveryWhileOfflineWaitsForOnlineAndTearsDownAfterSilenceTimeout(): Unit = runBlocking {
+        FakeSim("OfflineManualRecoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 5_000L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 100L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val clientsBefore = sim.distinctClients
+                val portBefore = s.currentCircuit!!.localPort
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                val manualJob = sc.launch { s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL) }
+                delay(280L)
+                assertTrue("Expected offline MANUAL recovery to wait for connectivity", manualJob.isActive)
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals(clientsBefore, sim.distinctClients)
+
+                monitor.setOnlineStatus(true)
+                withTimeout(2_000) { manualJob.join() }
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue(sim.distinctClients > clientsBefore)
+                assertNotEquals(portBefore, s.currentCircuit!!.localPort)
+                assertTrue(notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+
+        // Bounded teardown: if device stays offline past silenceTimeoutMs, MANUAL recovery tears down cleanly.
+        FakeSim("OfflineManualTimeoutSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 250L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 100L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val clientsBefore = sim.distinctClients
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                withTimeout(2_000) { s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL) }
+
+                val _ =
+                    notices.awaitStateValue(timeoutMs = 2_000) {
+                        it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    }
+                val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.DISCONNECTED }
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                assertEquals("Must not probe offline before bounded teardown", clientsBefore, sim.distinctClients)
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun offlineHandoverDoesNotInterruptActiveWatchdogOfflineWaitAndRecoversWhenOnlineReturns(): Unit = runBlocking {
+        FakeSim("OfflineWatchdogHandoverSim").use { sim ->
+            val sc = scope()
+            val fakeMono = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    monotonicClock = fakeMono::get,
+                    silenceTimeoutMs = 5_000L,
+                    watchdogIntervalMs = 40L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 120L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                monitor.setOnlineStatus(false)
+                val _ = recovery.isOnline.awaitState(timeoutMs = 2_000) { !it }
+
+                // Advance monotonic clock past silenceTimeoutMs so WATCHDOG enters RECONNECTING offline wait.
+                fakeMono.addAndGet(6_000L)
+                val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.RECONNECTING }
+                val clientsBefore = sim.distinctClients
+
+                // Submit an offline HANDOVER while WATCHDOG is waiting offline.
+                val handoverJob = sc.launch { s.probeOrReconnectAfterHandover() }
+
+                // Must not interrupt WATCHDOG or tear down within 2 * reconnectProbeMs.
+                delay(350L)
+                assertTrue("Expected offline handover to wait alongside WATCHDOG", handoverJob.isActive)
+                assertEquals(ConnectionState.RECONNECTING, s.state.value)
+                assertEquals("Must not rebind while offline", clientsBefore, sim.distinctClients)
+
+                // Connectivity returns within silenceTimeoutMs: session recovers in place.
+                monitor.setOnlineStatus(true)
+                withTimeout(2_000) { handoverJob.join() }
+                val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.CONNECTED }
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue("Expected in-place UDP rebind once online", sim.distinctClients > clientsBefore)
+                assertTrue(
+                    "Expected no Disconnected notice during offline WATCHDOG + HANDOVER recovery",
+                    notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
         }
     }
 }

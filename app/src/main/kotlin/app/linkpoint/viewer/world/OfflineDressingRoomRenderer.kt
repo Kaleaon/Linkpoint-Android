@@ -11,12 +11,19 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRig
@@ -27,6 +34,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
@@ -38,6 +46,7 @@ import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
@@ -291,6 +300,187 @@ internal data class DressingRoomAssetAudit(
 }
 
 /**
+ * Pure-Kotlin texture decode budget resolved from [DeviceTier], [DeviceTierDefaults], and
+ * [TextureMemoryTier] for offline dressing room asset loading.
+ */
+internal data class DressingRoomTextureBudget(
+    val maxTextureDim: Int,
+    val maxSourcePixels: Long,
+    val maxDecodedBytes: Long,
+) {
+    companion object {
+        fun forDeviceTier(deviceTier: DeviceTier): DressingRoomTextureBudget {
+            val textureTier = TextureMemoryTier.fromDeviceTier(deviceTier)
+            val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
+            val maxDim = minOf(
+                OfflineDressingRoomAssetLoader.MAX_OFFLINE_TEXTURE_DIM,
+                tierDefaults.maxTextureDimension,
+                textureTier.maxDimension,
+            )
+            return DressingRoomTextureBudget(
+                maxTextureDim = maxDim,
+                maxSourcePixels = textureTier.maxSourcePixels,
+                maxDecodedBytes = textureTier.maxDecodedCacheBytes,
+            )
+        }
+    }
+}
+
+/**
+ * Pure-Kotlin render quality and frame-pacing profile for [OfflineDressingRoomRenderer], matching
+ * [PlanetRendererConfig] on [DeviceTier.CONSTRAINED].
+ */
+internal data class DressingRoomRenderProfile(
+    val deviceTier: DeviceTier,
+    val capTo30Fps: Boolean,
+    val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
+)
+
+internal fun resolveDressingRoomRenderProfile(
+    deviceTier: DeviceTier,
+    postProcessingSupported: Boolean,
+): DressingRoomRenderProfile {
+    val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
+    val isConstrained = deviceTier == DeviceTier.CONSTRAINED
+    val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+        dynamicResolutionEnabled = isConstrained,
+        drawDistanceMeters = tierDefaults.drawDistanceMeters,
+        maxDrawnObjects = tierDefaults.maxDrawnObjects,
+        batterySaverEnabled = false,
+        deviceTier = deviceTier,
+        dynamicResolutionSupported = postProcessingSupported,
+    )
+    return DressingRoomRenderProfile(
+        deviceTier = deviceTier,
+        capTo30Fps = isConstrained,
+        resolutionProfile = resolutionProfile,
+    )
+}
+
+/**
+ * Pure-Kotlin on-demand frame scheduler and 30 FPS gesture pacer for [OfflineDressingRoomRenderer].
+ *
+ * Ensures static dressing room scenes schedule zero [Choreographer] callbacks when clean, wakes
+ * on demand when camera/pose/lighting/surface/assets change, enforces a 30 FPS minimum interval
+ * when [capTo30Fps] is enabled, and guarantees at least one frame renders before post-render
+ * callbacks (such as `PixelCopy` portrait capture) execute.
+ */
+internal class DressingRoomFramePacer(
+    private val capTo30Fps: Boolean,
+    private val scheduleFrame: () -> Unit,
+    private val cancelFrame: () -> Unit,
+) {
+    private data class PendingCapture(
+        val onRendered: () -> Unit,
+        val onCancelled: () -> Unit,
+    )
+
+    @Volatile
+    var isFrameDirty: Boolean = true
+        private set
+
+    @Volatile
+    var isFrameScheduled: Boolean = false
+        private set
+
+    @Volatile
+    var hasRenderedFrame: Boolean = false
+        private set
+
+    var lastRenderedFrameNanos: Long = 0L
+        private set
+
+    private val pendingCaptures = ArrayList<PendingCapture>()
+
+    fun markDirty(started: Boolean, destroyed: Boolean) {
+        if (destroyed) return
+        isFrameDirty = true
+        requestFrameIfDirty(started = started, destroyed = destroyed)
+    }
+
+    fun requestFrameIfDirty(started: Boolean, destroyed: Boolean) {
+        if (destroyed || !started || !isFrameDirty || isFrameScheduled) return
+        isFrameScheduled = true
+        scheduleFrame()
+    }
+
+    fun requestPostRenderCapture(
+        started: Boolean,
+        destroyed: Boolean,
+        onRendered: () -> Unit,
+        onCancelled: () -> Unit,
+    ) {
+        if (destroyed || !started) {
+            onCancelled()
+            return
+        }
+        val _ = pendingCaptures.add(PendingCapture(onRendered = onRendered, onCancelled = onCancelled))
+        markDirty(started = started, destroyed = destroyed)
+    }
+
+    fun onDoFrame(
+        frameTimeNanos: Long,
+        started: Boolean,
+        destroyed: Boolean,
+        hasSurface: Boolean,
+        renderFrame: () -> Boolean,
+    ): Boolean {
+        isFrameScheduled = false
+        if (destroyed || !started || !isFrameDirty || !hasSurface) {
+            return false
+        }
+        if (!WorldRenderOptimization.shouldRenderFrame(
+                frameTimeNanos = frameTimeNanos,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
+                batterySaverEnabled = capTo30Fps,
+            )
+        ) {
+            isFrameScheduled = true
+            scheduleFrame()
+            return false
+        }
+
+        isFrameDirty = false
+        val rendered = renderFrame()
+        if (rendered) {
+            lastRenderedFrameNanos = frameTimeNanos
+            hasRenderedFrame = true
+            if (pendingCaptures.isNotEmpty()) {
+                val callbacks = ArrayList(pendingCaptures)
+                pendingCaptures.clear()
+                for (cb in callbacks) {
+                    cb.onRendered()
+                }
+            }
+            if (isFrameDirty && started && !destroyed && !isFrameScheduled) {
+                isFrameScheduled = true
+                scheduleFrame()
+            }
+            return true
+        }
+
+        isFrameDirty = true
+        if (started && !destroyed && !isFrameScheduled) {
+            isFrameScheduled = true
+            scheduleFrame()
+        }
+        return false
+    }
+
+    fun cancelAll() {
+        isFrameScheduled = false
+        cancelFrame()
+        if (pendingCaptures.isNotEmpty()) {
+            val callbacks = ArrayList(pendingCaptures)
+            pendingCaptures.clear()
+            for (cb in callbacks) {
+                cb.onCancelled()
+            }
+        }
+    }
+}
+
+/**
  * Decoded offline assets resolved purely from [AssetCacheManager] buckets for one outfit snapshot.
  */
 internal data class OfflineDecodedOutfitAssets(
@@ -298,7 +488,15 @@ internal data class OfflineDecodedOutfitAssets(
     val meshes: Map<UUID, LlMesh.Decoded>,
     val materials: Map<UUID, GltfMaterial>,
     val textures: Map<UUID, TextureData>,
-)
+    val nonEssentialPbrTextureIds: Set<UUID> = emptySet(),
+) {
+    /**
+     * Returns a copy with all decoded CPU-side RGBA8 [TextureData] buffers cleared once they have
+     * been uploaded to Filament GPU textures, keeping only meshes, materials, audit, and PBR
+     * metadata.
+     */
+    fun withoutTextureBuffers(): OfflineDecodedOutfitAssets = if (textures.isEmpty()) this else copy(textures = emptyMap())
+}
 
 /**
  * Strictly offline, read-only asset resolver that reads meshes, `.anim` keyframes, textures, and
@@ -307,12 +505,35 @@ internal data class OfflineDecodedOutfitAssets(
 internal object OfflineDressingRoomAssetLoader {
     const val MAX_OFFLINE_TEXTURE_DIM: Int = 512
 
+    internal fun resolveGridCacheKey(
+        snapshotGridKey: String,
+        fallbackGridKey: String,
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
+    ): String {
+        val candidate = snapshotGridKey.trim().ifEmpty { fallbackGridKey.trim() }
+        if (candidate.isEmpty()) return GridCacheKey.DEFAULT
+        val resolved = gridCacheKeyResolver(candidate).trim()
+        if (resolved.isNotEmpty()) return GridCacheKey.sanitize(resolved)
+        val fallback = fallbackGridKey.trim()
+        if (fallback.isNotEmpty()) {
+            val resolvedFallback = gridCacheKeyResolver(fallback).trim()
+            if (resolvedFallback.isNotEmpty()) return GridCacheKey.sanitize(resolvedFallback)
+            return GridCacheKey.sanitize(fallback)
+        }
+        return GridCacheKey.sanitize(candidate)
+    }
+
     fun auditSnapshot(
         snapshot: OutfitAppearanceSnapshot,
         gridKey: String,
         assetCacheManager: AssetCacheManager,
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     ): DressingRoomAssetAudit {
-        val effectiveGrid = snapshot.gridKey.ifBlank { gridKey }
+        val effectiveGrid = resolveGridCacheKey(
+            snapshotGridKey = snapshot.gridKey,
+            fallbackGridKey = gridKey,
+            gridCacheKeyResolver = gridCacheKeyResolver,
+        )
         val refs = snapshot.referencedAssets()
         var cachedMeshes = 0
         for (id in refs.meshIds) {
@@ -356,8 +577,15 @@ internal object OfflineDressingRoomAssetLoader {
         gridKey: String,
         assetCacheManager: AssetCacheManager,
         maxTextureDim: Int = MAX_OFFLINE_TEXTURE_DIM,
+        maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+        maxDecodedBytes: Long = TextureMemoryTier.STANDARD.maxDecodedCacheBytes,
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     ): OfflineDecodedOutfitAssets {
-        val effectiveGrid = snapshot.gridKey.ifBlank { gridKey }
+        val effectiveGrid = resolveGridCacheKey(
+            snapshotGridKey = snapshot.gridKey,
+            fallbackGridKey = gridKey,
+            gridCacheKeyResolver = gridCacheKeyResolver,
+        )
         val refs = snapshot.referencedAssets()
         val meshes = LinkedHashMap<UUID, LlMesh.Decoded>()
         for (id in refs.meshIds) {
@@ -369,27 +597,59 @@ internal object OfflineDressingRoomAssetLoader {
         }
 
         val materials = LinkedHashMap<UUID, GltfMaterial>()
-        val extraPbrTextureIds = LinkedHashSet<UUID>()
+        val pbrBaseColorTextureIds = LinkedHashSet<UUID>()
+        val pbrAuxTextureIds = LinkedHashSet<UUID>()
         for (id in refs.materialIds) {
             val bytes = assetCacheManager.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$id")
                 ?: continue
             runCatching { GltfMaterial.parseAsset(bytes) }.getOrNull()?.let { mat ->
                 materials[id] = mat
-                extraPbrTextureIds.addAll(mat.textures.values)
+                for ((slot, texId) in mat.textures) {
+                    if (slot == TextureSlot.BASE_COLOR) {
+                        val _ = pbrBaseColorTextureIds.add(texId)
+                    } else {
+                        val _ = pbrAuxTextureIds.add(texId)
+                    }
+                }
             }
         }
 
-        val allTextureIds = LinkedHashSet<UUID>(refs.textureIds.size + extraPbrTextureIds.size).apply {
+        // Priority order:
+        // 1. BoM baked textures (already ordered first inside refs.textureIds by OutfitAppearanceSnapshot.referencedAssets)
+        // 2. Attachment diffuse textures (remaining refs.textureIds) and glTF BASE_COLOR textures
+        // 3. Non-essential glTF PBR auxiliary maps (NORMAL, METALLIC_ROUGHNESS, EMISSIVE, OCCLUSION)
+        val primaryTextureIds = LinkedHashSet<UUID>(refs.textureIds.size + pbrBaseColorTextureIds.size).apply {
             addAll(refs.textureIds)
-            addAll(extraPbrTextureIds)
+            addAll(pbrBaseColorTextureIds)
         }
+        val nonEssentialPbrTextureIds = LinkedHashSet<UUID>(pbrAuxTextureIds.size).apply {
+            for (texId in pbrAuxTextureIds) {
+                if (texId !in primaryTextureIds) {
+                    val _ = add(texId)
+                }
+            }
+        }
+        val allTextureIds = LinkedHashSet<UUID>(primaryTextureIds.size + nonEssentialPbrTextureIds.size).apply {
+            addAll(primaryTextureIds)
+            addAll(nonEssentialPbrTextureIds)
+        }
+
         val textures = LinkedHashMap<UUID, TextureData>()
         val targetMax = maxTextureDim.coerceAtLeast(64)
+        val safeMaxSourcePixels = maxSourcePixels.coerceAtLeast(1L)
+        val safeMaxDecodedBytes = maxDecodedBytes.coerceAtLeast(0L)
+        var decodedBytes = 0L
         for (id in allTextureIds) {
+            if (decodedBytes >= safeMaxDecodedBytes) break
             val bytes = assetCacheManager.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id")
                 ?: continue
             val decoded = runCatching {
-                val img = J2kDecoder.decode(bytes)
+                val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
+                val img = J2kDecoder.decode(
+                    bytes = bytes,
+                    discardLevels = discardLevels,
+                    maxSourcePixels = safeMaxSourcePixels,
+                )
                 val sized = TextureOps.downsampleToMaxDimension(img, targetMax)
                 val topDown = TextureOps.toTopDownRgba(sized)
                 TextureData(
@@ -397,10 +657,16 @@ internal object OfflineDressingRoomAssetLoader {
                     height = sized.height,
                     hasAlpha = topDown.hasAlpha,
                     levels = listOf(topDown.rgba),
+                    isFullyTransparent = topDown.isFullyTransparent,
                     isTopDown = true,
                 )
             }.getOrNull() ?: continue
+            val texBytes = decoded.levels.sumOf { it.size.toLong() }
+            if (decodedBytes + texBytes > safeMaxDecodedBytes) {
+                break
+            }
             textures[id] = decoded
+            decodedBytes += texBytes
         }
 
         val audit = DressingRoomAssetAudit(
@@ -416,6 +682,7 @@ internal object OfflineDressingRoomAssetLoader {
             meshes = meshes,
             materials = materials,
             textures = textures,
+            nonEssentialPbrTextureIds = nonEssentialPbrTextureIds,
         )
     }
 
@@ -424,9 +691,336 @@ internal object OfflineDressingRoomAssetLoader {
         animId: UUID,
         gridKey: String,
         assetCacheManager: AssetCacheManager,
-    ): Boolean = BundledAnims.contains(animId) ||
-        assetCacheManager.hasCachedEntryForGrid(gridKey, CacheBucket.MESHES_ASSETS, "anim_$animId")
+        gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
+    ): Boolean {
+        if (BundledAnims.contains(animId)) return true
+        val effectiveGrid = resolveGridCacheKey(
+            snapshotGridKey = "",
+            fallbackGridKey = gridKey,
+            gridCacheKeyResolver = gridCacheKeyResolver,
+        )
+        return assetCacheManager.hasCachedEntryForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "anim_$animId")
+    }
 }
+
+/** Composite GPU cache key separating sRGB color uploads from linear PBR data uploads. */
+internal data class DressingRoomTextureKey(
+    val id: UUID,
+    val colorSpace: TextureColorSpace,
+)
+
+internal fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
+    TextureSlot.BASE_COLOR,
+    TextureSlot.EMISSIVE,
+    -> TextureColorSpace.SRGB
+
+    TextureSlot.NORMAL,
+    TextureSlot.METALLIC_ROUGHNESS,
+    TextureSlot.OCCLUSION,
+    -> TextureColorSpace.LINEAR
+}
+
+internal fun dressingRoomTextureInternalFormat(
+    colorSpace: TextureColorSpace,
+    supportsSrgbTextureUpload: Boolean,
+): Texture.InternalFormat = when (colorSpace) {
+    TextureColorSpace.SRGB -> if (supportsSrgbTextureUpload) {
+        Texture.InternalFormat.SRGB8_A8
+    } else {
+        Texture.InternalFormat.RGBA8
+    }
+
+    TextureColorSpace.LINEAR -> Texture.InternalFormat.RGBA8
+}
+
+internal fun dressingRoomRequiresShaderSrgbDecode(
+    colorSpace: TextureColorSpace,
+    supportsSrgbTextureUpload: Boolean,
+): Boolean = colorSpace == TextureColorSpace.SRGB && !supportsSrgbTextureUpload
+
+internal fun collectDressingRoomTextureKeys(
+    snapshot: OutfitAppearanceSnapshot,
+    materials: Map<UUID, GltfMaterial>,
+): Set<DressingRoomTextureKey> {
+    val keys = LinkedHashSet<DressingRoomTextureKey>()
+    for (id in snapshot.referencedAssets().textureIds) {
+        val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB))
+    }
+    for (mat in materials.values) {
+        for ((slot, id) in mat.textures) {
+            val _ = keys.add(DressingRoomTextureKey(id, dressingRoomTextureColorSpace(slot)))
+        }
+    }
+    return keys
+}
+
+/**
+ * Color-space-aware texture cache for [OfflineDressingRoomRenderer].
+ *
+ * Allows the same asset [UUID] to coexist as both a hardware/shader-decoded sRGB color texture
+ * and a linear `RGBA8` PBR data texture without format collisions.
+ */
+internal class DressingRoomTextureCache<T : Any>(
+    val supportsSrgbTextureUpload: Boolean,
+) {
+    private val entries = LinkedHashMap<DressingRoomTextureKey, T>()
+
+    val size: Int
+        get() = entries.size
+
+    val colorRequiresShaderSrgbDecode: Boolean
+        get() = dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload)
+
+    fun colorTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.SRGB)]
+
+    fun linearTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR)]
+
+    fun uploadMissing(
+        keys: Collection<DressingRoomTextureKey>,
+        decoded: Map<UUID, TextureData>,
+        createTexture: (TextureData, Texture.InternalFormat) -> T?,
+    ) {
+        if (decoded.isEmpty() || keys.isEmpty()) return
+        for (key in keys) {
+            if (key in entries) continue
+            val texData = decoded[key.id] ?: continue
+            val rgba = texData.levels.firstOrNull() ?: continue
+            if (texData.width <= 0 || texData.height <= 0 || rgba.isEmpty()) continue
+            val internalFormat = dressingRoomTextureInternalFormat(key.colorSpace, supportsSrgbTextureUpload)
+            val uploaded = createTexture(texData, internalFormat) ?: continue
+            entries[key] = uploaded
+        }
+    }
+
+    /** Removes every color-space entry for [id] (sRGB and linear), returning the evicted textures. */
+    fun remove(id: UUID): List<T> = TextureColorSpace.entries.mapNotNull { colorSpace ->
+        entries.remove(DressingRoomTextureKey(id, colorSpace))
+    }
+
+    fun destroyAll(destroyTexture: (T) -> Unit) {
+        for (tex in entries.values) {
+            destroyTexture(tex)
+        }
+        entries.clear()
+    }
+
+    /** Drops entries without destroying GPU textures (CPU-only abandon). */
+    fun clear() {
+        entries.clear()
+    }
+}
+
+/**
+ * Composite GPU texture residency key so the same texture UUID can be uploaded in both sRGB
+ * (`BASE_COLOR`, `EMISSIVE`, classic baked slots) and linear (`NORMAL`, `METALLIC_ROUGHNESS`,
+ * `OCCLUSION`) formats without format conflicts.
+ */
+internal data class OfflineTextureKey(
+    val id: UUID,
+    val colorSpace: TextureColorSpace,
+)
+
+/**
+ * Pure-Kotlin upload format decision for an offline texture in [TextureColorSpace].
+ */
+internal data class OfflineTextureUploadSpec(
+    val useSrgbInternalFormat: Boolean,
+    val requiresShaderSrgbDecode: Boolean,
+)
+
+internal fun resolveOfflineTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
+    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> TextureColorSpace.SRGB
+    TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> TextureColorSpace.LINEAR
+}
+
+internal fun resolveOfflineTextureUploadSpec(
+    colorSpace: TextureColorSpace,
+    srgbFormatSupported: Boolean,
+): OfflineTextureUploadSpec = when (colorSpace) {
+    TextureColorSpace.SRGB -> OfflineTextureUploadSpec(
+        useSrgbInternalFormat = srgbFormatSupported,
+        requiresShaderSrgbDecode = !srgbFormatSupported,
+    )
+
+    TextureColorSpace.LINEAR -> OfflineTextureUploadSpec(
+        useSrgbInternalFormat = false,
+        requiresShaderSrgbDecode = false,
+    )
+}
+
+/**
+ * Returns only attachment local IDs present in [scene] that are actually renderable: non-mesh
+ * prim/sculpt attachments or mesh attachments whose cached [LlMesh.Decoded] asset is loaded
+ * with at least one face. Used to gate BoM classic-slot hiding identically to live `drawn.keys`.
+ */
+internal fun resolveReadyOfflineAttachmentIds(
+    scene: SceneStore,
+    attachmentLocalIds: Collection<Long>,
+    loadedMeshes: Map<UUID, LlMesh.Decoded>,
+): Set<Long> {
+    if (attachmentLocalIds.isEmpty()) return emptySet()
+    val ready = LinkedHashSet<Long>(attachmentLocalIds.size)
+    for (localId in attachmentLocalIds) {
+        val obj = scene.get(localId) ?: continue
+        val sculpt = obj.sculpt
+        if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+            val decoded = loadedMeshes[sculpt.assetId]
+            if (decoded == null || decoded.faces.isEmpty()) continue
+        }
+        val _ = ready.add(localId)
+    }
+    return ready
+}
+
+/**
+ * Pure-Kotlin classic system body face routing decision matching `WorldRenderer.refreshAvatarTextures`
+ * and `WorldRenderer.instanceForWithLabel` for BoM hiding, `IMG_INVISIBLE`, and classic alpha wearables.
+ */
+internal data class OfflineClassicBodyFaceDecision(
+    val skip: Boolean,
+    val textureId: UUID?,
+    val masked: Boolean,
+    val cutoff: Float,
+)
+
+internal fun resolveOfflineClassicBodyFace(
+    isBomHidden: Boolean,
+    rawTextureId: UUID?,
+    appearance: AvatarAppearanceState?,
+    avatarObjectTextures: TextureEntry?,
+    decodedTextures: Map<UUID, TextureData>,
+): OfflineClassicBodyFaceDecision {
+    if (isBomHidden) {
+        return OfflineClassicBodyFaceDecision(
+            skip = true,
+            textureId = null,
+            masked = false,
+            cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+        )
+    }
+    val resolved = AvatarAppearanceResolver.resolveTexture(
+        id = rawTextureId,
+        state = appearance,
+        avatarObjectTextures = avatarObjectTextures,
+    )
+    if (resolved.isInvisible) {
+        return OfflineClassicBodyFaceDecision(
+            skip = true,
+            textureId = null,
+            masked = false,
+            cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+        )
+    }
+    val texData = resolved.textureId?.let { decodedTextures[it] }
+    if (texData?.isFullyTransparent == true) {
+        return OfflineClassicBodyFaceDecision(
+            skip = true,
+            textureId = null,
+            masked = false,
+            cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+        )
+    }
+    return OfflineClassicBodyFaceDecision(
+        skip = false,
+        textureId = resolved.textureId,
+        masked = texData?.hasAlpha == true,
+        cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+    )
+}
+
+/**
+ * Pure-Kotlin attachment face resolution matching `WorldRenderer.refreshTextures` and
+ * `WorldRenderer.instanceForWithLabel` for BoM base/secondary PBR channels, `AlphaResolver`,
+ * and Filament shader dispatch.
+ */
+internal data class OfflineAttachmentFaceDecision(
+    val baseTextureId: UUID?,
+    val normalTextureId: UUID?,
+    val mrTextureId: UUID?,
+    val occlusionTextureId: UUID?,
+    val emissiveTextureId: UUID?,
+    val effectiveAlpha: Float,
+    val resolvedAlpha: ResolvedFaceAlpha,
+    val shader: WorldRenderOptimization.FilamentFaceShader,
+) {
+    val isHidden: Boolean
+        get() = shader == WorldRenderOptimization.FilamentFaceShader.HIDDEN
+}
+
+internal fun resolveOfflineAttachmentFace(
+    faceApp: FaceAppearance,
+    pbr: ResolvedPbr?,
+    appearance: AvatarAppearanceState?,
+    avatarObjectTextures: TextureEntry?,
+    decodedTextures: Map<UUID, TextureData>,
+    allowLit: Boolean = true,
+): OfflineAttachmentFaceDecision {
+    val resolvedBase = AvatarAppearanceResolver.resolveTexture(
+        id = pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceApp.textureId,
+        state = appearance,
+        avatarObjectTextures = avatarObjectTextures,
+    )
+    val baseTexData = resolvedBase.textureId?.let { decodedTextures[it] }
+    val effectiveAlpha = if (pbr != null) {
+        (faceApp.color.getOrElse(3) { 1f } * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
+    } else {
+        faceApp.color.getOrElse(3) { 1f }.coerceIn(0f, 1f)
+    }
+    val resolvedAlpha = AlphaResolver.resolve(
+        hud = false,
+        isInvisibleTexture = resolvedBase.isInvisible,
+        faceAlpha = effectiveAlpha,
+        isBom = resolvedBase.isBom,
+        textureHasAlpha = baseTexData?.hasAlpha == true,
+        textureFullyTransparent = baseTexData?.isFullyTransparent == true,
+        pbrAlphaMode = pbr?.alphaMode,
+        pbrAlphaCutoff = pbr?.alphaCutoff ?: CLASSIC_ALPHA_MASK_CUTOFF,
+    )
+    val shader = WorldRenderOptimization.selectFilamentFaceShader(
+        resolvedAlpha = resolvedAlpha,
+        fullbright = faceApp.fullbright,
+        glow = faceApp.glow,
+        hud = false,
+        allowLitBlend = true,
+        allowLit = allowLit,
+    )
+    val normalId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = pbr?.textures?.get(TextureSlot.NORMAL),
+        hasOwnerAvatar = true,
+        state = appearance,
+        avatarObjectTextures = avatarObjectTextures,
+    )
+    val mrId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = pbr?.textures?.get(TextureSlot.METALLIC_ROUGHNESS),
+        hasOwnerAvatar = true,
+        state = appearance,
+        avatarObjectTextures = avatarObjectTextures,
+    )
+    val occlusionId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = pbr?.textures?.get(TextureSlot.OCCLUSION),
+        hasOwnerAvatar = true,
+        state = appearance,
+        avatarObjectTextures = avatarObjectTextures,
+    )
+    val emissiveId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = pbr?.textures?.get(TextureSlot.EMISSIVE),
+        hasOwnerAvatar = true,
+        state = appearance,
+        avatarObjectTextures = avatarObjectTextures,
+    )
+    return OfflineAttachmentFaceDecision(
+        baseTextureId = resolvedBase.textureId,
+        normalTextureId = normalId,
+        mrTextureId = mrId,
+        occlusionTextureId = occlusionId,
+        emissiveTextureId = emissiveId,
+        effectiveAlpha = effectiveAlpha,
+        resolvedAlpha = resolvedAlpha,
+        shader = shader,
+    )
+}
+
+private const val CLASSIC_ALPHA_MASK_CUTOFF = 0.5f
 
 /**
  * Lightweight standalone Filament 3D renderer for the Offline Companion Hub dressing room.
@@ -447,6 +1041,7 @@ internal class OfflineDressingRoomRenderer(
     private val deviceTier: DeviceTier,
     private val memoryBudgetProfile: MemoryBudgetProfile,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     private val onAssetsLoaded: (DressingRoomAssetAudit) -> Unit = {},
 ) : SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -459,6 +1054,9 @@ internal class OfflineDressingRoomRenderer(
 
     @Volatile
     private var destroyed = false
+
+    @Volatile
+    internal var teardownAbandoned: Boolean = false
 
     @Volatile
     private var cameraState: DressingRoomCameraState = DressingRoomCameraState.reset()
@@ -501,6 +1099,19 @@ internal class OfflineDressingRoomRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
 
+    private val litMaterialSupported: Boolean = postProcessingSupported
+
+    private val renderProfile: DressingRoomRenderProfile = resolveDressingRoomRenderProfile(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+    )
+
+    private val framePacer: DressingRoomFramePacer = DressingRoomFramePacer(
+        capTo30Fps = renderProfile.capTo30Fps,
+        scheduleFrame = { Choreographer.getInstance().postFrameCallback(this) },
+        cancelFrame = { Choreographer.getInstance().removeFrameCallback(this) },
+    )
+
     private val offlineScene = SceneStore()
     private val hydrated: HydratedOfflineAvatar = snapshot.hydrateIntoScene(offlineScene)
     private val avatarRenderer = AvatarRenderer(engine = engine, animFetcher = null, sharedPool = null)
@@ -518,12 +1129,16 @@ internal class OfflineDressingRoomRenderer(
     private var fillLightEntity: Int = 0
     private var rimLightEntity: Int = 0
 
-    private val uploadedTextures = LinkedHashMap<UUID, Texture>()
+    private val supportsSrgbTextureUpload: Boolean = runCatching {
+        Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
+    }.getOrDefault(false)
+    private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     private val drawnEntities = ArrayList<Int>()
     private val drawnFaces = ArrayList<GpuFace>()
 
     @Volatile
     private var decodedAssets: OfflineDecodedOutfitAssets? = null
+    private var decodedTextureMetadata: Map<UUID, TextureData> = emptyMap()
     private var loadJob: Job? = null
 
     @Volatile
@@ -583,6 +1198,13 @@ internal class OfflineDressingRoomRenderer(
             } else {
                 View.AntiAliasing.NONE
             }
+            val resProfile = renderProfile.resolutionProfile
+            dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+                enabled = resProfile.enabled
+                minScale = resProfile.minScale
+                maxScale = resProfile.maxScale
+                quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+            }
         }
         applyStudioLighting(lightingPreset)
         avatarRenderer.selfPoserOverrides = posePreset.resolveBoneOverrides()
@@ -591,18 +1213,34 @@ internal class OfflineDressingRoomRenderer(
 
     private fun startOfflineAssetLoad() {
         loadJob?.cancel()
+        val budget = DressingRoomTextureBudget.forDeviceTier(deviceTier)
         loadJob = loadScope.launch {
             val loaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
                 snapshot = snapshot,
                 gridKey = gridKey,
                 assetCacheManager = assetCacheManager,
+                maxTextureDim = budget.maxTextureDim,
+                maxSourcePixels = budget.maxSourcePixels,
+                maxDecodedBytes = budget.maxDecodedBytes,
+                gridCacheKeyResolver = gridCacheKeyResolver,
             )
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext
-                decodedAssets = loaded
-                uploadCachedTextures(loaded.textures)
+                uploadCachedTextures(loaded)
+                decodedTextureMetadata = loaded.textures.mapValues { (_, texData) ->
+                    TextureData(
+                        width = texData.width,
+                        height = texData.height,
+                        hasAlpha = texData.hasAlpha,
+                        levels = emptyList(),
+                        isFullyTransparent = texData.isFullyTransparent,
+                        isTopDown = texData.isTopDown,
+                    )
+                }
+                decodedAssets = loaded.withoutTextureBuffers()
                 registerRiggedJointOverrides(loaded.meshes)
                 sceneDirty = true
+                framePacer.markDirty(started = started, destroyed = destroyed)
                 onAssetsLoaded(loaded.audit)
             }
         }
@@ -624,12 +1262,14 @@ internal class OfflineDressingRoomRenderer(
         }
         if (!started) {
             started = true
-            Choreographer.getInstance().postFrameCallback(this)
         }
+        framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     fun updateCamera(next: DressingRoomCameraState) {
+        if (cameraState == next) return
         cameraState = next
+        framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     fun setPosePreset(preset: DressingRoomPosePreset) {
@@ -637,19 +1277,68 @@ internal class OfflineDressingRoomRenderer(
         posePreset = preset
         avatarRenderer.selfPoserOverrides = preset.resolveBoneOverrides()
         poseDirty = true
+        framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     fun setLightingPreset(preset: DressingRoomLightingPreset) {
         if (lightingPreset == preset) return
         lightingPreset = preset
         lightingDirty = true
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
+    /**
+     * Responds to Android memory trim signals dispatched from [app.linkpoint.viewer.ViewerHost.trimMemory].
+     *
+     * On normal trim, trims Filament material instance caches and evicts non-essential glTF PBR
+     * textures (`NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, `OCCLUSION`) while keeping BoM baked
+     * and diffuse textures intact. On aggressive trim, destroys the 3D renderer immediately.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (destroyed) return
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            val _ = mainHandler.post { trimMemory(tier) }
+            return
+        }
+        if (tier.isAggressive) {
+            destroy()
+            return
+        }
+        val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+        clearDrawnScene()
+        materials?.trimCaches(aggressive = false)
+        val _ = materials?.reclaimUnusedRetired(emptySet())
+        val pbrIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty()
+        for (id in pbrIds) {
+            for (tex in uploadedTextures.remove(id)) {
+                engine.destroyTexture(tex)
+            }
+        }
+        sceneDirty = true
+        framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     /**
      * Captures a portrait [Bitmap] from the active 3D [SurfaceView] via [PixelCopy] without
-     * blocking the main thread. Invokes [onResult] with `null` if the surface is not ready.
+     * blocking the main thread. Ensures at least one frame renders before capture even when
+     * `frameDirty` is false. Invokes [onResult] with `null` if the surface is not ready.
      */
     fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
+        val surfaceView = attachedSurface
+        val surface = surfaceView?.holder?.surface
+        if (destroyed || !started || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
+            onResult(null)
+            return
+        }
+        framePacer.requestPostRenderCapture(
+            started = started,
+            destroyed = destroyed,
+            onRendered = { executePixelCopyCapture(onResult) },
+            onCancelled = { onResult(null) },
+        )
+    }
+
+    private fun executePixelCopyCapture(onResult: (Bitmap?) -> Unit) {
         val surfaceView = attachedSurface
         val surface = surfaceView?.holder?.surface
         if (destroyed || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
@@ -686,6 +1375,7 @@ internal class OfflineDressingRoomRenderer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed) return
         recreateSwapChain(holder)
+        framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -694,6 +1384,7 @@ internal class OfflineDressingRoomRenderer(
         this.height = height.coerceAtLeast(1)
         view?.viewport = Viewport(0, 0, this.width, this.height)
         updateProjection()
+        framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -701,44 +1392,61 @@ internal class OfflineDressingRoomRenderer(
     }
 
     override fun doFrame(frameTimeNanos: Long) {
-        if (destroyed || !started) return
-        Choreographer.getInstance().postFrameCallback(this)
-        val sc = swapChainCoordinator.windowSwapChain ?: return
-        val r = renderer ?: return
-        val v = view ?: return
+        val sc = swapChainCoordinator.windowSwapChain
+        val r = renderer
+        val v = view
+        val _ = framePacer.onDoFrame(
+            frameTimeNanos = frameTimeNanos,
+            started = started,
+            destroyed = destroyed,
+            hasSurface = sc != null && r != null && v != null,
+            renderFrame = {
+                val activeSc = sc ?: return@onDoFrame false
+                val activeRenderer = r ?: return@onDoFrame false
+                val activeView = v ?: return@onDoFrame false
 
-        val dt = if (lastFrameNs == 0L) {
-            1f / 60f
-        } else {
-            ((frameTimeNanos - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
-        }
-        lastFrameNs = frameTimeNanos
+                val dt = if (lastFrameNs == 0L) {
+                    1f / 60f
+                } else {
+                    ((frameTimeNanos - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
+                }
+                lastFrameNs = frameTimeNanos
 
-        if (lightingDirty) {
-            lightingDirty = false
-            applyStudioLighting(lightingPreset)
-        }
-        if (poseDirty || sceneDirty) {
-            val loaded = decodedAssets
-            avatarRenderer.updatePoses(
-                scene = offlineScene,
-                dt = dt,
-                nowNanos = frameTimeNanos,
-                ownAvatarId = hydrated.avatarFullId,
-                cameraPos = cameraState.eyePosition(),
-                readyAttachmentIds = hydrated.attachmentLocalIds.toSet(),
-                pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
-            )
-            rebuildAvatarAndAttachments(loaded)
-            poseDirty = false
-            sceneDirty = false
-        }
+                if (lightingDirty) {
+                    lightingDirty = false
+                    applyStudioLighting(lightingPreset)
+                }
+                if (poseDirty || sceneDirty) {
+                    val loaded = decodedAssets
+                    val readyAttachmentIds = resolveReadyOfflineAttachmentIds(
+                        scene = offlineScene,
+                        attachmentLocalIds = hydrated.attachmentLocalIds,
+                        loadedMeshes = loaded?.meshes.orEmpty(),
+                    )
+                    avatarRenderer.updatePoses(
+                        scene = offlineScene,
+                        dt = dt,
+                        nowNanos = frameTimeNanos,
+                        ownAvatarId = hydrated.avatarFullId,
+                        cameraPos = cameraState.eyePosition(),
+                        readyAttachmentIds = readyAttachmentIds,
+                        pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
+                    )
+                    rebuildAvatarAndAttachments(loaded, readyAttachmentIds)
+                    poseDirty = false
+                    sceneDirty = false
+                }
 
-        updateCameraTransform()
-        if (r.beginFrame(sc, frameTimeNanos)) {
-            r.render(v)
-            r.endFrame()
-        }
+                updateCameraTransform()
+                if (activeRenderer.beginFrame(activeSc, frameTimeNanos)) {
+                    activeRenderer.render(activeView)
+                    activeRenderer.endFrame()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
     }
 
     private fun recreateSwapChain(holder: SurfaceHolder) {
@@ -847,18 +1555,14 @@ internal class OfflineDressingRoomRenderer(
         skybox = null
     }
 
-    private fun uploadCachedTextures(decoded: Map<UUID, TextureData>) {
-        if (decoded.isEmpty()) return
-        val useSrgb = runCatching {
-            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
-        }.getOrDefault(false)
-        val internalFormat = if (useSrgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
-
-        for ((id, texData) in decoded) {
-            if (id in uploadedTextures) continue
-            val rgba = texData.levels.firstOrNull() ?: continue
-            if (texData.width <= 0 || texData.height <= 0 || rgba.isEmpty()) continue
-            val _ = runCatching {
+    private fun uploadCachedTextures(loaded: OfflineDecodedOutfitAssets) {
+        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
+        uploadedTextures.uploadMissing(
+            keys = keys,
+            decoded = loaded.textures,
+        ) { texData, internalFormat ->
+            val rgba = texData.levels.firstOrNull() ?: return@uploadMissing null
+            runCatching {
                 val tex = Texture.Builder()
                     .width(texData.width)
                     .height(texData.height)
@@ -866,13 +1570,18 @@ internal class OfflineDressingRoomRenderer(
                     .sampler(Texture.Sampler.SAMPLER_2D)
                     .format(internalFormat)
                     .build(engine)
-                val buf = ByteBuffer.allocateDirect(rgba.size).apply {
-                    put(rgba)
-                    flip()
+                try {
+                    val buf = ByteBuffer.allocateDirect(rgba.size).apply {
+                        put(rgba)
+                        flip()
+                    }
+                    tex.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
+                    tex
+                } catch (e: Throwable) {
+                    engine.destroyTexture(tex)
+                    throw e
                 }
-                tex.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
-                uploadedTextures[id] = tex
-            }
+            }.getOrNull()
         }
     }
 
@@ -920,7 +1629,10 @@ internal class OfflineDressingRoomRenderer(
         drawnFaces.clear()
     }
 
-    private fun rebuildAvatarAndAttachments(loaded: OfflineDecodedOutfitAssets?) {
+    private fun rebuildAvatarAndAttachments(
+        loaded: OfflineDecodedOutfitAssets?,
+        readyAttachmentIds: Set<Long>,
+    ) {
         val sc = scene ?: return
         val mats = materials ?: return
         clearDrawnScene()
@@ -928,6 +1640,7 @@ internal class OfflineDressingRoomRenderer(
         val avatarObj = offlineScene.get(hydrated.avatarLocalId) ?: return
         val appearance = offlineScene.avatarAppearance(hydrated.avatarFullId)
         val fallbackScaleZ = avatarObj.scale.z.takeIf { it > 0.2f } ?: DEFAULT_AVATAR_HEIGHT
+        val decodedTextures = decodedTextureMetadata.ifEmpty { loaded?.textures.orEmpty() }
         val lighting = Lighting(
             lightDir = floatArrayOf(
                 -lightingPreset.keyDirection[0],
@@ -940,30 +1653,42 @@ internal class OfflineDressingRoomRenderer(
 
         val _ = avatarRenderer.refreshHiddenClassicSlots(
             scene = offlineScene,
-            readyAttachmentIds = hydrated.attachmentLocalIds.toSet(),
+            readyAttachmentIds = readyAttachmentIds,
             pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
         )
 
-        // 1. Classic system avatar body faces (respecting BoM classic-slot hiding).
+        // 1. Classic system avatar body faces (respecting BoM hiding and classic alpha wearables).
         val bodyFaces = avatarRenderer.buildAvatarBodyFaces(hydrated.avatarLocalId, fallbackScaleZ)
         val bodyTransform = composeTrsMatrix(Vec3.ZERO, Quat.IDENTITY, 1f)
         bodyFaces.forEachIndexed { faceIdx, gpuFace ->
             val bakedSlot = AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrNull(faceIdx)
-            if (bakedSlot != null && avatarRenderer.isClassicSlotHidden(hydrated.avatarLocalId, bakedSlot)) {
-                gpuFace.destroy(engine)
-                return@forEachIndexed
-            }
-            val texId = bakedSlot?.let { slot ->
+            val isBomHidden = bakedSlot != null && avatarRenderer.isClassicSlotHidden(hydrated.avatarLocalId, bakedSlot)
+            val rawTexId = bakedSlot?.let { slot ->
                 snapshot.bakedSlotTextures[slot]
                     ?: AvatarAppearanceResolver.bakedTextureFor(slot, appearance, avatarObj.textures)
             }
-            val gpuTex = texId?.let { uploadedTextures[it] }
+            val decision = resolveOfflineClassicBodyFace(
+                isBomHidden = isBomHidden,
+                rawTextureId = rawTexId,
+                appearance = appearance,
+                avatarObjectTextures = avatarObj.textures,
+                decodedTextures = decodedTextures,
+            )
+            if (decision.skip) {
+                gpuFace.destroy(engine)
+                return@forEachIndexed
+            }
+            val gpuTex = decision.textureId?.let { uploadedTextures.colorTexture(it) }
             val mi = mats.face(
                 app = DEFAULT_FACE_APPEARANCE,
                 texture = gpuTex,
                 blend = false,
                 light = lighting,
                 doubleSided = false,
+                outputLinear = postProcessingSupported,
+                masked = decision.masked,
+                cutoff = decision.cutoff,
+                baseTextureRequiresShaderSrgbDecode = uploadedTextures.colorRequiresShaderSrgbDecode,
             )
             addRenderableFace(sc, gpuFace, mi, bodyTransform)
         }
@@ -1029,44 +1754,145 @@ internal class OfflineDressingRoomRenderer(
             gpuFaces.forEachIndexed { faceIdx, gpuFace ->
                 val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
                 val pbr = resolveAttachmentPbr(obj, faceIdx, loaded)
-                val resolvedTex = AvatarAppearanceResolver.resolveTexture(
-                    id = pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceApp.textureId,
-                    state = appearance,
+                val decision = resolveOfflineAttachmentFace(
+                    faceApp = faceApp,
+                    pbr = pbr,
+                    appearance = appearance,
                     avatarObjectTextures = avatarObj.textures,
+                    decodedTextures = decodedTextures,
+                    allowLit = litMaterialSupported,
                 )
-                if (resolvedTex.isInvisible) {
+                if (decision.isHidden) {
                     gpuFace.destroy(engine)
                     return@forEachIndexed
                 }
-                val baseTex = resolvedTex.textureId?.let { uploadedTextures[it] }
-                val normalTex = pbr?.textures?.get(TextureSlot.NORMAL)?.let { uploadedTextures[it] }
-                val mrTex = pbr?.textures?.get(TextureSlot.METALLIC_ROUGHNESS)?.let { uploadedTextures[it] }
-                val emissiveTex = pbr?.textures?.get(TextureSlot.EMISSIVE)?.let { uploadedTextures[it] }
-                val alpha = faceApp.color.getOrElse(3) { 1f }
-                val blend = alpha < 0.99f
-                val mi = if (pbr != null && (normalTex != null || mrTex != null || emissiveTex != null)) {
-                    mats.faceLit(
-                        app = faceApp,
-                        texture = baseTex,
-                        pbr = pbr,
-                        khr = pbr.transforms[TextureSlot.BASE_COLOR],
-                        normalTexture = normalTex,
-                        normalKhr = pbr.transforms[TextureSlot.NORMAL],
-                        mrTexture = mrTex,
-                        mrKhr = pbr.transforms[TextureSlot.METALLIC_ROUGHNESS],
-                        emissiveTexture = emissiveTex,
-                        emissiveKhr = pbr.transforms[TextureSlot.EMISSIVE],
-                    )
+                val baseTex = decision.baseTextureId?.let { uploadedTextures.colorTexture(it) }
+                val normalTex = decision.normalTextureId?.let { uploadedTextures.linearTexture(it) }
+                val mrTex = decision.mrTextureId?.let { uploadedTextures.linearTexture(it) }
+                val occlusionTex = if (decision.occlusionTextureId != null && decision.occlusionTextureId == decision.mrTextureId) {
+                    mrTex
                 } else {
-                    mats.face(
-                        app = faceApp,
-                        texture = baseTex,
-                        blend = blend,
-                        light = lighting,
-                        doubleSided = pbr?.doubleSided ?: false,
-                        pbr = pbr,
-                        khr = pbr?.transforms?.get(TextureSlot.BASE_COLOR),
-                    )
+                    decision.occlusionTextureId?.let { uploadedTextures.linearTexture(it) }
+                }
+                val emissiveTex = decision.emissiveTextureId?.let { uploadedTextures.colorTexture(it) }
+                val baseKhr = pbr?.textures?.get(TextureSlot.BASE_COLOR)?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
+                val normalKhr = normalTex?.let { pbr?.transforms?.get(TextureSlot.NORMAL) }
+                val mrKhr = mrTex?.let { pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
+                val occlusionKhr = occlusionTex?.let { pbr?.transforms?.get(TextureSlot.OCCLUSION) }
+                val emissiveKhr = emissiveTex?.let { pbr?.transforms?.get(TextureSlot.EMISSIVE) }
+                val baseNeedsSrgbDecode = baseTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
+                val emissiveNeedsSrgbDecode = emissiveTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
+                val doubleSided = pbr?.doubleSided ?: false
+                val mi = when (decision.shader) {
+                    WorldRenderOptimization.FilamentFaceShader.HIDDEN -> {
+                        gpuFace.destroy(engine)
+                        return@forEachIndexed
+                    }
+
+                    WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
+                        mats.faceLitMasked(
+                            app = faceApp,
+                            texture = baseTex,
+                            pbr = pbr,
+                            khr = baseKhr,
+                            normalTexture = normalTex,
+                            normalKhr = normalKhr,
+                            mrTexture = mrTex,
+                            mrKhr = mrKhr,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            cutoff = decision.resolvedAlpha.alphaCutoff,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                            occlusionTexture = occlusionTex,
+                            occlusionKhr = occlusionKhr,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
+                        mats.faceLitBlend(
+                            app = faceApp,
+                            texture = baseTex,
+                            pbr = pbr,
+                            khr = baseKhr,
+                            normalTexture = normalTex,
+                            normalKhr = normalKhr,
+                            mrTexture = mrTex,
+                            mrKhr = mrKhr,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                            occlusionTexture = occlusionTex,
+                            occlusionKhr = occlusionKhr,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
+                        mats.faceLit(
+                            app = faceApp,
+                            texture = baseTex,
+                            pbr = pbr,
+                            khr = baseKhr,
+                            normalTexture = normalTex,
+                            normalKhr = normalKhr,
+                            mrTexture = mrTex,
+                            mrKhr = mrKhr,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                            occlusionTexture = occlusionTex,
+                            occlusionKhr = occlusionKhr,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
+                        mats.face(
+                            app = faceApp,
+                            texture = baseTex,
+                            blend = false,
+                            light = lighting,
+                            doubleSided = doubleSided,
+                            outputLinear = postProcessingSupported,
+                            pbr = pbr,
+                            khr = baseKhr,
+                            masked = true,
+                            cutoff = decision.resolvedAlpha.alphaCutoff,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
+                        mats.face(
+                            app = faceApp,
+                            texture = baseTex,
+                            blend = true,
+                            light = lighting,
+                            doubleSided = doubleSided,
+                            outputLinear = postProcessingSupported,
+                            pbr = pbr,
+                            khr = baseKhr,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
+                        mats.face(
+                            app = faceApp,
+                            texture = baseTex,
+                            blend = false,
+                            light = lighting,
+                            doubleSided = doubleSided,
+                            outputLinear = postProcessingSupported,
+                            pbr = pbr,
+                            khr = baseKhr,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                        )
                 }
                 addRenderableFace(sc, gpuFace, mi, transform)
             }
@@ -1113,40 +1939,97 @@ internal class OfflineDressingRoomRenderer(
         loadJob?.cancel()
         loadJob = null
         loadScope.cancel()
-        Choreographer.getInstance().removeFrameCallback(this)
+        framePacer.cancelAll()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
+        decodedAssets = null
         attachedHolder?.removeCallback(this)
         attachedHolder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
-        val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-        clearDrawnScene()
-        scene?.let { destroyLights(it) }
-        view?.colorGrading = null
-        colorGrading?.let { engine.destroyColorGrading(it) }
-        colorGrading = null
-        materials?.destroy()
-        materials = null
-        for (tex in uploadedTextures.values) {
-            engine.destroyTexture(tex)
-        }
+        val _ = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { ns -> engine.flushAndWait(ns) },
+            hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { waitedNanos ->
+                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room renderer destroy")
+            },
+            onPostSwapChainFlushTimeout = { waitedNanos ->
+                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room swapchain destroy")
+            },
+            destroySceneResources = {
+                clearDrawnScene()
+                avatarRenderer.clear()
+                decodedAssets = null
+                scene?.let { destroyLights(it) }
+                view?.colorGrading = null
+                colorGrading?.let { engine.destroyColorGrading(it) }
+                colorGrading = null
+                materials?.destroy()
+                materials = null
+                uploadedTextures.destroyAll { tex ->
+                    engine.destroyTexture(tex)
+                }
+            },
+            abandonResourcesCpuOnly = {
+                abandonDressingRoomResourcesCpuOnly()
+            },
+            destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
+            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+            destroyEngineAndCoreHandles = {
+                view?.let {
+                    it.scene = null
+                    it.camera = null
+                    engine.destroyView(it)
+                }
+                view = null
+                scene?.let { engine.destroyScene(it) }
+                scene = null
+                renderer?.let { engine.destroyRenderer(it) }
+                renderer = null
+                if (cameraEntity != 0) {
+                    if (camera != null) {
+                        engine.destroyCameraComponent(cameraEntity)
+                        camera = null
+                    }
+                    EntityManager.get().destroy(cameraEntity)
+                    cameraEntity = 0
+                }
+                engine.destroy()
+            },
+            onAbandonStalledBackend = { stage ->
+                teardownAbandoned = true
+                clearCoreHandleReferences()
+                Log.e(
+                    TAG,
+                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+                )
+            },
+        )
+    }
+
+    private fun abandonDressingRoomResourcesCpuOnly() {
+        drawnEntities.clear()
+        drawnFaces.clear()
         uploadedTextures.clear()
-        swapChainCoordinator.destroyAll()
-        view?.let { engine.destroyView(it) }
+        decodedAssets = null
+        avatarRenderer.clear()
+        keyLightEntity = 0
+        fillLightEntity = 0
+        rimLightEntity = 0
+        indirectLight = null
+        skybox = null
+        colorGrading = null
+        materials = null
+        clearCoreHandleReferences()
+    }
+
+    private fun clearCoreHandleReferences() {
         view = null
-        scene?.let { engine.destroyScene(it) }
         scene = null
-        renderer?.let { engine.destroyRenderer(it) }
         renderer = null
-        if (cameraEntity != 0) {
-            if (camera != null) {
-                engine.destroyCameraComponent(cameraEntity)
-                camera = null
-            }
-            EntityManager.get().destroy(cameraEntity)
-            cameraEntity = 0
-        }
-        engine.destroy()
+        camera = null
+        cameraEntity = 0
     }
 
     companion object {
