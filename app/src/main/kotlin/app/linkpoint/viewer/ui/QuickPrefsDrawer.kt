@@ -4,25 +4,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -44,9 +46,9 @@ import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -60,7 +62,6 @@ import kotlin.math.roundToInt
  * directly accessible from the World HUD cockpit bar without duplicating movement, flight, hover,
  * or camera controls owned by the thumb-zone HUD and Cam bottom sheet.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickPrefsDrawer(
     host: ViewerHost,
@@ -72,34 +73,33 @@ fun QuickPrefsDrawer(
     hasGyroSensor: Boolean = true,
     stereoEnabled: Boolean = false,
     onRecenterGyro: () -> Unit = {},
-    onEdit2dHudLayout: (() -> Unit)? = null,
+    onOpenHudLayoutSettings: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
-    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
+    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
-    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
-    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
-    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
-    val drawDistance by host.drawDistanceMeters.collectAsState()
-    val maxComplexity by host.maxAvatarComplexity.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val batterySaver by host.batterySaverEnabled.collectAsState()
-    val frameRateCap by host.frameRateCap.collectAsState()
-    val showHoverText by host.showHoverText.collectAsState()
-    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
-    val showPropertyLines by host.showPropertyLines.collectAsState()
-    val showLandOwners by host.showLandOwners.collectAsState()
-    val banLineMode by host.banLineMode.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
-    val renderDebugFilter by host.renderDebugFilter.collectAsState()
-    val presenceCfg by host.session.presenceConfig.collectAsState()
-    val phototoolsSky by host.phototoolsSkyState.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsStateWithLifecycle()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
+    val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
+    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
+    val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
+    val presenceCfg by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val phototoolsSky by host.phototoolsSkyState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
@@ -107,7 +107,7 @@ fun QuickPrefsDrawer(
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
-    val audioCfg by host.audioSettings.collectAsState()
+    val audioCfg by host.audioSettings.collectAsStateWithLifecycle()
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed: () -> Unit = {
@@ -163,43 +163,6 @@ fun QuickPrefsDrawer(
 
             ThemedHorizontalDivider()
 
-            // Global HUD Overlays Scaling & Viewport Edge Padding
-            ThemedSectionTitle(stringResource(R.string.hud_layout_section_title))
-            HudOverlayLayoutControls(
-                settings = hudOverlayLayout,
-                onGlobalScaleChange = host::setGlobalHudScale,
-                onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
-                onMovementPadScaleChange = host::setHudMovementPadScale,
-                onActionClusterScaleChange = host::setHudActionClusterScale,
-                onChatBarScaleChange = host::setHudChatBarScale,
-                onMinimapScaleChange = host::setHudMinimapScale,
-                onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
-                onHorizontalPaddingChange = host::setHudHorizontalPadding,
-                onTopPaddingChange = host::setHudTopPadding,
-                onBottomPaddingChange = host::setHudBottomPadding,
-                onSelectPreset = host::applyHudPaddingPreset,
-                onReset = host::resetHudOverlayLayoutSettings,
-                onEdit2dLayout = {
-                    onClose()
-                    if (onEdit2dHudLayout != null) {
-                        onEdit2dHudLayout()
-                    } else {
-                        host.requestHud2dEditLayoutMode()
-                    }
-                },
-                tagPrefix = "quick_prefs_hud_layout",
-                visibility = hudClusterVisibility,
-                onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
-                onMovementPadVisibleChange = host::setHudMovementPadVisible,
-                onActionClusterVisibleChange = host::setHudActionClusterVisible,
-                onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
-                onMiniMapVisibleChange = host::setMiniMapVisible,
-                onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
-                onShowAllClusters = host::showAllHudClusters,
-            )
-
-            ThemedHorizontalDivider()
-
             // Presence quick bar
             ThemedSectionTitle(stringResource(R.string.automation_step_presence))
             ThemedFlowActionRow(
@@ -224,57 +187,6 @@ fun QuickPrefsDrawer(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_prefs_presence_auto_response"),
-            )
-
-            ThemedHorizontalDivider()
-
-            // Camera Motion (Handheld Gyroscope Look + Recenter)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_camera_motion_section))
-            val gyroSummary = when {
-                !hasGyroSensor -> stringResource(R.string.world_quick_prefs_gyro_unavailable)
-                stereoEnabled -> stringResource(R.string.world_quick_prefs_gyro_paused_stereo)
-                else -> stringResource(R.string.world_quick_prefs_gyro_look_summary)
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_gyro_look_title),
-                summary = gyroSummary,
-                checked = handheldGyroEnabled && hasGyroSensor,
-                enabled = hasGyroSensor,
-                onCheckedChange = host::setHandheldGyroEnabled,
-                modifier = Modifier.testTag("quick_prefs_gyro_look"),
-            )
-            if (hasGyroSensor) {
-                ThemedChip(
-                    onClick = onRecenterGyro,
-                    enabled = handheldGyroEnabled && !stereoEnabled,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.MyLocation,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    label = { Text(stringResource(R.string.world_gyro_recenter_chip)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_prefs_gyro_recenter"),
-                )
-            }
-            val constraintsShape = look.tileShape
-            val constraintsRowModifier = if (disableCameraConstraints) {
-                Modifier
-                    .clip(constraintsShape)
-                    .background(cs.primaryContainer.copy(alpha = 0.14f), constraintsShape)
-                    .border(1.dp, cs.primary.copy(alpha = 0.35f), constraintsShape)
-            } else {
-                Modifier
-            }.padding(horizontal = 10.dp, vertical = 2.dp)
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
-                summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
-                checked = disableCameraConstraints,
-                onCheckedChange = host::setDisableCameraConstraints,
-                modifier = constraintsRowModifier.testTag("quick_prefs_disable_camera_constraints"),
             )
 
             ThemedHorizontalDivider()
@@ -335,82 +247,6 @@ fun QuickPrefsDrawer(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_audio_$tagSuffix"),
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider()
-
-            // Thumbstick Placement (Left / Right / Auto-Hide)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (placement in ThumbstickPlacement.entries) {
-                    ThemedChip(
-                        selected = thumbstickPlacement == placement,
-                        onClick = { host.setThumbstickPlacement(placement) },
-                        label = { Text(stringResource(placement.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
-                    )
-                }
-            }
-
-            // Joystick Horizontal Mode (Turn / Strafe)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (mode in JoystickHorizontalMode.entries) {
-                    ThemedChip(
-                        selected = joystickHorizontalMode == mode,
-                        onClick = { host.setJoystickHorizontalMode(mode) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (mode == JoystickHorizontalMode.STRAFE) {
-                                        R.string.world_joystick_mode_strafe
-                                    } else {
-                                        R.string.world_joystick_mode_turn
-                                    },
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_joystick_horizontal_${mode.name.lowercase()}"),
-                    )
-                }
-            }
-
-            // Always Run toggle (2-tap access from Quick HUD chip)
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_always_run),
-                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
-                checked = alwaysRun,
-                enabled = rlvaCanAlwaysRun,
-                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
-                modifier = Modifier.testTag("quick_prefs_always_run"),
-            )
-
-            // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (action in DoubleTapLandAction.entries) {
-                    ThemedChip(
-                        selected = doubleTapLandAction == action,
-                        onClick = { host.setDoubleTapLandAction(action) },
-                        label = { Text(stringResource(action.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_double_tap_land_${action.name.lowercase()}"),
                     )
                 }
             }
@@ -516,6 +352,133 @@ fun QuickPrefsDrawer(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_frame_rate_cap_${cap.key}"),
+                    )
+                }
+            }
+
+            ThemedHorizontalDivider()
+
+            // Camera Motion (Handheld Gyroscope Look + Recenter)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_camera_motion_section))
+            val gyroSummary = when {
+                !hasGyroSensor -> stringResource(R.string.world_quick_prefs_gyro_unavailable)
+                stereoEnabled -> stringResource(R.string.world_quick_prefs_gyro_paused_stereo)
+                else -> stringResource(R.string.world_quick_prefs_gyro_look_summary)
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_gyro_look_title),
+                summary = gyroSummary,
+                checked = handheldGyroEnabled && hasGyroSensor,
+                enabled = hasGyroSensor,
+                onCheckedChange = host::setHandheldGyroEnabled,
+                modifier = Modifier.testTag("quick_prefs_gyro_look"),
+            )
+            if (hasGyroSensor) {
+                ThemedChip(
+                    onClick = onRecenterGyro,
+                    enabled = handheldGyroEnabled && !stereoEnabled,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.MyLocation,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    label = { Text(stringResource(R.string.world_gyro_recenter_chip)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("quick_prefs_gyro_recenter"),
+                )
+            }
+            val constraintsShape = look.tileShape
+            val constraintsRowModifier = if (disableCameraConstraints) {
+                Modifier
+                    .clip(constraintsShape)
+                    .background(cs.primaryContainer.copy(alpha = 0.14f), constraintsShape)
+                    .border(1.dp, cs.primary.copy(alpha = 0.35f), constraintsShape)
+            } else {
+                Modifier
+            }.padding(horizontal = 10.dp, vertical = 2.dp)
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
+                summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
+                checked = disableCameraConstraints,
+                onCheckedChange = host::setDisableCameraConstraints,
+                modifier = constraintsRowModifier.testTag("quick_prefs_disable_camera_constraints"),
+            )
+
+            ThemedHorizontalDivider()
+
+            // Touch Input: Thumbstick Placement, Joystick Horizontal Mode, Always Run, Double-Tap on Land
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (placement in ThumbstickPlacement.entries) {
+                    ThemedChip(
+                        selected = thumbstickPlacement == placement,
+                        onClick = { host.setThumbstickPlacement(placement) },
+                        label = { Text(stringResource(placement.labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Joystick Horizontal Mode (Turn / Strafe)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (mode in JoystickHorizontalMode.entries) {
+                    ThemedChip(
+                        selected = joystickHorizontalMode == mode,
+                        onClick = { host.setJoystickHorizontalMode(mode) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (mode == JoystickHorizontalMode.STRAFE) {
+                                        R.string.world_joystick_mode_strafe
+                                    } else {
+                                        R.string.world_joystick_mode_turn
+                                    },
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_joystick_horizontal_${mode.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Always Run toggle (2-tap access from Quick HUD chip)
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_always_run),
+                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+                checked = alwaysRun,
+                enabled = rlvaCanAlwaysRun,
+                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
+                modifier = Modifier.testTag("quick_prefs_always_run"),
+            )
+
+            // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (action in DoubleTapLandAction.entries) {
+                    ThemedChip(
+                        selected = doubleTapLandAction == action,
+                        onClick = { host.setDoubleTapLandAction(action) },
+                        label = { Text(stringResource(action.labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_double_tap_land_${action.name.lowercase()}"),
                     )
                 }
             }
@@ -633,6 +596,56 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_clear_overlays"),
                 )
+            }
+
+            ThemedHorizontalDivider()
+
+            // Compact HUD Overlay Layout deep-link row (full 10-slider editor lives in Settings)
+            ThemedClickableSurface(
+                onClick = {
+                    onClose()
+                    onOpenHudLayoutSettings()
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quick_prefs_hud_layout_settings_row"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.hud_layout_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.hud_layout_panel_subtitle,
+                                hudOverlayLayout.globalScalePercent,
+                                hudOverlayLayout.horizontalPaddingPercent,
+                                hudOverlayLayout.topPaddingPercent,
+                                hudOverlayLayout.bottomPaddingPercent,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("quick_prefs_hud_layout_settings_summary"),
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }

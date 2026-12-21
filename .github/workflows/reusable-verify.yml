@@ -56,8 +56,52 @@ jobs:
       - name: Detect changed files
         id: changes
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_EVENT_STATE: ${{ github.event.pull_request.state }}
+          PR_EVENT_MERGED: ${{ github.event.pull_request.merged }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            PR_CLOSED="false"
+            if [ "${PR_EVENT_STATE:-}" = "closed" ] || [ "${PR_EVENT_MERGED:-false}" = "true" ]; then
+              PR_CLOSED="true"
+            elif [ -n "${PR_NUMBER:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && command -v gh >/dev/null 2>&1; then
+              PR_LIVE_INFO="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '[.state // "", ((.merged // false) | tostring)] | @tsv' 2>/dev/null || true)"
+              if [ -n "${PR_LIVE_INFO}" ]; then
+                IFS=$'\t' read -r PR_LIVE_STATE PR_LIVE_MERGED <<< "${PR_LIVE_INFO}"
+                if [ "${PR_LIVE_STATE:-}" = "closed" ] || [ "${PR_LIVE_MERGED:-false}" = "true" ]; then
+                  PR_CLOSED="true"
+                fi
+              fi
+            fi
+            if [ "${PR_CLOSED}" = "true" ]; then
+              echo "Pull request #${PR_NUMBER:-unknown} is already closed or merged; skipping downstream verification jobs."
+              if [ -n "${GITHUB_OUTPUT:-}" ]; then
+                {
+                  echo "code=false"
+                  echo "ci_helpers=false"
+                  echo "spotless=false"
+                  echo "spotless_full=false"
+                  echo "core=false"
+                  echo "mockgrid=false"
+                  echo "jvm_gradle=false"
+                  echo "jvm_tests=false"
+                  echo "app=false"
+                  echo "wear=false"
+                  echo "filament_matc=false"
+                  echo "app_build=false"
+                  echo "app_instrumentation=false"
+                  echo "import_build=false"
+                  echo "benchmarks=false"
+                  echo "sensitive=false"
+                  echo "sensitive_categories="
+                  echo "automerge_eligible=false"
+                } >> "${GITHUB_OUTPUT}"
+              fi
+              exit 0
+            fi
+          fi
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
             if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
               git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}" || true
@@ -929,6 +973,19 @@ jobs:
             ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
             ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
+      - name: Verify macrobenchmark AAR metadata and assemble APK
+        id: app-macrobenchmark-check
+        run: >-
+          ./gradlew
+          :macrobenchmark:checkBenchmarkAarMetadata
+          :macrobenchmark:assembleBenchmark
+          -Plinkpoint.benchmarkAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
       # Same contract as app-instrumentation: the step timeout (80) fires
       # before the 90-minute job timeout, so a hang is a step failure the
       # manual-Publish override can absorb (warn step fires, reports still
@@ -972,12 +1029,15 @@ jobs:
         id: macrobenchmark-report
         if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        env:
+          STEP_OUTCOME: ${{ steps.app-macrobenchmark-tests.outcome }}
         run: |
           python3 tools/ci/report_benchmarks.py \
             --title "Android Macrobenchmarks (Pixel 6 API 34 ATD)" \
             --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
             --baseline tools/ci/macrobenchmark_baseline.json \
-            --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}"
+            --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}" \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Warn that macrobenchmark failure was overridden for this manual Publish
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-macrobenchmark-tests.outcome == 'failure' || steps.macrobenchmark-report.outcome == 'failure') }}
@@ -1302,6 +1362,8 @@ jobs:
       - name: Compare benchmark results against baseline
         id: compare-benchmarks
         if: ${{ !cancelled() && steps.run-benchmarks.outcome != 'skipped' }}
+        env:
+          STEP_OUTCOME: ${{ steps.run-benchmarks.outcome }}
         run: |
           set -euo pipefail
           RERUN_FILE="build/reports/p95_rerun_suites.txt"
@@ -1316,6 +1378,7 @@ jobs:
             --results-dir core/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
+            --step-outcome "$STEP_OUTCOME" \
             --write-p95-rerun-suites "${RERUN_FILE}" \
             --summary-file "${SUMMARY_PASS1}" \
             > "${STDOUT_PASS1}"
