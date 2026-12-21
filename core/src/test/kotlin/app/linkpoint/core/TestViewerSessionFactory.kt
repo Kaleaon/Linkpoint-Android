@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -112,6 +113,7 @@ internal fun createTestViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -149,6 +151,7 @@ internal fun createTestViewerSession(
         maxMediaFrameQueueBytes = maxMediaFrameQueueBytes,
         logoutTimeoutMs = logoutTimeoutMs,
         presenceNoticeFormatter = presenceNoticeFormatter,
+        initialChatOutboundOptions = initialChatOutboundOptions,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs

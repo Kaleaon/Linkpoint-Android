@@ -394,6 +394,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -1111,7 +1113,6 @@ private class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
-    var simTelemetry by mutableStateOf(host.session.simTelemetry.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
@@ -1178,6 +1179,8 @@ private class WorldScreenState(
     var gyroViewfinderState by mutableStateOf(gyroViewfinder.state.value)
     var handheldGyroEnabled by mutableStateOf(host.handheldGyroEnabled.value)
     var layout by mutableStateOf(host.activeLayoutPack.value)
+    var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
+    var cameraTurnPulseActive: Boolean = false
 
     fun evaluatePointerCapturePolicy(): Boolean = PointerCapturePolicy.shouldCapture(
         isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
@@ -1255,6 +1258,7 @@ private class WorldScreenState(
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
         isWorldResumed = isWorldResumed,
         isWindowFocused = windowInfo.isWindowFocused,
+        overlaySuppressed = worldInputOverlaySuppressed,
     )
     val hasCameraHardware: Boolean
         get() = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -2195,7 +2199,6 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
-    val simTelemetry by host.session.simTelemetry.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -2389,7 +2392,6 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
-    this.simTelemetry = simTelemetry
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
@@ -3576,24 +3578,9 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
     }
-    LaunchedEffect(theaterCockpitActive, theaterCockpitTab) {
+    LaunchedEffect(theaterCockpitActive) {
         if (!theaterCockpitActive) {
             theaterCockpitTab = TouchCockpitTab.TRACKPAD
-        } else if (theaterCockpitTab != TouchCockpitTab.TRACKPAD) {
-            fwdStepJob?.cancel()
-            fwdStepJob = null
-            strafeStepJob?.cancel()
-            strafeStepJob = null
-            turnStepJob?.cancel()
-            turnStepJob = null
-            upStepJob?.cancel()
-            upStepJob = null
-            stepFwd = 0
-            stepStrafe = 0
-            stepTurn = 0
-            stepUp = 0
-            touchJoystickState = TouchJoystickState.NEUTRAL
-            host.worldInput.clearHeld()
         }
     }
     LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
@@ -4013,13 +4000,45 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
 
+    // Non-input 10 Hz stats/HUD state sync and simulator forced-yaw collection stay active while resumed even when overlays suppress world input.
+    LaunchedEffect(isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        launch {
+            host.session.forcedYawEvents.collect { forcedYaw ->
+                val wrappedYaw = CameraRig.wrapAngle(forcedYaw)
+                renderer.cameraRig.applyForcedAvatarYaw(wrappedYaw)
+                decoupledYawState.reset(wrappedYaw)
+                lastDispatchedAvatarYaw = wrappedYaw
+                cameraTurnPulseActive = false
+            }
+        }
+        while (true) {
+            val hasActiveStatsConsumer =
+                host.performanceMonitorEnabled.value ||
+                    host.showRenderStats.value ||
+                    host.showLagMeter.value ||
+                    host.mcpStatus.value is McpRuntimeStatus.Running ||
+                    host.latestWorldStats.subscriptionCount.value > 0
+            if (hasActiveStatsConsumer) {
+                host.updateLatestWorldStats(renderer.stats)
+            }
+            wornHuds = renderer.wornHuds
+            displayedHud = renderer.displayedHudId
+            visibleHudIds = renderer.visibleHudIds
+            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+            if (displayedHud == null && hudEditLayoutMode) {
+                hudEditLayoutMode = false
+            }
+            delay(96L)
+        }
+    }
+
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
     LaunchedEffect(isWorldInputActive, renderer) {
         if (!isWorldInputActive) {
             haltWorldInputs()
             return@LaunchedEffect
         }
-        var statsAccumMs = 0L
         var moveRefreshAccumMs = 0L
         var lastFwd = 0
         var lastStrafe = 0
@@ -4029,18 +4048,9 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
         var lastFast = false
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
         var lastPrimaryFire = false
-        var lastAvatarYaw = host.session.bodyYawRadians
-        var cameraTurnPulseActive = false
-        decoupledYawState.reset(lastAvatarYaw)
-        launch {
-            host.session.forcedYawEvents.collect { forcedYaw ->
-                val wrappedYaw = CameraRig.wrapAngle(forcedYaw)
-                renderer.cameraRig.applyForcedAvatarYaw(wrappedYaw)
-                decoupledYawState.reset(wrappedYaw)
-                lastAvatarYaw = wrappedYaw
-                cameraTurnPulseActive = false
-            }
-        }
+        lastDispatchedAvatarYaw = host.session.bodyYawRadians
+        cameraTurnPulseActive = false
+        decoupledYawState.reset(lastDispatchedAvatarYaw)
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
@@ -4195,7 +4205,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                 cameraYaw = renderer.cameraRig.yaw,
                 lockedYawOffset = renderer.cameraRig.lockedYawOffset,
                 currentAvatarYaw = decoupledAvatarYaw,
-                lastDispatchedAvatarYaw = lastAvatarYaw,
+                lastDispatchedAvatarYaw = lastDispatchedAvatarYaw,
                 hasMovementInput = hasInput,
                 explicitTurn = explicitTurn,
                 stateChanged = stateChanged,
@@ -4214,7 +4224,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 lastPrimaryFire = primaryFireActive
-                lastAvatarYaw = step.avatarYaw
+                lastDispatchedAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
                 val cameraHeadingOnly = !hasInput && !stateChanged
                 host.setMouselookActive(isMouselook)
@@ -4231,27 +4241,6 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                     cameraHeadingOnly = cameraHeadingOnly,
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
-            }
-
-            statsAccumMs += stepMs
-            if (statsAccumMs >= 96L) {
-                statsAccumMs = 0L
-                val hasActiveStatsConsumer =
-                    host.performanceMonitorEnabled.value ||
-                        host.showRenderStats.value ||
-                        host.showLagMeter.value ||
-                        host.mcpStatus.value is McpRuntimeStatus.Running ||
-                        host.latestWorldStats.subscriptionCount.value > 0
-                if (hasActiveStatsConsumer) {
-                    host.updateLatestWorldStats(renderer.stats)
-                }
-                wornHuds = renderer.wornHuds
-                displayedHud = renderer.displayedHudId
-                visibleHudIds = renderer.visibleHudIds
-                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                if (displayedHud == null && hudEditLayoutMode) {
-                    hudEditLayoutMode = false
-                }
             }
             delay(stepMs)
         }
@@ -4317,13 +4306,29 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                             }
                         }
                     }
-                    .onFocusChanged { focusState ->
-                        composeHudFocused = focusState.hasFocus
-                        if (!focusState.hasFocus) {
-                            val wf = hostWindowView.findFocus()
-                            surfaceHasViewFocus = wf == null || wf === surfaceViewRef
-                        }
-                    },
+                    .worldHudFocusAndEscape(
+                        onFocusChanged = { hasFocus ->
+                            composeHudFocused = hasFocus
+                            if (!hasFocus) {
+                                val wf = hostWindowView.findFocus()
+                                surfaceHasViewFocus = wf == null || wf === surfaceViewRef
+                            }
+                        },
+                        canClearFocusOnEscape = {
+                            shouldClearStandardHudFocusOnEscape(
+                                isActive = isActive,
+                                isInPip = isInPip,
+                                theaterCockpitActive = theaterCockpitActive,
+                                composeHudFocused = composeHudFocused,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = textInputFocused,
+                                imeVisible = imeVisible,
+                            )
+                        },
+                        onClearFocusOnEscape = {
+                            requestViewportFocus(clearComposeFocus = true)
+                        },
+                    ),
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
                 val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
@@ -5240,7 +5245,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                                     maxOverlayWidth = topStartAvailableWidth,
                                     showLagMeter = showLagMeter,
-                                    simTelemetry = simTelemetry,
+                                    simTelemetryFlow = host.session.simTelemetry,
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
                                     circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
@@ -5743,6 +5748,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                                     hudBottomClearance = hudBottomClearance,
                                     hudEditLayoutMode = hudEditLayoutMode,
                                     useExternalPlacement = true,
+                                    inputEnabled = !anyOverlayOpen,
                                     hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
                                     chatMiniFeedExpanded = chatMiniFeedExpanded,
                                     movementPadRevealed = movementPadRevealed,
@@ -5820,6 +5826,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                                     trailingDrawerClearance = trailingDrawerClearance,
                                     hudBottomClearance = hudBottomClearance,
                                     useExternalPlacement = true,
+                                    inputEnabled = !anyOverlayOpen,
                                     chatMiniFeedExpanded = chatMiniFeedExpanded,
                                     displayedHud = displayedHud,
                                     rlvaCanShowHud = rlvaCanShowHud,
@@ -7022,6 +7029,7 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     rlvaCanSitGround = rlvaCanSitGround,
                     rlvaCanUnsit = rlvaCanUnsit,
                     scriptControls = scriptControls,
+                    inputEnabled = !anyOverlayOpen,
                 ),
                 driveCallbacks = TouchCockpitDriveCallbacks(
                     onTouchJoystickStateChange = { touchJoystickState = it },
@@ -7036,14 +7044,12 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     onToggleFly = {
                         if (host.session.state.value == ConnectionState.CONNECTED) {
                             val nextFly = !host.session.isFlying.value
-                            if (!nextFly || (rlvaCanFly && parcelAllowsFly)) {
-                                host.session.setFlying(nextFly)
-                                if (host.session.isFlying.value == nextFly) {
-                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                    if (!nextFly) {
-                                        upStepJob?.cancel()
-                                        stepUp = 0
-                                    }
+                            host.session.setFlying(nextFly)
+                            if (host.session.isFlying.value == nextFly) {
+                                LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                if (!nextFly) {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
                                 }
                             }
                         }
@@ -7122,7 +7128,7 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                             }
                         }
                     }
-                    .theaterCockpitFocusAndEscape(
+                    .worldHudFocusAndEscape(
                         onFocusChanged = { hasFocus ->
                             composeHudFocused = hasFocus
                             if (!hasFocus) {
@@ -7373,6 +7379,7 @@ private fun BoxScope.WorldMovementPadOverlay(
     hudBottomClearance: Dp,
     hudEditLayoutMode: Boolean,
     useExternalPlacement: Boolean = false,
+    inputEnabled: Boolean = true,
     hardwareInputEnabled: Boolean,
     chatMiniFeedExpanded: Boolean,
     movementPadRevealed: Boolean,
@@ -7440,6 +7447,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                         performHaptic(HapticEffect.CHIP_TAP)
                         onMovementPadRevealedChange(true)
                     },
+                    enabled = inputEnabled,
                     shape = look.buttonShape,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
@@ -7474,6 +7482,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                             }
                             host.setMovementControlStyle(next)
                         },
+                        enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
@@ -7503,7 +7512,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                 val alwaysRunButton: @Composable () -> Unit = {
                     AlwaysRunToggleButton(
                         alwaysRun = alwaysRun,
-                        enabled = isConnected && rlvaCanAlwaysRun,
+                        enabled = inputEnabled && isConnected && rlvaCanAlwaysRun,
                         rlvaLocked = !rlvaCanAlwaysRun,
                         buttonSize = movementButtonSize,
                         onToggle = {
@@ -7545,7 +7554,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                                 host.setJoystickHorizontalMode(nextMode)
                             }
                         },
-                        enabled = !isMouselookStrafeLocked,
+                        enabled = inputEnabled && !isMouselookStrafeLocked,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = if (isStrafe) {
@@ -7593,6 +7602,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                             onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
                             onMovementPadRevealedChange(false)
                         },
+                        enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
@@ -7654,6 +7664,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                         horizontalMode = effectiveHorizontalMode,
                         onStateChanged = onTouchJoystickStateChange,
                         diameter = joystickDiameter,
+                        inputEnabled = inputEnabled,
                         onDiscreteStep = { direction ->
                             when (resolveTouchJoystickDiscreteStep(camMode, joystickHorizontalMode, direction)) {
                                 WorldAction.MOVE_FORWARD -> onPulseForwardStep(1)
@@ -7684,6 +7695,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                             onStepClick = { onPulseForwardStep(1) },
                             testTag = "world_move_forward",
                             buttonSize = dpadButtonSize,
+                            enabled = inputEnabled,
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
@@ -7713,10 +7725,11 @@ private fun BoxScope.WorldMovementPadOverlay(
                                     },
                                     testTag = "world_turn_left",
                                     buttonSize = dpadButtonSize,
+                                    enabled = inputEnabled,
                                 )
                                 AlwaysRunToggleButton(
                                     alwaysRun = alwaysRun,
-                                    enabled = isConnected && rlvaCanAlwaysRun,
+                                    enabled = inputEnabled && isConnected && rlvaCanAlwaysRun,
                                     rlvaLocked = !rlvaCanAlwaysRun,
                                     buttonSize = dpadButtonSize,
                                     onToggle = {
@@ -7750,6 +7763,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                                     },
                                     testTag = "world_turn_right",
                                     buttonSize = dpadButtonSize,
+                                    enabled = inputEnabled,
                                 )
                             }
                         }
@@ -7760,6 +7774,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                             onStepClick = { onPulseForwardStep(-1) },
                             testTag = "world_move_back",
                             buttonSize = dpadButtonSize,
+                            enabled = inputEnabled,
                         )
                     }
                 }
@@ -7777,6 +7792,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
     trailingDrawerClearance: Dp,
     hudBottomClearance: Dp,
     useExternalPlacement: Boolean = false,
+    inputEnabled: Boolean = true,
     chatMiniFeedExpanded: Boolean,
     displayedHud: Long?,
     rlvaCanShowHud: Boolean,
@@ -8098,6 +8114,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                         onSustainedHoldRelease = onCancelVerticalStep,
                         testTag = "world_fly_up",
                         minHeight = actionChipMinHeight,
+                        enabled = inputEnabled,
                     )
                     VerticalMovementButton(
                         label = downLabel,
@@ -8106,6 +8123,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                         onSustainedHoldRelease = onCancelVerticalStep,
                         testTag = "world_fly_down",
                         minHeight = actionChipMinHeight,
+                        enabled = inputEnabled,
                     )
                 }
             }
@@ -8120,6 +8138,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                     }
                     onTouchFirePressedChange(pressed)
                 },
+                enabled = inputEnabled,
             )
         }
 
@@ -8662,10 +8681,16 @@ private fun VerticalMovementButton(
     onSustainedHoldRelease: () -> Unit,
     testTag: String,
     minHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    enabled: Boolean = true,
 ) {
     val performHaptic = rememberHapticPerformer()
     val isPressed by interactionSource.collectIsPressedAsState()
     var pressStartedAtMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            pressStartedAtMs = 0L
+        }
+    }
     LaunchedEffect(isPressed) {
         if (isPressed) {
             pressStartedAtMs = SystemClock.uptimeMillis()
@@ -8683,6 +8708,7 @@ private fun VerticalMovementButton(
                 onSustainedHoldRelease()
             }
         },
+        enabled = enabled,
         interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
@@ -8784,12 +8810,18 @@ private fun DirectionalPadButton(
     onStepClick: () -> Unit,
     testTag: String,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
+    enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val isPressed by interactionSource.collectIsPressedAsState()
     var pressStartedAtMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            pressStartedAtMs = 0L
+        }
+    }
     LaunchedEffect(isPressed) {
         if (isPressed) {
             pressStartedAtMs = SystemClock.uptimeMillis()
@@ -8804,6 +8836,7 @@ private fun DirectionalPadButton(
                 onStepClick()
             }
         },
+        enabled = enabled,
         interactionSource = interactionSource,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = cs.surface.copy(alpha = 0.80f),
@@ -8818,6 +8851,8 @@ private fun DirectionalPadButton(
     }
 }
 
+private val DefaultSimTelemetryFlow: StateFlow<SimTelemetry> = MutableStateFlow(SimTelemetry())
+
 @Composable
 internal fun WorldStatsAndPerformanceOverlay(
     perfMonitorEnabled: Boolean,
@@ -8830,7 +8865,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
     showLagMeter: Boolean = false,
-    simTelemetry: SimTelemetry = SimTelemetry(),
+    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
     circuitPingRttMsProvider: () -> Long? = { null },
@@ -8842,7 +8877,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     if (showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
-            simTelemetry = simTelemetry,
+            simTelemetryFlow = simTelemetryFlow,
             regionName = regionName,
             vramBudgetMb = vramBudgetMb,
             onDisableOverlay = onDisableLagMeter,
@@ -8866,7 +8901,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             assetTelemetryProvider = assetTelemetryProvider,
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
-            simTelemetry = simTelemetry,
+            simTelemetryFlow = simTelemetryFlow,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -8952,9 +8987,10 @@ private fun WorldScopedPerformanceMonitorOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
-    simTelemetry: SimTelemetry = SimTelemetry(),
+    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
+    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
     val assetTelemetry = remember(stats) { assetTelemetryProvider() }
     val streamerStats = remember(stats) { streamerStatsProvider() }
     val networkTelemetry = remember(stats) { networkTelemetryProvider() }
@@ -8976,7 +9012,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
 @Composable
 private fun WorldScopedLagMeterOverlay(
     latestWorldStatsFlow: StateFlow<WorldStats>,
-    simTelemetry: SimTelemetry,
+    simTelemetryFlow: StateFlow<SimTelemetry>,
     regionName: String?,
     vramBudgetMb: Int,
     onDisableOverlay: () -> Unit,
@@ -8986,6 +9022,7 @@ private fun WorldScopedLagMeterOverlay(
     circuitPacketLossRatioProvider: () -> Float? = { null },
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
+    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
         worldStats = stats,
         simTelemetry = simTelemetry,
@@ -9784,7 +9821,8 @@ internal fun resolveDpadHorizontalTapAction(
 internal fun shouldDispatchWorldInput(
     isWorldResumed: Boolean,
     isWindowFocused: Boolean,
-): Boolean = isWorldResumed && isWindowFocused
+    overlaySuppressed: Boolean = false,
+): Boolean = isWorldResumed && isWindowFocused && !overlaySuppressed
 
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
 
@@ -10091,6 +10129,7 @@ internal fun ContextualFireButton(
     pressed: Boolean,
     onPressedChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -10101,6 +10140,12 @@ internal fun ContextualFireButton(
     )
     val latestOnPressedChanged by rememberUpdatedState(onPressedChanged)
     var firePulseJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             firePulseJob?.cancel()
@@ -10109,6 +10154,8 @@ internal fun ContextualFireButton(
     }
     ThemedHoldActionButton(
         active = pressed,
+        enabled = enabled,
+        pointerInputKey = enabled,
         onHoldStart = {
             firePulseJob?.cancel()
             latestOnPressedChanged(true)
@@ -10392,6 +10439,22 @@ internal fun resolveWorldInputOverlaySuppressed(
     theaterCockpitTab: TouchCockpitTab,
 ): Boolean = anyOverlayOpen || (theaterCockpitActive && theaterCockpitTab != TouchCockpitTab.TRACKPAD)
 
+internal fun shouldClearStandardHudFocusOnEscape(
+    isActive: Boolean,
+    isInPip: Boolean,
+    theaterCockpitActive: Boolean,
+    composeHudFocused: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = isActive &&
+    !isInPip &&
+    !theaterCockpitActive &&
+    composeHudFocused &&
+    !anyOverlayOpen &&
+    !textInputFocused &&
+    !imeVisible
+
 internal fun shouldClearTheaterCockpitFocusOnEscape(
     theaterCockpitActive: Boolean,
     theaterCockpitTab: TouchCockpitTab,
@@ -10418,7 +10481,7 @@ internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
         textInputFocused = textInputFocused,
     )
 
-internal fun Modifier.theaterCockpitFocusAndEscape(
+internal fun Modifier.worldHudFocusAndEscape(
     onFocusChanged: (Boolean) -> Unit,
     canClearFocusOnEscape: () -> Boolean,
     onClearFocusOnEscape: () -> Unit,
@@ -12093,64 +12156,187 @@ private suspend fun captureViewportSnapshotBitmap(
     return bmp
 }
 
+internal interface PassthroughCameraProvider {
+    fun hasCamera(cameraSelector: CameraSelector): Boolean
+    fun bindToLifecycle(
+        lifecycleOwner: LifecycleOwner,
+        cameraSelector: CameraSelector,
+        preview: Preview,
+    )
+    fun unbind(preview: Preview)
+}
+
+internal fun interface PassthroughCameraProviderLoader {
+    fun load(
+        context: Context,
+        executor: Executor,
+        onReady: (() -> PassthroughCameraProvider) -> Unit,
+    )
+}
+
+internal typealias PassthroughCameraSessionBinder = (
+    previewView: PreviewView,
+    lens: CameraPassthroughLens,
+    lifecycleOwner: LifecycleOwner,
+    onCameraError: (String?) -> Unit,
+) -> () -> Unit
+
+private class ProcessPassthroughCameraProvider(
+    private val delegate: ProcessCameraProvider,
+) : PassthroughCameraProvider {
+    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
+
+    override fun bindToLifecycle(
+        lifecycleOwner: LifecycleOwner,
+        cameraSelector: CameraSelector,
+        preview: Preview,
+    ) {
+        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
+    }
+
+    override fun unbind(preview: Preview) {
+        delegate.unbind(preview)
+    }
+}
+
+private val defaultPassthroughCameraProviderLoader = PassthroughCameraProviderLoader { ctx, executor, onReady ->
+    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+    providerFuture.addListener(
+        {
+            onReady { ProcessPassthroughCameraProvider(providerFuture.get()) }
+        },
+        executor,
+    )
+}
+
+internal fun defaultPassthroughCameraSessionBinder(
+    previewView: PreviewView,
+    lens: CameraPassthroughLens,
+    lifecycleOwner: LifecycleOwner,
+    onCameraError: (String?) -> Unit,
+    providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
+    mainExecutorProvider: (Context) -> Executor = ContextCompat::getMainExecutor,
+): () -> Unit {
+    val ctx = previewView.context
+    val disposed = AtomicBoolean(false)
+    var resolvedProvider: PassthroughCameraProvider? = null
+    var boundPreview: Preview? = null
+
+    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
+        if (disposed.get()) return@load
+        runCatching {
+            val provider = getProvider()
+            if (disposed.get()) return@runCatching
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
+            }
+            val preferred = if (lens == CameraPassthroughLens.FRONT) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
+            val fallback = if (lens == CameraPassthroughLens.FRONT) {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            } else {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            }
+            val selector = if (provider.hasCamera(preferred)) preferred else fallback
+            provider.bindToLifecycle(lifecycleOwner, selector, preview)
+            if (disposed.get()) {
+                val _ = runCatching { provider.unbind(preview) }
+                return@runCatching
+            }
+            resolvedProvider = provider
+            boundPreview = preview
+            onCameraError(null)
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            if (!disposed.get()) {
+                onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
+            }
+        }
+    }
+
+    return {
+        if (disposed.compareAndSet(false, true)) {
+            val providerToUnbind = resolvedProvider
+            val previewToUnbind = boundPreview
+            resolvedProvider = null
+            boundPreview = null
+            if (providerToUnbind != null && previewToUnbind != null) {
+                val _ = runCatching { providerToUnbind.unbind(previewToUnbind) }
+            }
+        }
+    }
+}
+
+private val DefaultPassthroughCameraSessionBinder: PassthroughCameraSessionBinder = {
+        previewView,
+        activeLens,
+        owner,
+        onError,
+    ->
+    defaultPassthroughCameraSessionBinder(
+        previewView = previewView,
+        lens = activeLens,
+        lifecycleOwner = owner,
+        onCameraError = onError,
+    )
+}
+
 @Composable
-private fun CameraPassthroughPreviewLayer(
+internal fun CameraPassthroughPreviewLayer(
     lens: CameraPassthroughLens,
     lifecycleOwner: LifecycleOwner,
     onPreviewViewChanged: (PreviewView?) -> Unit,
     onCameraError: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    cameraSessionBinder: PassthroughCameraSessionBinder = DefaultPassthroughCameraSessionBinder,
 ) {
-    val ctx = LocalContext.current
-    DisposableEffect(Unit) {
+    val currentOnPreviewViewChanged by rememberUpdatedState(onPreviewViewChanged)
+    val currentOnCameraError by rememberUpdatedState(onCameraError)
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    val activePreviewView = previewView
+
+    DisposableEffect(activePreviewView) {
+        if (activePreviewView != null) {
+            currentOnPreviewViewChanged(activePreviewView)
+        }
         onDispose {
-            onPreviewViewChanged(null)
-            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+            if (activePreviewView != null) {
+                currentOnPreviewViewChanged(null)
+            }
         }
     }
+
+    DisposableEffect(activePreviewView, lens, lifecycleOwner, cameraSessionBinder) {
+        if (activePreviewView == null) {
+            onDispose {}
+        } else {
+            val disposeBinding = cameraSessionBinder(
+                activePreviewView,
+                lens,
+                lifecycleOwner,
+                { err -> currentOnCameraError(err) },
+            )
+            onDispose {
+                disposeBinding()
+            }
+        }
+    }
+
     AndroidView(
         factory = { viewCtx ->
             PreviewView(viewCtx).apply {
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }.also { pv ->
-                onPreviewViewChanged(pv)
+                previewView = pv
             }
         },
-        update = { previewView ->
-            onPreviewViewChanged(previewView)
-            val providerFuture = ProcessCameraProvider.getInstance(previewView.context)
-            providerFuture.addListener(
-                {
-                    runCatching {
-                        val provider = providerFuture.get()
-                        val preview = Preview.Builder().build().apply {
-                            surfaceProvider = previewView.surfaceProvider
-                        }
-                        provider.unbindAll()
-                        val preferred = if (lens == CameraPassthroughLens.FRONT) {
-                            CameraSelector.DEFAULT_FRONT_CAMERA
-                        } else {
-                            CameraSelector.DEFAULT_BACK_CAMERA
-                        }
-                        val fallback = if (lens == CameraPassthroughLens.FRONT) {
-                            CameraSelector.DEFAULT_BACK_CAMERA
-                        } else {
-                            CameraSelector.DEFAULT_FRONT_CAMERA
-                        }
-                        val selector = if (provider.hasCamera(preferred)) preferred else fallback
-                        val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview)
-                        onCameraError(null)
-                    }.onFailure { err ->
-                        onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
-                    }
-                },
-                ContextCompat.getMainExecutor(previewView.context),
-            )
-        },
         onRelease = {
-            onPreviewViewChanged(null)
-            val _ = runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+            previewView = null
+            currentOnPreviewViewChanged(null)
         },
         modifier = modifier,
     )

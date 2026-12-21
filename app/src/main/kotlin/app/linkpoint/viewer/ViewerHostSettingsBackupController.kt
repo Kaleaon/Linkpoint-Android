@@ -189,6 +189,10 @@ internal class ViewerHostSettingsBackupController(
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
         host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
+        host.chatAllowMuPose.value = prefs.chatAllowMuPose
+        host.chatAutoCloseOoc.value = prefs.chatAutoCloseOoc
+        host.chatAutoSplitLongMessages.value = prefs.chatAutoSplitLongMessages
+        host.syncChatOutboundOptionsToSession()
         host.chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabled
         host.chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists()
         val reloadedMouselookVis = prefs.mouselookSelfVisibility

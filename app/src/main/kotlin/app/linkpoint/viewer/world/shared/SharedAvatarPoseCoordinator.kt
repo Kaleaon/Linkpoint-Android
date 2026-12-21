@@ -61,6 +61,7 @@ class SharedAvatarPoseCoordinator(
         var wasBeyondSkinDistance: Boolean = false,
         var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
+        var lastAvatarRot: Quat = Quat.IDENTITY,
     )
 
     class AnimeshState(
@@ -833,6 +834,7 @@ class SharedAvatarPoseCoordinator(
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
+        val rot = wt.second
         val appState = scene.avatarAppearance(o.fullId)
         val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
         val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
@@ -948,6 +950,7 @@ class SharedAvatarPoseCoordinator(
                 poserPositionOverrides = poserPos,
                 collisionPlane = o.collisionPlane,
                 avatarWorldPos = pos,
+                avatarWorldRot = rot,
                 indexedJointPosOverrides = indexedOverrides,
                 useWorkspaceAnim = useWorkspaceAnim,
                 pelvisOffsetZ = pelvisOffsetZ,
@@ -993,6 +996,7 @@ class SharedAvatarPoseCoordinator(
                 wasBeyondSkinDistance = !isSelf && cameraPos != null && distanceSquared(pos, cameraPos) > maxSkinDistSq,
                 cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
+                lastAvatarRot = rot,
             )
         } else {
             val wasJellyDolled = existing.jellyDolled
@@ -1136,9 +1140,13 @@ class SharedAvatarPoseCoordinator(
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
             val motion = resolveSeatedMotion(o, rawMotion)
             val motionChanged = motion != existing.motion
-            val planeChanged = o.collisionPlane != existing.lastCollisionPlane
+            val plane = o.collisionPlane
+            val planeChanged = plane != existing.lastCollisionPlane
+            val isSlopedPlane = plane != null && (abs(plane.x) > 1e-4f || abs(plane.y) > 1e-4f)
+            val rotChangedOnSlope = isSlopedPlane && rot != existing.lastAvatarRot
             existing.motion = motion
-            existing.lastCollisionPlane = o.collisionPlane
+            existing.lastCollisionPlane = plane
+            existing.lastAvatarRot = rot
             existing.phaseSeconds += dt
 
             if (!isSelf && !inFrustum) {
@@ -1186,7 +1194,8 @@ class SharedAvatarPoseCoordinator(
                 (voiceOverrideForAvatar != null || existing.hadVoiceLipSyncOverride)
             val shouldRecompute = reenteredFrustum || reenteredSkinRange || unJellyDolled ||
                 motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
-                existing.overridesDirty || poserOverridesDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
+                rotChangedOnSlope || existing.overridesDirty || poserOverridesDirty ||
+                selfLiveFaceDirty || voiceLipSyncDirty ||
                 nowNanos - existing.lastSkinNanos >= cadence
 
             if (shouldRecompute) {
@@ -1223,6 +1232,7 @@ class SharedAvatarPoseCoordinator(
                     poserPositionOverrides = poserPos,
                     collisionPlane = o.collisionPlane,
                     avatarWorldPos = pos,
+                    avatarWorldRot = rot,
                     indexedJointPosOverrides = existing.indexedJointPosOverrides,
                     useWorkspaceAnim = useWorkspaceAnim,
                     pelvisOffsetZ = existing.pelvisOffsetZ,

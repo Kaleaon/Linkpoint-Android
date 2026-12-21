@@ -730,6 +730,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
+    <string name="social_contacts_delete_cd">Удалить контакт %1$s</string>
     <string name="social_contacts_empty_hint">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>

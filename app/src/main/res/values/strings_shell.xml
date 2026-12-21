@@ -395,8 +395,11 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Remove from Journal</string>
+    <string name="offline_hub_journal_remove_confirm_body">Remove this entry from your Travel Journal? The original photo in your device gallery will not be deleted.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Remove from Travel Journal?</string>
     <string name="offline_hub_journal_search_label">Search journal</string>
     <string name="offline_hub_journal_search_placeholder">Filter by region or parcel</string>
+    <string name="offline_hub_journal_share_failed">Unable to share SLURL on this device.</string>
     <string name="offline_hub_journal_share_slurl">Share SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Clear landmark search</string>
@@ -1434,6 +1437,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
+    <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
+    <string name="shell_update_download_detail_exceeded">Download exceeded maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds">Download exceeds maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incomplete: got %1$d of %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>
