@@ -1294,6 +1294,8 @@
     <string name="social_social_and_rlva_requests">请求: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">restractLove API( RLVa) 默认禁用。 如果您使用 RLVa 启用的附件, 请在设置 → 高级和安全 中启用它 。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa 已激活。 目前没有对象对您的查看器施加限制 。</string>
+    <string name="social_teleport_default_offer_message">来加入我</string>
+    <string name="social_teleport_default_request_message">你能给我发一个传送吗？</string>
     <string name="social_teleport_dialog_friend_policy_title">来自好友的传入传送</string>
     <string name="social_teleport_dialog_offer_helper">留空将发送 \'Join me\'（最多 254 字节）</string>
     <string name="social_teleport_dialog_recipient">发送给：%1$s</string>

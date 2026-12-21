@@ -1294,6 +1294,8 @@
     <string name="social_social_and_rlva_requests">요구: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa)는 기본적으로 비활성화되어 있습니다. RLVa 지원 부착물을 사용하는 경우 설정 → 고급 및 안전에서 활성화하세요.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa는 활성적입니다. 개체는 현재 시청자의 제한을 무시하고 있습니다.</string>
+    <string name="social_teleport_default_offer_message">저에게 오세요</string>
+    <string name="social_teleport_default_request_message">텔레포트를 보내주실 수 있나요?</string>
     <string name="social_teleport_dialog_friend_policy_title">수신 친구 텔레포트</string>
     <string name="social_teleport_dialog_offer_helper">비워 두면 \'Join me\'가 전송됩니다(최대 254바이트)</string>
     <string name="social_teleport_dialog_recipient">받는 사람: %1$s</string>

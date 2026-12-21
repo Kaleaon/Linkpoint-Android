@@ -1408,6 +1408,8 @@
     <string name="social_social_and_rlva_requests">Richieste: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) è disabilitata per impostazione predefinita. Attivala in Impostazioni → Avanzate e sicurezza se usi oggetti RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa è attiva. Nessun oggetto sta attualmente imponendo restrizioni al viewer.</string>
+    <string name="social_teleport_default_offer_message">Unisciti a me</string>
+    <string name="social_teleport_default_request_message">Potresti inviarmi un teletrasporto?</string>
     <string name="social_teleport_dialog_friend_policy_title">Teletrasporti in arrivo dagli amici</string>
     <string name="social_teleport_dialog_offer_helper">Lascia vuoto per inviare \'Join me\' (max 254 byte)</string>
     <string name="social_teleport_dialog_recipient">A: %1$s</string>

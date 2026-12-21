@@ -373,7 +373,8 @@ internal fun BatchTeleportConfirmDialog(
     onConfirm: (message: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var message by remember(setName) { mutableStateOf("Join me") }
+    val defaultMessage = stringResource(R.string.social_teleport_default_offer_message)
+    var message by remember(setName, defaultMessage) { mutableStateOf(defaultMessage) }
     val previewNames = remember(recipients) {
         val shown = recipients.take(5).map { resolveDisplayName(it) }
         val extra = recipients.size - shown.size
@@ -432,9 +433,12 @@ internal fun BatchTeleportConfirmDialog(
     }
 }
 
-internal enum class TeleportMessageMode(val defaultMessage: String) {
-    OFFER("Join me"),
-    REQUEST("Could you send me a teleport?"),
+internal enum class TeleportMessageMode(
+    val defaultMessage: String,
+    @StringRes val defaultMessageRes: Int,
+) {
+    OFFER("Join me", R.string.social_teleport_default_offer_message),
+    REQUEST("Could you send me a teleport?", R.string.social_teleport_default_request_message),
 }
 
 internal data class PendingTeleportPrompt(
@@ -489,7 +493,8 @@ internal fun TeleportMessageDialog(
     busyExemptFriendsFromTpDecline: Boolean? = null,
     onBusyExemptFriendsFromTpDeclineChange: ((Boolean) -> Unit)? = null,
 ) {
-    var message by remember(recipientName, mode) { mutableStateOf(mode.defaultMessage) }
+    val defaultMessage = stringResource(mode.defaultMessageRes)
+    var message by remember(recipientName, mode, defaultMessage) { mutableStateOf(defaultMessage) }
     val cs = MaterialTheme.colorScheme
     val fallbackRecipient = stringResource(R.string.social_people_resident_fallback)
     val resolvedRecipient = recipientName.ifBlank { fallbackRecipient }
@@ -523,7 +528,7 @@ internal fun TeleportMessageDialog(
             ThemedButton(
                 onClick = {
                     val resolved = truncateTeleportMessageUtf8(message.trim())
-                        .ifBlank { mode.defaultMessage }
+                        .ifBlank { defaultMessage }
                     onConfirm(resolved)
                 },
                 modifier = Modifier
