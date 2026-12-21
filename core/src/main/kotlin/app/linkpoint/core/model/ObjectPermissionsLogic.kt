@@ -396,7 +396,9 @@ object ObjectPermissionsLogic {
                 )
             ) {
                 TaskItemCopyEligibility.ELIGIBLE -> eligible += item
+
                 TaskItemCopyEligibility.NOT_OWNER -> notOwnerCount++
+
                 TaskItemCopyEligibility.NO_COPY_PERMISSION,
                 TaskItemCopyEligibility.ELIGIBLE_MOVE,
                 -> noCopyCount++
