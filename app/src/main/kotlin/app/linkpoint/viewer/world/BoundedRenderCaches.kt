@@ -595,6 +595,8 @@ internal class BoundedMaterialCache<K, MI>(
 
     operator fun get(key: K): MI? = map[key]
 
+    fun remove(key: K): MI? = map.remove(key)
+
     fun getOrPut(key: K, create: () -> MI): MI {
         map[key]?.let { return it }
         val created = create()

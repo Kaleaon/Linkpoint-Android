@@ -872,6 +872,7 @@
     <string name="social_people_detail_section_moderation">Moderation</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilities</string>
+    <string name="social_people_follow">Follow</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -925,6 +926,7 @@
     <string name="social_people_save_contact">Save Contact</string>
     <string name="social_people_saved_contact">Saved</string>
     <string name="social_people_see_online">See Online</string>
+    <string name="social_people_status_unknown">Status unknown</string>
     <string name="social_people_stop">Stop</string>
     <string name="social_people_tap_radar_teleport">Tap Radar: Teleport</string>
     <string name="social_people_tap_radar_walk_to">Tap Radar: Walk To</string>

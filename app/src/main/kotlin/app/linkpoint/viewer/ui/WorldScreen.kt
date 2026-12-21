@@ -5038,7 +5038,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                 extraHorizontalInsetDp = extraHudPadH,
                 isPanned = miniMapState.isPanned,
             )
-            val topBannerMaxWidth = computeTopBannerMaxWidth(
+            val topBannerLayout = computeTopBannerSlotLayout(
                 viewportWidthDp = maxWidth,
                 minimapVisible = !zenMode && miniMapState.visible && !anyBottomSheetExpanded,
                 minimapWidthDp = minimapBudget.widthDp,
@@ -5049,7 +5049,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
                     hudTopClearance = hudTopClearance,
-                    topBannerMaxWidth = topBannerMaxWidth,
+                    topBannerMaxWidth = topBannerLayout.maxWidthDp,
+                    topBannerEndPadding = topBannerLayout.endPaddingDp,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,
@@ -6796,6 +6797,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     zenMode: Boolean,
     hudTopClearance: Dp,
     topBannerMaxWidth: Dp,
+    topBannerEndPadding: Dp = 12.dp,
     onHeightChanged: (Int) -> Unit,
     host: ViewerHost,
     renderer: WorldRenderEngine,
@@ -6830,127 +6832,133 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
+            .fillMaxWidth()
             .padding(
                 top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
                 start = 12.dp,
-                end = 12.dp,
-            )
-            .widthIn(max = topBannerMaxWidth)
-            .onSizeChanged { onHeightChanged(it.height) }
-            .testTag("world_top_center_banner_slot"),
+                end = topBannerEndPadding,
+            ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        when (activeTopBanner) {
-            TopCenterBannerKind.HUD_ADJUST -> {
-                val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
-                HudAdjustModeBanner(
-                    activeHudLabel = activeHudLabel,
-                    hudScalePercent = hudScalePercent,
-                    onReset = {
-                        renderer.resetHudLayout()
-                        onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
-                    },
-                    onDone = {
-                        performHaptic(HapticEffect.CONFIRM)
-                        onExitHudEditLayoutMode()
-                    },
-                )
-            }
-
-            TopCenterBannerKind.HUD_2D_LAYOUT_EDIT -> {
-                Hud2dLayoutEditBanner(
-                    hasCustomPositions = hasCustom2dHudPositions,
-                    onResetLayout = onReset2dHudLayout,
-                    onDone = onExitHud2dEditLayoutMode,
-                )
-            }
-
-            TopCenterBannerKind.DIAGNOSTIC_PICK -> {
-                DiagnosticPickModeBanner(
-                    onInspectReticle = { renderer.pickDiagnosticCenter() },
-                    onCancel = onCancelDiagnosticPick,
-                )
-            }
-
-            TopCenterBannerKind.MCP_APPROVAL -> {
-                val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
-                mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
-                    McpApprovalOverlayCard(
-                        pending = pendingApproval,
-                        queueCount = mcpPendingApprovals.size,
-                        onDecision = host::resolveMcpApproval,
-                        onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
-                        onExtend = host::extendMcpApproval,
-                        restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
+        Box(
+            modifier = Modifier
+                .widthIn(max = topBannerMaxWidth)
+                .onSizeChanged { onHeightChanged(it.height) }
+                .testTag("world_top_center_banner_slot"),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            when (activeTopBanner) {
+                TopCenterBannerKind.HUD_ADJUST -> {
+                    val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
+                    HudAdjustModeBanner(
+                        activeHudLabel = activeHudLabel,
+                        hudScalePercent = hudScalePercent,
+                        onReset = {
+                            renderer.resetHudLayout()
+                            onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
+                        },
+                        onDone = {
+                            performHaptic(HapticEffect.CONFIRM)
+                            onExitHudEditLayoutMode()
+                        },
                     )
                 }
-            }
 
-            TopCenterBannerKind.LOVENSE_CONSENT -> {
-                LovenseConsentBanner(host = host)
-            }
-
-            TopCenterBannerKind.GRIEF_GUARD -> {
-                GriefGuardHudBanner(
-                    panicShield = griefPanicShield,
-                    griefGuardState = griefGuardState,
-                    onOpenQuarantineTray = onOpenGriefGuardTray,
-                    onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
-                    onUndoIncident = { targetId ->
-                        val _ = host.restoreGriefGuardIncident(targetId)
-                    },
-                    onDismissBanner = host::dismissGriefGuardBanner,
-                )
-            }
-
-            TopCenterBannerKind.RENDER_FALLBACK -> {
-                RenderFallbackModeBanner(
-                    fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
-                        ?: stringResource(
-                            R.string.render_fallback_running_gles,
-                            renderBackendStatus.detectedGlesLabel,
-                        ),
-                    onOpenSettings = {
-                        host.dismissRenderFallbackNotice()
-                        onOpenGraphicsSettings()
-                    },
-                    onDismiss = { host.dismissRenderFallbackNotice() },
-                )
-            }
-
-            TopCenterBannerKind.AUTOPILOT -> {
-                WorldAutopilotTopBanner(
-                    host = host,
-                    waypoint = miniMapState.activeWaypoint,
-                    autoPilotState = autoPilotState,
-                )
-            }
-
-            TopCenterBannerKind.CAPTURE_STATUS -> {
-                if (!captureStatus.isNullOrBlank()) {
-                    WorldCaptureStatusBanner(
-                        status = captureStatus,
-                        captureInProgress = captureInProgress,
-                        onDismiss = onDismissCaptureStatus,
+                TopCenterBannerKind.HUD_2D_LAYOUT_EDIT -> {
+                    Hud2dLayoutEditBanner(
+                        hasCustomPositions = hasCustom2dHudPositions,
+                        onResetLayout = onReset2dHudLayout,
+                        onDone = onExitHud2dEditLayoutMode,
                     )
                 }
-            }
 
-            TopCenterBannerKind.WORLD_FROZEN -> {
-                WorldFrozenBanner(
-                    onResume = onResumeFreezeFrame,
-                )
-            }
+                TopCenterBannerKind.DIAGNOSTIC_PICK -> {
+                    DiagnosticPickModeBanner(
+                        onInspectReticle = { renderer.pickDiagnosticCenter() },
+                        onCancel = onCancelDiagnosticPick,
+                    )
+                }
 
-            TopCenterBannerKind.CAMERA_RESET -> {
-                DecoupledCameraResetPill(
-                    camMode = camMode,
-                    focusTarget = camFocusTarget,
-                    onReset = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
-                    },
-                )
+                TopCenterBannerKind.MCP_APPROVAL -> {
+                    val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
+                    mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
+                        McpApprovalOverlayCard(
+                            pending = pendingApproval,
+                            queueCount = mcpPendingApprovals.size,
+                            onDecision = host::resolveMcpApproval,
+                            onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                            onExtend = host::extendMcpApproval,
+                            restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
+                        )
+                    }
+                }
+
+                TopCenterBannerKind.LOVENSE_CONSENT -> {
+                    LovenseConsentBanner(host = host)
+                }
+
+                TopCenterBannerKind.GRIEF_GUARD -> {
+                    GriefGuardHudBanner(
+                        panicShield = griefPanicShield,
+                        griefGuardState = griefGuardState,
+                        onOpenQuarantineTray = onOpenGriefGuardTray,
+                        onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
+                        onUndoIncident = { targetId ->
+                            val _ = host.restoreGriefGuardIncident(targetId)
+                        },
+                        onDismissBanner = host::dismissGriefGuardBanner,
+                    )
+                }
+
+                TopCenterBannerKind.RENDER_FALLBACK -> {
+                    RenderFallbackModeBanner(
+                        fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
+                            ?: stringResource(
+                                R.string.render_fallback_running_gles,
+                                renderBackendStatus.detectedGlesLabel,
+                            ),
+                        onOpenSettings = {
+                            host.dismissRenderFallbackNotice()
+                            onOpenGraphicsSettings()
+                        },
+                        onDismiss = { host.dismissRenderFallbackNotice() },
+                    )
+                }
+
+                TopCenterBannerKind.AUTOPILOT -> {
+                    WorldAutopilotTopBanner(
+                        host = host,
+                        waypoint = miniMapState.activeWaypoint,
+                        autoPilotState = autoPilotState,
+                    )
+                }
+
+                TopCenterBannerKind.CAPTURE_STATUS -> {
+                    if (!captureStatus.isNullOrBlank()) {
+                        WorldCaptureStatusBanner(
+                            status = captureStatus,
+                            captureInProgress = captureInProgress,
+                            onDismiss = onDismissCaptureStatus,
+                        )
+                    }
+                }
+
+                TopCenterBannerKind.WORLD_FROZEN -> {
+                    WorldFrozenBanner(
+                        onResume = onResumeFreezeFrame,
+                    )
+                }
+
+                TopCenterBannerKind.CAMERA_RESET -> {
+                    DecoupledCameraResetPill(
+                        camMode = camMode,
+                        focusTarget = camFocusTarget,
+                        onReset = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                        },
+                    )
+                }
             }
         }
     }

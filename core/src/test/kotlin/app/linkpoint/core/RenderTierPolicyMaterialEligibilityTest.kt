@@ -40,6 +40,7 @@ class RenderTierPolicyMaterialEligibilityTest {
         assertTrue(policy.isMaterialEnabled("weather_precip"))
         assertTrue(policy.isMaterialEnabled("prim_blend"))
         assertEquals(0, policy.maxLitBlendMaterialInstances)
+        assertEquals(0, policy.maxMirrorMaterialInstances)
 
         assertEquals(
             listOf("beacon", "weather_precip"),
@@ -54,6 +55,8 @@ class RenderTierPolicyMaterialEligibilityTest {
             for (name in allStageableMaterials) {
                 assertTrue("$tier must enable $name", policy.isMaterialEnabled(name))
             }
+            assertEquals(RenderTierPolicy.STANDARD_MAX_MIRROR_INSTANCES, policy.maxMirrorMaterialInstances)
+            assertTrue(policy.maxMirrorMaterialInstances > 0)
             assertEquals(allOptionalMaterials, policy.filterOptionalMaterialNames(allOptionalMaterials))
         }
     }
