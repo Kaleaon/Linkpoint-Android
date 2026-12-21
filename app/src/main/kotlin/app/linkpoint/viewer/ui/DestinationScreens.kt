@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,29 +25,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,9 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -111,7 +104,6 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -121,11 +113,9 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -217,6 +207,14 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
 
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
+
+    /**
+     * Local LindeX benchmark rate (`~248.5 L$/USD`) used solely for clearly labeled approximate
+     * USD readouts without making network exchange-rate calls.
+     */
+    const val LINDEX_BENCHMARK_LINDEN_PER_USD = 248.5
+
+    fun approximateUsd(lindenAmount: Int): Double = lindenAmount.toDouble() / LINDEX_BENCHMARK_LINDEN_PER_USD
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -678,20 +676,13 @@ fun TransactionsScreen(
                     }
                 } else {
                     items(filtered, key = { it.id }) { notice ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { selectedReceipt = notice }
-                                .testTag("transactions_notice_row_${notice.id}"),
-                        ) {
-                            PaymentNoticeRow(
-                                notice = notice,
-                                okColor = lp.ok,
-                                errColor = cs.error,
-                                infoColor = lp.info,
-                            )
-                        }
+                        TransactionLedgerCard(
+                            notice = notice,
+                            onViewReceipt = { selectedReceipt = notice },
+                            onOpenProfile = { targetId, targetName ->
+                                host.openProfile(targetId, targetName)
+                            },
+                        )
                     }
                 }
             }
@@ -770,6 +761,7 @@ fun TransactionsScreen(
         val formattedReceipt = remember(receipt, locale, receiptLabels) {
             TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
         }
+        val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
@@ -811,6 +803,22 @@ fun TransactionsScreen(
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.uri_dialog_close))
+                }
+                if (residentTargetId != null) {
+                    ThemedButton(
+                        onClick = {
+                            selectedReceipt = null
+                            host.openProfile(residentTargetId, receipt.targetName)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("transactions_receipt_view_profile_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.transactions_action_view_profile))
+                    }
                 }
             },
         )
@@ -878,6 +886,31 @@ private fun TransactionsHeroCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("transactions_balance_amount"),
                     )
+                    if (isConnected && balance != null) {
+                        val currentLocale = Locale.getDefault()
+                        val approxUsd = LocaleFormatters.formatDecimal(
+                            TransactionsLogic.approximateUsd(balance),
+                            decimals = 2,
+                            locale = currentLocale,
+                        )
+                        val benchmarkRate = LocaleFormatters.formatDecimal(
+                            TransactionsLogic.LINDEX_BENCHMARK_LINDEN_PER_USD,
+                            decimals = 1,
+                            locale = currentLocale,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.transactions_hero_approx_usd_format,
+                                approxUsd,
+                                benchmarkRate,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("transactions_balance_usd_estimate"),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 ThemedButton(
@@ -979,21 +1012,21 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            Row(
+            val windows = listOf(
+                Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
+                Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
+                Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
+                Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
+                Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
+            )
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transactions_time_window_chips"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val windows = listOf(
-                    Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
-                    Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
-                    Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
-                    Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
-                    Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
-                )
-                windows.forEach { (window, labelRes, tagSuffix) ->
+                items(windows, key = { it.third }) { (window, labelRes, tagSuffix) ->
                     ThemedChip(
                         selected = activeWindow == window,
                         onClick = { onWindowSelected(window) },
@@ -1001,11 +1034,10 @@ private fun TransactionsHeroCard(
                             Text(
                                 text = stringResource(labelRes),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("transactions_window_$tagSuffix"),
                     )
@@ -1137,270 +1169,6 @@ private fun TransactionsMetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-@Composable
-private fun TransactionsInsightsSection(
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    todayOutflow: Int,
-    sevenDayOutflow: Int,
-    dailyCapLinden: Int,
-    topRecipients: List<TopRecipientTotal>,
-    hasNotices: Boolean,
-    compactCardPadding: PaddingValues,
-    onOpenGuardrails: () -> Unit,
-    onRequestClearHistory: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val overBy = if (dailyCapLinden > 0) (todayOutflow - dailyCapLinden).coerceAtLeast(0) else 0
-    val isOverBudget = dailyCapLinden > 0 && overBy > 0
-    val stateText = stringResource(
-        if (expanded) {
-            R.string.settings_panel_state_expanded
-        } else {
-            R.string.settings_panel_state_collapsed
-        },
-    )
-
-    ThemedCard(
-        accentBarColor = if (isOverBudget) cs.error else null,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("transactions_insights_card"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { stateDescription = stateText }
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
-                    .testTag("transactions_insights_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.transactions_insights_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (isOverBudget && !expanded) {
-                    val alertPillShape = look.badgeShape
-                    ThemedSurface(
-                        shape = alertPillShape,
-                        containerColor = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                        useDefaultBorder = false,
-                        modifier = Modifier.testTag("transactions_budget_alert_pill"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.transactions_budget_over_pill,
-                                LocaleFormatters.formatLinden(overBy),
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_today_outflow_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_today_outflow),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-todayOutflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_7d_outflow_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_7d_outflow),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-
-                    if (dailyCapLinden > 0) {
-                        val ratio = (todayOutflow.toFloat() / dailyCapLinden.toFloat()).coerceIn(0f, 1f)
-                        ThemedCard(
-                            accentBarColor = if (overBy > 0) cs.error else cs.primary,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_title),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = if (overBy > 0) cs.error else cs.onSurface,
-                                    )
-                                }
-                                ThemedLinearTrack(
-                                    progress = ratio,
-                                    fillColor = if (overBy > 0) cs.error else cs.primary,
-                                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (overBy > 0) {
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (topRecipients.isNotEmpty()) {
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_top_recipients_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                                topRecipients.forEach { recipient ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = cs.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        ThemedButton(
-                            onClick = onOpenGuardrails,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("transactions_guardrails_button"),
-                        ) {
-                            Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.transactions_guardrails_button))
-                        }
-                        ThemedButton(
-                            enabled = hasNotices,
-                            onClick = onRequestClearHistory,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("transactions_clear_history_button"),
-                        ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.transactions_clear_history))
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -1597,66 +1365,22 @@ fun OfflineGridScreen(
 
                 "oar" -> {
                     item(key = "offline_grid_oar") {
-                        ThemedToolPanel(
-                            title = stringResource(R.string.dest_offline_grid_oar_title),
-                            subtitle = stringResource(R.string.dest_offline_grid_oar_subtitle),
-                            accentColor = cs.primary,
-                        ) {
-                            OfflineGridOarPreviewCard(preview = oarPreview)
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_runtime_status, statusLabel),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_oar_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            if (oarWorking) {
-                                SkeletonDetail(
-                                    contentDescription = stringResource(R.string.offline_grid_oar_working),
-                                    modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_import_button"),
-                                ) {
-                                    Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_import_btn))
-                                }
-                                ThemedButton(
-                                    enabled = !oarWorking,
-                                    onClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_oar_export_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_oar_export_btn))
-                                }
-                            }
-                            oarNotice?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
-                            }
-                        }
+                        OfflineGridOarPanel(
+                            oarPreview = oarPreview,
+                            statusLabel = statusLabel,
+                            oarWorking = oarWorking,
+                            oarNotice = oarNotice,
+                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                        )
+                    }
+                    item(key = "offline_grid_pfs") {
+                        OfflineGridPfsProjectPanel(
+                            onScenePrimsUpdated = { updated ->
+                                scenePrims = updated
+                                oarPreview = oarPreview.copy(primCount = maxOf(oarPreview.primCount, updated.size))
+                            },
+                        )
                     }
                 }
 

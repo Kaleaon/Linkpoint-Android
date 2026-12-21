@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -173,6 +174,7 @@ fun Modifier.liquidGlassSurface(
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
     rimWidth: Dp = 1.dp,
+    drawRim: Boolean = true,
 ): Modifier = drawWithCache {
     val topRadiusPx = cornerRadius.toPx()
     val bottomRadiusPx = bottomCornerRadius.toPx()
@@ -212,6 +214,7 @@ fun Modifier.liquidGlassSurface(
             rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+            drawRim = drawRim,
         )
     }
 }
@@ -273,8 +276,9 @@ private fun DrawScope.drawLiquidGlassSurface(
     rimWidth: Dp = 1.dp,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
+    drawRim: Boolean = true,
 ) {
-    val rimStroke = Stroke(width = rimWidth.toPx())
+    val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -290,24 +294,30 @@ private fun DrawScope.drawLiquidGlassSurface(
         val shaderBrush = ShaderBrush(agslShader)
         if (asymmetricPath != null) {
             drawPath(path = asymmetricPath, brush = shaderBrush)
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            if (rimStroke != null) {
+                // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+                drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            }
         } else {
             drawRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
             )
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawRoundRect(
-                color = borderColor,
-                cornerRadius = topCorner,
-                style = rimStroke,
-            )
+            if (rimStroke != null) {
+                // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = topCorner,
+                    style = rimStroke,
+                )
+            }
         }
     } else if (asymmetricPath != null) {
         drawPath(path = asymmetricPath, brush = fallbackFillBrush)
         drawPath(path = asymmetricPath, brush = specularCapBrush)
-        drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        if (rimStroke != null) {
+            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        }
     } else {
         drawRoundRect(
             brush = fallbackFillBrush,
@@ -317,11 +327,13 @@ private fun DrawScope.drawLiquidGlassSurface(
             brush = specularCapBrush,
             cornerRadius = topCorner,
         )
-        drawRoundRect(
-            color = borderColor,
-            cornerRadius = topCorner,
-            style = rimStroke,
-        )
+        if (rimStroke != null) {
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
     }
 }
 
@@ -787,6 +799,151 @@ private class ThemedMacAquaGelNode(
 }
 
 /**
+ * Renders an opaque Mac OS X Aqua brushed porcelain surface treatment over the container's native
+ * fill without replacing the backdrop shader, preserving `ShadowPolicy.ELEVATED` drop shadows and
+ * identical rendering across API 26–35 (including when `LocalGlassEffectsEnabled` is `false`).
+ *
+ * Paints a soft top porcelain highlight, gentle vertical luminance gradient, and subtle inner
+ * top hairline rim derived from the active theme tokens.
+ */
+fun Modifier.macAquaPorcelainSurface(
+    cornerRadius: Dp = 14.dp,
+    bottomCornerRadius: Dp = cornerRadius,
+): Modifier = this then ThemedMacAquaPorcelainSurfaceElement(
+    cornerRadius = cornerRadius,
+    bottomCornerRadius = bottomCornerRadius,
+)
+
+private data class ThemedMacAquaPorcelainSurfaceElement(
+    val cornerRadius: Dp,
+    val bottomCornerRadius: Dp,
+) : ModifierNodeElement<ThemedMacAquaPorcelainSurfaceNode>() {
+
+    override fun create(): ThemedMacAquaPorcelainSurfaceNode = ThemedMacAquaPorcelainSurfaceNode(
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
+    )
+
+    override fun update(node: ThemedMacAquaPorcelainSurfaceNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            bottomCornerRadius = bottomCornerRadius,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "macAquaPorcelainSurface"
+        properties["cornerRadius"] = cornerRadius
+        properties["bottomCornerRadius"] = bottomCornerRadius
+    }
+}
+
+private class ThemedMacAquaPorcelainSurfaceNode(
+    private var cornerRadius: Dp,
+    private var bottomCornerRadius: Dp,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedTopRadiusPx: Float = Float.NaN
+    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedClipPath: Path? = null
+
+    fun update(
+        cornerRadius: Dp,
+        bottomCornerRadius: Dp,
+    ) {
+        val changed = this.cornerRadius != cornerRadius || this.bottomCornerRadius != bottomCornerRadius
+        this.cornerRadius = cornerRadius
+        this.bottomCornerRadius = bottomCornerRadius
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (size.width <= 0f || size.height <= 0f) return
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val highlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+        val shadow = cs.scrim
+
+        val maxRadius = minOf(size.width, size.height) * 0.5f
+        val topR = cornerRadius.toPx().coerceIn(0f, maxRadius)
+        val bottomR = bottomCornerRadius.toPx().coerceIn(0f, maxRadius)
+
+        val clipPath = if (
+            cachedClipPath == null ||
+            cachedSize != size ||
+            cachedTopRadiusPx != topR ||
+            cachedBottomRadiusPx != bottomR
+        ) {
+            Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = size.width,
+                        bottom = size.height,
+                        topLeftCornerRadius = CornerRadius(topR, topR),
+                        topRightCornerRadius = CornerRadius(topR, topR),
+                        bottomRightCornerRadius = CornerRadius(bottomR, bottomR),
+                        bottomLeftCornerRadius = CornerRadius(bottomR, bottomR),
+                    ),
+                )
+            }.also {
+                cachedClipPath = it
+                cachedSize = size
+                cachedTopRadiusPx = topR
+                cachedBottomRadiusPx = bottomR
+            }
+        } else {
+            cachedClipPath!!
+        }
+
+        clipPath(clipPath) {
+            // Soft top porcelain highlight (gentle crown, no Frutiger Aero horizon split)
+            val highlightHeight = (size.height * 0.36f).coerceAtLeast(1f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                        0.65f to highlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                        1.0f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = highlightHeight,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, highlightHeight),
+            )
+
+            // Gentle vertical porcelain luminance falloff toward the lower edge
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1.0f to shadow.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                    ),
+                ),
+            )
+
+            // Subtle inner top hairline rim
+            val rimPx = 1.dp.toPx().coerceAtLeast(1f)
+            drawRect(
+                color = highlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, rimPx),
+            )
+        }
+    }
+}
+
+/**
  * Authentic Windows 95 / 98 and Winamp Classic chiseled 3D double-bevel border.
  * When [sunken] is false: bright top/left edges, dark bottom/right edges (raised button/window).
  * When [sunken] is true: dark top/left edges, bright bottom/right edges (pressed button / inset well).
@@ -1212,6 +1369,7 @@ fun Modifier.themedLiquidGlass(
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
     rimWidth: Dp = 1.dp,
+    drawRim: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
@@ -1219,6 +1377,7 @@ fun Modifier.themedLiquidGlass(
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
     rimWidth = rimWidth,
+    drawRim = drawRim,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -1228,6 +1387,7 @@ private data class ThemedLiquidGlassElement(
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
     val rimWidth: Dp,
+    val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -1237,6 +1397,7 @@ private data class ThemedLiquidGlassElement(
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
         rimWidth = rimWidth,
+        drawRim = drawRim,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -1247,6 +1408,7 @@ private data class ThemedLiquidGlassElement(
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
             rimWidth = rimWidth,
+            drawRim = drawRim,
         )
     }
 
@@ -1258,6 +1420,7 @@ private data class ThemedLiquidGlassElement(
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
         properties["rimWidth"] = rimWidth
+        properties["drawRim"] = drawRim
     }
 }
 
@@ -1268,6 +1431,7 @@ private class ThemedLiquidGlassNode(
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
     private var rimWidth: Dp,
+    private var drawRim: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1291,19 +1455,22 @@ private class ThemedLiquidGlassNode(
         bottomCornerRadius: Dp,
         borderColor: Color?,
         rimWidth: Dp,
+        drawRim: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.borderColor != borderColor ||
-            this.rimWidth != rimWidth
+            this.rimWidth != rimWidth ||
+            this.drawRim != drawRim
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
         this.rimWidth = rimWidth
+        this.drawRim = drawRim
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1390,6 +1557,7 @@ private class ThemedLiquidGlassNode(
             rimWidth = rimWidth,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+            drawRim = drawRim,
         )
         drawContent()
     }
@@ -1526,4 +1694,98 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         frostedRimBorderColor = frostedRimBorderColor,
         frostedRimBorderWidth = frostedRimBorderWidth,
     )
+}
+
+internal fun Modifier.themedSurfaceTreatment(
+    surfaceTreatment: SurfaceTreatment,
+    resolvedContainer: Color,
+    isLight: Boolean,
+    colorScheme: ColorScheme,
+    cornerRadius: Dp,
+    bevelThickness: Dp,
+    glassEnabled: Boolean,
+    useShaderBackdrop: Boolean,
+    frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    frostedRimBorderWidth: Dp = 1.dp,
+): Modifier {
+    val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
+    val shadowColor = colorScheme.scrim
+    return when {
+        resolvedContainer == Color.Transparent -> this
+
+        surfaceTreatment == SurfaceTreatment.BEVEL ->
+            drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to highlightColor.copy(alpha = if (isLight) 0.16f else 0.08f),
+                            0.5f to Color.Transparent,
+                            1.0f to shadowColor.copy(alpha = 0.09f),
+                        ),
+                    ),
+                )
+            }
+                .bevel3DFrame(
+                    raised = true,
+                    thickness = bevelThickness,
+                )
+
+        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
+            base = resolvedContainer,
+            accent = colorScheme.primary,
+            highlight = highlightColor,
+            cornerRadius = cornerRadius,
+            glassEnabled = true,
+        )
+
+        surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {
+            val sheenHeight = size.height * 0.48f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlightColor.copy(alpha = if (isLight) 0.20f else 0.11f),
+                        0.85f to highlightColor.copy(alpha = if (isLight) 0.05f else 0.02f),
+                        1.0f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = sheenHeight,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, sheenHeight),
+            )
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = if (isLight) 0.42f else 0.22f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> macAquaPorcelainSurface(
+            cornerRadius = cornerRadius,
+        )
+
+        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
+            tint = resolvedContainer.copy(alpha = 0.82f),
+            accent = colorScheme.primary,
+            highlight = highlightColor,
+            cornerRadius = cornerRadius,
+            isLight = isLight,
+            refractionStrength = 0.85f,
+            glassEnabled = true,
+            borderColor = frostedRimBorderColor,
+            rimWidth = frostedRimBorderWidth,
+        )
+
+        surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = 0.16f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        else -> this
+    }
 }
