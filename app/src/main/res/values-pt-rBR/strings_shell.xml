@@ -1116,6 +1116,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos do aplicativo autenticador.</string>
     <string name="shell_login_add_custom_grid">Adicione uma grade personalizada</string>
     <string name="shell_login_add_custom_grid_2">Adicionar grade personalizada</string>
+    <string name="shell_login_add_custom_tile">+ Personalizada</string>
     <string name="shell_login_add_grid">Adicionar grade</string>
     <string name="shell_login_add_grid_failed_error">Não foi possível adicionar a grade personalizada</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass - Acesso à grade</string>
@@ -1161,6 +1162,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Criar conta.</string>
     <string name="shell_login_crt_off">CRT:NÃO</string>
     <string name="shell_login_crt_on">CRT:SIM</string>
+    <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Região personalizada ou SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">REDE // GRID AUTH</string>
     <string name="shell_login_delete_grid_cd">Excluir %1$s</string>
@@ -1195,6 +1197,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Código do autenticador (opcional)</string>
     <string name="shell_login_mfa_required_label">Código do autenticador (obrigatório)</string>
     <string name="shell_login_mfa_wait_next_code">Aguarde o próximo código de 6 dígitos no seu aplicativo autenticador e tente novamente.</string>
+    <string name="shell_login_mode_grid">Login na grade</string>
+    <string name="shell_login_mode_offline">Modo offline</string>
     <string name="shell_login_need_help_logging_in">Precisa de ajuda para entrar?</string>
     <string name="shell_login_orbital_cockpit_link">LINK DE COCKPIT ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles e atalhos</string>
@@ -1215,6 +1219,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Região, Região/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Lembrar meu nome neste dispositivo</string>
     <string name="shell_login_remove_account_cd">Remover conta salva %1$s</string>
+    <string name="shell_login_remove_profile">Remover</string>
     <string name="shell_login_reset_password">Reinicie a senha</string>
     <string name="shell_login_save_password_encrypted">Salvar senha (criptografada)</string>
     <string name="shell_login_saved_accounts">Contas salvas</string>

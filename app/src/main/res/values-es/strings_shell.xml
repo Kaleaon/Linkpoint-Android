@@ -1116,6 +1116,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos de la aplicación de autenticador</string>
     <string name="shell_login_add_custom_grid">Agregar la rejilla personalizada</string>
     <string name="shell_login_add_custom_grid_2">Añadir Rejilla personalizada</string>
+    <string name="shell_login_add_custom_tile">+ Personalizado</string>
     <string name="shell_login_add_grid">Añadir Grid</string>
     <string name="shell_login_add_grid_failed_error">No se pudo añadir la red personalizada</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso a la plancha</string>
@@ -1161,6 +1162,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Crear cuenta</string>
     <string name="shell_login_crt_off">CRT:NO</string>
     <string name="shell_login_crt_on">CRT:SÍ</string>
+    <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICACIÓN DE RED</string>
     <string name="shell_login_delete_grid_cd">Eliminar %1$s</string>
@@ -1195,6 +1197,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Código de autenticación (opcional)</string>
     <string name="shell_login_mfa_required_label">Código de autenticación (obligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Espera al siguiente código de 6 dígitos en tu aplicación de autenticación e inténtalo de nuevo.</string>
+    <string name="shell_login_mode_grid">Acceso a la red</string>
+    <string name="shell_login_mode_offline">Sin conexión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
     <string name="shell_login_orbital_cockpit_link">ENLACE DE CABINA ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles y atajos</string>
@@ -1215,6 +1219,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Región/x/y/z, o SLurl</string>
     <string name="shell_login_remember_name">Recordar mi nombre en este dispositivo</string>
     <string name="shell_login_remove_account_cd">Eliminar cuenta guardada %1$s</string>
+    <string name="shell_login_remove_profile">Eliminar</string>
     <string name="shell_login_reset_password">Reiniciar contraseña</string>
     <string name="shell_login_save_password_encrypted">Guardar contraseña (cifrada)</string>
     <string name="shell_login_saved_accounts">Cuentas ahorradas</string>

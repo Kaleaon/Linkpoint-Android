@@ -1032,6 +1032,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">認証アプリから6桁のコード</string>
     <string name="shell_login_add_custom_grid">カスタムグリッドを追加する</string>
     <string name="shell_login_add_custom_grid_2">カスタムグリッドを追加</string>
+    <string name="shell_login_add_custom_tile">+ カスタム</string>
     <string name="shell_login_add_grid">グリッドを追加</string>
     <string name="shell_login_add_grid_failed_error">カスタムグリッドを追加できませんでした</string>
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
@@ -1075,6 +1076,7 @@
     <string name="shell_login_create_account">アカウントの作成</string>
     <string name="shell_login_crt_off">CRT:オフ</string>
     <string name="shell_login_crt_on">CRT:オン</string>
+    <string name="shell_login_custom_profile">— カスタムプロフィール —</string>
     <string name="shell_login_custom_region_or_slurl">カスタム領域またはSLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // グリッドオース</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
@@ -1109,6 +1111,8 @@
     <string name="shell_login_mfa_optional_label">認証コード（任意）</string>
     <string name="shell_login_mfa_required_label">認証コード（必須）</string>
     <string name="shell_login_mfa_wait_next_code">認証アプリで次の6桁コードが表示されるのを待ってから再試行してください。</string>
+    <string name="shell_login_mode_grid">グリッドログイン</string>
+    <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
@@ -1129,6 +1133,7 @@
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
     <string name="shell_login_remember_name">このデバイスに名前を記憶する</string>
     <string name="shell_login_remove_account_cd">保存されたアカウント %1$s を削除</string>
+    <string name="shell_login_remove_profile">削除</string>
     <string name="shell_login_reset_password">パスワードの再設定</string>
     <string name="shell_login_save_password_encrypted">パスワードを保存（暗号化）</string>
     <string name="shell_login_saved_accounts">保存されたアカウント</string>

@@ -1032,6 +1032,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
     <string name="shell_login_add_custom_grid_2">사용자 정의 그리드 추가</string>
+    <string name="shell_login_add_custom_tile">+ 사용자 지정</string>
     <string name="shell_login_add_grid">그리드 추가</string>
     <string name="shell_login_add_grid_failed_error">사용자 지정 그리드를 추가할 수 없습니다</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · 그리드 액세스</string>
@@ -1075,6 +1076,7 @@
     <string name="shell_login_create_account">계정 만들기</string>
     <string name="shell_login_crt_off">CRT:꺼짐</string>
     <string name="shell_login_crt_on">CRT:켜짐</string>
+    <string name="shell_login_custom_profile">— 사용자 지정 프로필 —</string>
     <string name="shell_login_custom_region_or_slurl">사용자 정의 지역 또는 SLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID의 장점</string>
     <string name="shell_login_delete_grid_cd">%1$s 삭제</string>
@@ -1109,6 +1111,8 @@
     <string name="shell_login_mfa_optional_label">인증 코드(선택)</string>
     <string name="shell_login_mfa_required_label">인증 코드(필수)</string>
     <string name="shell_login_mfa_wait_next_code">인증 앱에서 다음 6자리 코드가 생성될 때까지 기다린 후 다시 시도하세요.</string>
+    <string name="shell_login_mode_grid">그리드 로그인</string>
+    <string name="shell_login_mode_offline">오프라인</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
@@ -1129,6 +1133,7 @@
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>
     <string name="shell_login_remove_account_cd">저장된 계정 %1$s 삭제</string>
+    <string name="shell_login_remove_profile">제거</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
     <string name="shell_login_saved_accounts">계정 저장</string>

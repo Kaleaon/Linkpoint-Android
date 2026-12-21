@@ -1116,6 +1116,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_6_digit_code_from_authenticator">Code à 6 chiffres de l\'application authentificateur</string>
     <string name="shell_login_add_custom_grid">Ajouter une grille personnalisée</string>
     <string name="shell_login_add_custom_grid_2">Ajouter une grille personnalisée</string>
+    <string name="shell_login_add_custom_tile">+ Personnalisé</string>
     <string name="shell_login_add_grid">Ajouter une grille</string>
     <string name="shell_login_add_grid_failed_error">Impossible d\'ajouter la grille personnalisée</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Accès au réseau</string>
@@ -1161,6 +1162,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_create_account">Créer un compte</string>
     <string name="shell_login_crt_off">CRT:NON</string>
     <string name="shell_login_crt_on">CRT:OUI</string>
+    <string name="shell_login_custom_profile">— Profil personnalisé —</string>
     <string name="shell_login_custom_region_or_slurl">Région personnalisée ou SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // ACCÈS GRILLE</string>
     <string name="shell_login_delete_grid_cd">Supprimer %1$s</string>
@@ -1195,6 +1197,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_mfa_optional_label">Code d\'authentification (facultatif)</string>
     <string name="shell_login_mfa_required_label">Code d\'authentification (requis)</string>
     <string name="shell_login_mfa_wait_next_code">Attendez le prochain code à 6 chiffres dans votre application d\'authentification et réessayez.</string>
+    <string name="shell_login_mode_grid">Connexion grille</string>
+    <string name="shell_login_mode_offline">Hors ligne</string>
     <string name="shell_login_need_help_logging_in">Vous avez besoin d\'aide pour vous connecter ?</string>
     <string name="shell_login_orbital_cockpit_link">LIENS DE COCKPIT ORBITAL</string>
     <string name="shell_login_overlay_controls">Contrôles et raccourcis</string>
@@ -1215,6 +1219,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Mémoriser mon nom sur cet appareil</string>
     <string name="shell_login_remove_account_cd">Supprimer le compte enregistré %1$s</string>
+    <string name="shell_login_remove_profile">Supprimer</string>
     <string name="shell_login_reset_password">Réinitialiser le mot de passe</string>
     <string name="shell_login_save_password_encrypted">Enregistrer le mot de passe (chiffré)</string>
     <string name="shell_login_saved_accounts">Comptes sauvegardés</string>
