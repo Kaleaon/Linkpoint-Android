@@ -1485,8 +1485,18 @@ class GlesWorldRenderer(
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
             val replacementIsSrgb = replacementGlId?.takeIf { it != 0 }?.let { texCache.isSrgbGlId(it) } ?: false
+            val replacementWidth = replacementGlId?.takeIf { it != 0 }?.let { texCache.widthOfGlId(it) }
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
             hudPass?.markTexturesDirty()
+            val _ =
+                scrubGlesActiveProjectorsOnTextureDestroy(
+                    activeProjectors = activeProjectors,
+                    buffers = projectorUniformBuffers,
+                    oldGlId = oldGlId,
+                    replacementGlId = replacementGlId,
+                    replacementFlipY = replacementFlipY,
+                    replacementWidth = replacementWidth,
+                )
             retainedDrawCache.onBeforeDestroyTexture(
                 oldGlId = oldGlId,
                 replacementGlId = replacementGlId,
@@ -1574,6 +1584,7 @@ class GlesWorldRenderer(
         retainedDrawCache.clear()
         sunShadowSceneMotionDirty = false
         particleBatches.clear()
+        clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         foliageCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -6910,6 +6921,7 @@ class GlesWorldRenderer(
         for (key in particleBatches.keys) {
             active += key.first
         }
+        collectActiveGlesProjectorTextures(activeProjectors, active)
         return active
     }
 
@@ -6969,6 +6981,7 @@ class GlesWorldRenderer(
         surfaceScaleState.reset()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
+        clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
 
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
             avatarRevealCoordinator.clear()
