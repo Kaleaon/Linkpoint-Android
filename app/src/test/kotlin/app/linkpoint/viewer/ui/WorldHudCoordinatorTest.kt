@@ -989,15 +989,137 @@ class WorldHudCoordinatorTest {
         assertEquals(282.dp, landscape.maxHeightDp) // 360 - 66 - 12
         assertTrue("Short landscape trailing drawer must keep >= 240.dp vertical room", landscape.maxHeightDp >= 240.dp)
 
-        // Top-center banner clears trailing drawer occlusion on wide tablet viewports.
-        val bannerWidth = computeTopBannerMaxWidth(
+        // Top-center banner clears trailing drawer occlusion on wide tablet viewports by centering
+        // inside the unoccluded clear span to the left of the trailing drawer.
+        val bannerLayout = computeTopBannerSlotLayout(
             viewportWidthDp = 1024.dp,
             minimapVisible = false,
             minimapWidthDp = 196.dp,
             trailingOcclusionWidthDp = 360.dp,
         )
-        // Trailing left = 1024 - 360 = 664; center = 512; halfClearSpan = 152 -> maxWidth = 304.dp.
-        assertEquals(304.dp, bannerWidth)
+        // Clear span = 1024 - 12 - 360 = 652 -> capped at 460.dp with 360.dp end padding.
+        assertEquals(460.dp, bannerLayout.maxWidthDp)
+        assertEquals(360.dp, bannerLayout.endPaddingDp)
+        assertEquals(
+            460.dp,
+            computeTopBannerMaxWidth(
+                viewportWidthDp = 1024.dp,
+                minimapVisible = false,
+                minimapWidthDp = 196.dp,
+                trailingOcclusionWidthDp = 360.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun computeTopBannerSlotLayoutCentersWithinClearSpanAcrossWideViewports() {
+        val cases = listOf(
+            600.dp to 228.dp,
+            720.dp to 348.dp,
+            800.dp to 428.dp,
+            844.dp to 460.dp,
+            1024.dp to 460.dp,
+            1280.dp to 460.dp,
+        )
+        for ((viewportWidth, expectedMaxWidth) in cases) {
+            val layout = computeTopBannerSlotLayout(
+                viewportWidthDp = viewportWidth,
+                minimapVisible = false,
+                minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+                trailingOcclusionWidthDp = 360.dp,
+            )
+            assertEquals(
+                "Expected clear-span max width $expectedMaxWidth at $viewportWidth with 360.dp drawer",
+                expectedMaxWidth,
+                layout.maxWidthDp,
+            )
+            assertEquals(
+                "Expected 360.dp end padding at $viewportWidth with 360.dp drawer",
+                360.dp,
+                layout.endPaddingDp,
+            )
+
+            val solved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = viewportWidth.value,
+                viewportHeightDp = if (viewportWidth == 720.dp || viewportWidth == 844.dp) 360f else 800f,
+                bannerActive = true,
+                bannerHeightDp = 56f,
+                minimapVisible = true,
+                trailingOcclusionWidthDp = 360f,
+            )
+            val banner = requireNotNull(solved.bannerBounds)
+            val minimap = requireNotNull(solved.minimapBounds)
+            val trailingDrawerLeft = viewportWidth.value - 360f
+
+            assertEquals(expectedMaxWidth.value, banner.width, 1e-3f)
+            assertTrue("Banner left (${banner.left}) must respect 12.dp start margin at $viewportWidth", banner.left >= 12f)
+            assertTrue(
+                "Banner right (${banner.right}) must clear trailing drawer left ($trailingDrawerLeft) at $viewportWidth",
+                banner.right <= trailingDrawerLeft + 1e-3f,
+            )
+            assertFalse(
+                "Banner ($banner) must not overlap minimap ($minimap) at $viewportWidth",
+                banner.overlaps(minimap),
+            )
+            val expectedCenter = (12f + trailingDrawerLeft) * 0.5f
+            val actualCenter = (banner.left + banner.right) * 0.5f
+            assertEquals(
+                "Banner must be centered inside [12dp, ${trailingDrawerLeft}dp] at $viewportWidth",
+                expectedCenter,
+                actualCenter,
+                1e-3f,
+            )
+        }
+    }
+
+    @Test
+    fun computeTopBannerSlotLayoutPreservesCompactUnoccludedAndFullWidthFallback() {
+        // Compact phones (< 600.dp) keep symmetric 12.dp margins and ignore trailing occlusion.
+        val compact = computeTopBannerSlotLayout(
+            viewportWidthDp = 412.dp,
+            minimapVisible = true,
+            minimapWidthDp = HUD_MINIMAP_COMPACT_WIDTH,
+            trailingOcclusionWidthDp = 360.dp,
+        )
+        assertEquals(388.dp, compact.maxWidthDp)
+        assertEquals(12.dp, compact.endPaddingDp)
+
+        // Unoccluded wide viewports keep symmetric 12.dp margins and default 460.dp cap.
+        val unoccluded = computeTopBannerSlotLayout(
+            viewportWidthDp = 1024.dp,
+            minimapVisible = false,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            trailingOcclusionWidthDp = 0.dp,
+        )
+        assertEquals(460.dp, unoccluded.maxWidthDp)
+        assertEquals(12.dp, unoccluded.endPaddingDp)
+
+        // Minimap-only occlusion on wide viewport (720.dp, 196.dp minimap -> 214.dp occlusion).
+        val minimapOnly = computeTopBannerSlotLayout(
+            viewportWidthDp = 720.dp,
+            minimapVisible = true,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            trailingOcclusionWidthDp = 0.dp,
+        )
+        assertEquals(460.dp, minimapOnly.maxWidthDp)
+        assertEquals(214.dp, minimapOnly.endPaddingDp)
+
+        // Expanded full-width drawer (clear span < 200.dp) falls back to symmetric 12.dp margins
+        // and default 460.dp cap so safety-critical banners remain readable.
+        val expandedHost = computeDockedToolHostLayout(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            hudTopClearance = 66.dp,
+            expandedFullWidth = true,
+        )
+        val expandedFallback = computeTopBannerSlotLayout(
+            viewportWidthDp = 1024.dp,
+            minimapVisible = false,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            trailingOcclusionWidthDp = expandedHost.trailingReservedWidthDp,
+        )
+        assertEquals(460.dp, expandedFallback.maxWidthDp)
+        assertEquals(12.dp, expandedFallback.endPaddingDp)
     }
 
     @Test
