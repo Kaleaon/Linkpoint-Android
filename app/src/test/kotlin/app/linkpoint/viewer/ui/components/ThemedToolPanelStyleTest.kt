@@ -198,10 +198,12 @@ class ThemedToolPanelStyleTest {
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
 
-        // Win95 uses BEVEL shadowPolicy
-        val win95Style = stylesByKey.getValue(LayoutPacks.WIN95.key)
-        assertEquals(ShadowPolicy.BEVEL, win95Style.shadowPolicy)
-        assertFalse("Win95 BEVEL must have elevatedChrome = false", win95Style.elevatedChrome)
+        // Win95 and Winamp use BEVEL shadowPolicy
+        for (key in listOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)) {
+            val bevelStyle = stylesByKey.getValue(key)
+            assertEquals("$key must have ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, bevelStyle.shadowPolicy)
+            assertFalse("$key BEVEL must have elevatedChrome = false", bevelStyle.elevatedChrome)
+        }
 
         // Brutalist, LCARS, and Metro use NONE shadowPolicy
         for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key)) {
