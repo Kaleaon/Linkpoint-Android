@@ -668,6 +668,12 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Reload")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, soundReloads)
+        val _ = composeRule.onNodeWithTag("gesture_step_sound_dialog")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gesture_step_sound_dialog").assertDoesNotExist()
     }
 
     @Test
