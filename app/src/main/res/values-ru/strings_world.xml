@@ -2968,6 +2968,7 @@
     <string name="world_shared_media_detail_state">Состояние медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
     <string name="world_shared_media_dismiss_banner_cd">Скрыть уведомление о состоянии</string>
+    <string name="world_shared_media_error_https_downgrade">Переход с защищённой страницы HTTPS на незашифрованный адрес HTTP был заблокирован.</string>
     <string name="world_shared_media_error_navigation_blocked">Переход заблокирован правами мультимедиа или списком разрешённых адресов этого объекта.</string>
     <string name="world_shared_media_error_navigation_disabled">Навигация отключена правами мультимедиа этого объекта.</string>
     <string name="world_shared_media_error_no_browser">Нет доступного браузера для открытия этой ссылки.</string>
@@ -2977,6 +2978,7 @@
     <string name="world_shared_media_error_touch_rlva">Касание заблокировано RLVa далее %1$.1f м.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Касание на этом расстоянии заблокировано RLVa.</string>
     <string name="world_shared_media_error_unsupported_scheme">Эта ссылка использует неподдерживаемый тип адреса и была заблокирована.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Этот медиапоток использует незашифрованный протокол HTTP и заблокирован политикой безопасности.</string>
     <string name="world_shared_media_error_video_generic">Не удалось воспроизвести этот медиапоток. Нажмите «Повторить».</string>
     <string name="world_shared_media_error_video_http_auth">Для этого медиапотока требуется разрешение или доступ запрещён (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Этот медиапоток не найден (HTTP %1$d).</string>

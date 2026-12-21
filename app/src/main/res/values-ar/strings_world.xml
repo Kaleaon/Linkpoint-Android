@@ -3132,6 +3132,7 @@
     <string name="world_shared_media_detail_state">حالة الوسائط</string>
     <string name="world_shared_media_details_heading">التفاصيل المتعلقة بوسائط الإعلام</string>
     <string name="world_shared_media_dismiss_banner_cd">إغلاق إشعار الحالة</string>
+    <string name="world_shared_media_error_https_downgrade">تم حظر التنقل من صفحة HTTPS آمنة إلى عنوان HTTP غير مشفر.</string>
     <string name="world_shared_media_error_navigation_blocked">تم حظر التنقل بواسطة أذونات وسائط هذا الكائن أو القائمة البيضاء.</string>
     <string name="world_shared_media_error_navigation_disabled">التنقل معطل بواسطة أذونات وسائط هذا الكائن.</string>
     <string name="world_shared_media_error_no_browser">لا يوجد تطبيق متصفح متاح لفتح هذا الرابط.</string>
@@ -3141,6 +3142,7 @@
     <string name="world_shared_media_error_touch_rlva">اللمس محظور بواسطة RLVa لمسافة تتجاوز %1$.1f م.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">اللمس محظور بواسطة RLVa على هذه المسافة.</string>
     <string name="world_shared_media_error_unsupported_scheme">يستخدم هذا الرابط نوع عنوان غير مدعوم وتم حظره.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">يستخدم بث الوسائط هذا بروتوكول HTTP غير مشفر وهو محظور بموجب سياسة الأمان.</string>
     <string name="world_shared_media_error_video_generic">تعذر تشغيل بث الوسائط هذا. اضغط على إعادة المحاولة للمحاولة مجدداً.</string>
     <string name="world_shared_media_error_video_http_auth">يتطلب بث الوسائط هذا إذناً أو تم رفض الوصول (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">تعذر العثور على بث الوسائط هذا (HTTP %1$d).</string>

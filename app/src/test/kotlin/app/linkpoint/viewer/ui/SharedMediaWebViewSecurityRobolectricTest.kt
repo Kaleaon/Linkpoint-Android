@@ -61,6 +61,8 @@ class SharedMediaWebViewSecurityRobolectricTest {
                     byteArrayOf(0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11),
                 ),
             ),
+            "secondlife.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 10))),
+            "login.agni.lindenlab.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 20))),
         )
         return ParcelMediaHttpGuard.PublicOnlyDns(
             delegate = Dns { host -> fakeRecords[host] ?: throw UnknownHostException(host) },
@@ -208,6 +210,7 @@ class SharedMediaWebViewSecurityRobolectricTest {
             "https://public4.example/index.html",
             "http://public4.example/app.js",
             "https://public6.example/style.css",
+            "https://secondlife.com/index.html",
         )
         for (url in allowedTargets) {
             for (isMainFrame in listOf(true, false)) {
@@ -215,5 +218,97 @@ class SharedMediaWebViewSecurityRobolectricTest {
                 assertNull("Expected null (allow) for public URL $url (mainFrame=$isMainFrame)", resp)
             }
         }
+    }
+
+    @Test
+    fun shouldOverrideUrlLoadingAndInterceptRequestBlockCredentialsAndCleartextTrustedGridHosts() {
+        val errors = mutableListOf<SharedMediaStatus>()
+        val forwarded = mutableListOf<String>()
+        val client = SharedMediaWebViewClient(
+            dns = buildTestPublicOnlyDns(),
+            onInterceptNavigation = { url ->
+                forwarded += url
+                false
+            },
+            onError = { status -> errors += status },
+        )
+
+        val blockedUrls = listOf(
+            "https://user:pass@public4.example/kiosk",
+            "http://user@public4.example/kiosk",
+            "http://secondlife.com/media",
+            "http://login.agni.lindenlab.com/page",
+        )
+
+        for (url in blockedUrls) {
+            assertTrue(
+                "Expected shouldOverrideUrlLoading to block $url",
+                client.shouldOverrideUrlLoading(null, fakeRequest(url, isMainFrame = true)),
+            )
+            for (isMainFrame in listOf(true, false)) {
+                val resp = client.shouldInterceptRequest(null, fakeRequest(url, isMainFrame = isMainFrame))
+                assertNotNull("Expected 403 WebResourceResponse for $url (mainFrame=$isMainFrame)", resp)
+                assertEquals("Expected HTTP 403 for $url", 403, resp!!.statusCode)
+            }
+        }
+        assertTrue("Blocked URLs must not forward to navigation callback", forwarded.isEmpty())
+        assertEquals(blockedUrls.size, errors.size)
+        for (status in errors) {
+            assertEquals(SharedMediaStatusKind.POLICY_NOTICE, status.kind)
+            assertFalse(status.isRetryable)
+            assertEquals(R.string.world_shared_media_error_non_public_address, status.message.resId)
+        }
+
+        // HTTPS on trusted grid host remains allowed.
+        assertFalse(client.shouldOverrideUrlLoading(null, fakeRequest("https://secondlife.com/media", isMainFrame = true)))
+        assertEquals(listOf("https://secondlife.com/media"), forwarded)
+    }
+
+    @Test
+    fun shouldOverrideUrlLoadingBlocksTopLevelHttpsToHttpDowngradesWhileAllowingUpgradesAndSameScheme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val webView = WebView(app)
+        var currentPageUrl: String? = "https://public4.example/start"
+        val errors = mutableListOf<SharedMediaStatus>()
+        val forwarded = mutableListOf<String>()
+        val client = SharedMediaWebViewClient(
+            dns = buildTestPublicOnlyDns(),
+            currentUrlProvider = { currentPageUrl },
+            onInterceptNavigation = { url ->
+                forwarded += url
+                false
+            },
+            onError = { status -> errors += status },
+        )
+
+        // Top-level HTTPS -> HTTP downgrade must be blocked with a non-retryable POLICY_NOTICE.
+        assertTrue(
+            client.shouldOverrideUrlLoading(webView, fakeRequest("http://public4.example/insecure", isMainFrame = true)),
+        )
+        assertTrue(forwarded.isEmpty())
+        assertEquals(1, errors.size)
+        val downgradeStatus = errors.single()
+        assertEquals(SharedMediaStatusKind.POLICY_NOTICE, downgradeStatus.kind)
+        assertFalse(downgradeStatus.isRetryable)
+        assertEquals(R.string.world_shared_media_error_https_downgrade, downgradeStatus.message.resId)
+
+        // HTTPS -> HTTPS and HTTPS -> about:blank remain allowed.
+        assertFalse(client.shouldOverrideUrlLoading(webView, fakeRequest("https://public4.example/next", isMainFrame = true)))
+        assertFalse(client.shouldOverrideUrlLoading(webView, fakeRequest("about:blank", isMainFrame = true)))
+
+        // HTTP -> HTTPS upgrade and HTTP -> HTTP third-party navigation remain allowed.
+        currentPageUrl = "http://public4.example/stream"
+        assertFalse(client.shouldOverrideUrlLoading(webView, fakeRequest("https://public4.example/upgrade", isMainFrame = true)))
+        assertFalse(client.shouldOverrideUrlLoading(webView, fakeRequest("http://public4.example/other", isMainFrame = true)))
+
+        assertEquals(
+            listOf(
+                "https://public4.example/next",
+                "about:blank",
+                "https://public4.example/upgrade",
+                "http://public4.example/other",
+            ),
+            forwarded,
+        )
     }
 }
