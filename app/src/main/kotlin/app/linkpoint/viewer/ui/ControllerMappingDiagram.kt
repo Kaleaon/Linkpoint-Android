@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,7 +85,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -248,11 +249,12 @@ internal object ControllerMappingAccessibility {
         localizedPulled: String? = null,
         localizedBound: String = "Bound",
         localizedUnbound: String = "Unbound",
+        localizedPulledFormat: (Int) -> String = { percent -> "Pulled $percent%" },
     ): String = buildList {
         if (selected) add(localizedSelected)
         if (pressed) add(localizedPressed)
         val pullPercent = quantizePercent10(analogPull)
-        if (pullPercent > 0) add(localizedPulled ?: "Pulled $pullPercent%")
+        if (pullPercent > 0) add(localizedPulled ?: localizedPulledFormat(pullPercent))
         add(if (isBound) localizedBound else localizedUnbound)
     }.joinToString(", ")
 
@@ -550,7 +552,7 @@ fun VisualGameControllerPanel(
                             }
                         }
 
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                         // Lower Deck: Twin Analog Sticks + L3/R3 Click Hotspots
                         Row(
@@ -1297,11 +1299,13 @@ fun AssignGamepadButtonDialog(
                             R.string.settings_controller_mapping_currently_bound,
                             buttonSpec.shortGlyph,
                         )
+
                         existingButton != 0 -> stringResource(
                             R.string.settings_controller_mapping_currently_on_reassign,
                             catLabel,
                             KeyChord.gamepadButtonLabel(existingButton),
                         )
+
                         else -> stringResource(
                             R.string.settings_controller_mapping_category_unbound,
                             catLabel,

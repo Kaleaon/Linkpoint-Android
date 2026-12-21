@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,7 +80,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
@@ -118,7 +116,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1625,7 +1625,7 @@ fun OfflineGridScreen(
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }
-                            HorizontalDivider(color = cs.outlineVariant)
+                            ThemedHorizontalDivider()
                             if (localAccounts.isEmpty()) {
                                 LinkpointStateBlock(
                                     kind = StateBlockKind.EMPTY,
@@ -1665,7 +1665,7 @@ fun OfflineGridScreen(
                                             }
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                             }
                             resetTarget?.let { target ->
@@ -1879,7 +1879,7 @@ fun OfflineGridScreen(
                                             )
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                             }
                         }
@@ -1949,7 +1949,7 @@ fun OfflineGridScreen(
                                             }
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                                 ThemedButton(
                                     enabled = host != null && !isCacheBusy,
@@ -1967,7 +1967,7 @@ fun OfflineGridScreen(
                             }
                             val gridEntries = cacheOverview?.gridEntries.orEmpty()
                             if (gridEntries.isNotEmpty()) {
-                                HorizontalDivider(color = cs.outlineVariant)
+                                ThemedHorizontalDivider()
                                 Text(
                                     text = stringResource(R.string.offline_grid_cached_grids_title),
                                     style = MaterialTheme.typography.titleSmall,
@@ -2014,7 +2014,7 @@ fun OfflineGridScreen(
                                             }
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                             }
                         }
@@ -2680,10 +2680,9 @@ fun GridConsoleScreen(
                             }
                             Text(
                                 text = "[${severity.name}] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     color = rowColor,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
                                 ),
                             )
                         }

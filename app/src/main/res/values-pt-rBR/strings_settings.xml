@@ -1994,7 +1994,11 @@
     <string name="settings_sell_land_uuid_invalid">Informe um UUID de residente válido.</string>
     <string name="settings_settings_theme_style_graphics_badge">Gráficos: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
-    <string name="settings_settings_theme_style_preset_count_badge">%1$d predefinições</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="one">%1$d predefinição</item>
+        <item quantity="many">%1$d predefinições</item>
+        <item quantity="other">%1$d predefinições</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">Todos os pacotes de cores selecionados de cada grupo de predefinições</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Paletas LCARS, âmbar quente, carmesim e comando tático</string>
     <string name="settings_settings_theme_style_tagline_daylight">Temas claros muito legíveis: papel, aero, cívico e glacial</string>

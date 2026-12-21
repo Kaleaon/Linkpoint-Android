@@ -1046,6 +1046,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros de la consola de la red</string>
     <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
+    <string name="shell_grid_splash_checking">Comprobando…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI de inicio de sesión</string>
@@ -1053,6 +1054,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrarse</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL de bienvenida</string>
     <string name="shell_grid_splash_endpoints">Puntos finales</string>
+    <string name="shell_grid_splash_error_info_http">La información de la red devolvió HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">No se pudo acceder a la información de la red</string>
+    <string name="shell_grid_splash_error_status_http">El estado de la red devolvió HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">No se pudo acceder al estado de la red</string>
     <string name="shell_grid_splash_link_clipboard_label">Enlace de la red</string>
     <string name="shell_grid_splash_live_status_load_failed">No se pudo cargar el estado en vivo de la cuadrícula.</string>
     <string name="shell_grid_splash_live_status_unavailable">Estado en vivo no disponible</string>
@@ -1068,10 +1073,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Recarga</string>
     <string name="shell_grid_splash_start_destination_selected">Destino de inicio seleccionado</string>
     <string name="shell_grid_splash_status">Estado: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Red personalizada / de desarrollo local</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Información de red OpenSim accesible</string>
+    <string name="shell_grid_splash_status_received">Estado recibido</string>
     <string name="shell_grid_splash_subtitle">Portada en vivo de la red y destinos</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque cualquier destino o enlace SLurl a continuación para establecer su región de inicio de sesión.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Pulsa \"Visitar esta ubicación\" o cualquier enlace secondlife:// / hop:// para empezar allí al iniciar sesión.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Esta cuadrícula no publica una página web de salpicaduras. Revise la pestaña Grid Info para puntos finales de red en vivo.</string>
+    <string name="shell_grid_splash_unavailable">No disponible</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Toca cualquier enlace SLurl para seleccionar tu ubicación inicial</string>
     <string name="shell_grid_splash_webview_cd">Página de bienvenida de %1$s</string>
     <string name="shell_help_about_system_info_title">Acerca de e información del sistema</string>

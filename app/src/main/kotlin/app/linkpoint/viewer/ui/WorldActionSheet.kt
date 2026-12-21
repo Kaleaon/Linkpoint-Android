@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -73,6 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -107,6 +107,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -580,7 +582,7 @@ fun WorldActionSheet(
                 ownerName,
                 LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
                 props.salePrice,
-                props.saleTypeLabel,
+                stringResource(formatSaleTypeLabel(props.saleType)),
             )
         } else {
             stringResource(
@@ -816,12 +818,13 @@ fun WorldActionSheet(
                 if (targetId != null) {
                     val arcLabel =
                         avatarComplexity?.let {
-                            stringResource(
+                            pluralStringResource(
                                 if (it.isJellyDoll) {
-                                    R.string.world_action_arc_label_jellydoll
+                                    R.plurals.world_action_arc_label_jellydoll
                                 } else {
-                                    R.string.world_action_arc_label
+                                    R.plurals.world_action_arc_label
                                 },
+                                it.attachmentCount,
                                 it.score,
                                 it.attachmentCount,
                             )
@@ -1465,7 +1468,7 @@ fun WorldActionSheet(
 
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Surface(
                     color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     shape = MaterialTheme.shapes.small,
@@ -1534,7 +1537,7 @@ fun WorldActionSheet(
 
             // Inline Object Name & Description edit section
             if (showEdit && !hit.isAvatar) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.world_action_section_name_description))
                 ThemedTextField(
                     value = editName,
@@ -1737,7 +1740,7 @@ internal fun ObjectDetailsSummary(
             stringResource(
                 R.string.world_object_trait_for_sale,
                 LocaleFormatters.isolateLtr("L$${props.salePrice}"),
-                props.saleTypeLabel,
+                stringResource(formatSaleTypeLabel(props.saleType)),
             )
         } else {
             null
@@ -1782,7 +1785,12 @@ internal fun ObjectDetailsSummary(
             }
             DetailRow(
                 stringResource(R.string.world_object_detail_sale),
-                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else stringResource(R.string.world_object_detail_not_for_sale),
+                if (props.isForSale) {
+                    "${stringResource(formatSaleTypeLabel(props.saleType))} — " +
+                        LocaleFormatters.isolateLtr("L$${props.salePrice}")
+                } else {
+                    stringResource(R.string.world_object_detail_not_for_sale)
+                },
             )
         }
         DetailRow(

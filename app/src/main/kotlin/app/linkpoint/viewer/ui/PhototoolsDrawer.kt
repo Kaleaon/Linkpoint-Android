@@ -872,13 +872,13 @@ private fun PhototoolsEnvironmentTabContent(
         horizontalSpacing = 6.dp,
     ) {
         for (
-            (preset, presetLabelRes) in listOf(
-                "Region" to R.string.world_quick_prefs_sky_preset_region,
-                "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-                "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-                "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-                "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-            )
+        (preset, presetLabelRes) in listOf(
+            "Region" to R.string.world_quick_prefs_sky_preset_region,
+            "Midday" to R.string.world_quick_prefs_sky_preset_midday,
+            "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
+            "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
+            "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
+        )
         ) {
             ThemedChip(
                 selected = skyState.activeAssetId == null && skyState.activePreset == preset,

@@ -49,7 +49,16 @@ object ParcelMediaHttpGuard {
     }
 
     /** True when [url] is a playable public parcel-media URL within the cleartext scope. */
-    internal fun isAllowedParcelMediaUrl(url: String): Boolean = StreamUrlResolver.isPlayableHttpUrl(url) && EndpointPolicy.isParcelMediaUrlAllowed(url)
+    internal fun isAllowedParcelMediaUrl(url: String): Boolean {
+        if (!StreamUrlResolver.isPlayableHttpUrl(url) || !EndpointPolicy.isParcelMediaUrlAllowed(url)) {
+            return false
+        }
+        val uri = runCatching { EndpointPolicy.parseHttpUri(url) }.getOrNull() ?: return false
+        if (uri.scheme.equals("http", ignoreCase = true) && CoilImageHttpGuard.isHttpsOnlyDomain(uri.host)) {
+            return false
+        }
+        return true
+    }
 
     /**
      * True when a redirect from [fromScheme] to [targetUrl] stays within the

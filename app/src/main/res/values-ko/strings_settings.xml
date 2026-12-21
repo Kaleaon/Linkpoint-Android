@@ -1908,7 +1908,9 @@
     <string name="settings_sell_land_uuid_invalid">유효한 주민 UUID를 입력하세요.</string>
     <string name="settings_settings_theme_style_graphics_badge">그래픽: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint는 오픈 소스 제 3 자 뷰어입니다. 그것은, 제휴, 또는 린든 연구소에 의해 승인되지 않습니다. Second Life는 린든 실험실의 상표입니다.</string>
-    <string name="settings_settings_theme_style_preset_count_badge">프리셋 %1$d개</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="other">프리셋 %1$d개</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">모든 프리셋 그룹의 엄선된 색상 팩</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, 따뜻한 앰버, 크림슨 및 전술 지휘 팔레트</string>
     <string name="settings_settings_theme_style_tagline_daylight">가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마</string>

@@ -213,8 +213,7 @@ internal object UndoSnackbarLabelRegistry {
         }
     }
 
-    fun resolve(hostState: SnackbarHostState): String? =
-        synchronized(lock) { labels[hostState]?.lastOrNull() }
+    fun resolve(hostState: SnackbarHostState): String? = synchronized(lock) { labels[hostState]?.lastOrNull() }
 }
 
 /**
@@ -230,6 +229,7 @@ suspend fun showUndoSnackbar(
     undoLabel: String? = null,
     timeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     accessibilityManager: ComposeAccessibilityManager? = null,
+    defaultUndoLabel: String = "Undo",
     onUndo: () -> Unit,
 ): Boolean = coroutineScope {
     val effectiveTimeoutMs =
@@ -242,7 +242,7 @@ suspend fun showUndoSnackbar(
             UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
         }
     val withDismissAction = effectiveTimeoutMs > UNDO_SNACKBAR_TIMEOUT_MS
-    val resolvedUndoLabel = undoLabel ?: UndoSnackbarLabelRegistry.resolve(hostState) ?: "Undo"
+    val resolvedUndoLabel = undoLabel ?: UndoSnackbarLabelRegistry.resolve(hostState) ?: defaultUndoLabel
     hostState.currentSnackbarData?.dismiss()
     val dismissJob =
         if (effectiveTimeoutMs < Long.MAX_VALUE) {

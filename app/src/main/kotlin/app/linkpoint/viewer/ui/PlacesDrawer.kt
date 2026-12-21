@@ -57,7 +57,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -131,9 +130,11 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -734,7 +735,7 @@ fun FavoritesBar(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
     }
 }
@@ -1306,7 +1307,7 @@ fun PlacesDrawer(
             )
 
             Spacer(Modifier.height(if (isCompactHeight) 4.dp else 10.dp))
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Spacer(Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
 
             when (effectiveTab) {
@@ -2119,7 +2120,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     }
     if (favorites.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2486,7 +2487,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             SlurlWebView(
                 url = destinationsUrl,
                 reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
@@ -2507,7 +2508,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     .fillMaxWidth()
                     .testTag("places_destinations_webview"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

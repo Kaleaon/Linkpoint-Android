@@ -96,6 +96,8 @@ data class NotificationRecord(
     val attachmentName: String? = null,
     /** Optional attachment asset type label (e.g. "Object", "Landmark") for [NotificationKind.GROUP_NOTICE] entries. */
     val attachmentTypeLabel: String? = null,
+    /** Raw attachment asset type code for [NotificationKind.GROUP_NOTICE] entries, so the UI can localize the type label; null on records persisted before this field existed. */
+    val attachmentAssetType: Int? = null,
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive

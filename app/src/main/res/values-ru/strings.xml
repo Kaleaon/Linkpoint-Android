@@ -782,6 +782,10 @@
     <string name="inventory_action_share_disabled_no_transfer">Без права передачи — нельзя поделиться</string>
     <string name="inventory_action_share_disabled_trash">Переместите из Корзины перед отправкой</string>
     <string name="inventory_action_share_subtitle">Отправить другу или жителю рядом</string>
+    <string name="inventory_asset_type_folder_link">Ссылка на папку</string>
+    <string name="inventory_asset_type_item_with_code">Предмет (%1$d)</string>
+    <string name="inventory_asset_type_link">Ссылка</string>
+    <string name="inventory_asset_type_link_suffix">Ссылка: %1$s</string>
     <string name="inventory_attach_failed">Не удалось надеть %1$s. Попробуйте снова.</string>
     <string name="inventory_bulk_delete">Удалить</string>
     <plurals name="inventory_bulk_delete_body">

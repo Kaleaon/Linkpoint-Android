@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -112,6 +111,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -136,6 +136,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -696,7 +697,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+        val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
+        val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -2810,7 +2812,7 @@ private fun ParcelObjectsSection(
         Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
     }
 
-    HorizontalDivider(color = cs.outlineVariant)
+    ThemedHorizontalDivider()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedButton(
             onClick = onRequestReturnOthers,
@@ -4281,7 +4283,7 @@ private fun ParcelMediaConfigCard(
                     enabled = canManage,
                     modifier = Modifier.testTag("parcel_media_auto_scale_switch"),
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_parcel_admin_media_loop),
                     checked = draft.mediaLoop,

@@ -614,8 +614,12 @@
     <string name="world_a11y_target_label">%1$s，%2$s，%3$s</string>
     <string name="world_action_accordion_collapsed">已折叠</string>
     <string name="world_action_accordion_expanded">已展开</string>
-    <string name="world_action_arc_label">ARC %1$d · %2$d 个附件</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d 个附件 (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="other">ARC %1$d · %2$d 个附件</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="other">ARC %1$d · %2$d 个附件 (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_build_chip">建造</string>
@@ -2100,10 +2104,26 @@
     <string name="world_map_set_home">设定主机</string>
     <string name="world_map_sim_clear_beacon">清除信标</string>
     <string name="world_map_sim_copy_slurl">复制 SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">允许地标</string>
+    <string name="world_map_sim_flag_allow_set_home">允许设置家园</string>
+    <string name="world_map_sim_flag_damage">伤害</string>
+    <string name="world_map_sim_flag_direct_tp">直接传送</string>
+    <string name="world_map_sim_flag_fixed_sun">固定太阳</string>
+    <string name="world_map_sim_flag_no_collisions">无碰撞</string>
+    <string name="world_map_sim_flag_no_fly">禁止飞行</string>
+    <string name="world_map_sim_flag_no_physics">无物理</string>
+    <string name="world_map_sim_flag_no_push">禁止推挤</string>
+    <string name="world_map_sim_flag_no_scripts">禁止脚本</string>
+    <string name="world_map_sim_flag_sandbox">沙盒</string>
+    <string name="world_map_sim_flag_voice">语音</string>
     <string name="world_map_sim_flags_heading">区域标记</string>
     <string name="world_map_sim_grid_coords">网格 %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">此区域未报告任何传送枢纽、信息中心、活动或列表。</string>
     <string name="world_map_sim_items_heading">地图项目</string>
+    <string name="world_map_sim_rating_adult">成人</string>
+    <string name="world_map_sim_rating_general">一般</string>
+    <string name="world_map_sim_rating_moderate">中等</string>
+    <string name="world_map_sim_rating_unknown">未知</string>
     <string name="world_map_sim_refresh_info">刷新</string>
     <string name="world_map_sim_set_beacon">设置信标</string>
     <string name="world_map_sim_status_offline">离线</string>
@@ -3090,7 +3110,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">绘制: %1$s 调用 · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>
@@ -3098,8 +3118,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">阶段: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
-    <string name="world_world_performance_source_fallback">回退</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">渲染循环</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">请坐</string>
     <string name="world_world_tap_any_3d_object_or">将任何三维对象或附件相接以检查</string>

@@ -614,8 +614,12 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">접힘</string>
     <string name="world_action_accordion_expanded">펼쳐짐</string>
-    <string name="world_action_arc_label">ARC %1$d · 첨부 %2$d개</string>
-    <string name="world_action_arc_label_jellydoll">ARC %1$d · 첨부 %2$d개 (JellyDoll)</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="other">ARC %1$d · 첨부 %2$d개</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="other">ARC %1$d · 첨부 %2$d개 (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_build_chip">빌드</string>
@@ -2100,10 +2104,26 @@
     <string name="world_map_set_home">집 설정</string>
     <string name="world_map_sim_clear_beacon">비콘 해제</string>
     <string name="world_map_sim_copy_slurl">SLurl 복사</string>
+    <string name="world_map_sim_flag_allow_landmark">랜드마크 허용</string>
+    <string name="world_map_sim_flag_allow_set_home">홈 설정 허용</string>
+    <string name="world_map_sim_flag_damage">피해</string>
+    <string name="world_map_sim_flag_direct_tp">직접 TP</string>
+    <string name="world_map_sim_flag_fixed_sun">태양 고정</string>
+    <string name="world_map_sim_flag_no_collisions">충돌 없음</string>
+    <string name="world_map_sim_flag_no_fly">비행 금지</string>
+    <string name="world_map_sim_flag_no_physics">물리 없음</string>
+    <string name="world_map_sim_flag_no_push">밀기 금지</string>
+    <string name="world_map_sim_flag_no_scripts">스크립트 금지</string>
+    <string name="world_map_sim_flag_sandbox">샌드박스</string>
+    <string name="world_map_sim_flag_voice">음성</string>
     <string name="world_map_sim_flags_heading">지역 플래그</string>
     <string name="world_map_sim_grid_coords">그리드 %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">이 지역에 보고된 텔레허브, 인포허브, 이벤트 또는 목록이 없습니다.</string>
     <string name="world_map_sim_items_heading">지도 항목</string>
+    <string name="world_map_sim_rating_adult">성인</string>
+    <string name="world_map_sim_rating_general">일반</string>
+    <string name="world_map_sim_rating_moderate">보통</string>
+    <string name="world_map_sim_rating_unknown">알 수 없음</string>
     <string name="world_map_sim_refresh_info">새로고침</string>
     <string name="world_map_sim_set_beacon">비콘 설정</string>
     <string name="world_map_sim_status_offline">오프라인</string>
@@ -3090,7 +3110,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">탭: 도보 · 파악: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 개체%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">아바타: %1$s · Att: %2$s · GPU 스킨: %3$s · 젤리: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">드로우: %1$s 호출 · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3098,8 +3118,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">단계: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">큐: %1$sm/%2$st (%3$s 실패) · Ptcl: %4$s · 선하: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">장면: %1$s/%2$s 그려 (%3$s culled) · %4$s 빛 · %5$s 물</string>
-    <string name="world_world_performance_source_fallback">대체</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">렌더 루프</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · 동기화: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">앉기</string>
     <string name="world_world_tap_any_3d_object_or">3D 객체나 첨부 파일을 검사하기</string>
