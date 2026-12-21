@@ -433,14 +433,23 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_my_environments"),
                 )
-                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
+                for (
+                    (preset, presetLabelRes) in listOf(
+                        "Region" to R.string.world_quick_prefs_sky_preset_region,
+                        "Midday" to R.string.world_quick_prefs_sky_preset_midday,
+                        "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
+                        "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
+                        "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
+                        "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
+                    )
+                ) {
                     ThemedChip(
                         selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
                         },
-                        label = { Text(preset) },
+                        label = { Text(stringResource(presetLabelRes)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),

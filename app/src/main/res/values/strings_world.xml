@@ -2645,6 +2645,12 @@
     <string name="world_quick_prefs_property_lines">Property Lines</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">Sky &amp; Lighting</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Golden Hour</string>
+    <string name="world_quick_prefs_sky_preset_midday">Midday</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Midnight</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
+    <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Sunset</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
     <string name="world_radial_pie_cancel">Cancel</string>

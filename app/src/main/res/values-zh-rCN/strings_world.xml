@@ -2562,6 +2562,12 @@
     <string name="world_quick_prefs_property_lines">地块边界线</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_sky_lighting">天空与光照</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">黄金时刻</string>
+    <string name="world_quick_prefs_sky_preset_midday">正午</string>
+    <string name="world_quick_prefs_sky_preset_midnight">午夜</string>
+    <string name="world_quick_prefs_sky_preset_portrait">肖像</string>
+    <string name="world_quick_prefs_sky_preset_region">区域</string>
+    <string name="world_quick_prefs_sky_preset_sunset">日落</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>
     <string name="world_radial_pie_cancel">取消</string>

@@ -2957,6 +2957,12 @@
     <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">الساعة الذهبية</string>
+    <string name="world_quick_prefs_sky_preset_midday">منتصف النهار</string>
+    <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
+    <string name="world_quick_prefs_sky_preset_portrait">بورتريه</string>
+    <string name="world_quick_prefs_sky_preset_region">المنطقة</string>
+    <string name="world_quick_prefs_sky_preset_sunset">غروب الشمس</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>
     <string name="world_radial_pie_cancel">إلغاء</string>

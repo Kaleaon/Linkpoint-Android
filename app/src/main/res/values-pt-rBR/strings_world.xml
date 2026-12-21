@@ -2720,6 +2720,12 @@
     <string name="world_quick_prefs_property_lines">Linhas de propriedade</string>
     <string name="world_quick_prefs_reset_0_00m">Reinicie 0,00m.</string>
     <string name="world_quick_prefs_sky_lighting">Céu e iluminação</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Hora dourada</string>
+    <string name="world_quick_prefs_sky_preset_midday">Meio-dia</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Meia-noite</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Retrato</string>
+    <string name="world_quick_prefs_sky_preset_region">Região</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Pôr do sol</string>
     <string name="world_quick_prefs_subtitle">Rotinas · Presença · Iluminação · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Polegar Posicionamento</string>
     <string name="world_radial_pie_cancel">CANCELAR</string>
