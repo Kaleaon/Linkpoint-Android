@@ -214,7 +214,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Ava",
         lastName = "Tester",
         regionX = 256000,
@@ -395,15 +395,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> {
+                    url == "https://sim.test/seed" -> {
                         val caps = mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                            "InventoryAPIv3" to "http://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
                         )
                         HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
                     }
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         delay(40)
                         if (reqText.contains(cofId.toString())) {
@@ -415,7 +415,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         delay(40)
                         val assignedId = when {
@@ -427,7 +427,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         HttpResponse(200, """{"item_id":"$assignedId"}""".toByteArray(Charsets.UTF_8))
                     }
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         val deletedId = url.substringAfterLast('/')
                         delay(40)
                         serverCofItems.removeIf { it.id.toString() == deletedId }
@@ -582,22 +582,22 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url == "http://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, listOf(existingCofLink)))
+                    url == "https://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, listOf(existingCofLink)))
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
                         if (failCreate.get()) HttpResponse(403, "Forbidden".toByteArray()) else HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") ->
                         if (failDelete.get()) HttpResponse(403, "Forbidden".toByteArray()) else HttpResponse(200, ByteArray(0))
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -740,17 +740,17 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val req = body?.toString(Charsets.UTF_8).orEmpty()
                         if (req.contains(cofId.toString())) {
                             HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofSkinLink, cofJacketLink, cofShirtLink, cofNeckLink, cofHandLink)))
@@ -759,10 +759,10 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
                         HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
                         HttpResponse(200, ByteArray(0))
                     }
@@ -1468,17 +1468,17 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val req = body?.toString(Charsets.UTF_8).orEmpty()
                         if (req.contains(cofId.toString())) {
                             HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofIncomingRingLink)))
@@ -1487,7 +1487,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
                         val payload = body?.toString(Charsets.UTF_8).orEmpty()
                         when {
                             payload.contains(concurrentShirtId.toString()) -> {
@@ -1505,7 +1505,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
                         HttpResponse(200, ByteArray(0))
                     }
@@ -1854,7 +1854,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     app.linkpoint.core.inventory.AisHttpResponse(403, "Forbidden")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxLinksPerBatch = 2,
         )
 
@@ -2263,7 +2263,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     app.linkpoint.core.inventory.AisHttpResponse(403, "Forbidden")
                 }
             },
-            capabilityUrl = "http://grid.example/ais",
+            capabilityUrl = "https://grid.example/ais",
             maxLinksPerBatch = 2,
         )
         val partialCreateRepo = InventoryRepository(partialCreateClient, UdpInventoryDataSource())
@@ -2320,18 +2320,18 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                                "UpdateAvatarAppearance" to "http://sim.test/ssa-bake",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "UpdateAvatarAppearance" to "https://sim.test/ssa-bake",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val req = body?.toString(Charsets.UTF_8).orEmpty()
                         if (req.contains(cofId.toString())) {
                             HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofOldAttachLink)))
@@ -2340,7 +2340,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                         val nextVer = serverCofVersion.incrementAndGet()
                         HttpResponse(
                             200,
@@ -2348,7 +2348,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         )
                     }
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         // Small delay ensures KillObject arrives before the batch delete finishes removing the link.
                         delay(50)
                         val deletedId = url.substringAfterLast('/')
@@ -2360,7 +2360,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         )
                     }
 
-                    url == "http://sim.test/ssa-bake" -> {
+                    url == "https://sim.test/ssa-bake" -> {
                         val map = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                         val ver = (map?.get("cof_version") as? Number)?.toInt() ?: -1
                         bakePosts += ver
@@ -2467,16 +2467,16 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> {
+                    "https://sim.test/seed" -> {
                         val _ = seedStarted.complete(Unit)
                         releaseSeed.await()
                         HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                         )
                     }
 
-                    "http://sim.test/inv" -> {
+                    "https://sim.test/inv" -> {
                         val _ = invFetchCount.incrementAndGet()
                         HttpResponse(
                             200,
@@ -2511,7 +2511,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     circuitCode = 42,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://sim.test/seed",
+                    seedCapability = "https://sim.test/seed",
                     firstName = "Cap",
                     lastName = "Waiter",
                     regionX = 256000,
@@ -2569,24 +2569,24 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://twofer.test/seed" -> HttpResponse(
+                        "https://twofer.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://twofer.test/inv")).toByteArray(),
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://twofer.test/inv")).toByteArray(),
                         )
 
-                        "http://twofer.test/inv" -> {
+                        "https://twofer.test/inv" -> {
                             val _ = twoferInvHits.incrementAndGet()
                             val _ = twoferInvStarted.complete(Unit)
                             releaseTwoferInv.await()
                             HttpResponse(404, ByteArray(0))
                         }
 
-                        "http://orwood.test/seed" -> HttpResponse(
+                        "https://orwood.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://orwood.test/inv")).toByteArray(),
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://orwood.test/inv")).toByteArray(),
                         )
 
-                        "http://orwood.test/inv" -> {
+                        "https://orwood.test/inv" -> {
                             val _ = orwoodInvHits.incrementAndGet()
                             HttpResponse(
                                 200,
@@ -2621,7 +2621,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         circuitCode = 42,
                         simIp = "127.0.0.1",
                         simPort = twoferSim.socket.localPort,
-                        seedCapability = "http://twofer.test/seed",
+                        seedCapability = "https://twofer.test/seed",
                         firstName = "Teleport",
                         lastName = "Resident",
                         regionX = 256000,
@@ -2638,7 +2638,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     )
                     session.connect(login)
                     val _ = session.capabilities.awaitState(what = "Twofer FetchInventoryDescendents2") {
-                        it["FetchInventoryDescendents2"] == "http://twofer.test/inv"
+                        it["FetchInventoryDescendents2"] == "https://twofer.test/inv"
                     }
 
                     // Start COF fetch against Twofer's capability, then teleport to Orwood before Twofer fails with 404.
@@ -2652,13 +2652,13 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         .u8((orwoodSim.socket.localPort ushr 8) and 0xFF)
                         .u8(orwoodSim.socket.localPort and 0xFF)
                         .u64((3000L * 256 shl 32) or (3001L * 256))
-                        .str2("http://orwood.test/seed")
+                        .str2("https://orwood.test/seed")
                         .u8(13)
                         .u32(0L)
                     twoferSim.inject(Outgoing(Msg.TeleportFinish, teleportWriter.toByteArray(), true))
 
                     val _ = session.capabilities.awaitState(what = "Orwood FetchInventoryDescendents2") {
-                        it["FetchInventoryDescendents2"] == "http://orwood.test/inv"
+                        it["FetchInventoryDescendents2"] == "https://orwood.test/inv"
                     }
                     val _ = releaseTwoferInv.complete(Unit)
                     fetchDeferred.await()
@@ -2830,19 +2830,19 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url == "http://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, emptyList()))
+                    url == "https://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, emptyList()))
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                         delay(40)
                         sim.events += "HTTP:AIS_CREATE:$braceletLinkId"
                         HttpResponse(200, """{"item_id":"$braceletLinkId"}""".toByteArray(Charsets.UTF_8))
@@ -2969,12 +2969,12 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://sim.test/seed" -> HttpResponse(
+                    url == "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                        Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                     )
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId") -> {
                         aisCreateCount.incrementAndGet()
                         HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
                     }
@@ -3210,12 +3210,12 @@ class CofCoordinatorAndAttachmentTrackerTest {
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
                 override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                     )
 
-                    "http://sim.test/inv" -> {
+                    "https://sim.test/inv" -> {
                         val _ = httpAttempts.incrementAndGet()
                         HttpResponse(403, "Forbidden".toByteArray())
                     }
@@ -3237,7 +3237,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     circuitCode = 42,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://sim.test/seed",
+                    seedCapability = "https://sim.test/seed",
                     firstName = "Ava",
                     lastName = "Tester",
                     regionX = 256000,

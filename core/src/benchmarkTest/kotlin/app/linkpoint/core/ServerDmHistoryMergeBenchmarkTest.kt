@@ -319,9 +319,10 @@ class ServerDmHistoryMergeBenchmarkTest {
         // legacy sample run last, so one noisy sample on either side (24.5 ms
         // vs 23.5 ms on 2026-12-20, both ~3x the typical median) inverted the
         // result. The strict incremental < legacy assertion is unchanged.
-        val incrementalSamples = ArrayList<BenchResult>(9)
-        val legacySamples = ArrayList<BenchResult>(9)
-        repeat(9) { round ->
+        val sampleCount = 15
+        val incrementalSamples = ArrayList<BenchResult>(sampleCount)
+        val legacySamples = ArrayList<BenchResult>(sampleCount)
+        repeat(sampleCount) { round ->
             if (round % 2 == 0) {
                 incrementalSamples.add(runIncremental())
                 legacySamples.add(runLegacyFullRehydration())

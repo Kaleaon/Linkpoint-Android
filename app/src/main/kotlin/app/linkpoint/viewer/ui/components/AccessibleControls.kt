@@ -4077,6 +4077,7 @@ fun ThemedHoldActionButton(
     playInteractionSound: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val interactionSource = remember { MutableInteractionSource() }
     var keyboardHeld by remember { mutableStateOf(false) }
@@ -4100,14 +4101,27 @@ fun ThemedHoldActionButton(
         }
     }
 
+    val resolvedTonalElevation = resolveThemedSurfaceTonalElevation(
+        look = look,
+        styleElevation = 0.dp,
+        tonalElevation = tonalElevation,
+        useShaderBackdrop = false,
+    )
+    val resolvedShadowElevation = resolveThemedSurfaceShadowElevation(
+        look = look,
+        styleElevation = 0.dp,
+        shadowElevation = shadowElevation,
+        useShaderBackdrop = false,
+    )
+
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Surface(
             shape = shape,
             color = containerColor,
             contentColor = contentColor,
             border = border,
-            tonalElevation = tonalElevation,
-            shadowElevation = shadowElevation,
+            tonalElevation = resolvedTonalElevation,
+            shadowElevation = resolvedShadowElevation,
             modifier = modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

@@ -591,6 +591,8 @@
         <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
+    <string name="settings_cache_switch_root_target_external">应用私有外部存储</string>
+    <string name="settings_cache_switch_root_target_internal">应用内部缓存</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">已启用</string>

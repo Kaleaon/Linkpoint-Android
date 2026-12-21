@@ -419,6 +419,8 @@ class LindenPaymentTest {
             assertEquals(PaymentValidator.TRANS_PAY_OBJECT, grid.moneyTransfers[0].transactionType)
             assertEquals(50, grid.moneyTransfers[0].amount)
             assertEquals(vendorId, grid.moneyTransfers[0].destId)
+            assertEquals(0, grid.moneyTransfers[0].flags)
+            assertEquals("Neon Synth Vendor", grid.moneyTransfers[0].description)
 
             val confirmedVendorNotice = s.paymentNotices.awaitStateValue(what = "confirmed vendor notice") { list ->
                 list.firstOrNull {
@@ -444,6 +446,7 @@ class LindenPaymentTest {
             val _ = s.balance.awaitState(what = "balance after gift payment") { it == 1100 }
             assertEquals(2, grid.moneyTransfers.size)
             assertEquals(PaymentValidator.TRANS_GIFT, grid.moneyTransfers[1].transactionType)
+            assertEquals(0, grid.moneyTransfers[1].flags)
             assertEquals("Thanks for the synth!", grid.moneyTransfers[1].description)
 
             // 4. Refreshing balance explicitly via MoneyBalanceRequest updates balance when grid balance changes
@@ -458,6 +461,94 @@ class LindenPaymentTest {
             val seqAfterSameBalance = s.balanceReplySequence.awaitState(what = "balanceReplySequence after identical balance") { it > seqAfterChange }
             assertEquals(1500, s.balance.value)
             assertTrue("balanceReplySequence must be strictly monotonic", seqAfterSameBalance > seqAfterChange)
+
+            s.logout()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun groupOwnedObjectPaymentSendsDestGroupFlagAndObjectName() = runBlocking {
+        // Verify wire-level encoding of TRANSACTION_FLAG_DEST_GROUP in MoneyTransferRequest
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val destId = UUID.randomUUID()
+        val wireReq = Messages.moneyTransferRequest(
+            agentId = agentId,
+            sessionId = sessionId,
+            destId = destId,
+            amount = 75,
+            transactionType = PaymentValidator.TRANS_PAY_OBJECT,
+            description = "Guild Donation Box",
+            flags = Messages.TRANSACTION_FLAG_DEST_GROUP,
+        )
+        val wireReader = WireReader(wireReq.body)
+        assertEquals(agentId, wireReader.uuid())
+        assertEquals(sessionId, wireReader.uuid())
+        assertEquals(agentId, wireReader.uuid())
+        assertEquals(destId, wireReader.uuid())
+        assertEquals(Messages.TRANSACTION_FLAG_DEST_GROUP, wireReader.u8())
+        assertEquals(75, wireReader.s32())
+        assertEquals(0, wireReader.u8())
+        assertEquals(0, wireReader.u8())
+        assertEquals(PaymentValidator.TRANS_PAY_OBJECT, wireReader.s32())
+        assertEquals("Guild Donation Box", wireReader.str1())
+
+        MockGrid().start().use { grid ->
+            val groupVendorId = UUID.fromString("cccccccc-1111-2222-3333-444444444444")
+            val groupId = UUID.fromString("dddddddd-1111-2222-3333-444444444444")
+            grid.objectMetadata[groupVendorId] = Triple(UUID(0, 0), "Guild Donation Box", "Supports region tier")
+            grid.objectGroupIds[groupVendorId] = groupId
+
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val login = LoginClient.login(
+                http,
+                LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "group-pay-test"),
+            )
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login)
+            assertEquals(ConnectionState.CONNECTED, s.state.value)
+            val _ = s.balance.awaitState(what = "initial balance") { it == 1234 }
+
+            val payPrice = s.requestObjectPayPrice(groupVendorId)
+            assertNotNull(payPrice)
+            val _ = s.groupOwnedObjects.awaitState(what = "groupOwnedObjects populated") { groupVendorId in it }
+            val _ = s.knownNames.awaitState(what = "group vendor name populated") { it[groupVendorId] == "Guild Donation Box" }
+
+            // 1. Group-owned object payment sends TRANSACTION_FLAG_DEST_GROUP (2) and resolved object name
+            val groupSent = s.submitConfirmedPayment(
+                targetId = groupVendorId,
+                targetName = "Guild Donation Box",
+                amount = 100,
+                isResident = false,
+                ownerName = s.knownObjectOwnerName(groupVendorId),
+            )
+            assertTrue(groupSent is PaymentSubmissionResult.Sent)
+            val _ = s.balance.awaitState(what = "balance after group vendor payment") { it == 1134 }
+            assertEquals(1, grid.moneyTransfers.size)
+            assertEquals(PaymentValidator.TRANS_PAY_OBJECT, grid.moneyTransfers[0].transactionType)
+            assertEquals(100, grid.moneyTransfers[0].amount)
+            assertEquals(groupVendorId, grid.moneyTransfers[0].destId)
+            assertEquals(Messages.TRANSACTION_FLAG_DEST_GROUP, grid.moneyTransfers[0].flags)
+            assertEquals("Guild Donation Box", grid.moneyTransfers[0].description)
+
+            // 2. Object payment with unavailable name and blank description falls back to empty string and flags = 0
+            val unknownObjectId = UUID.fromString("eeeeeeee-1111-2222-3333-444444444444")
+            val unknownSent = s.submitConfirmedPayment(
+                targetId = unknownObjectId,
+                targetName = "—",
+                amount = 10,
+                isResident = false,
+            )
+            assertTrue(unknownSent is PaymentSubmissionResult.Sent)
+            val _ = s.balance.awaitState(what = "balance after unknown object payment") { it == 1124 }
+            assertEquals(2, grid.moneyTransfers.size)
+            assertEquals(PaymentValidator.TRANS_PAY_OBJECT, grid.moneyTransfers[1].transactionType)
+            assertEquals(10, grid.moneyTransfers[1].amount)
+            assertEquals(unknownObjectId, grid.moneyTransfers[1].destId)
+            assertEquals(0, grid.moneyTransfers[1].flags)
+            assertEquals("", grid.moneyTransfers[1].description)
 
             s.logout()
             scope.cancel()
@@ -547,22 +638,22 @@ class LindenPaymentTest {
 
         val http = FakeHttp { url, _ ->
             when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "NewFileAgentInventory" to "http://sim.test/cap/upload",
-                            "MeshUploadFlag" to "http://sim.test/cap/mesh_flag",
+                            "NewFileAgentInventory" to "https://sim.test/cap/upload",
+                            "MeshUploadFlag" to "https://sim.test/cap/mesh_flag",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/cap/upload" -> HttpResponse(
+                "https://sim.test/cap/upload" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
                             "state" to "upload",
-                            "uploader" to "http://sim.test/cap/uploader/once",
+                            "uploader" to "https://sim.test/cap/uploader/once",
                             "upload_price" to nextQuotePrice,
                             "resource_cost" to 3.5,
                             "mesh_streaming_cost" to 2.1,
@@ -571,7 +662,7 @@ class LindenPaymentTest {
                     ).toByteArray(),
                 )
 
-                "http://sim.test/cap/uploader/once" -> if (uploaderStatus == 200) {
+                "https://sim.test/cap/uploader/once" -> if (uploaderStatus == 200) {
                     HttpResponse(
                         200,
                         Llsd.toXml(
@@ -600,7 +691,7 @@ class LindenPaymentTest {
                     circuitCode = 102,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://sim.test/seed",
+                    seedCapability = "https://sim.test/seed",
                     firstName = "Mesh",
                     lastName = "Builder",
                     regionX = 256000,
@@ -618,23 +709,23 @@ class LindenPaymentTest {
             val meshBytes = byteArrayOf(1, 2, 3, 4, 5)
             val quote = s.requestMeshUploadQuote(name = "Sculpted Chair", llMeshBytes = meshBytes)
             assertEquals(27, quote.uploadPrice)
-            assertEquals("http://sim.test/cap/uploader/once", quote.uploaderUrl)
+            assertEquals("https://sim.test/cap/uploader/once", quote.uploaderUrl)
             assertEquals(3.5, quote.resourceCost ?: 0.0, 1e-6)
             assertEquals(2.1, quote.downloadCost ?: 0.0, 1e-6)
             assertEquals(1.4, quote.physicsCost ?: 0.0, 1e-6)
             assertFalse(
                 "Quoting must not POST raw bytes to uploader URL yet",
-                http.requests.any { it.first == "http://sim.test/cap/uploader/once" },
+                http.requests.any { it.first == "https://sim.test/cap/uploader/once" },
             )
-            val quoteReqBody = http.requests.last { it.first == "http://sim.test/cap/upload" }.second
+            val quoteReqBody = http.requests.last { it.first == "https://sim.test/cap/upload" }.second
             val quoteReqMap = Llsd.parseXml(quoteReqBody.toByteArray(Charsets.UTF_8)).asLlsdMap()!!
             assertNull("Mesh quote must not hardcode expected_upload_cost = 10", quoteReqMap["expected_upload_cost"])
 
             // 2. Confirmed upload commits directly to the quoted uploaderUrl without re-quoting
             val uploaded = s.uploadMeshModel(name = "Sculpted Chair", llMeshBytes = meshBytes, quote = quote)
             assertEquals(expectedAssetId, uploaded.assetId)
-            assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/upload" })
-            assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/uploader/once" })
+            assertEquals(1, http.requests.count { it.first == "https://sim.test/cap/upload" })
+            assertEquals(1, http.requests.count { it.first == "https://sim.test/cap/uploader/once" })
 
             // 3. Free OpenSimulator grid returning upload_price = 0 preserves 0 instead of falling back to 10
             nextQuotePrice = 0

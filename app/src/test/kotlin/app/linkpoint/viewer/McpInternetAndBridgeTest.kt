@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpAccessScope
+import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpCatalog
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.net.Msg
@@ -15,8 +17,12 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.world.GraphicsPreset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -397,78 +403,231 @@ class McpInternetAndBridgeTest {
     }
 
     @Test
-    fun `navigate_app commits state and breadcrumbs synchronously so immediate get_app_state matches across all tabs and more screens`() {
+    fun `requestAppNavigation defers active route writes until Compose consumes stamp and reports route`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+
+        val stamp = host.requestAppNavigation(
+            tab = "PEOPLE",
+            moreScreen = "SETTINGS",
+            worldTool = "VOICE_MIXER",
+            zenMode = true,
+            startupOverlay = "DIAGNOSTICS",
+        )
+        assertTrue("Expected positive monotonic stamp, got $stamp", stamp > 0L)
+
+        // Active flows must remain unchanged until Compose consumes the request and reports back.
+        assertEquals("CHAT", host.activeAppTab.value)
+        assertEquals(null, host.activeMoreSubscreen.value)
+        assertEquals("NONE", host.activeWorldToolName.value)
+        assertFalse(host.zenModeActive.value)
+        assertEquals("NONE", host.activeStartupOverlay.value)
+
+        // Pending flows hold the generated stamp and normalized targets.
+        assertEquals(stamp to "PEOPLE", host.pendingTabNavigation.value)
+        assertEquals(stamp to "SETTINGS", host.pendingMoreNavigation.value)
+        assertEquals(stamp to "VOICE_MIXER", host.pendingWorldToolNavigation.value)
+        assertEquals(stamp to true, host.pendingZenModeRequest.value)
+        assertEquals(stamp to "DIAGNOSTICS", host.pendingStartupOverlayNavigation.value)
+
+        // Stale reports for previous routes must not overwrite or consume pending requests.
+        host.reportAppTab("CHAT")
+        host.reportMoreSubscreen(null)
+        assertEquals(stamp to "PEOPLE", host.pendingTabNavigation.value)
+        assertEquals(stamp to "SETTINGS", host.pendingMoreNavigation.value)
+
+        // Simulate Compose consuming each stamp and reporting the rendered routes.
+        host.consumeTabNavigation(stamp)
+        host.reportAppTab("PEOPLE")
+        host.consumeMoreNavigation(stamp)
+        host.reportMoreSubscreen("SETTINGS")
+        host.consumeWorldToolNavigation(stamp)
+        host.reportWorldTool("VOICE_MIXER")
+        host.consumeZenModeRequest(stamp)
+        host.reportZenMode(true)
+        host.consumeStartupOverlayNavigation(stamp)
+        host.reportStartupOverlay("DIAGNOSTICS")
+
+        assertEquals(null, host.pendingTabNavigation.value)
+        assertEquals(null, host.pendingMoreNavigation.value)
+        assertEquals(null, host.pendingWorldToolNavigation.value)
+        assertEquals(null, host.pendingZenModeRequest.value)
+        assertEquals(null, host.pendingStartupOverlayNavigation.value)
+        assertEquals("PEOPLE", host.activeAppTab.value)
+        assertEquals("SETTINGS", host.activeMoreSubscreen.value)
+        assertEquals("VOICE_MIXER", host.activeWorldToolName.value)
+        assertTrue(host.zenModeActive.value)
+        assertEquals("DIAGNOSTICS", host.activeStartupOverlay.value)
+    }
+
+    @Test
+    fun `navigate_app reports settled=false when Compose has not consumed the request including already-active route`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
         val bridge = McpSessionBridgeImpl(host)
 
         runBlocking {
-            val tabSequence = listOf("CHAT", "PEOPLE", "RADAR", "MAP", "WORLD", "MORE")
-            for (tab in tabSequence) {
-                val nav = bridge.executeTool("navigate_app", buildJsonObject { put("tab", tab) })
-                assertFalse("navigate_app($tab) failed: ${nav.text}", nav.isError)
-                val navJson = Json.parseToJsonElement(nav.text).jsonObject
-                assertEquals(tab, navJson["activeTab"]?.jsonPrimitive?.content)
+            // Even requesting the already-active tab (CHAT) must report settled=false when unconsumed.
+            val sameTabRes = bridge.executeTool("navigate_app", buildJsonObject { put("tab", "CHAT") })
+            assertFalse("navigate_app(CHAT) failed: ${sameTabRes.text}", sameTabRes.isError)
+            val sameTabJson = Json.parseToJsonElement(sameTabRes.text).jsonObject
+            assertFalse(
+                "Unconsumed request for already-active tab must report settled=false",
+                sameTabJson["settled"]!!.jsonPrimitive.boolean,
+            )
+            assertEquals("CHAT", host.pendingTabNavigation.value?.second)
 
-                // Simulate stale Compose effect firing from a previous destination before pendingTabNavigation is consumed.
-                host.reportAppTab("PEOPLE")
+            // Requesting new routes without Compose leaves active flows unchanged and reports settled=false.
+            val unconsumedRes = bridge.executeTool(
+                "navigate_app",
+                buildJsonObject {
+                    put("tab", "MORE")
+                    put("moreScreen", "SETTINGS")
+                    put("worldTool", "VOICE_MIXER")
+                    put("zenMode", true)
+                    put("startupOverlay", "DIAGNOSTICS")
+                },
+            )
+            assertFalse("navigate_app failed: ${unconsumedRes.text}", unconsumedRes.isError)
+            val unconsumedJson = Json.parseToJsonElement(unconsumedRes.text).jsonObject
+            assertFalse(
+                "Unconsumed navigation request must report settled=false",
+                unconsumedJson["settled"]!!.jsonPrimitive.boolean,
+            )
+            assertEquals("CHAT", unconsumedJson["activeTab"]?.jsonPrimitive?.content)
+            assertEquals("NONE", unconsumedJson["activeMoreScreen"]?.jsonPrimitive?.content)
+            assertEquals("NONE", unconsumedJson["activeWorldTool"]?.jsonPrimitive?.content)
+            assertFalse(unconsumedJson["zenMode"]!!.jsonPrimitive.boolean)
+            assertEquals("NONE", unconsumedJson["startupOverlay"]?.jsonPrimitive?.content)
+        }
+    }
 
-                val state = bridge.executeTool("get_app_state", buildJsonObject {})
-                val stateJson = Json.parseToJsonElement(state.text).jsonObject
-                assertEquals(
-                    "Immediate get_app_state activeTab must match navigate_app($tab)",
-                    tab,
-                    stateJson["activeTab"]?.jsonPrimitive?.content,
-                )
-                if (tab != "MORE") {
-                    assertEquals("NONE", stateJson["activeMoreScreen"]?.jsonPrimitive?.content)
+    @Test
+    fun `navigate_app waits for Compose stamp consumption and reports settled=true across tabs, more screens, tools, zen, and overlays`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+
+        runBlocking {
+            // Simulate Compose LaunchedEffect consumers acknowledging stamps and reporting routes.
+            val tabCollector = launch {
+                host.pendingTabNavigation.collect { req ->
+                    if (req != null) {
+                        host.consumeTabNavigation(req.first)
+                        host.reportAppTab(req.second)
+                        if (req.second != "MORE") {
+                            host.reportMoreSubscreen(null)
+                        }
+                    }
+                }
+            }
+            val moreCollector = launch {
+                host.pendingMoreNavigation.collect { req ->
+                    if (req != null) {
+                        host.consumeMoreNavigation(req.first)
+                        host.reportMoreSubscreen(req.second)
+                    }
+                }
+            }
+            val toolCollector = launch {
+                host.pendingWorldToolNavigation.collect { req ->
+                    if (req != null) {
+                        host.consumeWorldToolNavigation(req.first)
+                        host.reportWorldTool(req.second)
+                    }
+                }
+            }
+            val zenCollector = launch {
+                host.pendingZenModeRequest.collect { req ->
+                    if (req != null) {
+                        host.consumeZenModeRequest(req.first)
+                        host.reportZenMode(req.second)
+                    }
+                }
+            }
+            val overlayCollector = launch {
+                host.pendingStartupOverlayNavigation.collect { req ->
+                    if (req != null) {
+                        host.consumeStartupOverlayNavigation(req.first)
+                        host.reportStartupOverlay(req.second)
+                    }
                 }
             }
 
-            // Navigate to MORE subscreens and verify stale reportMoreSubscreen(null) from initial mount does not revert state.
-            for (moreScreen in listOf("MCP_AGENT", "SETTINGS", "DIAGNOSTICS", "MCP_AGENT")) {
-                val nav = bridge.executeTool(
+            try {
+                val tabSequence = listOf("CHAT", "PEOPLE", "RADAR", "MAP", "WORLD", "MORE")
+                for (tab in tabSequence) {
+                    val nav = bridge.executeTool("navigate_app", buildJsonObject { put("tab", tab) })
+                    assertFalse("navigate_app($tab) failed: ${nav.text}", nav.isError)
+                    val navJson = Json.parseToJsonElement(nav.text).jsonObject
+                    assertTrue("navigate_app($tab) should settle once consumed", navJson["settled"]!!.jsonPrimitive.boolean)
+                    assertEquals(tab, navJson["activeTab"]?.jsonPrimitive?.content)
+
+                    val state = bridge.executeTool("get_app_state", buildJsonObject {})
+                    val stateJson = Json.parseToJsonElement(state.text).jsonObject
+                    assertEquals(tab, stateJson["activeTab"]?.jsonPrimitive?.content)
+                    if (tab != "MORE") {
+                        assertEquals("NONE", stateJson["activeMoreScreen"]?.jsonPrimitive?.content)
+                    }
+                }
+
+                for (moreScreen in listOf("MCP_AGENT", "SETTINGS", "DIAGNOSTICS", "MCP_AGENT")) {
+                    val nav = bridge.executeTool(
+                        "navigate_app",
+                        buildJsonObject {
+                            put("tab", "MORE")
+                            put("moreScreen", moreScreen)
+                        },
+                    )
+                    assertFalse("navigate_app(MORE, $moreScreen) failed: ${nav.text}", nav.isError)
+                    val navJson = Json.parseToJsonElement(nav.text).jsonObject
+                    assertTrue("navigate_app(MORE, $moreScreen) should settle", navJson["settled"]!!.jsonPrimitive.boolean)
+                    assertEquals("MORE", navJson["activeTab"]?.jsonPrimitive?.content)
+                    assertEquals(moreScreen, navJson["activeMoreScreen"]?.jsonPrimitive?.content)
+                }
+
+                // Leaving MORE clears activeMoreScreen when Compose reports the new non-MORE tab.
+                val backToRadar = bridge.executeTool("navigate_app", buildJsonObject { put("tab", "RADAR") })
+                assertFalse(backToRadar.isError)
+                assertTrue(Json.parseToJsonElement(backToRadar.text).jsonObject["settled"]!!.jsonPrimitive.boolean)
+                val afterRadar = Json.parseToJsonElement(bridge.executeTool("get_app_state", buildJsonObject {}).text).jsonObject
+                assertEquals("RADAR", afterRadar["activeTab"]?.jsonPrimitive?.content)
+                assertEquals("NONE", afterRadar["activeMoreScreen"]?.jsonPrimitive?.content)
+
+                // World tool, zen mode, and startup overlay settle once consumed.
+                val extraNav = bridge.executeTool(
                     "navigate_app",
                     buildJsonObject {
-                        put("tab", "MORE")
-                        put("moreScreen", moreScreen)
+                        put("worldTool", "VOICE_MIXER")
+                        put("zenMode", true)
+                        put("startupOverlay", "DIAGNOSTICS")
                     },
                 )
-                assertFalse("navigate_app(MORE, $moreScreen) failed: ${nav.text}", nav.isError)
-                val navJson = Json.parseToJsonElement(nav.text).jsonObject
-                assertEquals("MORE", navJson["activeTab"]?.jsonPrimitive?.content)
-                assertEquals(moreScreen, navJson["activeMoreScreen"]?.jsonPrimitive?.content)
+                assertFalse(extraNav.isError)
+                val extraJson = Json.parseToJsonElement(extraNav.text).jsonObject
+                assertTrue(extraJson["settled"]!!.jsonPrimitive.boolean)
+                assertEquals("VOICE_MIXER", extraJson["activeWorldTool"]?.jsonPrimitive?.content)
+                assertTrue(extraJson["zenMode"]!!.jsonPrimitive.boolean)
+                assertEquals("DIAGNOSTICS", extraJson["startupOverlay"]?.jsonPrimitive?.content)
 
-                // Simulate MoreScreen mounting with initial screen=null before consuming pendingMoreNavigation.
-                host.reportMoreSubscreen(null)
-
-                val state = bridge.executeTool("get_app_state", buildJsonObject {})
-                val stateJson = Json.parseToJsonElement(state.text).jsonObject
-                assertEquals("MORE", stateJson["activeTab"]?.jsonPrimitive?.content)
-                assertEquals(
-                    "Immediate get_app_state activeMoreScreen must match navigate_app(MORE, $moreScreen)",
-                    moreScreen,
-                    stateJson["activeMoreScreen"]?.jsonPrimitive?.content,
+                // Diagnostics breadcrumbs must record every reported navigation including RADAR and MCP_AGENT.
+                val breadcrumbs = host.bugReporter.recentBreadcrumbs(50).map { it.message }
+                assertTrue(
+                    "Expected RADAR breadcrumb in $breadcrumbs",
+                    breadcrumbs.any { it.contains("Screen: RADAR") },
                 )
+                assertTrue(
+                    "Expected MCP_AGENT breadcrumb in $breadcrumbs",
+                    breadcrumbs.any { it.contains("Screen: MCP_AGENT") },
+                )
+            } finally {
+                tabCollector.cancel()
+                moreCollector.cancel()
+                toolCollector.cancel()
+                zenCollector.cancel()
+                overlayCollector.cancel()
+                coroutineContext.cancelChildren()
             }
-
-            // Leaving MORE clears activeMoreScreen immediately.
-            val backToRadar = bridge.executeTool("navigate_app", buildJsonObject { put("tab", "RADAR") })
-            assertFalse(backToRadar.isError)
-            val afterRadar = Json.parseToJsonElement(bridge.executeTool("get_app_state", buildJsonObject {}).text).jsonObject
-            assertEquals("RADAR", afterRadar["activeTab"]?.jsonPrimitive?.content)
-            assertEquals("NONE", afterRadar["activeMoreScreen"]?.jsonPrimitive?.content)
-
-            // Diagnostics breadcrumbs must record every successful navigation including RADAR.
-            val breadcrumbs = host.bugReporter.recentBreadcrumbs(50).map { it.message }
-            assertTrue(
-                "Expected RADAR breadcrumb in $breadcrumbs",
-                breadcrumbs.any { it.contains("Screen: RADAR") },
-            )
-            assertTrue(
-                "Expected MCP_AGENT breadcrumb in $breadcrumbs",
-                breadcrumbs.any { it.contains("Screen: MCP_AGENT") },
-            )
         }
     }
 
@@ -542,6 +701,144 @@ class McpInternetAndBridgeTest {
             )
             val namedJson = Json.parseToJsonElement(namedRes.text).jsonObject
             assertEquals(1, namedJson["count"]?.jsonPrimitive?.int)
+        }
+    }
+
+    @Test
+    fun `ui_interact rejects mutating actions while MCP approvals are pending and resumes after resolution`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+        host.setMcpToolPermission("get_app_state", McpToolPermission.ASK)
+
+        runBlocking {
+            val blockedActions = listOf(
+                "tap",
+                "long_press",
+                "double_tap",
+                "text",
+                "type_text",
+                "swipe",
+                "scroll",
+                "back",
+                "focus",
+                "key",
+            )
+
+            // 1. Pending approval blocks every mutating ui_interact action and resumes once denied.
+            val denyJob = launch(Dispatchers.Default) {
+                val _ = host.mcpPolicy.authorizeAndExecuteTool(
+                    clientName = "TestAgent",
+                    toolName = "get_app_state",
+                    arguments = buildJsonObject {},
+                    bridge = bridge,
+                )
+            }
+            val pendingForDeny = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approval for deny check",
+            ) { it.isNotEmpty() }.first()
+
+            for (action in blockedActions) {
+                val blocked = bridge.executeTool(
+                    "ui_interact",
+                    buildJsonObject { put("action", action) },
+                )
+                assertTrue("Expected ui_interact '$action' to be blocked while approval is pending", blocked.isError)
+                assertTrue(
+                    "Expected pending-approval policy error for '$action', got: ${blocked.text}",
+                    blocked.text.contains("approval", ignoreCase = true) &&
+                        blocked.text.contains("human interaction", ignoreCase = true),
+                )
+            }
+
+            // Read-only wait_for is not rejected by the pending-approval gate.
+            val waitForWhilePending = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "wait_for") },
+            )
+            assertFalse(
+                "wait_for should not hit the pending-approval policy error, got: ${waitForWhilePending.text}",
+                waitForWhilePending.text.contains("human interaction", ignoreCase = true),
+            )
+
+            host.resolveMcpApproval(pendingForDeny.id, McpApprovalChoice.DENY)
+            val _ = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approvals cleared after deny",
+            ) { it.isEmpty() }
+            denyJob.join()
+
+            val afterDeny = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "text") },
+            )
+            assertFalse(
+                "ui_interact should resume after approval is denied, got: ${afterDeny.text}",
+                afterDeny.text.contains("human interaction", ignoreCase = true),
+            )
+            assertTrue(
+                "Expected post-deny ui_interact to reach McpUiAutomation validation, got: ${afterDeny.text}",
+                afterDeny.text.contains("requires a 'value' argument", ignoreCase = true),
+            )
+
+            // 2. Resolving via APPROVE_ONCE also clears the pending-approval gate.
+            val approveJob = launch(Dispatchers.Default) {
+                val _ = host.mcpPolicy.authorizeAndExecuteTool(
+                    clientName = "TestAgent",
+                    toolName = "get_app_state",
+                    arguments = buildJsonObject {},
+                    bridge = bridge,
+                )
+            }
+            val pendingForApprove = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approval for approve check",
+            ) { it.isNotEmpty() }.first()
+
+            val blockedDuringSecond = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "tap") },
+            )
+            assertTrue(blockedDuringSecond.isError)
+            assertTrue(blockedDuringSecond.text.contains("human interaction", ignoreCase = true))
+
+            host.resolveMcpApproval(pendingForApprove.id, McpApprovalChoice.APPROVE_ONCE)
+            val _ = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approvals cleared after approve",
+            ) { it.isEmpty() }
+            approveJob.join()
+
+            val afterApprove = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "focus") },
+            )
+            assertFalse(
+                "ui_interact should resume after approval is resolved, got: ${afterApprove.text}",
+                afterApprove.text.contains("human interaction", ignoreCase = true),
+            )
+            assertTrue(
+                "Expected post-approve ui_interact to reach McpUiAutomation validation, got: ${afterApprove.text}",
+                afterApprove.text.contains("focus requires one of", ignoreCase = true),
+            )
+
+            // Defense-in-depth: even when no approval is pending, mcp_approve_* tags stay blocked.
+            val protectedTagTap = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject {
+                    put("action", "tap")
+                    put("testTag", "mcp_approve_once_button")
+                },
+            )
+            assertFalse(
+                "Expected defense-in-depth refusal for mcp_approve_once_button, got: ${protectedTagTap.text}",
+                protectedTagTap.text.contains("human interaction", ignoreCase = true),
+            )
+            assertTrue(
+                "Expected protected MCP approval control refusal, got: ${protectedTagTap.text}",
+                protectedTagTap.text.contains("protected MCP approval control", ignoreCase = true),
+            )
         }
     }
 }

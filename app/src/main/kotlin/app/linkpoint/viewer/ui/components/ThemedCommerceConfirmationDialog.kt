@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -244,7 +243,7 @@ fun CommerceLedgerBreakdownCard(
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -298,7 +297,7 @@ fun CommerceLedgerBreakdownCard(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -328,7 +327,7 @@ fun CommerceLedgerBreakdownCard(
             }
 
             if (warningCallout != null) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 warningCallout()
             }
         }

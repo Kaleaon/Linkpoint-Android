@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +67,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -326,16 +328,15 @@ fun AdaptiveSplitCockpitPane(
                         onDismissRequest = { toolsMenuExpanded = false },
                         properties = PopupProperties(focusable = true),
                     ) {
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
                             shape = look.panelShape,
-                            color = look.panelSurface,
+                            containerColor = look.panelSurface,
                             contentColor = cs.onSurface,
                             border = BorderStroke(
                                 width = look.controlBorderWidth.coerceAtLeast(1.dp),
                                 color = look.controlBorder,
                             ),
-                            tonalElevation = look.cardElevation.coerceAtLeast(4.dp),
-                            shadowElevation = 8.dp,
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
                                 .accessibleOverlayPane(toolsCd)
@@ -454,7 +455,7 @@ fun AdaptiveSplitCockpitPane(
                 screenKey = cockpitSubViewKey,
                 hideOnLcars = false,
             )
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             CompositionLocalProvider(LocalCockpitDragEnabled provides true) {

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,6 +108,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -129,9 +129,13 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -145,7 +149,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -166,6 +169,34 @@ internal object MapScreenAccessibility {
     fun formatMapGridDescription(regionName: String?, gridX: Int, gridY: Int): String {
         val label = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: "$gridX, $gridY"
         return "5 by 5 region map centered on current region $label"
+    }
+
+    /** Localized grid description; English resource matches [formatMapGridDescription]. */
+    @Composable
+    fun localizedMapGridDescription(regionName: String?, gridX: Int, gridY: Int): String {
+        val label = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: "$gridX, $gridY"
+        return stringResource(R.string.world_map_grid_description, label)
+    }
+
+    /** Localized tile description; English resources match [formatTileContentDescription]. */
+    @Composable
+    fun localizedTileContentDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int,
+        isCurrent: Boolean,
+        isOnline: Boolean,
+    ): String {
+        if (!isOnline) {
+            return stringResource(R.string.world_map_tile_offline_water, gridX, gridY)
+        }
+        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val base = if (cleanName != null) {
+            stringResource(R.string.world_map_tile_named, cleanName, gridX, gridY)
+        } else {
+            stringResource(R.string.world_map_tile_unnamed, gridX, gridY)
+        }
+        return if (isCurrent) stringResource(R.string.world_map_tile_current_region, base) else base
     }
 
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
@@ -1063,6 +1094,7 @@ fun MapScreen(host: ViewerHost) {
                     region = r,
                     mapServerUrl = mapServerUrl,
                     localTerrainTile = localTerrainTile,
+                    mapTileLoader = host.mapTileLoader,
                     isConnected = isConnected,
                     agentPositionFlow = host.session.agentPosition,
                     nearbyFlow = host.session.nearby,
@@ -1231,11 +1263,12 @@ private fun MapInspectorSheet(
     val layout = LocalLinkpointLayout.current
     val mod = modifier
     with(uiState) {
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
             modifier = mod,
             shape = layout.topSheetShape(),
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
         ) {
             Column(
                 modifier = Modifier
@@ -1538,6 +1571,7 @@ private fun WorldMapCanvasPanel(
                 mapBlocks = mapBlocks,
                 mapServerUrl = mapServerUrl,
                 localTerrainTile = localTerrainTile,
+                mapTileLoader = host.mapTileLoader,
                 onSelectTile = onSelectTile,
                 worldZoomLevel = worldZoomLevel,
                 tileSpan = tileSpan,
@@ -1574,11 +1608,12 @@ private fun WorldMapCanvasPanel(
                         .offset { IntOffset((beaconPt.x - 40f).roundToInt(), (beaconPt.y - 46f).roundToInt()) }
                         .testTag("map_friend_beacon"),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = MaterialTheme.shapes.extraSmall,
-                        color = cs.tertiaryContainer,
+                        containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
-                        border = BorderStroke(1.dp, cs.tertiary),
+                        borderColor = cs.tertiary,
                     ) {
                         Text(
                             text = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—",
@@ -1588,11 +1623,12 @@ private fun WorldMapCanvasPanel(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = CircleShape,
-                        color = cs.tertiaryContainer,
+                        containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
-                        border = BorderStroke(1.dp, cs.tertiary),
+                        borderColor = cs.tertiary,
                         modifier = Modifier.size(28.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1641,7 +1677,7 @@ private fun WorldMapCanvasPanel(
                     shape = CircleShape,
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
-                    border = BorderStroke(1.dp, if (lm.isFavorite) cs.tertiary else cs.secondary),
+                    borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
                     modifier = Modifier
                         .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
                         .size(28.dp)
@@ -1671,10 +1707,11 @@ private fun WorldMapCanvasPanel(
                         .offset { IntOffset((pinPt.x - 40f).roundToInt(), (pinPt.y - 46f).roundToInt()) }
                         .testTag("map_destination_pin"),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = MaterialTheme.shapes.extraSmall,
-                        color = cs.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, cs.primary),
+                        containerColor = cs.surfaceContainerHigh,
+                        borderColor = cs.primary,
                     ) {
                         Text(
                             text = target.regionName,
@@ -1685,9 +1722,10 @@ private fun WorldMapCanvasPanel(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = CircleShape,
-                        color = cs.primaryContainer,
+                        containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),
                     ) {
@@ -1703,15 +1741,15 @@ private fun WorldMapCanvasPanel(
             }
 
             // 2.5. Floating Top-Left Grid Coordinate HUD + Refresh & Jump-to-Grid
-            Surface(
+            ThemedSurface(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .testTag("map_grid_hud"),
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                tonalElevation = 2.dp,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                borderColor = cs.outlineVariant,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1776,14 +1814,14 @@ private fun WorldMapCanvasPanel(
             }
 
             // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
-            Surface(
+            ThemedSurface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                tonalElevation = 4.dp,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
+                borderColor = cs.outlineVariant,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ThemedIconButton(
@@ -1794,7 +1832,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = { applyWorldZoom(0.8f) },
                         modifier = Modifier
@@ -1803,7 +1841,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = {
                             onWorldZoomLevelChange(1)
@@ -1820,7 +1858,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = { showLegendSheet = true },
                         checked = showLegendSheet,
@@ -1896,13 +1934,14 @@ private fun WorldMapCanvasPanel(
             }
 
             // 4. Accessible Directional Pan Step Controls (48.dp targets for keyboard & TalkBack)
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp),
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
+                borderColor = cs.outlineVariant,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ThemedIconButton(
@@ -2018,10 +2057,11 @@ private fun MapInspectorTeleportHeader(
                 }
                 ?: stringResource(R.string.world_map_region_coords_fallback, friendLoc.gridX, friendLoc.gridY)
             val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
-                color = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
-                border = BorderStroke(1.dp, if (isUnavailable) cs.error else cs.tertiary),
+                containerColor = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
+                borderColor = if (isUnavailable) cs.error else cs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(
@@ -2185,72 +2225,32 @@ private fun MapInspectorTeleportHeader(
         } else {
             null
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ThemedTextField(
-                value = destination,
-                onValueChange = { onDestinationChange(it) },
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .linkpointFieldError(destinationError)
-                    .testTag("map_destination_input"),
-                label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
-                placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
-                isError = destinationError != null,
-                supportingText = if (destination.isNotBlank()) {
-                    {
-                        Text(
-                            text = parsedDestination?.let {
-                                stringResource(R.string.world_map_destination_label, it.toDisplayLabel())
-                            } ?: destinationError.orEmpty(),
-                        )
-                    }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(
-                    onGo = { if (destination.isNotBlank()) triggerTeleport() },
-                ),
-                singleLine = true,
-                trailingIcon = {
-                    ThemedIconButton(
-                        onClick = {
-                            val slurlToCopy = destination.trim().ifBlank {
-                                val pos = host.session.agentPosition.value
-                                val sx = pos?.x?.toInt() ?: 128
-                                val sy = pos?.y?.toInt() ?: 128
-                                val sz = pos?.z?.toInt() ?: 30
-                                "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
-                            }
-                            scope.launch {
-                                clipboard.setClipEntry(
-                                    ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
-                                )
-                                snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
-                            }
-                        },
-                        modifier = Modifier.testTag("map_copy_slurl"),
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.world_places_action_copy_slurl), modifier = Modifier.size(18.dp))
-                    }
-                },
-            )
-            ThemedButton(
-                enabled = isConnected && destination.isNotBlank() && !isSearching,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_find_button"),
-                onClick = { triggerRegionSearch(destination, false, null) },
-            ) { Text(stringResource(R.string.world_map_find)) }
-            ThemedButton(
-                enabled = isConnected && destination.isNotBlank(),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
-                onClick = triggerTeleport,
-            ) { Text(stringResource(R.string.world_map_go)) }
-        }
+        MapDestinationBar(
+            destination = destination,
+            onDestinationChange = onDestinationChange,
+            parsedDestination = parsedDestination,
+            destinationError = destinationError,
+            isConnected = isConnected,
+            isSearching = isSearching,
+            onCopySlurl = {
+                val slurlToCopy = destination.trim().ifBlank {
+                    val pos = host.session.agentPosition.value
+                    val sx = pos?.x?.toInt() ?: 128
+                    val sy = pos?.y?.toInt() ?: 128
+                    val sz = pos?.z?.toInt() ?: 30
+                    "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
+                }
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
+                    )
+                    snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
+                }
+            },
+            onFind = { triggerRegionSearch(destination, false, null) },
+            onTeleport = triggerTeleport,
+            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2309,6 +2309,117 @@ private fun MapInspectorTeleportHeader(
     }
 }
 
+private val MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH = 420.dp
+private const val MAP_DESTINATION_BAR_STACK_FONT_SCALE = 1.3f
+
+@Composable
+internal fun MapDestinationBar(
+    destination: String,
+    onDestinationChange: (String) -> Unit,
+    parsedDestination: SlurlDestination?,
+    destinationError: String?,
+    isConnected: Boolean,
+    isSearching: Boolean,
+    onCopySlurl: () -> Unit,
+    onFind: () -> Unit,
+    onTeleport: () -> Unit,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+) {
+    val fontScale = LocalDensity.current.fontScale
+    val destinationField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        ThemedTextField(
+            value = destination,
+            onValueChange = onDestinationChange,
+            modifier = fieldModifier
+                .then(inputModifier)
+                .linkpointFieldError(destinationError)
+                .testTag("map_destination_input"),
+            label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
+            placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
+            isError = destinationError != null,
+            supportingText = if (destination.isNotBlank()) {
+                {
+                    Text(
+                        text = parsedDestination?.let {
+                            stringResource(R.string.world_map_destination_label, it.toDisplayLabel())
+                        } ?: destinationError.orEmpty(),
+                    )
+                }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(
+                onGo = { if (destination.isNotBlank()) onTeleport() },
+            ),
+            singleLine = true,
+            trailingIcon = {
+                ThemedIconButton(
+                    onClick = onCopySlurl,
+                    modifier = Modifier.testTag("map_copy_slurl"),
+                ) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.world_places_action_copy_slurl),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+        )
+    }
+    val findButton: @Composable () -> Unit = {
+        ThemedButton(
+            enabled = isConnected && destination.isNotBlank() && !isSearching,
+            variant = ThemedButtonVariant.TONAL,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("map_find_button"),
+            onClick = onFind,
+        ) { Text(stringResource(R.string.world_map_find)) }
+    }
+    val goButton: @Composable () -> Unit = {
+        ThemedButton(
+            enabled = isConnected && destination.isNotBlank(),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("map_teleport_button"),
+            onClick = onTeleport,
+        ) { Text(stringResource(R.string.world_map_go)) }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stackActions =
+            maxWidth < MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH ||
+                fontScale >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
+        if (stackActions) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                destinationField(Modifier.fillMaxWidth())
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 6.dp,
+                ) {
+                    findButton()
+                    goButton()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                destinationField(Modifier.weight(1f))
+                findButton()
+                goButton()
+            }
+        }
+    }
+}
+
 @Composable
 private fun MapInspectorSearchAndSelectionSection(
     host: ViewerHost,
@@ -2357,10 +2468,11 @@ private fun MapInspectorSearchAndSelectionSection(
                 modifier = Modifier.testTag("map_search_error"),
             )
         } else if (searchResults.isNotEmpty()) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                containerColor = cs.surfaceContainer,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),
@@ -2430,7 +2542,7 @@ private fun MapInspectorSearchAndSelectionSection(
                             }
                         }
                         if (idx < searchResults.lastIndex) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
                     }
                 }
@@ -3390,6 +3502,7 @@ internal fun WorldMapTileLayer(
     mapServerUrl: String?,
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
+    mapTileLoader: MapTileLoader? = null,
     worldZoomLevel: Int = 1,
     tileSpan: Int = 1,
     displayTileSizePx: Float = viewport.tileSizePx,
@@ -3463,9 +3576,8 @@ internal fun WorldMapTileLayer(
     val density = LocalDensity.current
     val minTileSizePx = WorldMapViewport.minTileSizePxForDensity(density.density)
     val tileDp = with(density) { displayTileSizePx.coerceAtLeast(minTileSizePx).toDp() }
-    val mapGridDescription = remember(region.name, region.gridX, region.gridY) {
-        MapScreenAccessibility.formatMapGridDescription(region.name, region.gridX, region.gridY)
-    }
+    val mapGridDescription =
+        MapScreenAccessibility.localizedMapGridDescription(region.name, region.gridX, region.gridY)
 
     // mapGridSummarySemantics keeps TalkBack concise instead of clearing descendant tile semantics
     Box(
@@ -3520,6 +3632,7 @@ internal fun WorldMapTileLayer(
                         worldZoomLevel = worldZoomLevel,
                         tileSpan = safeTileSpan,
                         localTerrainTile = if (isCurrent) localTerrainTile else null,
+                        mapTileLoader = mapTileLoader,
                         onSelectTile = onSelectTile,
                     )
                 }
@@ -3542,6 +3655,7 @@ internal fun WorldMapTile(
     tileSpan: Int,
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
+    mapTileLoader: MapTileLoader? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -3554,7 +3668,7 @@ internal fun WorldMapTile(
     val tileUrl = spec.tileUrl
     val tileRegionName = spec.tileRegionName
     val resolvedAccess = spec.resolvedAccess
-    val tileDescription = MapScreenAccessibility.formatTileContentDescription(
+    val tileDescription = MapScreenAccessibility.localizedTileContentDescription(
         regionName = tileRegionName,
         gridX = gx,
         gridY = gy,
@@ -3615,12 +3729,28 @@ internal fun WorldMapTile(
     ) {
         if (isOnline || (worldZoomLevel > 1 && tileUrl != null)) {
             when {
-                tileUrl != null -> {
-                    AsyncImage(
-                        model = tileUrl,
-                        contentDescription = null,
+                tileUrl != null && mapTileLoader != null -> {
+                    MapTileImage(
+                        tileUrl = tileUrl,
+                        mapTileLoader = mapTileLoader,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
+                        fallback = {
+                            if (isCurrent && localTerrainTile != null) {
+                                Image(
+                                    bitmap = localTerrainTile,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(cs.surfaceContainerHigh),
+                                )
+                            }
+                        },
                     )
                 }
 
@@ -3940,7 +4070,8 @@ private fun WorldMapLiveOverlayContent(
     }
 
     // "YOU" badge anchored below current avatar reticle; reads agentPosState in layout phase only
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         modifier = Modifier
             .offset {
                 val badgeSelfPos = agentPosState.value
@@ -3956,12 +4087,12 @@ private fun WorldMapLiveOverlayContent(
             }
             .testTag("map_center_badge"),
         shape = MaterialTheme.shapes.extraSmall,
-        color = mapPalette.badgeBackground,
+        containerColor = mapPalette.badgeBackground,
         contentColor = mapPalette.badgeForeground,
-        border = BorderStroke(1.dp, mapPalette.badgeForeground),
+        borderColor = mapPalette.badgeForeground,
     ) {
         Text(
-            text = MapScreenAccessibility.CENTER_BADGE_LABEL,
+            text = stringResource(R.string.world_map_center_badge_you),
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             maxLines = 1,
@@ -4024,6 +4155,7 @@ internal fun MiniMapView(
     onTeleportHome: () -> Unit,
     onBookmark: () -> Unit,
     isConnected: Boolean = true,
+    mapTileLoader: MapTileLoader? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -4063,12 +4195,24 @@ internal fun MiniMapView(
                     .testTag("map_mini_canvas"),
             ) {
                 when {
-                    miniTileUrl != null -> {
-                        AsyncImage(
-                            model = miniTileUrl,
-                            contentDescription = null,
+                    miniTileUrl != null && mapTileLoader != null -> {
+                        MapTileImage(
+                            tileUrl = miniTileUrl,
+                            mapTileLoader = mapTileLoader,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
+                            fallback = {
+                                if (localTerrainTile != null) {
+                                    Image(
+                                        bitmap = localTerrainTile,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
+                                }
+                            },
                         )
                     }
 
@@ -4090,12 +4234,13 @@ internal fun MiniMapView(
                     nearbyFlow = nearbyFlow,
                     modifier = Modifier.fillMaxSize(),
                 )
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
+                    containerColor = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
@@ -4224,11 +4369,12 @@ internal fun MiniMapNearbyCountBadge(
     onComposed: (() -> Unit)? = null,
     content: @Composable (Int) -> Unit = { nearbyCount ->
         val cs = MaterialTheme.colorScheme
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
             shape = MaterialTheme.shapes.extraSmall,
-            color = cs.surface.copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surface.copy(alpha = 0.90f),
+            borderColor = cs.outlineVariant,
         ) {
             Text(
                 text = pluralStringResource(R.plurals.world_map_mini_status, nearbyCount, nearbyCount),

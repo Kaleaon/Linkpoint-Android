@@ -154,19 +154,19 @@ class ParcelFlagsAndCapabilityUpdateTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://cap.test/eq",
-                                "ParcelPropertiesUpdate" to "http://cap.test/parcel-update",
+                                "EventQueueGet" to "https://cap.test/eq",
+                                "ParcelPropertiesUpdate" to "https://cap.test/parcel-update",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
-                    "http://cap.test/parcel-update" -> {
+                    "https://cap.test/parcel-update" -> {
                         val _ = postedCapBody.complete(body)
                         HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                     }
@@ -186,7 +186,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                         circuitCode = 102,
                         simIp = "127.0.0.1",
                         simPort = sim.socket.localPort,
-                        seedCapability = "http://cap.test/seed",
+                        seedCapability = "https://cap.test/seed",
                         firstName = "Club",
                         lastName = "Host",
                         regionX = 256000,
@@ -288,12 +288,12 @@ class ParcelFlagsAndCapabilityUpdateTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -310,7 +310,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                         circuitCode = 103,
                         simIp = "127.0.0.1",
                         simPort = sim.socket.localPort,
-                        seedCapability = "http://cap.test/seed",
+                        seedCapability = "https://cap.test/seed",
                         firstName = "Open",
                         lastName = "Sim",
                         regionX = 256000,
@@ -437,19 +437,19 @@ class ParcelFlagsAndCapabilityUpdateTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://cap.test/eq",
-                                "ParcelPropertiesUpdate" to "http://cap.test/parcel-update",
+                                "EventQueueGet" to "https://cap.test/eq",
+                                "ParcelPropertiesUpdate" to "https://cap.test/parcel-update",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
-                    "http://cap.test/parcel-update" -> {
+                    "https://cap.test/parcel-update" -> {
                         val idx = postIdx++
                         if (idx < postedBodies.size) {
                             val _ = postedBodies[idx].complete(body)
@@ -472,7 +472,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                         circuitCode = 104,
                         simIp = "127.0.0.1",
                         simPort = sim.socket.localPort,
-                        seedCapability = "http://cap.test/seed",
+                        seedCapability = "https://cap.test/seed",
                         firstName = "Cinema",
                         lastName = "Owner",
                         regionX = 256000,
@@ -607,12 +607,12 @@ class ParcelFlagsAndCapabilityUpdateTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -629,7 +629,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                         circuitCode = 105,
                         simIp = "127.0.0.1",
                         simPort = sim.socket.localPort,
-                        seedCapability = "http://cap.test/seed",
+                        seedCapability = "https://cap.test/seed",
                         firstName = "Udp",
                         lastName = "Owner",
                         regionX = 256000,
@@ -736,12 +736,12 @@ class ParcelFlagsAndCapabilityUpdateTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -758,7 +758,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                         circuitCode = 106,
                         simIp = "127.0.0.1",
                         simPort = sim.socket.localPort,
-                        seedCapability = "http://cap.test/seed",
+                        seedCapability = "https://cap.test/seed",
                         firstName = "Media",
                         lastName = "Owner",
                         regionX = 256000,
@@ -824,12 +824,12 @@ class ParcelFlagsAndCapabilityUpdateTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> HttpResponse(
+                    "https://cap.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://cap.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(),
                     )
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -846,7 +846,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                         circuitCode = 107,
                         simIp = "127.0.0.1",
                         simPort = sim.socket.localPort,
-                        seedCapability = "http://cap.test/seed",
+                        seedCapability = "https://cap.test/seed",
                         firstName = "Prim",
                         lastName = "Tester",
                         regionX = 256000,

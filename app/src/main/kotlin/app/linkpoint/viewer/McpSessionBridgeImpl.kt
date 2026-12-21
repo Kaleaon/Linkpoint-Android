@@ -1,6 +1,11 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -35,6 +40,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -421,7 +427,7 @@ class McpSessionBridgeImpl(
         val clearMore = rawMore == "NONE"
         val effectiveTab = if (!rawMore.isNullOrBlank() && rawTab == null) "MORE" else rawTab
         val effectiveMore = if (clearMore) null else rawMore
-        host.requestAppNavigation(
+        val stamp = host.requestAppNavigation(
             tab = effectiveTab,
             moreScreen = effectiveMore,
             clearMoreScreen = clearMore,
@@ -429,26 +435,36 @@ class McpSessionBridgeImpl(
             zenMode = zenMode,
             startupOverlay = rawOverlay,
         )
-        // Report fresh state: poll briefly until the host flows match the request (the UI
-        // can report a different route back, e.g. while disconnected on the login screen).
+
+        // Wait until Compose consumes the request stamp from each requested pending* flow
+        // and reports the matching active* route (unmounted destinations leave pending*
+        // unconsumed so settled honestly reports false).
         fun settledNow(): Boolean {
-            if (effectiveTab != null && !host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) {
-                return false
+            if (effectiveTab != null) {
+                if (host.pendingTabNavigation.value?.first == stamp) return false
+                if (!host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) return false
             }
-            if (clearMore && host.activeMoreSubscreen.value != null) return false
-            if (effectiveMore != null &&
-                !(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)
-            ) {
-                return false
+            if (clearMore) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (host.activeMoreSubscreen.value != null) return false
             }
-            if (rawTool != null && !host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) {
-                return false
+            if (effectiveMore != null) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (!(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)) {
+                    return false
+                }
             }
-            if (zenMode != null && host.zenModeActive.value != zenMode) return false
-            if (rawOverlay != null &&
-                !host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)
-            ) {
-                return false
+            if (rawTool != null) {
+                if (host.pendingWorldToolNavigation.value?.first == stamp) return false
+                if (!host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) return false
+            }
+            if (zenMode != null) {
+                if (host.pendingZenModeRequest.value?.first == stamp) return false
+                if (host.zenModeActive.value != zenMode) return false
+            }
+            if (rawOverlay != null) {
+                if (host.pendingStartupOverlayNavigation.value?.first == stamp) return false
+                if (!host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)) return false
             }
             return true
         }
@@ -458,15 +474,6 @@ class McpSessionBridgeImpl(
             delay(25L)
             waitedMs += 25L
             settled = settledNow()
-        }
-        // requestAppNavigation writes the requested route into the host flows
-        // immediately, so a flow match alone does not prove the UI consumed it
-        // (e.g. requesting CHAT while disconnected leaves the login screen up).
-        // Only call it settled when the session state can actually show the
-        // requested destination; otherwise report settled=false honestly.
-        val disconnected = host.session.state.value != ConnectionState.CONNECTED
-        if (settled && disconnected && effectiveTab != null && effectiveTab != "MORE") {
-            settled = false
         }
         return McpExecutionResult(
             text = buildJsonObject {
@@ -713,6 +720,7 @@ class McpSessionBridgeImpl(
             put("activeBackend", host.renderBackendStatus.value.activeBackend.shortLabel)
             if (includeScene) {
                 put("sceneMarkdown", bundle.sceneReportMarkdown.take(16_000))
+                put("sceneJson", bundle.sceneReportJson)
             }
         }.toString()
 
@@ -1516,6 +1524,17 @@ class McpSessionBridgeImpl(
                 text = "ui_interact requires 'action': tap, long_press, swipe, scroll, text, back, wait_for, or focus.",
             )
         }
+        // Fail closed while any MCP approval overlay is pending: those prompts
+        // render globally on non-MCP screens, so mutating automated input could
+        // tap Approve on its own ASK-guarded tool call.
+        if (host.mcpPolicy.pendingApprovals.value.isNotEmpty() && action in UI_INTERACT_PENDING_APPROVAL_BLOCKED_ACTIONS) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Policy error: ui_interact '$action' is blocked while an MCP approval " +
+                    "prompt is pending. Pending MCP approval prompts require human interaction " +
+                    "and cannot be driven by automated input.",
+            )
+        }
         // The MCP Agent screen holds the permission/profile/approval controls.
         // Automated input there would let an agent grant itself Full Control,
         // so mutating ui_interact actions are refused while it is showing;
@@ -2028,7 +2047,95 @@ class McpSessionBridgeImpl(
     private fun buildRenderStatsJson(): String {
         val stats = host.latestWorldStats.value
         val backend = host.renderBackendStatus.value
+        val region = host.session.region.value
+        val sim = host.session.simTelemetry.value
+        val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
+        val frameTelemetry = FramePerformanceTelemetry(
+            fps = stats.fps,
+            targetFps = stats.targetFps,
+            meanFrameMs = stats.frameTimeMs,
+            cpuFrameMs = stats.cpuFrameMs,
+            gpuFrameMs = stats.gpuFrameMs,
+            p50FrameMs = stats.p50FrameMs,
+            p95FrameMs = stats.p95FrameMs,
+            p99FrameMs = stats.p99FrameMs,
+            jankFrames = stats.jankFrames,
+            sampleCount = stats.frameSampleCount,
+            jankPercent = stats.jankPercent,
+            uiToSwapMs = stats.uiToSwapMs,
+            source = if (stats.frameMetricsActive) {
+                FramePerformanceTelemetry.SOURCE_FRAME_METRICS
+            } else {
+                FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK
+            },
+            syncPhaseMs = stats.syncPhaseMs,
+            avatarSkinPhaseMs = stats.avatarSkinPhaseMs,
+            uiPhaseMs = stats.uiPhaseMs,
+            swapPhaseMs = stats.swapPhaseMs,
+            drawCalls = stats.drawCalls,
+            triangleCount = stats.triangleCount,
+            textureMemoryMb = stats.textureMemoryMb,
+            geometryMemoryMb = stats.geometryMemoryMb,
+            shadowBufferMemoryMb = stats.shadowBufferMemoryMb,
+            trackedGpuMemoryMb = trackedGpuMb,
+            nativePssMb = stats.nativePssMb,
+            graphicsPssMb = stats.graphicsPssMb,
+            totalPssMb = stats.totalPssMb,
+            gpuDurationMeanMs = stats.gpuDurationMeanMs,
+            gpuDurationP50Ms = stats.gpuDurationP50Ms,
+            gpuDurationP95Ms = stats.gpuDurationP95Ms,
+            gpuDurationSource = stats.gpuDurationSource,
+        )
+        val thermalGovernor = ThermalGovernorTelemetry(
+            budgetTier = stats.budgetTier ?: if (stats.batterySaverActive) "CONSERVE" else "FULL",
+            emaFrameTimeMs = if (stats.emaFrameTimeMs > 0f) stats.emaFrameTimeMs else stats.frameTimeMs,
+            targetFrameTimeMs = if (stats.targetFps > 0) 1000f / stats.targetFps else 16.67f,
+            thermalPressure = stats.thermalPressure ?: "NONE",
+            thermalHeadroom = stats.thermalHeadroom,
+            thermalHeadroomTier = stats.thermalHeadroomTier ?: "NORMAL",
+            effectiveBatterySaver = stats.batterySaverActive,
+            androidGameMode = stats.androidGameMode ?: "UNSUPPORTED",
+            preferPowerEfficiency = stats.preferPowerEfficiency || stats.batterySaverActive,
+            gpuOverloaded = stats.gpuOverloaded ?: false,
+        )
+        val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
+        val diagnosticsSnapshot = SceneDiagnosticsSnapshot(
+            regionName = region?.name ?: "Unknown Region",
+            cameraEye = cameraEye,
+            cameraLookAt = Vec3.ZERO,
+            cameraMode = stats.engineLabel,
+            fovDegrees = 60f,
+            drawDistanceMeters = host.drawDistanceMeters.value,
+            waterHeight = region?.waterHeight ?: 20f,
+            filter = RenderDebugFilter(mouselookSelfVisibility = host.mouselookSelfVisibility.value),
+            drawnCount = stats.drawn,
+            inSightTotalCount = stats.drawn,
+            regionObjectCount = stats.objectsInRegion,
+            avatarsCount = stats.avatars,
+            attachmentsCount = stats.attachments,
+            particlesCount = stats.particles,
+            lightsCount = stats.lights,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = true,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
+            objects = emptyList(),
+            frameTelemetry = frameTelemetry,
+            assetTelemetry = host.assetPipelineTelemetrySnapshot(),
+            networkTelemetry = host.networkTelemetrySnapshot(),
+            streamerStats = host.textureStreamerTelemetrySnapshot(),
+            simTelemetry = sim.takeIf { it.hasLiveSample },
+            thermalGovernor = thermalGovernor,
+        )
+        val diagnosticsRoot = Json.parseToJsonElement(
+            SceneDiagnosticsFormatter.toJson(diagnosticsSnapshot, prettyPrint = false),
+        ).jsonObject
         return buildJsonObject {
+            for ((k, v) in diagnosticsRoot) {
+                put(k, v)
+            }
             put("engineLabel", stats.engineLabel)
             put("activeBackend", backend.activeBackend.shortLabel)
             put("detectedGles", "${backend.detectedGlesMajor}.${backend.detectedGlesMinor}")
@@ -2435,6 +2542,19 @@ class McpSessionBridgeImpl(
         }.toString()
     }
 }
+
+private val UI_INTERACT_PENDING_APPROVAL_BLOCKED_ACTIONS = setOf(
+    "tap",
+    "long_press",
+    "double_tap",
+    "text",
+    "type_text",
+    "swipe",
+    "scroll",
+    "back",
+    "focus",
+    "key",
+)
 
 private fun JsonObject.argString(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 private fun JsonObject.argTrimmedOrNull(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull?.trim()

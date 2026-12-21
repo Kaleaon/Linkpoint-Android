@@ -409,17 +409,17 @@ class ParcelCommerceTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when {
-                    url == "http://cap.test/seed" -> HttpResponse(
+                    url == "https://cap.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://cap.test/eq",
-                                "ViewerAsset" to "http://cap.test/asset",
+                                "EventQueueGet" to "https://cap.test/eq",
+                                "ViewerAsset" to "https://cap.test/asset",
                             ),
                         ).toByteArray(),
                     )
 
-                    url == "http://cap.test/eq" -> eqQueue.pollResponse()
+                    url == "https://cap.test/eq" -> eqQueue.pollResponse()
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -436,7 +436,7 @@ class ParcelCommerceTest {
                     circuitCode = 99,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://cap.test/seed",
+                    seedCapability = "https://cap.test/seed",
                     firstName = "Test",
                     lastName = "Resident",
                     regionX = 256000,

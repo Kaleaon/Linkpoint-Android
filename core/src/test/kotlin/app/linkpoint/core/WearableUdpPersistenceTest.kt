@@ -79,7 +79,7 @@ class WearableUdpPersistenceTest {
             circuitCode = 202,
             simIp = "127.0.0.1",
             simPort = sim.socket.localPort,
-            seedCapability = "http://sim.test/seed",
+            seedCapability = "https://sim.test/seed",
             firstName = "Test",
             lastName = "Resident",
             regionX = sim.gridX * 256,
@@ -153,7 +153,7 @@ class WearableUdpPersistenceTest {
         onFolderFetch: (UUID) -> Unit = {},
     ): Http = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-            if (url.startsWith("http://sim.test/viewer-asset")) {
+            if (url.startsWith("https://sim.test/viewer-asset")) {
                 onViewerAssetGet(url)
                 return viewerAssets(url)
             }
@@ -168,19 +168,19 @@ class WearableUdpPersistenceTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> HttpResponse(
+            "https://sim.test/seed" -> HttpResponse(
                 200,
                 Llsd.toXml(
                     mapOf(
-                        "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                        "ViewerAsset" to "http://sim.test/viewer-asset",
-                        "NewFileAgentInventory" to "http://sim.test/new-file",
-                        "UpdateAvatarAppearance" to "http://sim.test/bake",
+                        "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                        "ViewerAsset" to "https://sim.test/viewer-asset",
+                        "NewFileAgentInventory" to "https://sim.test/new-file",
+                        "UpdateAvatarAppearance" to "https://sim.test/bake",
                     ),
                 ).toByteArray(),
             )
 
-            "http://sim.test/fetch" -> {
+            "https://sim.test/fetch" -> {
                 val req = Llsd.parseXml(body) as Map<*, *>
                 val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                 val items = folderItems()[folderId].orEmpty().map(::itemToLlsd)
@@ -202,12 +202,12 @@ class WearableUdpPersistenceTest {
                 )
             }
 
-            "http://sim.test/new-file" -> {
+            "https://sim.test/new-file" -> {
                 onNewFilePost()
                 HttpResponse(500, ByteArray(0))
             }
 
-            "http://sim.test/bake" -> {
+            "https://sim.test/bake" -> {
                 onBakePost()
                 HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
             }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.time.ZoneId
 import java.util.Locale
@@ -228,7 +228,7 @@ internal fun AssetBlacklistScreen(
                     modifier = Modifier.fillMaxWidth().testTag("blacklist_search_input"),
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedHorizontalDivider()
             if (filtered.isEmpty()) {
                 LinkpointStateBlock(
                     message = if (allRows.isEmpty()) {
@@ -360,7 +360,7 @@ internal fun AssetBlacklistScreen(
                                 }
                             },
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ThemedHorizontalDivider()
                     }
                 }
             }

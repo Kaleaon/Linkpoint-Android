@@ -107,18 +107,18 @@ class GestureAuthoringSessionTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "UpdateGestureAgentInventory" to "http://sim.test/update-gesture",
-                            "ViewerAsset" to "http://sim.test/asset",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "UpdateGestureAgentInventory" to "https://sim.test/update-gesture",
+                            "ViewerAsset" to "https://sim.test/asset",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -151,17 +151,17 @@ class GestureAuthoringSessionTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                "http://sim.test/update-gesture" -> {
+                "https://sim.test/update-gesture" -> {
                     val map = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val itemId = map["item_id"] as UUID
                     uploadedItemIds += itemId
                     HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-gesture")).toByteArray(),
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-gesture")).toByteArray(),
                     )
                 }
 
-                "http://sim.test/upload-gesture" -> {
+                "https://sim.test/upload-gesture" -> {
                     uploadedPayloads += (body ?: ByteArray(0))
                     HttpResponse(
                         200,
@@ -184,7 +184,7 @@ class GestureAuthoringSessionTest {
             assetDiskCache = diskCache,
         )
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
                 "UpdateGestureAgentInventory" in it
             }
@@ -322,9 +322,9 @@ class GestureAuthoringSessionTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("UpdateGestureAgentInventory" to "http://sim.test/update-gesture")).toByteArray(),
+                    Llsd.toXml(mapOf("UpdateGestureAgentInventory" to "https://sim.test/update-gesture")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -332,7 +332,7 @@ class GestureAuthoringSessionTest {
         }
         val session = createTestViewerSession(http = http, scope = scope)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
                 "UpdateGestureAgentInventory" in it
             }
@@ -423,12 +423,12 @@ class GestureAuthoringSessionTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     fetchCount.incrementAndGet()
                     val resp = mapOf(
                         "folders" to listOf(
@@ -454,7 +454,7 @@ class GestureAuthoringSessionTest {
             udpInventoryFallbackPollDelayMs = 15L
         }
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
                 "FetchInventoryDescendents2" in it
             }

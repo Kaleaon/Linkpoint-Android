@@ -234,8 +234,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun createLandmarkAndNotecardReplaceSyntheticIdsWithServerPushedIds() = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -353,8 +353,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun deRezAckAndAcquisitionFlowsInvalidateLoadedTargetFolders(): Unit = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
         val fetchSignal = TestSignal()
         val fetchGate = AtomicReference<CompletableDeferred<Unit>?>(null)
@@ -503,8 +503,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun fetchInventoryFolderDeduplicatesParsesStringUuidsHandlesBadFoldersAndSkipsPartialPruning() = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val postCount = AtomicInteger(0)
         val postSignal = TestSignal()
         val fetchGate = CompletableDeferred<Unit>()
@@ -737,8 +737,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun deRezAckReportsRejectionsAndRefreshesUnloadedObjectsAndTrashFolders(): Unit = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
         val http = object : Http {
@@ -874,8 +874,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun acceptOfferAutomaticallyFetchesInvalidatedFoldersAndHandlesErrors() = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val fetchedFolderIds = CopyOnWriteArrayList<UUID>()
         val fetchIdsSignal = TestSignal()
         val deliveredNotecardId = UUID.randomUUID()
@@ -1036,8 +1036,8 @@ class InventoryPushAndFetchRefreshTest {
     @Test
     fun copyTaskInventoryToFolderInvalidatesSourceTaskInventoryCacheAndMarksDestFolderStale(): Unit = runBlocking {
         val sim = FakeSim()
-        val seedUrl = "http://fake.local/seed"
-        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val seedUrl = "https://fake.local/seed"
+        val fetchCapUrl = "https://fake.local/fetch-descendents"
         val http = object : Http {
             override suspend fun get(
                 url: String,

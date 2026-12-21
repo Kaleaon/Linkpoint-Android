@@ -367,6 +367,8 @@
     <string name="outfits_worn_attachment_touch_desc">Anhang-Skripte oder Größenmenü auslösen</string>
     <string name="outfits_worn_attachment_touch_failed">%1$s konnte nicht berührt werden.</string>
     <string name="outfits_worn_attachment_touched">%1$s berührt.</string>
+    <string name="outfits_worn_layer">%1$s · Ebene %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Erforderliches Körperteil</string>
     <string name="radar_action_derender">Ausblenden</string>
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>
@@ -976,6 +978,7 @@
     <string name="social_people_see_online">Siehe Online</string>
     <string name="social_people_status_unknown">Status unbekannt</string>
     <string name="social_people_stop">Stoppen</string>
+    <string name="social_people_stopped_following">Folgen beendet</string>
     <string name="social_people_tap_radar_teleport">Radar tippen: Teleportieren</string>
     <string name="social_people_tap_radar_walk_to">Radar tippen: Hingehen</string>
     <string name="social_people_this_resident_fallback">dieser Bewohner</string>

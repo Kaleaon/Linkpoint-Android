@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,7 +42,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -196,6 +197,24 @@ internal fun localizedRegionFlagLabel(kind: RegionFlagKind): String = stringReso
     },
 )
 
+/** Localized map-item type label; English resources are byte-identical to core labels. */
+@Composable
+internal fun localizedMapItemTypeLabel(itemType: Int): String = stringResource(
+    when (itemType) {
+        MapItemType.TELEHUB -> R.string.world_map_item_type_telehub
+        MapItemType.PG_EVENT -> R.string.world_map_item_type_general_event
+        MapItemType.MATURE_EVENT -> R.string.world_map_item_type_moderate_event
+        MapItemType.ADULT_EVENT -> R.string.world_map_item_type_adult_event
+        MapItemType.POPULAR -> R.string.world_map_item_type_popular_place
+        MapItemType.INFOHUB -> R.string.world_map_item_type_infohub
+        MapItemType.LAND_FOR_SALE_OLD, MapItemType.LAND_FOR_SALE -> R.string.world_map_item_type_land_for_sale
+        MapItemType.ADULT_LAND_FOR_SALE -> R.string.world_map_item_type_adult_land_for_sale
+        MapItemType.AGENT_LOCATIONS -> R.string.world_map_item_type_residents
+        MapItemType.CLASSIFIED -> R.string.world_map_item_type_classified
+        else -> R.string.world_map_item_type_unknown
+    },
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorldMapSimInfoCard(
@@ -308,7 +327,7 @@ internal fun WorldMapSimInfoCard(
             }
 
             // Map items (Telehubs, Infohubs, Events, Popular/Classifieds)
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
                 text = stringResource(R.string.world_map_sim_items_heading),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -323,7 +342,7 @@ internal fun WorldMapSimInfoCard(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     snapshot.mapItems.take(8).forEach { item ->
-                        val typeLabel = MapItemType.label(item.itemType)
+                        val typeLabel = localizedMapItemTypeLabel(item.itemType)
                         val title = item.name.takeIf { it.isNotBlank() } ?: typeLabel
                         Row(
                             modifier = Modifier

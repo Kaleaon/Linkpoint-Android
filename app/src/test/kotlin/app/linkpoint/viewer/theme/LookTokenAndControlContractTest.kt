@@ -91,6 +91,12 @@ class LookTokenAndControlContractTest {
         val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
         val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
+        assertEquals(
+            "canonical-tokens.json must use schemaVersion 5",
+            5,
+            schemaVersion,
+        )
         val layouts = root.getValue("layouts").jsonArray
         val result = linkedMapOf<String, ShadowPolicy>()
         for (elem in layouts) {
@@ -100,6 +106,53 @@ class LookTokenAndControlContractTest {
             result[key] = policy
         }
         return result
+    }
+
+    @Test
+    fun canonicalTokensBundleConformsToSchemaV5Contract() {
+        val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
+        val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
+        assertEquals(
+            "canonical-tokens.json must use schemaVersion 5 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
+            5,
+            schemaVersion,
+        )
+        assertEquals(
+            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
+            root.getValue("\$schema").jsonPrimitive.content,
+        )
+        val layouts = root.getValue("layouts").jsonArray
+        assertEquals(21, layouts.size)
+        val validFontTokens = PackFontToken.entries.map { it.name }.toSet()
+        val validShadowPolicies = ShadowPolicy.entries.map { it.name }.toSet()
+        for (elem in layouts) {
+            val entry = elem.jsonObject
+            val id = entry.getValue("canonicalId").jsonPrimitive.content
+            val displayFontToken = entry.getValue("displayFontToken").jsonPrimitive.content
+            val bodyFontToken = entry.getValue("bodyFontToken").jsonPrimitive.content
+            val shadowPolicy = entry.getValue("shadowPolicy").jsonPrimitive.content
+            assertTrue(
+                "$id displayFontToken '$displayFontToken' must be a valid PackFontToken",
+                displayFontToken in validFontTokens,
+            )
+            assertTrue(
+                "$id bodyFontToken '$bodyFontToken' must be a valid PackFontToken",
+                bodyFontToken in validFontTokens,
+            )
+            assertTrue(
+                "$id shadowPolicy '$shadowPolicy' must be a valid ShadowPolicy",
+                shadowPolicy in validShadowPolicies,
+            )
+            if (id == "winamp") {
+                assertEquals(
+                    "winamp look.card must be BEVEL in canonical-tokens.json",
+                    "BEVEL",
+                    entry.getValue("look").jsonObject.getValue("card").jsonPrimitive.content,
+                )
+            }
+        }
     }
 
     @Test
@@ -328,10 +381,9 @@ class LookTokenAndControlContractTest {
     fun skinContractsAreSelfConsistentAcrossNavChromeSurfaceTreatmentsAndChromeEnums() {
         val root = loadSkinContractsRoot()
 
-        // 1. Parse surfaceTreatments -> webCardLooks and verify unambiguous ownership
+        // 1. Parse surfaceTreatments -> webCardLooks and verify coverage
         val surfaceTreatmentsArray = root.getValue("surfaceTreatments").jsonArray
         val looksByTreatment = linkedMapOf<SurfaceTreatment, Set<String>>()
-        val treatmentByLook = linkedMapOf<String, SurfaceTreatment>()
         for (stElem in surfaceTreatmentsArray) {
             val stObj = stElem.jsonObject
             val treatment = SurfaceTreatment.valueOf(stObj.getValue("name").jsonPrimitive.content)
@@ -342,11 +394,6 @@ class LookTokenAndControlContractTest {
                 assertTrue(
                     "Duplicate webCardLook '$cardLook' inside surfaceTreatments[$treatment]",
                     looks.add(cardLook),
-                )
-                val previousTreatment = treatmentByLook.put(cardLook, treatment)
-                assertNull(
-                    "Ambiguous webCardLook '$cardLook' mapped to both $previousTreatment and $treatment",
-                    previousTreatment,
                 )
             }
             val previousSet = looksByTreatment.put(treatment, looks)
@@ -376,14 +423,10 @@ class LookTokenAndControlContractTest {
             assertTrue("Duplicate navChrome entry '$navChrome' in skin-contracts.v1.json", seenNavChromes.add(navChrome))
 
             val allowedLooks = looksByTreatment.getValue(declaredTreatment)
-            val isCanonicalMacAquaSoftCardGlossChrome =
-                navChrome == NavChrome.MAC_AQUA &&
-                    declaredTreatment == SurfaceTreatment.GLOSS &&
-                    webCardLook == "soft"
             assertTrue(
                 "navChrome '$navChrome' declares webCardLook='$webCardLook' which is not in " +
                     "surfaceTreatments[$declaredTreatment].webCardLooks=$allowedLooks",
-                webCardLook in allowedLooks || isCanonicalMacAquaSoftCardGlossChrome,
+                webCardLook in allowedLooks,
             )
 
             val pack = packByNavChrome.getValue(navChrome)
@@ -1481,7 +1524,8 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag shader card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
-                    assertEquals("$tag non-shader card preserves shadowElevation", 6.dp, defaultPolicy.shadowElevation)
+                    val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+                    assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
                     assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
                 }
 

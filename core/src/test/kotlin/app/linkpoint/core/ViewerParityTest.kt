@@ -706,9 +706,9 @@ class ViewerParityTest {
             FakeSim("East", 1001, 1001).use { east ->
                 val queues = ScriptedEventQueues()
                 val http = FakeHttp { url, _ ->
-                    val simName = url.removePrefix("http://caps.test/").substringBefore('/')
+                    val simName = url.removePrefix("https://caps.test/").substringBefore('/')
                     when {
-                        url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$simName/eq")).toByteArray())
+                        url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/$simName/eq")).toByteArray())
                         url.endsWith("/eq") -> queues.queue(simName).pollResponse()
                         else -> HttpResponse(404, ByteArray(0))
                     }
@@ -723,7 +723,7 @@ class ViewerParityTest {
                         circuitCode = 88,
                         simIp = "127.0.0.1",
                         simPort = west.socket.localPort,
-                        seedCapability = "http://caps.test/west/seed",
+                        seedCapability = "https://caps.test/west/seed",
                         firstName = "Test",
                         lastName = "Resident",
                         regionX = west.gridX * 256,
@@ -774,7 +774,7 @@ class ViewerParityTest {
                                     mapOf(
                                         "SimIP" to byteArrayOf(127, 0, 0, 1),
                                         "SimPort" to east.socket.localPort,
-                                        "SeedCapability" to "http://caps.test/east/seed",
+                                        "SeedCapability" to "https://caps.test/east/seed",
                                     ),
                                 ),
                             ),
@@ -935,8 +935,8 @@ class ViewerParityTest {
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "ObjectMedia" to "http://caps.test/media",
+                                "EventQueueGet" to "https://caps.test/eq",
+                                "ObjectMedia" to "https://caps.test/media",
                             ),
                         ).toByteArray(),
                     )
@@ -974,7 +974,7 @@ class ViewerParityTest {
                     circuitCode = 91,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://caps.test/seed",
+                    seedCapability = "https://caps.test/seed",
                     firstName = "Test",
                     lastName = "Resident",
                     regionX = sim.gridX * 256,

@@ -40,6 +40,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -721,9 +722,14 @@ internal fun LiquidGlassShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = look.panelBorder
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = look.shadowPolicy,
+        cardElevation = look.cardElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
 
     Row(
@@ -748,7 +754,6 @@ internal fun LiquidGlassShell(
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
                         )
-                        .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     ScrollableShellRail(
@@ -836,7 +841,6 @@ internal fun LiquidGlassShell(
                                     alpha = 0.80f,
                                     refractionStrength = 1.0f,
                                 )
-                                .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape)
                                 .testTag("shell_liquid_glass_topbar"),
                         ) {
                             ShellHeaderRow(
@@ -867,8 +871,7 @@ internal fun LiquidGlassShell(
                                 cornerRadius = layout.cornerLarge,
                                 alpha = 0.82f,
                                 refractionStrength = 1.1f,
-                            )
-                            .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape),
+                            ),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,

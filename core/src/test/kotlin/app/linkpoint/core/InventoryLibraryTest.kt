@@ -1020,7 +1020,7 @@ class InventoryLibraryTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = if (url.endsWith("/seed")) {
-                HttpResponse(200, Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8))
+                HttpResponse(200, Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8))
             } else {
                 HttpResponse(404, ByteArray(0))
             }
@@ -1033,7 +1033,7 @@ class InventoryLibraryTest {
             circuitCode = 42,
             simIp = "127.0.0.1",
             simPort = sim.socket.localPort,
-            seedCapability = "http://sim.test/seed",
+            seedCapability = "https://sim.test/seed",
             firstName = "Ava",
             lastName = "Tester",
             regionX = 256000,
@@ -1082,7 +1082,7 @@ class InventoryLibraryTest {
         }
         val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
         ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-        ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+        ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
         session.wornWearablesStore.seedForTest(initialWearables, syncedFromServer = true)
         return session
     }
