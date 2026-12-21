@@ -3092,6 +3092,7 @@ internal class GlesHudPass(
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = false)
                     GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)?.let { out += it }
+                    GlesHudDrawPlanner.preloadEmissiveTextureId(pbr)?.let { out += it }
                 }
             }
         }
