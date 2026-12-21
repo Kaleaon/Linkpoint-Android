@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -851,6 +855,37 @@ fun ThemedChip(
     val cs = MaterialTheme.colorScheme
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
 
+    if (!look.chipsEnabled) {
+        val hairlineTokens = resolveHairlineChipTabTokens(
+            selected = selected,
+            enabled = enabled,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+        ThemedHairlineChipTab(
+            onClick = {
+                if (playInteractionSound) {
+                    performUiAudio(
+                        if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+                    )
+                }
+                onClick()
+            },
+            label = densityPaddedLabel,
+            modifier = modifier,
+            selected = selected,
+            enabled = enabled,
+            leadingIcon = leadingIcon,
+            interactionSource = interactionSource,
+            tokens = hairlineTokens,
+            minTouchTarget = densityTokens.minTouchTarget,
+            horizontalPadding = densityTokens.menuItemHorizontalPadding,
+            verticalPadding = densityTokens.controlVerticalPadding,
+        )
+        return
+    }
+
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (selected != null) {
             FilterChip(
@@ -907,6 +942,116 @@ fun ThemedChip(
                     stateTokens = stateTokens,
                 ),
             )
+        }
+    }
+}
+
+internal data class HairlineChipTabTokens(
+    val containerColor: Color,
+    val contentColor: Color,
+    val underlineColor: Color?,
+    val shape: Shape,
+)
+
+internal fun resolveHairlineChipTabTokens(
+    selected: Boolean?,
+    enabled: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): HairlineChipTabTokens {
+    val contentColor = when {
+        !enabled -> stateTokens.buttonTextDisabledContentColor
+        selected == true -> look.segActiveContent
+        selected == false -> look.segInactiveContent
+        else -> look.chipInactiveContent
+    }
+    val underlineColor = when {
+        selected == true && enabled -> look.chipActiveContainer
+        selected == true && !enabled -> stateTokens.buttonOutlinedDisabledBorderColor
+        else -> null
+    }
+    return HairlineChipTabTokens(
+        containerColor = Color.Transparent,
+        contentColor = contentColor,
+        underlineColor = underlineColor,
+        shape = RectangleShape,
+    )
+}
+
+@Composable
+private fun ThemedHairlineChipTab(
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier,
+    selected: Boolean?,
+    enabled: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    interactionSource: MutableInteractionSource,
+    tokens: HairlineChipTabTokens,
+    minTouchTarget: Dp,
+    horizontalPadding: Dp,
+    verticalPadding: Dp,
+) {
+    val indication = LocalIndication.current
+    val interactionModifier = if (selected != null) {
+        Modifier.selectable(
+            selected = selected,
+            enabled = enabled,
+            role = Role.Tab,
+            interactionSource = interactionSource,
+            indication = indication,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            role = Role.Button,
+            interactionSource = interactionSource,
+            indication = indication,
+            onClick = onClick,
+        )
+    }
+    val underlineModifier = tokens.underlineColor?.let { ruleColor ->
+        Modifier.drawBehind {
+            val barPx = 2.dp.toPx()
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset(0f, size.height - barPx),
+                size = Size(size.width, barPx),
+            )
+        }
+    } ?: Modifier
+    val baseStyle = MaterialTheme.typography.labelLarge
+    val labelStyle = baseStyle.copy(
+        fontWeight = if (selected == true) FontWeight.Bold else FontWeight.Medium,
+    )
+
+    CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
+        Box(
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .defaultMinSize(minHeight = minTouchTarget)
+                .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)
+                .clip(tokens.shape)
+                .background(tokens.containerColor)
+                .then(underlineModifier)
+                .then(interactionModifier)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides tokens.contentColor,
+                LocalTextStyle provides labelStyle,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    leadingIcon?.invoke()
+                    label()
+                }
+            }
         }
     }
 }

@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadioControlStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -1711,27 +1712,28 @@ fun SkinSlider(
                         }
 
                         SliderTrackStyle.HAIRLINE -> {
+                            val hairlineColors = resolveHairlineSliderTrackColors(resolved)
                             val h = 2.dp.toPx()
                             drawRect(
-                                color = lp.trackOutline,
+                                color = hairlineColors.trackColor,
                                 topLeft = Offset(0f, centerY - h / 2f),
                                 size = Size(size.width, h),
                             )
                             drawRect(
-                                color = cs.primary,
+                                color = hairlineColors.activeTrackColor,
                                 topLeft = Offset(0f, centerY - h / 2f),
                                 size = Size(size.width * frac, h),
                             )
                             // Swiss end-rule ticks
                             val tickH = 8.dp.toPx()
                             drawLine(
-                                color = lp.trackOutline,
+                                color = hairlineColors.endTickColor,
                                 start = Offset(strokePx / 2f, centerY - tickH / 2f),
                                 end = Offset(strokePx / 2f, centerY + tickH / 2f),
                                 strokeWidth = strokePx,
                             )
                             drawLine(
-                                color = lp.trackOutline,
+                                color = hairlineColors.endTickColor,
                                 start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
                                 end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
                                 strokeWidth = strokePx,
@@ -1865,3 +1867,15 @@ fun SkinSlider(
         )
     }
 }
+
+internal data class HairlineSliderTrackColors(
+    val trackColor: Color,
+    val activeTrackColor: Color,
+    val endTickColor: Color,
+)
+
+internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
+    trackColor = look.controlBorder,
+    activeTrackColor = look.controlTrackOn,
+    endTickColor = look.controlBorder,
+)
