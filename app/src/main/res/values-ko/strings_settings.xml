@@ -1166,7 +1166,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">발열</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">발열</string>
-    <string name="settings_graphics_xr_runtime_android_xr">Android XR (OpenXR) 런타임</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR 런타임</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / 스테레오 IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR 런타임</string>
     <string name="settings_graphics_xr_runtime_monado">Monado OpenXR 런타임</string>

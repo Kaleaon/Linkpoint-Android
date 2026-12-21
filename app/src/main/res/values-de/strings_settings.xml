@@ -1178,7 +1178,7 @@
     <string name="settings_graphics_vram_budget_summary">Begrenzt dekodierten GPU-Texturspeicher per LRU-Verdrängung für flüssige Mobil-Performance</string>
     <string name="settings_graphics_vsync_badge">%1$s %2$d Hz</string>
     <string name="settings_graphics_vsync_badge_adapt">Adaptiv</string>
-    <string name="settings_graphics_vsync_badge_eco">Öko</string>
+    <string name="settings_graphics_vsync_badge_eco">Eco</string>
     <string name="settings_graphics_vsync_badge_game_eco">Spiel-Eco</string>
     <string name="settings_graphics_vsync_badge_low_latency">Niedr. Latenz</string>
     <string name="settings_graphics_vsync_badge_pip">PiP</string>
@@ -1191,12 +1191,12 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">Thermik</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Thermisch</string>
-    <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR-Laufzeit</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / Stereo-IMU</string>
-    <string name="settings_graphics_xr_runtime_meta">Meta OpenXR-Laufzeit</string>
-    <string name="settings_graphics_xr_runtime_monado">Monado OpenXR-Laufzeit</string>
+    <string name="settings_graphics_xr_runtime_meta">Meta OpenXR Runtime</string>
+    <string name="settings_graphics_xr_runtime_monado">Monado OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_openxr_package">OpenXR (%1$s)</string>
-    <string name="settings_graphics_xr_runtime_pico">PICO OpenXR-Laufzeit</string>
+    <string name="settings_graphics_xr_runtime_pico">PICO OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_stereo_imu">Stereo + Hardware-IMU</string>
     <string name="settings_graphics_xr_runtime_stereo_side_by_side">Stereo nebeneinander</string>
     <string name="settings_keyword_alerts_enable_summary">Benachrichtigen, wenn eigene Wörter im Chat erscheinen</string>
@@ -1952,8 +1952,8 @@
     <string name="settings_settings_theme_style_graphics_badge">Grafik: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint ist ein Open-Source-Drittanbieter-Viewer. Es wird nicht von Linden Lab hergestellt, mit Linden Lab verbunden oder von Linden Lab unterstützt. Second Life ist eine Marke von Linden Lab.</string>
     <plurals name="settings_settings_theme_style_preset_count_badge">
-        <item quantity="one">%1$d Vorlage</item>
-        <item quantity="other">%1$d Vorlagen</item>
+        <item quantity="one">%1$d Preset</item>
+        <item quantity="other">%1$d Presets</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_all">Alle kuratierten Farbpakete aus allen Preset-Gruppen</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warmes Bernstein, Purpur und taktische Kommandopaletten</string>

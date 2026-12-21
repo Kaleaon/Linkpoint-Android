@@ -763,7 +763,7 @@
     <string name="settings_controller_action_short_strafe_right">Стрейф вправо</string>
     <string name="settings_controller_action_short_toggle_fly">Переключить полёт</string>
     <string name="settings_controller_action_short_toggle_master_mute">Выключить звук</string>
-    <string name="settings_controller_action_short_toggle_mouselook">От 1-го лица</string>
+    <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_action_short_toggle_run">Всегда бежать</string>
     <string name="settings_controller_action_short_toggle_voice_mute">Голосовой микрофон</string>
     <string name="settings_controller_action_short_toggle_zen_hud">Скрыть HUD</string>
@@ -788,7 +788,7 @@
     <string name="settings_controller_button_l2">Левый триггер (L2 / LT)</string>
     <string name="settings_controller_button_l2_sl_hint">SL Отдаление</string>
     <string name="settings_controller_button_r1">Правый бампер (R1 / RB)</string>
-    <string name="settings_controller_button_r1_sl_hint">SL от 1-го лица</string>
+    <string name="settings_controller_button_r1_sl_hint">SL Mouselook</string>
     <string name="settings_controller_button_r2">Правый триггер (R2 / RT)</string>
     <string name="settings_controller_button_r2_sl_hint">SL Приближение</string>
     <string name="settings_controller_button_select">Select / Вид</string>
@@ -1241,7 +1241,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">тепло</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Гц (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Тепловой</string>
-    <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR (OpenXR)</string>
+    <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / стерео-IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Среда Meta OpenXR</string>
     <string name="settings_graphics_xr_runtime_monado">Среда Monado OpenXR</string>
@@ -2040,8 +2040,8 @@
     <plurals name="settings_settings_theme_style_preset_count_badge">
         <item quantity="one">%1$d пресет</item>
         <item quantity="few">%1$d пресета</item>
-        <item quantity="many">%1$d пресетов</item>
-        <item quantity="other">%1$d пресета</item>
+        <item quantity="many">Пресетов: %1$d</item>
+        <item quantity="other">Пресетов: %1$d</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
