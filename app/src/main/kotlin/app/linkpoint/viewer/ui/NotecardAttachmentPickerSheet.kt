@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -103,6 +104,11 @@ internal fun NotecardAttachmentPickerSheet(
     val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canOpenInventory()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.notecard_attach_picker_title)
 
@@ -120,6 +126,9 @@ internal fun NotecardAttachmentPickerSheet(
             isConnected = isConnected,
             isCrawling = crawlProgress.isCrawling,
             onDismiss = onDismiss,
+            rlvaInventoryLocked = rlvaInventoryLocked,
+            onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
+            onRlvaDisable = { host.setRlvaEnabled(false) },
         )
     }
 }
@@ -134,6 +143,9 @@ internal fun NotecardAttachmentPickerSheetContent(
     isConnected: Boolean = true,
     isCrawling: Boolean = false,
     onDismiss: () -> Unit = {},
+    rlvaInventoryLocked: Boolean = false,
+    onRlvaEmergencyClear: () -> Unit = {},
+    onRlvaDisable: () -> Unit = {},
 ) {
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.notecard_attach_picker_title)
@@ -184,5 +196,8 @@ internal fun NotecardAttachmentPickerSheetContent(
         noSearchMatchesMessage = noMatchesMsg,
         searchLabel = searchLabel,
         upContentDescription = upCd,
+        rlvaInventoryLocked = rlvaInventoryLocked,
+        onRlvaEmergencyClear = onRlvaEmergencyClear,
+        onRlvaDisable = onRlvaDisable,
     )
 }

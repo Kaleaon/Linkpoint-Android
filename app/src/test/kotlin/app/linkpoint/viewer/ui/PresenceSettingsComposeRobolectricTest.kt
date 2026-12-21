@@ -35,7 +35,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class PresenceSettingsComposeRobolectricTest {
 
     @get:Rule
@@ -354,7 +353,7 @@ class PresenceSettingsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de")
+    @Config(qualifiers = "+de")
     fun presenceSettingsDialogRendersLocalizedGermanStrings() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
@@ -393,7 +392,7 @@ class PresenceSettingsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de")
+    @Config(qualifiers = "+de")
     fun quickPrefsDrawerRendersLocalizedGermanPresenceAndAutoResponseChip() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 

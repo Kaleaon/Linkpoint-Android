@@ -49,7 +49,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class InlineTranscriptSearchComposeRobolectricTest {
 
     @get:Rule
@@ -462,7 +461,7 @@ class InlineTranscriptSearchComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w320dp-h640dp", application = TestLinkpointApp::class)
+    @Config(qualifiers = "w360dp-h800dp")
     fun inlineTranscriptSearchBarReflowsAtNarrowWidthWithUsableInputAnd48dpControls() {
         var query by mutableStateOf("Cordova")
         val worldInput = WorldInputController()

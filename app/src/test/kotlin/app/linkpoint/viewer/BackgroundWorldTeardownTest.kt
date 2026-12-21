@@ -68,7 +68,7 @@ private class RecordingTrimmableEngine : RenderMemoryTrimmable {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = ConstrainedTestLinkpointApp::class)
+@Config(application = ConstrainedTestLinkpointApp::class)
 class BackgroundWorldTeardownConstrainedTest {
 
     @get:Rule
@@ -377,7 +377,7 @@ class BackgroundWorldTeardownConstrainedTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = HighEndTestLinkpointApp::class)
+@Config(application = HighEndTestLinkpointApp::class)
 class BackgroundWorldTeardownHighEndTest {
 
     @Test

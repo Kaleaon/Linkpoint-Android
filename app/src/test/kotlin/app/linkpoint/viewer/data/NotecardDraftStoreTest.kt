@@ -306,4 +306,54 @@ class NotecardDraftStoreTest {
         assertFalse(draft(edit, "Card", "same").hasMeaningfulChanges(false, "New Notecard", "same"))
         assertTrue(draft(edit, "Card", "changed").hasMeaningfulChanges(false, "New Notecard", "same"))
     }
+
+    @Test
+    fun updateLimitsAndReclaimBytesEvictOldestDraftsFirstAndPreserveTempFiles() {
+        val root = Files.createTempDirectory("notecard-drafts-limits").toFile()
+        val store = NotecardDraftStore(root, maxDraftsPerAccount = 10, maxTotalBytes = 1024L * 1024L)
+        val scope = canonicalScope("agni", 'd')
+
+        val keys = (1..5).map { NotecardDraftKey.Edit(UUID.randomUUID()) }
+        for ((idx, key) in keys.withIndex()) {
+            val draft = NotecardDraft(key, "Note $idx", "b".repeat(500), 1_000L + idx * 1_000L)
+            assertTrue(store.save(scope, key, draft))
+            val file = File(store.dirForAccount(scope)!!, key.storageKey + NotecardDraftStore.FILE_SUFFIX)
+            val _ = file.setLastModified(1_000L + idx * 1_000L)
+        }
+
+        // Plant an in-flight .tmp file alongside real drafts; reclaimBytes and updateLimits must never touch it.
+        val tmpFile = File(store.dirForAccount(scope)!!, "in-flight.draft.tmp")
+        tmpFile.writeText("partial-write", Charsets.UTF_8)
+
+        val totalBefore = store.totalBytesOnDisk()
+        assertEquals(store.perGridBytesOnDisk().values.sum(), totalBefore)
+        assertTrue(totalBefore > 0L)
+
+        // Tighten per-account draft count cap from 10 to 3: oldest 2 drafts (keys[0], keys[1]) are evicted immediately.
+        store.updateLimits(maxDraftsPerAccount = 3, maxTotalBytes = 1024L * 1024L)
+        assertEquals(3, store.maxDraftsPerAccount)
+        assertFalse(store.exists(scope, keys[0]))
+        assertFalse(store.exists(scope, keys[1]))
+        assertTrue(store.exists(scope, keys[2]))
+        assertTrue(store.exists(scope, keys[3]))
+        assertTrue(store.exists(scope, keys[4]))
+        assertTrue("In-flight .tmp file must never be deleted", tmpFile.isFile)
+
+        // reclaimBytes evicts oldest remaining draft (keys[2]) first.
+        val oneDraftSize = File(store.dirForAccount(scope)!!, keys[2].storageKey + NotecardDraftStore.FILE_SUFFIX).length()
+        val purge = store.reclaimBytes(oneDraftSize)
+        assertEquals(1, purge.filesRemoved)
+        assertEquals(oneDraftSize, purge.bytesFreed)
+        assertFalse(store.exists(scope, keys[2]))
+        assertTrue(store.exists(scope, keys[3]))
+        assertTrue(store.exists(scope, keys[4]))
+        assertTrue("In-flight .tmp file must remain intact", tmpFile.isFile)
+
+        // Tight global byte cap via updateLimits evicts down to 1 newest draft.
+        store.updateLimits(maxDraftsPerAccount = 10, maxTotalBytes = oneDraftSize + 16L)
+        assertTrue(store.totalBytesOnDisk() <= oneDraftSize + 16L)
+        assertFalse(store.exists(scope, keys[3]))
+        assertTrue(store.exists(scope, keys[4]))
+        assertTrue(tmpFile.isFile)
+    }
 }

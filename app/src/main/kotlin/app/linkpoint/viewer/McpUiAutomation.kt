@@ -40,6 +40,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.math.max
@@ -1164,23 +1165,40 @@ object McpUiAutomation {
 
     private suspend fun pixelCopyWindow(activity: Activity, width: Int, height: Int): Bitmap? {
         val bitmap = createBitmap(width, height)
+        val recycled = AtomicBoolean(false)
+        fun recycleOnce() {
+            if (recycled.compareAndSet(false, true)) bitmap.recycle()
+        }
         val result = withTimeoutOrNull(3_000L) {
             suspendCancellableCoroutine<Int> { continuation ->
                 PixelCopy.request(
                     activity.window,
                     bitmap,
                     { copyResult ->
-                        if (continuation.isActive) continuation.resume(copyResult)
+                        if (continuation.isActive) {
+                            continuation.resume(copyResult)
+                        } else {
+                            // Timed out or cancelled while PixelCopy was still
+                            // writing: the listener owns recycling now, exactly once.
+                            recycleOnce()
+                        }
                     },
                     Handler(Looper.getMainLooper()),
                 )
             }
         }
-        return if (result == PixelCopy.SUCCESS) {
-            bitmap
-        } else {
-            bitmap.recycle()
-            null
+        return when {
+            result == PixelCopy.SUCCESS -> bitmap
+            result == null -> {
+                // Timeout: PixelCopy may still write into the bitmap, so do not
+                // recycle here; the listener above recycles when it fires.
+                null
+            }
+            else -> {
+                // Failure code: the listener already fired, so recycling is safe.
+                recycleOnce()
+                null
+            }
         }
     }
 

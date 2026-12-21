@@ -4,22 +4,16 @@ name: PR Branch Cleanup & Post-Merge Guard
 # 1. On `pull_request` (`closed`): deletes the closed/merged same-repository head
 #    branch when it is not protected, backs no other open pull request, and still
 #    points to the closed pull request head SHA. Logs a 40-character recovery SHA.
-# 2. On `push` to non-protected branches (or manual `workflow_dispatch` preview):
+# 2. On manual `workflow_dispatch` (daily automated recovery runs in `branch-hygiene.yml`):
 #    checks (with bounded API calls) whether the branch has no open pull request
 #    and matches an already-merged pull request. Evaluates tree equivalence against
 #    `origin/main`: skips noisy warnings on no-ops, opens/links an idempotent draft
-#    follow-up PR for clean non-empty diffs, and warns on conflicting diffs.
+#    follow-up PR for clean non-empty diffs (rolling back newly pushed recovery
+#    refs on HTTP 403), and warns on conflicting diffs.
 
 on:
   pull_request:
     types: [closed]
-  push:
-    branches-ignore:
-      - main
-      - master
-      - import-build
-      - tests-only
-      - stitch/pr-assets
   workflow_dispatch:
     inputs:
       branch:
@@ -84,9 +78,7 @@ jobs:
 
   post-merge-push-guard:
     name: Guard Against Pushes to Merged PR Branches
-    if: >-
-      (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/')) ||
-      github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -106,6 +98,7 @@ jobs:
       - name: Warn on push to already-merged PR branch and recover clean diffs
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_CREATE_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN || github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PUSHED_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref_name }}
           PUSHED_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.sha }}

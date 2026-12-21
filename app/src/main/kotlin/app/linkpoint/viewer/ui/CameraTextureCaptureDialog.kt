@@ -431,6 +431,7 @@ internal fun CameraTextureCaptureDialog(
                 onDismiss()
             }
         },
+        canDismiss = !isConfirmBusy,
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(

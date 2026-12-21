@@ -84,12 +84,15 @@ internal class TransportRecoveryCoordinator {
     /**
      * Enqueues a transport recovery [trigger] and coalesces it with any pending request.
      *
-     * When a recovery cycle is already active and [trigger] is [TransportRecoveryTrigger.HANDOVER],
-     * sets `interruptActiveProbe` so the active probe exits early and runs the coalesced rebind.
+     * When a recovery cycle is already active, [trigger] is [TransportRecoveryTrigger.HANDOVER],
+     * and [allowInterrupt] is `true`, sets `interruptActiveProbe` so the active probe exits early
+     * and runs the coalesced rebind. Pass `allowInterrupt = false` when offline so an offline
+     * handover cannot abort an active `WATCHDOG` offline wait.
      */
     fun enqueue(
         trigger: TransportRecoveryTrigger,
         targetCircuit: Circuit? = null,
+        allowInterrupt: Boolean = true,
     ) {
         synchronized(lock) {
             pendingReprobe = true
@@ -99,7 +102,7 @@ internal class TransportRecoveryCoordinator {
             } else if (trigger != TransportRecoveryTrigger.WATCHDOG) {
                 pendingTargetCircuit = null
             }
-            if (active.get() && trigger == TransportRecoveryTrigger.HANDOVER) {
+            if (active.get() && trigger == TransportRecoveryTrigger.HANDOVER && allowInterrupt) {
                 interruptActiveProbe = true
                 _interruptActiveProbe.value = true
             }
@@ -116,9 +119,10 @@ internal class TransportRecoveryCoordinator {
     suspend fun requestRecovery(
         trigger: TransportRecoveryTrigger,
         targetCircuit: Circuit? = null,
+        allowInterrupt: Boolean = true,
         runCycle: suspend (TransportRecoveryTrigger, Circuit?) -> TransportRecoveryCycleResult,
     ) {
-        enqueue(trigger, targetCircuit)
+        enqueue(trigger, targetCircuit, allowInterrupt)
         drainPending(runCycle)
     }
 
