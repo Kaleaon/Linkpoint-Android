@@ -339,6 +339,7 @@ import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
+import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
@@ -6104,18 +6105,32 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var lastLanguageTag: String? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 allRoutines,
                 quickRoutineStatus,
-            ) { state, routines, status ->
-                WearCompanionSnapshotMapper.mapRoutines(
+                appLanguageTag,
+            ) { state, routines, status, languageTag ->
+                val localeChanged = lastLanguageTag != null && lastLanguageTag != languageTag
+                lastLanguageTag = languageTag
+                val localizedContext = resolveLocalizedContext(
+                    languageTag = languageTag,
+                    forceTarget = localeChanged,
+                )
+                val snapshot = WearCompanionSnapshotMapper.mapRoutines(
                     connectionState = state,
                     routines = routines,
                     status = status,
+                    context = localizedContext,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishRoutinesState(app, snapshot)
+                snapshot to localeChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishRoutinesState(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -8329,17 +8344,17 @@ class ViewerHost(
 
             override fun onRunRoutineTrigger(
                 payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger,
-                sourceLabel: String?,
+                triggerSource: TriggerSource,
             ) {
                 val cleanId = payload.routineId.trim()
                 val matched = allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
-                val resolvedSource = sourceLabel?.takeIf { it.isNotBlank() } ?: "URI"
                 pendingRoutineTrigger.value = PendingRoutineTrigger(
-                    routineId = cleanId,
-                    sourceLabel = resolvedSource,
+                    routineId = matched?.id ?: cleanId,
+                    triggerSource = triggerSource,
                     routineName = matched?.name,
                     routineSummary = matched?.summary,
                     stepSummaries = matched?.steps?.map { it.label }.orEmpty(),
+                    isBuiltIn = matched?.isBuiltIn == true,
                 )
             }
 
@@ -9102,11 +9117,30 @@ class ViewerHost(
     fun confirmPendingRoutineTrigger() {
         val pending = pendingRoutineTrigger.value ?: return
         pendingRoutineTrigger.value = null
+        val localizedContext = resolveLocalizedContext(
+            languageTag = appLanguageTag.value,
+            forceTarget = false,
+        )
         val _ = runRoutineFromTrigger(
             routineId = pending.routineId,
-            triggerSource = pending.sourceLabel,
+            triggerSource = LocalizedQuickRoutines.localizedTriggerSource(
+                context = localizedContext,
+                source = pending.triggerSource,
+            ),
             userInitiated = true,
         )
+    }
+
+    private fun resolveLocalizedContext(
+        languageTag: String,
+        forceTarget: Boolean,
+    ): Context {
+        val base = LocalizedContextProvider.wrap(app)
+        return if (languageTag.isNotBlank() || forceTarget) {
+            AppLocaleController.createTargetLocaleContext(base, languageTag)
+        } else {
+            base
+        }
     }
 
     fun consumePendingLoginDestination() {

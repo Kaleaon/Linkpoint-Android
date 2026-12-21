@@ -405,6 +405,16 @@
     <string name="planet_viewport_content_description_named">Vista pianeta 3D: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Messaggio nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_chat_sender">Chat privata</string>
+    <string name="quick_routine_status_blocked_tool">Bloccato: le routine rapide non possono eseguire lo strumento di costruzione o limitato \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s completata (%2$d passo)</item>
+        <item quantity="many">%1$s completata (%2$d passi)</item>
+        <item quantity="other">%1$s completata (%2$d passi)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Interrotto dall\'interruttore di emergenza</string>
+    <string name="quick_routine_status_stopped_by_user">Interrotto dall\'utente</string>
+    <string name="quick_routine_trigger_source_nfc">Etichetta NFC</string>
+    <string name="quick_routine_trigger_source_uri">Collegamento URI</string>
     <string name="quick_routines_cancelled_banner">%1$s fermata (%2$s)</string>
     <string name="quick_routines_dismiss_button">Chiudi</string>
     <string name="quick_routines_failed_banner">%1$s non riuscita al passo %2$d (%3$s): %4$s</string>
