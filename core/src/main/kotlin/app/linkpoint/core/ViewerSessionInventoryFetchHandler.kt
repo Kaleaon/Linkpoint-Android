@@ -372,6 +372,13 @@ internal class ViewerSessionInventoryFetchHandler(
         }
     }
 
+    private data class ItemFetchBatch(
+        val capUrl: String,
+        val itemIds: List<UUID>,
+        val ownerId: UUID,
+        val isLibrary: Boolean,
+    )
+
     /**
      * Fetch individual unloaded inventory items by ID through `FetchInventory2` (batched), falling
      * back to AISv3 `GET /item/{id}` when `FetchInventory2` is unavailable or leaves items unresolved.
@@ -392,7 +399,8 @@ internal class ViewerSessionInventoryFetchHandler(
             if (missingIds.isEmpty()) return emptyList()
 
             val remaining = LinkedHashSet<UUID>(missingIds)
-            val queriedAuthoritatively = HashSet<UUID>()
+            val queriedPersonalAuthoritatively = HashSet<UUID>()
+            val queriedLibraryAuthoritatively = HashSet<UUID>()
             val fetched = ArrayList<InventoryItem>()
 
             suspend fun postItemFetchBatch(capUrl: String, batch: List<UUID>, ownerId: UUID): Pair<List<InventoryItem>, Boolean> {
@@ -445,30 +453,34 @@ internal class ViewerSessionInventoryFetchHandler(
                     val libCap = fetchLibCap ?: fetchCap
                     if (libCap != null) {
                         for (batch in knownLibraryIds.chunked(50)) {
-                            this += Triple(libCap, batch, libraryOwner)
+                            this += ItemFetchBatch(libCap, batch, libraryOwner, isLibrary = true)
                         }
                     }
                 }
                 if (fetchCap != null && knownPersonalOrUnknownIds.isNotEmpty()) {
                     for (batch in knownPersonalOrUnknownIds.chunked(50)) {
-                        this += Triple(fetchCap, batch, agentId)
+                        this += ItemFetchBatch(fetchCap, batch, agentId, isLibrary = false)
                     }
                 }
             }
             if (initialBatches.isNotEmpty()) {
                 val initialResults = coroutineScope {
-                    initialBatches.map { (capUrl, batch, ownerId) ->
+                    initialBatches.map { fetchBatch ->
                         async {
                             semaphore.withPermit {
-                                batch to postItemFetchBatch(capUrl, batch, ownerId)
+                                fetchBatch to postItemFetchBatch(fetchBatch.capUrl, fetchBatch.itemIds, fetchBatch.ownerId)
                             }
                         }
                     }.awaitAll()
                 }
-                for ((batch, result) in initialResults) {
+                for ((fetchBatch, result) in initialResults) {
                     val (batchItems, succeeded) = result
                     if (succeeded) {
-                        queriedAuthoritatively.addAll(batch)
+                        if (fetchBatch.isLibrary) {
+                            queriedLibraryAuthoritatively.addAll(fetchBatch.itemIds)
+                        } else {
+                            queriedPersonalAuthoritatively.addAll(fetchBatch.itemIds)
+                        }
                     }
                     for (item in batchItems) {
                         fetched += item
@@ -492,7 +504,7 @@ internal class ViewerSessionInventoryFetchHandler(
                     for ((batch, result) in retryResults) {
                         val (batchItems, succeeded) = result
                         if (succeeded) {
-                            queriedAuthoritatively.addAll(batch)
+                            queriedLibraryAuthoritatively.addAll(batch)
                         }
                         for (item in batchItems) {
                             fetched += item
@@ -526,7 +538,7 @@ internal class ViewerSessionInventoryFetchHandler(
                     }
                     for ((id, parsed, authoritativeMissing) in aisResults) {
                         if (authoritativeMissing) {
-                            queriedAuthoritatively.add(id)
+                            queriedPersonalAuthoritatively.add(id)
                         }
                         if (parsed != null) {
                             fetched += parsed
@@ -539,8 +551,15 @@ internal class ViewerSessionInventoryFetchHandler(
             for (item in fetched) {
                 confirmedMissingInventoryItemIds.remove(item.id)
             }
+            val knownLibraryIdSet = if (knownLibraryIds.isEmpty()) emptySet() else knownLibraryIds.toHashSet()
+            val hasLibrary = libraryOwner != null || inv.libraryRootId != null
             for (id in remaining) {
-                if (id in queriedAuthoritatively) {
+                val confirmedMissing = when {
+                    id in knownLibraryIdSet -> id in queriedLibraryAuthoritatively
+                    hasLibrary -> id in queriedPersonalAuthoritatively && id in queriedLibraryAuthoritatively
+                    else -> id in queriedPersonalAuthoritatively
+                }
+                if (confirmedMissing) {
                     confirmedMissingInventoryItemIds.add(id)
                 }
             }
@@ -1820,6 +1839,7 @@ internal class ViewerSessionInventoryFetchHandler(
                     for (item in list) {
                         index[item.id] = fid
                         val _ = allNewItemIds.add(item.id)
+                        val _ = confirmedMissingInventoryItemIds.remove(item.id)
                     }
                 }
 
@@ -2286,6 +2306,7 @@ internal class ViewerSessionInventoryFetchHandler(
                         destList.add(item)
                     }
                     index[item.id] = item.parentId
+                    val _ = confirmedMissingInventoryItemIds.remove(item.id)
                     foldersToSort += item.parentId
                     touchedFolders += item.parentId
                 }
