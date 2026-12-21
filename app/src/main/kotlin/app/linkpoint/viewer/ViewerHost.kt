@@ -223,6 +223,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
+import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -1806,6 +1807,7 @@ class ViewerHost(
         translationStatesProvider = { chatTranslationControllerRef?.messageStates?.value ?: emptyMap() },
         detectedLanguagesProvider = { chatTranslationControllerRef?.conversationDetectedLanguages?.value ?: emptyMap() },
         radarStringsProvider = { RadarAlertStrings.fromContext(LocalizedContextProvider.wrap(app)) },
+        dialogStringsProvider = { SpokenReadoutDialogStrings.fromContext(LocalizedContextProvider.wrap(app)) },
         redactedSpokenStringsProvider = { PrivacyShieldRedactedSpokenStrings.fromContext(app) },
         canShowRadarNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canShowRadarLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
@@ -9020,6 +9022,14 @@ class ViewerHost(
 
     fun refreshVoiceLiveCaptionsLocale(refreshContext: Context = app) {
         voiceLiveCaptions.refreshLocale(refreshContext)
+    }
+
+    fun refreshSpokenReadoutLocale(refreshContext: Context = app) {
+        spokenReadout.refreshLocale(AppLocaleController.resolveEffectiveLocale(refreshContext))
+    }
+
+    fun refreshVoiceTelecomLocale(refreshContext: Context = app) {
+        voiceTelecomCoordinator.refreshLocale(refreshContext)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
