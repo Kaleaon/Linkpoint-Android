@@ -255,12 +255,19 @@ object MeshUploadEncoder {
         )
     }
 
+    internal data class PhysicsConvexHull(
+        val vertices: List<FloatArray>,
+        val min: FloatArray,
+        val max: FloatArray,
+        val boundsSize: FloatArray,
+    )
+
     /**
      * Clean-room spatial vertex-clustering LOD decimation.
      * Collapses nearby vertices within a 3D quantization grid and drops degenerate triangles while
      * preserving at least one valid triangle per submesh.
      */
-    private fun decimateSubmesh(sm: SubmeshInput, targetRatio: Float, gridCells: Int): SubmeshInput {
+    internal fun decimateSubmesh(sm: SubmeshInput, targetRatio: Float, gridCells: Int): SubmeshInput {
         val triCount = sm.indices.size / 3
         if (triCount <= 2) return sm
         val targetTris = max(1, (triCount * targetRatio).roundToInt())
@@ -408,10 +415,11 @@ object MeshUploadEncoder {
     }
 
     /**
-     * Build a compact 3D convex-hull `physics_convex` block (`Min`, `Max`, quantized `BoundingVerts`)
-     * by collecting extremal vertices along 26 cardinal/diagonal directions (plus AABB corners if needed).
+     * Collect extremal convex-hull vertices along 26 cardinal/diagonal directions (plus AABB corners
+     * if needed) along with bounding-box metadata for both LLMesh `physics_convex` encoding and
+     * COLLADA physics export.
      */
-    private fun buildPhysicsConvexBlock(submeshes: List<SubmeshInput>): Triple<ByteArray, Int, FloatArray> {
+    internal fun computePhysicsConvexHull(submeshes: List<SubmeshInput>): PhysicsConvexHull {
         var minX = Float.POSITIVE_INFINITY
         var minY = Float.POSITIVE_INFINITY
         var minZ = Float.POSITIVE_INFINITY
@@ -460,7 +468,7 @@ object MeshUploadEncoder {
                         val qx = quantize(best[0], minX, maxX)
                         val qy = quantize(best[1], minY, maxY)
                         val qz = quantize(best[2], minZ, maxZ)
-                        hullSet.putIfAbsent("$qx:$qy:$qz", best)
+                        val _ = hullSet.putIfAbsent("$qx:$qy:$qz", best)
                     }
                 }
             }
@@ -478,11 +486,31 @@ object MeshUploadEncoder {
                 val qx = quantize(c[0], minX, maxX)
                 val qy = quantize(c[1], minY, maxY)
                 val qz = quantize(c[2], minZ, maxZ)
-                hullSet.putIfAbsent("$qx:$qy:$qz", c)
+                val _ = hullSet.putIfAbsent("$qx:$qy:$qz", c)
             }
         }
 
-        val hullVerts = hullSet.values.toList()
+        return PhysicsConvexHull(
+            vertices = hullSet.values.toList(),
+            min = floatArrayOf(minX, minY, minZ),
+            max = floatArrayOf(maxX, maxY, maxZ),
+            boundsSize = floatArrayOf(sizeX, sizeY, sizeZ),
+        )
+    }
+
+    /**
+     * Build a compact 3D convex-hull `physics_convex` block (`Min`, `Max`, quantized `BoundingVerts`)
+     * by collecting extremal vertices along 26 cardinal/diagonal directions (plus AABB corners if needed).
+     */
+    private fun buildPhysicsConvexBlock(submeshes: List<SubmeshInput>): Triple<ByteArray, Int, FloatArray> {
+        val hull = computePhysicsConvexHull(submeshes)
+        val minX = hull.min[0]
+        val minY = hull.min[1]
+        val minZ = hull.min[2]
+        val maxX = hull.max[0]
+        val maxY = hull.max[1]
+        val maxZ = hull.max[2]
+        val hullVerts = hull.vertices
         val vertBytes = ByteArray(hullVerts.size * 6)
         for ((i, v) in hullVerts.withIndex()) {
             putU16(vertBytes, i * 6, quantize(v[0], minX, maxX))
@@ -496,7 +524,7 @@ object MeshUploadEncoder {
             "BoundingVerts" to vertBytes,
         )
         val compressed = deflate(LlsdBinary.encode(physMap))
-        return Triple(compressed, hullVerts.size, floatArrayOf(sizeX, sizeY, sizeZ))
+        return Triple(compressed, hullVerts.size, hull.boundsSize)
     }
 
     fun parseCollada(xmlBytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {

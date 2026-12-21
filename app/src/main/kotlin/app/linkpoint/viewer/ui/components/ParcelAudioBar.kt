@@ -413,6 +413,10 @@ fun ParcelAudioBarContent(
             )
         }
 
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> Modifier.macAquaPorcelainSurface(
+            cornerRadius = 0.dp,
+        )
+
         look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled -> Modifier.liquidGlassSurface(
             tint = baseContainerColor.copy(alpha = 0.86f),
             accent = cs.primary,
