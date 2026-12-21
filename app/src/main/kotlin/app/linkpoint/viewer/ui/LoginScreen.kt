@@ -73,7 +73,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.cache.GridCacheKey
@@ -142,6 +141,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -1413,43 +1413,12 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.ART_DECO_RULE -> {
-            val eyebrowTracking = layout.headerLetterSpacing.sp
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("login_header_artdeco"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ThemedHorizontalDivider(
-                    color = cs.primary,
-                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = layout.name.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                        fontWeight = FontWeight.Bold,
-                        color = cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(end = LocalLinkpointLook.current.densityTokens.listSpacing),
-                    )
-                    Text(
-                        text = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            }
+            ThemedArtDecoRuleHeader(
+                eyebrow = layout.name.uppercase(),
+                subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
+                headerLetterSpacing = layout.headerLetterSpacing,
+                modifier = Modifier.testTag("login_header_artdeco"),
+            )
         }
 
         LoginHeaderStyle.METRO_PIVOT -> {

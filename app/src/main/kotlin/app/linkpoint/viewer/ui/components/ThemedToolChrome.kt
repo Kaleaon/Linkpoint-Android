@@ -1870,6 +1870,52 @@ fun ThemedSectionTitle(
     }
 }
 
+/** Art Deco double-rule header banner with wide-tracked eyebrow and subtitle labels. */
+@Composable
+fun ThemedArtDecoRuleHeader(
+    eyebrow: String,
+    subtitle: String,
+    headerLetterSpacing: Float,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val eyebrowTracking = headerLetterSpacing.sp
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ThemedHorizontalDivider(
+            color = cs.primary,
+            style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = LocalLinkpointLook.current.densityTokens.listSpacing),
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    }
+}
+
 /** A single proportional segment rendered inside [ThemedStackedTrack]. */
 @Immutable
 data class TrackSegment(
