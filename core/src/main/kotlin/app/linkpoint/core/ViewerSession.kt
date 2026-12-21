@@ -48,6 +48,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.login.WebProfileCredentials
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.BanLineKind
@@ -1087,6 +1088,7 @@ class ViewerSession(
     private val eventQueueElapsedTotalMs = AtomicLong(0L)
     private val eventQueueElapsedLastMs = AtomicLong(-1L)
     private val eventQueueElapsedMaxMs = AtomicLong(-1L)
+    private val eventQueueIdleTimeoutCount = AtomicLong(0L)
 
     private fun recordEventQueuePollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -1099,6 +1101,10 @@ class ViewerSession(
         }
     }
 
+    private fun recordEventQueueIdleTimeout() {
+        val _ = eventQueueIdleTimeoutCount.incrementAndGet()
+    }
+
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
@@ -1107,9 +1113,12 @@ class ViewerSession(
     fun networkTelemetrySnapshot(): NetworkTelemetry? {
         val activeCircuit = circuit
         val eqCount = eventQueueElapsedPollCount.get()
-        if (activeCircuit == null && eqCount <= 0L) return null
+        val idleTimeouts = eventQueueIdleTimeoutCount.get()
+        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L) return null
         val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
-        if (eqCount <= 0L) return base
+        if (eqCount <= 0L) {
+            return if (idleTimeouts > 0L) base.copy(eventQueueIdleTimeouts = idleTimeouts) else base
+        }
         val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
         val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
         val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
@@ -1118,6 +1127,7 @@ class ViewerSession(
             eventQueueLastPollMs = last,
             eventQueueAvgPollMs = avg,
             eventQueueMaxPollMs = max,
+            eventQueueIdleTimeouts = idleTimeouts,
         )
     }
 
@@ -2799,6 +2809,14 @@ class ViewerSession(
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
     val mapServerUrl: StateFlow<String?> = _mapServerUrl
+
+    @Volatile internal var webProfileCredentials: WebProfileCredentials? = null
+
+    @Volatile private var webProfileCookie: String? = null
+    private val _hasProfileFeedSupport = MutableStateFlow(false)
+
+    /** True when the active session holds valid HTTPS OpenID web profile credentials for Profile Feed uploads. */
+    val hasProfileFeedSupport: StateFlow<Boolean> = _hasProfileFeedSupport.asStateFlow()
     private val mapBlocksBacking = SynchronizedLruMap<Pair<Int, Int>, MapBlockInfo>(tierDefaults.mapBlocksCacheCap)
     private val _mapBlocks = MutableStateFlow<Map<Pair<Int, Int>, MapBlockInfo>>(emptyMap())
 
@@ -3794,6 +3812,7 @@ class ViewerSession(
             _avatarGroups.value = emptyMap()
         }
         displayNameCache.clear()
+        clearRecentPeople()
         _chat.value = emptyList()
         resetUnreadCounts()
         applyMuteEntries(emptyList(), persistToCache = false)
@@ -4179,6 +4198,9 @@ class ViewerSession(
      * capability URLs, seed URLs, `SimulatorFeatures`, and voice grid state from a prior grid.
      */
     fun setActiveGrid(grid: Grid) {
+        val previousGridKey = currentGridKey.trim().lowercase()
+            .ifEmpty { capabilitySeparator.activeGridKey().trim().lowercase() }
+        val targetGridKey = grid.key.trim().lowercase()
         cancelActiveCapsJob()
         cancelVoiceRegionEntryJob()
         cancelGestureFetchJobs()
@@ -4190,6 +4212,9 @@ class ViewerSession(
             resetEnvironmentState()
             _viewerTime.value = null
             cancelProfileWaits()
+            if (previousGridKey != targetGridKey) {
+                clearRecentPeople()
+            }
         }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
@@ -4984,6 +5009,9 @@ class ViewerSession(
     private val teardownDepth = AtomicInteger(0)
     private val tearingDown: Boolean get() = teardownDepth.get() > 0
 
+    /** True while [teardown] is actively resetting session state before transitioning to [ConnectionState.DISCONNECTED]. */
+    val isTearingDown: Boolean get() = teardownDepth.get() > 0
+
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
     internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
@@ -5201,6 +5229,9 @@ class ViewerSession(
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
         _mapServerUrl.value = result.mapServerUrl
+        webProfileCredentials = result.webProfileCredentials
+        webProfileCookie = null
+        _hasProfileFeedSupport.value = result.webProfileCredentials != null
         mediaImpls.clear()
         clearMediaFrameQueue()
         offlineMsgsFetched.set(false)
@@ -6063,6 +6094,7 @@ class ViewerSession(
         }
         AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
         agentUpdateCoordinator.clearCameraPose()
+        clearLookAtTargets()
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
         val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
@@ -7038,6 +7070,9 @@ class ViewerSession(
                         },
                         onPollElapsed = { elapsedMs, _ ->
                             recordEventQueuePollElapsed(elapsedMs)
+                        },
+                        onIdleTimeout = { _, _ ->
+                            recordEventQueueIdleTimeout()
                         },
                     )
                     when (exit) {
@@ -8936,6 +8971,8 @@ class ViewerSession(
                     _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Preload(allowed.map { it.third }.distinct()))
                 }
             }
+
+            is Incoming.ViewerEffect -> onViewerEffect(m)
 
             is Incoming.ParcelMediaUpdate -> {
                 val id = m.mediaId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
@@ -14019,6 +14056,7 @@ class ViewerSession(
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
+        requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
         NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
@@ -27666,6 +27704,132 @@ class ViewerSession(
     /** True when the current region advertises the `NewFileAgentInventory` asset upload capability. */
     fun hasUploadCapability(): Boolean = _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
 
+    /** True when the current region advertises the `SendPostcard` email postcard capability. */
+    fun hasSendPostcardCapability(): Boolean = _state.value == ConnectionState.CONNECTED && !_capabilities.value["SendPostcard"].isNullOrBlank()
+
+    /** True when the active session has valid OpenID web profile credentials for Profile Feed uploads. */
+    fun hasProfileFeedSupport(): Boolean = _state.value == ConnectionState.CONNECTED && webProfileCredentials != null
+
+    /**
+     * Upload a PNG snapshot to the resident's Second Life Profile Feed at L$0 cost using the
+     * three-step web profile S3 upload flow (OpenID cookie -> `snapshots/s3_upload_config` ->
+     * multipart S3 POST -> HTTPS `Location` redirect publish).
+     */
+    suspend fun uploadSnapshotToProfileFeed(
+        pngBytes: ByteArray,
+        caption: String = "",
+        includeLocation: Boolean = true,
+    ): ProfileFeedUploadResult {
+        requireConnected()
+        val creds = webProfileCredentials
+            ?: throw java.io.IOException("Profile Feed is not available on this grid.")
+        val simProfileUrl = (_gridCapabilityProfile.value.simulatorFeatures["OpenProfileURL"] as? String)
+            ?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        val (result, updatedCookie) = WebProfileSnapshotClient.uploadSnapshot(
+            http = http,
+            credentials = creds,
+            cachedCookie = webProfileCookie,
+            pngBytes = pngBytes,
+            caption = caption,
+            includeLocation = includeLocation,
+            webProfileBaseUrl = creds.webProfileUrl ?: simProfileUrl,
+            endpointPolicy = endpointPolicy,
+        )
+        webProfileCookie = updatedCookie
+        system("Posted snapshot to Profile Feed")
+        return result
+    }
+
+    /**
+     * Send a JPEG snapshot as an in-world email postcard via the region's `SendPostcard`
+     * capability (`LLPostcardUploadInfo`). Never logs recipient email addresses.
+     */
+    suspend fun sendSnapshotPostcard(
+        jpegBytes: ByteArray,
+        recipientEmail: String,
+        senderName: String = selfName.orEmpty(),
+        subject: String = "",
+        message: String = "",
+        globalPosition: Triple<Double, Double, Double>? = null,
+    ) {
+        requireConnected()
+        require(jpegBytes.isNotEmpty()) { "Encoded JPEG postcard payload is empty" }
+        val cleanRecipient = recipientEmail.trim()
+        require(EmailValidator.isValidEmail(cleanRecipient)) { "Enter a valid recipient email address." }
+        val cap = _capabilities.value["SendPostcard"]?.takeIf { it.isNotBlank() }
+            ?: throw java.io.IOException("Email postcards are not supported in this region.")
+        val _ = EndpointPolicy.requireHttpsOrLoopback(cap)
+        val _ = endpointPolicy.validateUrl(cap, allowUnresolvedHost = true)
+
+        val resolvedGlobalPos = globalPosition ?: run {
+            val reg = _region.value
+            val pos = _agentPosition.value
+            val originX = if (reg != null) (reg.handle ushr 32).toDouble() else 0.0
+            val originY = if (reg != null) (reg.handle and 0xFFFFFFFFL).toDouble() else 0.0
+            Triple(
+                originX + (pos?.x?.toDouble() ?: 128.0),
+                originY + (pos?.y?.toDouble() ?: 128.0),
+                pos?.z?.toDouble() ?: 25.0,
+            )
+        }
+        val cleanSenderName = senderName.trim().ifEmpty { selfName.orEmpty().ifBlank { "Resident" } }.take(63)
+        val cleanSubject = subject.trim().take(255)
+        val cleanMessage = message.trim().take(1024)
+
+        val reqMap = linkedMapOf<String, Any?>(
+            "pos-global" to listOf(resolvedGlobalPos.first, resolvedGlobalPos.second, resolvedGlobalPos.third),
+            "to" to cleanRecipient,
+            "from" to "",
+            "name" to cleanSenderName,
+            "subject" to cleanSubject,
+            "msg" to cleanMessage,
+            "allow_publish" to false,
+            "mature_publish" to false,
+        )
+        val step1 = http.post(
+            url = cap,
+            body = Llsd.toXml(reqMap).toByteArray(Charsets.UTF_8),
+            contentType = "application/llsd+xml",
+            headers = mapOf("Accept" to "application/llsd+xml"),
+            timeoutMs = 30_000,
+        )
+        if (!step1.ok) {
+            throw java.io.IOException("Postcard request failed (HTTP ${step1.status})")
+        }
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed postcard upload response")
+        val state = m1["state"]?.toString().orEmpty()
+        val uploader = m1["uploader"]?.toString()?.trim().orEmpty()
+        if ((state != "upload" && state != "complete") || uploader.isEmpty()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m1["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Postcard request denied"
+            throw java.io.IOException(err)
+        }
+        validateUploaderUrl(uploader)
+        val step2 = http.post(
+            url = uploader,
+            body = jpegBytes,
+            contentType = "application/octet-stream",
+            headers = mapOf("Accept" to "application/llsd+xml"),
+            timeoutMs = 60_000,
+        )
+        if (!step2.ok) {
+            throw java.io.IOException("Postcard image upload failed (HTTP ${step2.status})")
+        }
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed postcard completion response")
+        val finalState = m2["state"]?.toString().orEmpty()
+        if (finalState != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Postcard delivery failed"
+            throw java.io.IOException(err)
+        }
+        system("Sent snapshot postcard")
+    }
+
     /**
      * Step 1 of Second Life's `NewFileAgentInventory` capability (with `MeshUploadFlag` fallback
      * for mesh uploads): POST asset metadata (and `asset_resources` for meshes) to obtain a
@@ -35163,11 +35327,15 @@ class ViewerSession(
             _nearby.value = emptyList()
             coarse = null
             radarPresenceTracker.reset()
+            clearRecentPeople()
             clearTypingPeers()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
             clearRegionRestartState(resolutionSummary = "Session disconnected")
             _mapServerUrl.value = null
+            webProfileCredentials = null
+            webProfileCookie = null
+            _hasProfileFeedSupport.value = false
             resetSharedSessionState(uploadCancelReason = null)
             hoverPreferencesJob?.cancel()
             hoverPreferencesJob = null
@@ -35192,6 +35360,7 @@ class ViewerSession(
             lastSentAlwaysRun = false
             lastTeleportRequest = null
             agentUpdateCoordinator.clearCameraPose()
+            clearLookAtTargets()
             _state.value = ConnectionState.DISCONNECTED
         } finally {
             val _ = teardownDepth.decrementAndGet()
@@ -35389,6 +35558,104 @@ class ViewerSession(
     }
 
     private val agentUpdateCoordinator = AgentUpdateCoordinator(clock = clock)
+
+    private val _lookAtPrivacyPolicy = MutableStateFlow(LookAtPrivacyPolicy())
+
+    /** Active outgoing LookAt privacy policy (`dontSendLookAtToOthers`, `dontSendAnyLookAt`). */
+    val lookAtPrivacyPolicy: StateFlow<LookAtPrivacyPolicy> = _lookAtPrivacyPolicy.asStateFlow()
+
+    private val lookAtEffectId: UUID = UUID.randomUUID()
+    private val lookAtTargetsLock = Any()
+    private val lookAtTargetsBySource = LinkedHashMap<UUID, LookAtTargetState>()
+    private val _lookAtTargets = MutableStateFlow<List<LookAtTargetState>>(emptyList())
+
+    /** Bounded, expiration-pruned list of active incoming `EffectLookAt` targets per source avatar. */
+    val lookAtTargets: StateFlow<List<LookAtTargetState>> = _lookAtTargets.asStateFlow()
+
+    /** Update outgoing LookAt privacy policy and immediately sync to the simulator when connected. */
+    fun setLookAtPrivacyPolicy(policy: LookAtPrivacyPolicy) {
+        if (_lookAtPrivacyPolicy.value == policy) return
+        _lookAtPrivacyPolicy.value = policy
+        if (_state.value == ConnectionState.CONNECTED) {
+            sendAgentUpdate()
+        }
+    }
+
+    /** Record incoming `ViewerEffect` `EffectLookAt` blocks with bounded storage and staleness eviction. */
+    internal fun onViewerEffect(m: Incoming.ViewerEffect) {
+        val now = clock()
+        var changed = false
+        synchronized(lookAtTargetsLock) {
+            if (pruneExpiredLookAtTargetsLocked(now)) {
+                changed = true
+            }
+            for (effect in m.effects) {
+                if (effect.type != app.linkpoint.core.net.ViewerEffectType.LOOK_AT) continue
+                val lookAt = effect.lookAt ?: continue
+                if (lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.CLEAR ||
+                    lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.NONE
+                ) {
+                    if (lookAtTargetsBySource.remove(lookAt.sourceId) != null) {
+                        changed = true
+                    }
+                } else {
+                    lookAtTargetsBySource.remove(lookAt.sourceId)
+                    lookAtTargetsBySource[lookAt.sourceId] = LookAtTargetState(
+                        sourceId = lookAt.sourceId,
+                        targetId = lookAt.targetId,
+                        targetOffsetX = lookAt.targetOffsetX,
+                        targetOffsetY = lookAt.targetOffsetY,
+                        targetOffsetZ = lookAt.targetOffsetZ,
+                        lookAtType = lookAt.lookAtType,
+                        colorArgb = effect.colorArgb,
+                        updatedAtMs = now,
+                    )
+                    while (lookAtTargetsBySource.size > MAX_TRACKED_LOOKAT_TARGETS) {
+                        val oldestKey = lookAtTargetsBySource.keys.firstOrNull() ?: break
+                        lookAtTargetsBySource.remove(oldestKey)
+                    }
+                    changed = true
+                }
+            }
+            if (changed) {
+                _lookAtTargets.value = lookAtTargetsBySource.values.toList()
+            }
+        }
+    }
+
+    /** Remove expired incoming LookAt targets older than [LOOKAT_TARGET_EXPIRY_MS]. */
+    fun pruneExpiredLookAtTargets(nowMs: Long = clock()) {
+        synchronized(lookAtTargetsLock) {
+            if (pruneExpiredLookAtTargetsLocked(nowMs)) {
+                _lookAtTargets.value = lookAtTargetsBySource.values.toList()
+            }
+        }
+    }
+
+    private fun pruneExpiredLookAtTargetsLocked(nowMs: Long): Boolean {
+        if (lookAtTargetsBySource.isEmpty()) return false
+        val iter = lookAtTargetsBySource.entries.iterator()
+        var removed = false
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (nowMs - entry.value.updatedAtMs > LOOKAT_TARGET_EXPIRY_MS) {
+                iter.remove()
+                removed = true
+            }
+        }
+        return removed
+    }
+
+    private fun clearLookAtTargets() {
+        synchronized(lookAtTargetsLock) {
+            if (lookAtTargetsBySource.isNotEmpty()) {
+                lookAtTargetsBySource.clear()
+            }
+            if (_lookAtTargets.value.isNotEmpty()) {
+                _lookAtTargets.value = emptyList()
+            }
+        }
+    }
 
     @Volatile private var controlFlags = 0L
 
@@ -36145,7 +36412,37 @@ class ViewerSession(
 
     private fun currentAgentCameraSnapshot(): AgentCameraSnapshot {
         val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
-        return agentUpdateCoordinator.resolveSnapshot(fallbackPos, bodyYaw)
+        return agentUpdateCoordinator.resolveSnapshot(
+            fallbackPosition = fallbackPos,
+            bodyYaw = bodyYaw,
+            lookAtPrivacy = _lookAtPrivacyPolicy.value,
+        )
+    }
+
+    internal fun buildOutgoingLookAtPacket(
+        agentId: UUID,
+        sessionId: UUID,
+    ): Outgoing? {
+        val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        val spec = agentUpdateCoordinator.resolveOutgoingLookAt(
+            selfId = agentId,
+            fallbackPosition = fallbackPos,
+            bodyYaw = bodyYaw,
+            regionHandle = currentRootRegionHandle(),
+            lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            mouselook = (controlFlags and AgentControl.MOUSELOOK) != 0L,
+        ) ?: return null
+        return Messages.viewerEffectLookAt(
+            agentId = agentId,
+            sessionId = sessionId,
+            effectId = lookAtEffectId,
+            sourceId = spec.sourceId,
+            targetId = spec.targetId,
+            targetOffsetX = spec.targetOffsetX,
+            targetOffsetY = spec.targetOffsetY,
+            targetOffsetZ = spec.targetOffsetZ,
+            lookAtType = spec.lookAtType,
+        )
     }
 
     private fun buildAgentUpdate(
@@ -36201,6 +36498,7 @@ class ViewerSession(
         val root = circuit ?: return
         val snapshot = currentAgentCameraSnapshot()
         root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
+        buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
         if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
             val rootHandle = currentRootRegionHandle()
             for (child in children.values) {
@@ -36411,6 +36709,12 @@ class ViewerSession(
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255
+
+        /** Maximum tracked incoming `EffectLookAt` targets retained simultaneously (LRU-evicted). */
+        const val MAX_TRACKED_LOOKAT_TARGETS = 64
+
+        /** Staleness window (ms) after which unrefreshed incoming LookAt targets expire. */
+        const val LOOKAT_TARGET_EXPIRY_MS = 15_000L
 
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6

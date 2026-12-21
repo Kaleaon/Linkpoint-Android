@@ -64,6 +64,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -93,6 +94,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
@@ -119,6 +121,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1061,6 +1064,7 @@ fun MapScreen(host: ViewerHost) {
                     tierDefaults = tierDefaults,
                     onDestinationChange = { destination = it },
                     onSelectTile = onSelectTile,
+                    snack = snack,
                     isCompactPortrait = compactPortrait,
                     showFloatingSearch = showFloatingSearch,
                     reservedBottomDp = reservedBottomDp,
@@ -1816,6 +1820,7 @@ private fun WorldMapCanvasPanel(
     tierDefaults: DeviceTierDefaults,
     onDestinationChange: (String) -> Unit,
     onSelectTile: (MapTapResult) -> Unit,
+    snack: SnackbarHostState,
     isCompactPortrait: Boolean = false,
     showFloatingSearch: Boolean = false,
     reservedBottomDp: Float = 0f,
@@ -2322,36 +2327,26 @@ private fun WorldMapCanvasPanel(
                     accountScope = activeAccountScope,
                     journalStore = host.snapshotJournalStore,
                     onTeleport = { entry ->
-                        val tx = (entry.x ?: pin.representativeX).toFloat()
-                        val ty = (entry.y ?: pin.representativeY).toFloat()
-                        val tz = (entry.z ?: pin.representativeZ).toFloat()
-                        val label = "${pin.regionName} (${tx.toInt()}, ${ty.toInt()}, ${tz.toInt()})"
-                        if (runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = mapDisconnectedMsg,
-                                onDisconnected = {},
-                            ) {
-                                host.session.teleportByRegionHandle(
-                                    regionHandle = pin.regionHandle,
-                                    x = tx,
-                                    y = ty,
-                                    z = tz,
-                                    destinationLabel = label,
-                                )
-                            }
-                        ) {
-                            selectedPhotoMemoryPin = null
-                        }
+                        dispatchPhotoMemoryTeleport(
+                            session = host.session,
+                            pin = pin,
+                            entry = entry,
+                            disconnectedMessage = mapDisconnectedMsg,
+                            rejectedMessage = mapContext.getString(R.string.world_map_photo_memory_teleport_rejected),
+                            scope = mapScope,
+                            snack = snack,
+                            onTeleportStarted = { selectedPhotoMemoryPin = null },
+                        )
                     },
                     onCopySlurl = { slurl ->
-                        mapScope.launch {
-                            mapClipboard.setClipEntry(
-                                android.content.ClipData.newPlainText(
-                                    mapContext.getString(R.string.world_map_photo_memory_slurl_label),
-                                    slurl,
-                                ).toClipEntry(),
-                            )
-                        }
+                        copyPhotoMemorySlurl(
+                            slurl = slurl,
+                            clipLabel = mapContext.getString(R.string.world_map_photo_memory_slurl_label),
+                            copiedMessage = mapContext.getString(R.string.world_map_copied_slurl, slurl),
+                            clipboard = mapClipboard,
+                            scope = mapScope,
+                            snack = snack,
+                        )
                     },
                     onRemoveEntry = { entry ->
                         mapScope.launch {
@@ -5338,3 +5333,65 @@ private fun MapSlurlQrSheet(
 }
 
 private fun snapshotAgentZ(host: ViewerHost): Float? = host.session.agentPosition.value?.z
+
+internal fun dispatchPhotoMemoryTeleport(
+    session: ViewerSession,
+    pin: WorldMapPhotoMemoryPin,
+    entry: SnapshotJournalEntry,
+    disconnectedMessage: String,
+    rejectedMessage: String,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    onTeleportStarted: () -> Unit,
+) {
+    val tx = (entry.x ?: pin.representativeX).toFloat()
+    val ty = (entry.y ?: pin.representativeY).toFloat()
+    val tz = (entry.z ?: pin.representativeZ).toFloat()
+    val label = "${pin.regionName} (${tx.toInt()}, ${ty.toInt()}, ${tz.toInt()})"
+    var teleportStarted = false
+    val dispatched = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = { msg ->
+            scope.launch {
+                snack.currentSnackbarData?.dismiss()
+                snack.showSnackbar(msg)
+            }
+        },
+    ) {
+        teleportStarted = session.teleportByRegionHandle(
+            regionHandle = pin.regionHandle,
+            x = tx,
+            y = ty,
+            z = tz,
+            destinationLabel = label,
+        )
+    }
+    if (dispatched) {
+        if (teleportStarted) {
+            onTeleportStarted()
+        } else {
+            scope.launch {
+                snack.currentSnackbarData?.dismiss()
+                snack.showSnackbar(rejectedMessage)
+            }
+        }
+    }
+}
+
+internal fun copyPhotoMemorySlurl(
+    slurl: String,
+    clipLabel: String,
+    copiedMessage: String,
+    clipboard: Clipboard,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+) {
+    scope.launch {
+        clipboard.setClipEntry(
+            ClipData.newPlainText(clipLabel, slurl).toClipEntry(),
+        )
+        snack.currentSnackbarData?.dismiss()
+        snack.showSnackbar(copiedMessage)
+    }
+}

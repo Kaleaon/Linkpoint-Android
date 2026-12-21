@@ -477,7 +477,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
-        notifyFolderVersions(response.body, targetFolderId)
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -961,7 +961,9 @@ class AisClient(
         }
         val rootVer = (root["version"] as? Number)?.toInt() ?: root["version"]?.toString()?.toIntOrNull()
         if (rootVer != null) {
-            val rootId = (root["category_id"] ?: root["folder_id"])?.toString()?.takeIf { it.isNotBlank() }
+            val rootId = root["category_id"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: root["folder_id"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: root["id"]?.toString()?.takeIf { it.isNotBlank() }
                 ?: defaultFolderId?.takeIf { it.isNotBlank() }
             if (rootId != null && rootId !in result) {
                 result[rootId] = rootVer

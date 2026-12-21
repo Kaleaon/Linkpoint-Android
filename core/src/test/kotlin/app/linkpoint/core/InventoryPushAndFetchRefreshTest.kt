@@ -1325,4 +1325,118 @@ class InventoryPushAndFetchRefreshTest {
             ),
         )
     }
+
+    @Test
+    fun evaluateBulkUnpackEligibilityCoversOwnershipGroupsMissingPropsAndMixedCopyPermissions() {
+        val agentId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val otherGroupId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+
+        val copyable1 = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objectId,
+            assetId = UUID.randomUUID(),
+            name = "Jacket",
+            description = "",
+            assetType = 5,
+            invType = 5,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerId = agentId,
+        )
+        val copyable2 = copyable1.copy(itemId = UUID.randomUUID(), name = "Pants", ownerId = null)
+        val noCopy = copyable1.copy(
+            itemId = UUID.randomUUID(),
+            name = "Rare No-Copy Hat",
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+        )
+        val ownedProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = agentId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val otherOwnerProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = otherId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val groupOwnedModProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val groupOwnedNoModProps = ObjectInspectInfo(
+            objectId = objectId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_COPY,
+        )
+
+        // Object-level ownership helper checks
+        assertTrue(ObjectPermissionsLogic.canUnpackObject(ownedProps, agentId, agentId))
+        assertTrue(ObjectPermissionsLogic.canUnpackObject(null, null, agentId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(otherOwnerProps, otherId, agentId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(null, otherId, agentId))
+        assertTrue(ObjectPermissionsLogic.canUnpackObject(groupOwnedModProps, null, agentId, activeGroupId = groupId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedModProps, null, agentId, activeGroupId = otherGroupId))
+        assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedNoModProps, null, agentId, activeGroupId = groupId))
+
+        // Mixed copyable + no-copy items on owned prim filters to copyable items only
+        val mixedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = ownedProps,
+            objectOwnerId = agentId,
+            items = listOf(copyable1, noCopy, copyable2),
+            agentId = agentId,
+        )
+        assertTrue(mixedResult.hasEligibleItems)
+        assertEquals(listOf(copyable1, copyable2), mixedResult.eligibleItems)
+        assertEquals(0, mixedResult.skippedNotOwnerCount)
+        assertEquals(1, mixedResult.skippedNoCopyCount)
+
+        // All no-copy items on owned prim
+        val allNoCopyResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = ownedProps,
+            objectOwnerId = agentId,
+            items = listOf(noCopy),
+            agentId = agentId,
+        )
+        assertFalse(allNoCopyResult.hasEligibleItems)
+        assertEquals(0, allNoCopyResult.skippedNotOwnerCount)
+        assertEquals(1, allNoCopyResult.skippedNoCopyCount)
+
+        // Non-owned prim marks every item NOT_OWNER
+        val nonOwnedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = otherOwnerProps,
+            objectOwnerId = otherId,
+            items = listOf(copyable1, copyable2),
+            agentId = agentId,
+        )
+        assertFalse(nonOwnedResult.hasEligibleItems)
+        assertEquals(2, nonOwnedResult.skippedNotOwnerCount)
+        assertEquals(0, nonOwnedResult.skippedNoCopyCount)
+
+        // Group-owned prim with matching active group + modify permission allows copyable items
+        val groupAllowedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = groupOwnedModProps,
+            objectOwnerId = null,
+            items = listOf(copyable2, noCopy),
+            agentId = agentId,
+            activeGroupId = groupId,
+        )
+        assertEquals(listOf(copyable2), groupAllowedResult.eligibleItems)
+        assertEquals(0, groupAllowedResult.skippedNotOwnerCount)
+        assertEquals(1, groupAllowedResult.skippedNoCopyCount)
+
+        // Missing properties gracefully falls back to item permissions
+        val missingPropsResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = null,
+            objectOwnerId = null,
+            items = listOf(copyable2, noCopy),
+            agentId = agentId,
+        )
+        assertEquals(listOf(copyable2), missingPropsResult.eligibleItems)
+        assertEquals(1, missingPropsResult.skippedNoCopyCount)
+    }
 }

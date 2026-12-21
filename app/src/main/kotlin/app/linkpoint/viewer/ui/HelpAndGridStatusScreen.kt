@@ -312,7 +312,7 @@ fun HelpAndGridStatusScreen(
                 val circuitRemote = session.currentCircuit?.remote?.toString()
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_help_about_system_info_title),
-                    subtitle = "${connState.name} · ${region?.name ?: noRegionLabel}",
+                    subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: noRegionLabel}",
                     modifier = Modifier.testTag("help_grid_status_about_panel"),
                 ) {
                     Surface(

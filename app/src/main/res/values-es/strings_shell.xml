@@ -406,8 +406,11 @@
         <item quantity="other">%1$d fotos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Quitar del diario</string>
+    <string name="offline_hub_journal_remove_confirm_body">¿Quitar esta entrada de tu diario de viajes? La foto original en la galería de tu dispositivo no se eliminará.</string>
+    <string name="offline_hub_journal_remove_confirm_title">¿Quitar del diario de viajes?</string>
     <string name="offline_hub_journal_search_label">Buscar en el diario</string>
     <string name="offline_hub_journal_search_placeholder">Filtrar por región o parcela</string>
+    <string name="offline_hub_journal_share_failed">No se puede compartir la SLURL en este dispositivo.</string>
     <string name="offline_hub_journal_share_slurl">Compartir SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Borrar búsqueda de hitos</string>
@@ -932,6 +935,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Captura (%1$dx%2$d) adjuntada al informe de error.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Elige una imagen abajo o captura desde Mundo 3D / Fotoherramientas.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Imagen adjunta</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Vista 3D en vivo</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Captura de vista 3D</string>
     <string name="shell_bug_report_snapshot_suffix"> + captura</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Marcado</string>
@@ -1323,6 +1329,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nombre de usuario, id o dirección</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mando visual y asignación de teclas (predeterminados de SL)</string>
     <string name="shell_more_where_region_slurl">Donde (región / SLurl)</string>
+    <string name="shell_notification_badge_new">NUEVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
     <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
     <string name="shell_notification_center_accept">Aceptar</string>
@@ -1353,6 +1360,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_show_all">Mostrar todo</string>
     <string name="shell_notification_center_submit">Enviar</string>
     <string name="shell_notification_center_this_link_will_open_in">Este enlace se abrirá en el navegador de dispositivo fuera de Linkpoint. Verifique el host antes de continuar.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Abrir pantalla completa de avisos</string>
+    <string name="shell_notification_hub_empty_im">No hay avisos sociales ni accionables</string>
+    <string name="shell_notification_hub_empty_system">No hay alertas del sistema</string>
+    <string name="shell_notification_hub_switch_to_im">Ver avisos de mensajería</string>
+    <string name="shell_notification_hub_switch_to_system">Ver alertas del sistema</string>
+    <string name="shell_notification_hub_title">Centro de notificaciones</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">%1$d en total</item>
+        <item quantity="many">%1$d en total</item>
+        <item quantity="other">%1$d en total</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d sin leer</item>
+        <item quantity="many">%1$d sin leer</item>
+        <item quantity="other">%1$d sin leer</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Enlace web</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
