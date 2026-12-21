@@ -5372,8 +5372,10 @@ class WorldRenderer(
                 lastBudgetAllowSecondaryMaps = allowSecondaryMaps
                 staticInstancePool.destroyAll()
                 forceSync = true
+                hudRenderer.invalidateTextures()
             },
             onBudgetTierChanged = {
+                hudRenderer.invalidateTextures()
                 lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                     previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
                     userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
@@ -5675,6 +5677,7 @@ class WorldRenderer(
             lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
             staticInstancePool.destroyAll()
             forceSync = true
+            hudRenderer.invalidateTextures()
         }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
@@ -10961,7 +10964,8 @@ class WorldRenderer(
                     avatarObjectTextures = ownerAvatar?.textures,
                 )
             }
-            val emissiveId = if (!allowSecondaryMaps) {
+            val allowEmissiveMap = shouldAllowEmissiveMap(hud = hud, allowSecondaryMaps = allowSecondaryMaps)
+            val emissiveId = if (!allowEmissiveMap) {
                 null
             } else {
                 AvatarAppearanceResolver.resolveSecondaryTexture(
@@ -11247,13 +11251,18 @@ class WorldRenderer(
                     targetDim = secondaryTargetDim,
                 )
             }
+            val emissiveTargetDim = resolveEmissiveTargetDimension(
+                hud = hud,
+                secondaryTargetDim = secondaryTargetDim,
+                baseTargetDim = targetDim,
+            )
             val emissiveTex = fetchEmissiveSecondaryTexture(
                 emissiveId = emissiveId,
                 mediaId = mediaId,
                 prioritize = prioritize,
                 prioTier = prioTier,
                 distMeters = distMeters,
-                targetDim = secondaryTargetDim,
+                targetDim = emissiveTargetDim,
             )
             val baseIsPreview = tex?.isPreviewMip == true
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
@@ -14745,6 +14754,29 @@ internal fun resolveEffectiveFacePbr(
     }
     return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
 }
+
+/**
+ * Whether PBR emissive textures are allowed for a face.
+ *
+ * HUD prims are always exempt from secondary-map stripping so HUD UI elements retain their
+ * emissive maps under `CONSERVE` budget tier, while world prims respect [allowSecondaryMaps].
+ */
+internal fun shouldAllowEmissiveMap(
+    hud: Boolean,
+    allowSecondaryMaps: Boolean,
+): Boolean = hud || allowSecondaryMaps
+
+/**
+ * Resolve the target decode dimension for an emissive texture fetch.
+ *
+ * When secondary maps are disabled (`secondaryTargetDim <= 0`), HUD prims still fetch emissive
+ * maps and fall back to [baseTargetDim].
+ */
+internal fun resolveEmissiveTargetDimension(
+    hud: Boolean,
+    secondaryTargetDim: Int,
+    baseTargetDim: Int,
+): Int = if (hud && secondaryTargetDim <= 0) baseTargetDim else secondaryTargetDim
 
 /**
  * Resolve the effective legacy `FaceAppearance.bumpiness` preset (`1..17`), enforcing strict
