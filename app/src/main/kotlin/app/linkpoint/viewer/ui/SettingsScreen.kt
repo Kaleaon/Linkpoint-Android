@@ -875,6 +875,7 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -928,6 +929,9 @@ internal fun SettingsScreen(
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val reportCount by host.bugReporter.reports.collectAsStateWithLifecycle()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
@@ -1601,6 +1605,7 @@ internal fun SettingsScreen(
                                         onBottomPaddingChange = host::setHudBottomPadding,
                                         onSelectPreset = host::applyHudPaddingPreset,
                                         onReset = host::resetHudOverlayLayoutSettings,
+                                        onEdit2dLayout = onEdit2dHudLayout,
                                         tagPrefix = "settings_hud_layout",
                                         showSummary = true,
                                     )
