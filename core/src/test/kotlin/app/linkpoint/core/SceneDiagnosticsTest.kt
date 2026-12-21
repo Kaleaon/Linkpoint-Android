@@ -1568,6 +1568,74 @@ class SceneDiagnosticsTest {
         assertEquals(JsonNull, unmeasuredGpu["source"])
         assertEquals(JsonNull, unmeasuredRoot["networkDiagnosticsTelemetry"])
         assertEquals(JsonNull, unmeasuredRoot["textureDecodeTelemetry"])
+        assertEquals(JsonNull, unmeasuredRoot["uiFrameTelemetry"])
+
+        // Separate Compose UI frame telemetry exports alongside 3D render-loop telemetry without cross-contamination.
+        val withUiTelemetry = snapshot.copy(
+            frameTelemetry = FramePerformanceTelemetry(
+                fps = 60,
+                targetFps = 60,
+                meanFrameMs = 16.2f,
+                cpuFrameMs = 5.5f,
+                gpuFrameMs = 4.5f,
+                p50FrameMs = 16.0f,
+                p95FrameMs = 17.5f,
+                p99FrameMs = 19.0f,
+                jankFrames = 1,
+                sampleCount = 60,
+                uiToSwapMs = 0f,
+                source = FramePerformanceTelemetry.SOURCE_RENDER_LOOP,
+                gpuDurationMeanMs = 4.5f,
+                gpuDurationP50Ms = 4.2f,
+                gpuDurationP95Ms = 6.1f,
+                gpuDurationSampleCount = 60,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+            ),
+            uiFrameTelemetry = app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry(
+                cpuFrameMs = 3.2f,
+                gpuFrameMs = 6.8f,
+                p50FrameMs = 10.0f,
+                p95FrameMs = 14.5f,
+                p99FrameMs = 22.0f,
+                uiToSwapMs = 8.4f,
+                jankFrames = 2,
+                sampleCount = 40,
+                gpuDurationMeanMs = 6.8f,
+                gpuDurationP50Ms = 6.5f,
+                gpuDurationP95Ms = 9.4f,
+                gpuDurationSampleCount = 40,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+            ),
+        )
+        val separatedJson = SceneDiagnosticsFormatter.toJson(withUiTelemetry, prettyPrint = false)
+        val separatedRoot = Json.parseToJsonElement(separatedJson).jsonObject
+        val separated3d = separatedRoot["frameTelemetry"]!!.jsonObject
+        assertEquals(FramePerformanceTelemetry.SOURCE_RENDER_LOOP, separated3d["source"]!!.jsonPrimitive.content)
+        assertEquals(16.0f, separated3d["percentiles"]!!.jsonObject["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(0f, separated3d["uiToSwapMs"]!!.jsonPrimitive.float, 0.01f)
+        val separatedUi = separatedRoot["uiFrameTelemetry"]!!.jsonObject
+        assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, separatedUi["source"]!!.jsonPrimitive.content)
+        assertEquals(3.2f, separatedUi["cpuFrameMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(6.8f, separatedUi["gpuFrameMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(10.0f, separatedUi["percentiles"]!!.jsonObject["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(14.5f, separatedUi["percentiles"]!!.jsonObject["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(22.0f, separatedUi["percentiles"]!!.jsonObject["p99Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(8.4f, separatedUi["uiToSwapMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(2, separatedUi["jankFrames"]!!.jsonPrimitive.int)
+        assertEquals(40, separatedUi["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(5.0f, separatedUi["jankPercent"]!!.jsonPrimitive.float, 0.01f)
+        val separatedUiGpu = separatedUi["gpu"]!!.jsonObject
+        assertEquals(6.8f, separatedUiGpu["meanMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(6.5f, separatedUiGpu["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(9.4f, separatedUiGpu["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(40, separatedUiGpu["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, separatedUiGpu["source"]!!.jsonPrimitive.content)
+
+        val separatedMd = SceneDiagnosticsFormatter.toMarkdown(withUiTelemetry)
+        assertTrue(separatedMd.contains("source=`render_loop`"))
+        assertTrue(separatedMd.contains("- **Compose UI Frame Pacing:**"))
+        assertTrue(separatedMd.contains("uiToSwap=`8.40 ms`"))
+        assertTrue(separatedMd.contains("source=`frame_metrics`"))
 
         // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
         val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())

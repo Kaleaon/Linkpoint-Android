@@ -10298,20 +10298,28 @@ class ViewerSession(
 
     /**
      * Activate multiple gestures in batched `ActivateGestures` packets (chunked at 255 entries),
-     * skipping trashed or unresolved targets, updating [_activeGestures], and loading their assets
-     * asynchronously. Returns the subset of [items] that were activated.
+     * skipping trashed or unresolved targets, updating [_activeGestures], loading their assets
+     * asynchronously, and optionally syncing non-library items to the Current Outfit Folder when
+     * [syncCof] is `true`. Returns the subset of [items] that were activated.
      */
-    fun activateGesturesBatch(items: Collection<InventoryItem>): List<InventoryItem> = gestureHandler.activateGesturesBatch(items)
+    fun activateGesturesBatch(
+        items: Collection<InventoryItem>,
+        syncCof: Boolean = true,
+    ): List<InventoryItem> = gestureHandler.activateGesturesBatch(items, syncCof = syncCof)
 
     private fun cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
 
     fun deactivateGesture(itemId: UUID) = gestureHandler.deactivateGesture(itemId)
 
     /**
-     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries)
-     * and remove them from [_activeGestures].
+     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries),
+     * resolving inventory link targets, removing them from [_activeGestures], and optionally
+     * removing matching Current Outfit Folder links when [syncCof] is `true`.
      */
-    fun deactivateGesturesBatch(itemIds: Collection<UUID>) = gestureHandler.deactivateGesturesBatch(itemIds)
+    fun deactivateGesturesBatch(
+        itemIds: Collection<UUID>,
+        syncCof: Boolean = true,
+    ) = gestureHandler.deactivateGesturesBatch(itemIds, syncCof = syncCof)
 
     fun playGesture(gesture: ActiveGesture) = gestureHandler.playGesture(gesture)
 
@@ -15249,9 +15257,23 @@ class ViewerSession(
         if (validation !is PaymentValidationResult.Valid) {
             return PaymentSubmissionResult.Rejected(validation)
         }
-        val cleanDescription = if (isResident) PaymentValidator.sanitizeDescription(description) else ""
         val txType = if (isResident) PaymentValidator.TRANS_GIFT else PaymentValidator.TRANS_PAY_OBJECT
         val resolvedName = names[targetId]?.takeIf { it.isNotBlank() } ?: targetName.ifBlank { "—" }
+        val resolvedObjectName = names[targetId]?.takeIf { it.isNotBlank() }
+            ?: targetName.takeIf { it.isNotBlank() && it != "—" }
+            ?: objectPropertiesBacking[targetId]?.name?.takeIf { it.isNotBlank() }
+        val cleanDescription = if (isResident) {
+            PaymentValidator.sanitizeDescription(description)
+        } else {
+            PaymentValidator.sanitizeDescription(
+                description.takeIf { it.isNotBlank() } ?: resolvedObjectName.orEmpty(),
+            )
+        }
+        val isGroupOwned = !isResident && (
+            targetId in _groupOwnedObjects.value ||
+                ObjectPermissionsLogic.isGroupOwned(objectPropertiesBacking[targetId])
+            )
+        val flags = if (isGroupOwned) Messages.TRANSACTION_FLAG_DEST_GROUP else 0
         val resolvedOwner = if (isResident) null else (knownObjectOwnerName(targetId) ?: ownerName?.takeIf { it.isNotBlank() })
         val notice = PaymentNotice(
             id = nextId(),
@@ -15266,7 +15288,17 @@ class ViewerSession(
             timestampMs = clock(),
         )
         _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
-        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, validation.amount, txType, cleanDescription))
+        circuit!!.send(
+            Messages.moneyTransferRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                destId = targetId,
+                amount = validation.amount,
+                transactionType = txType,
+                description = cleanDescription,
+                flags = flags,
+            ),
+        )
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         val noteSuffix = if (cleanDescription.isNotBlank()) " ($cleanDescription)" else ""
         system("Paid L$ ${validation.amount} to $resolvedName$noteSuffix")
@@ -19746,7 +19778,7 @@ class ViewerSession(
                 }
             }
             if (gesturesToDeactivate.isNotEmpty()) {
-                deactivateGesturesBatch(gesturesToDeactivate)
+                deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
             }
         }
 
@@ -19798,7 +19830,7 @@ class ViewerSession(
                     }
 
                     appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
-                        activateGesturesBatch(effectiveGestureItems)
+                        activateGesturesBatch(effectiveGestureItems, syncCof = false)
                     } else {
                         emptyList()
                     }
@@ -20261,7 +20293,7 @@ class ViewerSession(
                 }
 
                 if (gesturesToDeactivate.isNotEmpty()) {
-                    deactivateGesturesBatch(gesturesToDeactivate)
+                    deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
                 }
             },
             shouldRunCofSync = { cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty()) },

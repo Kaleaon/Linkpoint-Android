@@ -1248,6 +1248,18 @@ internal object DesignTokenCodegen {
         onWarning: (String) -> Unit = {},
     ): Map<String, String> {
         val parsed = groovy.json.JsonSlurper().parse(snapshotFile) as Map<String, Any?>
+        val rawSchemaVersion = parsed["schemaVersion"]
+        val schemaVersion =
+            when (rawSchemaVersion) {
+                is Int -> rawSchemaVersion
+                is Long -> rawSchemaVersion.toInt()
+                else -> null
+            }
+        require(schemaVersion == 5) {
+            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 5). " +
+                "Re-export canonical-tokens.json using linkpoint-design/scripts/export-android-tokens.mjs " +
+                "(schema v5)."
+        }
         val layouts = parsed["layouts"] as List<Map<String, Any?>>
         val palettes = parsed["palettes"] as List<Map<String, Any?>>
         val layoutAliases = parsed["layoutAliases"] as Map<String, String>

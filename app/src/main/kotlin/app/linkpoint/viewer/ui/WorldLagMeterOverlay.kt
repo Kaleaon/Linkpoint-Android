@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +64,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -163,7 +164,7 @@ internal fun WorldLagMeterOverlay(
                 onClose = onDisableOverlay,
             )
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -632,7 +633,7 @@ private fun LagMeterSimulatorSection(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = cs.onSurfaceVariant,
         )
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
