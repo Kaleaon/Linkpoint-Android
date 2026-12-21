@@ -230,7 +230,7 @@ class ShellErgonomicsAndA11yContractTest {
         val requiredRootWiring =
             listOf(
                 "rememberShellDestinationBadges(session = session)",
-                "host.layoutState.collectAsState()",
+                "host.layoutState.collectAsStateWithLifecycle()",
                 "LpLayoutModel.geometryFor(",
                 "layout = LocalLinkpointLayout.current",
                 "look = LocalLinkpointLook.current",

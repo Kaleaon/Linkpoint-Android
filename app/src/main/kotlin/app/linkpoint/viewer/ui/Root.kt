@@ -77,7 +77,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -125,6 +124,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
@@ -217,14 +217,14 @@ fun LinkpointApp(
             }
         }
     }
-    val paletteKey by host.palette.collectAsState()
-    val layoutKey by host.layout.collectAsState()
-    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
-    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
-    val uiEffects by host.uiEffectsState.collectAsState()
-    val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
-    val customTheme by host.customTheme.collectAsState()
-    val appLanguageTag by host.appLanguageTag.collectAsState()
+    val paletteKey by host.palette.collectAsStateWithLifecycle()
+    val layoutKey by host.layout.collectAsStateWithLifecycle()
+    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
+    val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val customTheme by host.customTheme.collectAsStateWithLifecycle()
+    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
     val systemLayoutDirection = LocalLayoutDirection.current
     val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
         if (appLanguageTag.isBlank()) {
@@ -265,9 +265,9 @@ fun LinkpointApp(
                     .semantics { testTagsAsResourceId = true },
                 color = MaterialTheme.colorScheme.background,
             ) {
-                val state by host.session.state.collectAsState()
-                val isInPip by host.isInPictureInPictureMode.collectAsState()
-                val worldSession by host.worldSession.collectAsState()
+                val state by host.session.state.collectAsStateWithLifecycle()
+                val isInPip by host.isInPictureInPictureMode.collectAsStateWithLifecycle()
+                val worldSession by host.worldSession.collectAsStateWithLifecycle()
                 // TalkBack: entering/leaving PiP swaps the whole chrome for a
                 // chrome-free viewport (or back) with no visible text change,
                 // so announce the transition politely (WCAG 2.2 SC 4.1.3).
@@ -311,10 +311,10 @@ fun LinkpointApp(
                 if (worldSession == null && state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
                 }
-                val mcpPending by host.mcpPendingApprovals.collectAsState()
-                val activeTab by host.activeAppTab.collectAsState()
-                val activeMore by host.activeMoreSubscreen.collectAsState()
-                val activeStartupOverlay by host.activeStartupOverlay.collectAsState()
+                val mcpPending by host.mcpPendingApprovals.collectAsStateWithLifecycle()
+                val activeTab by host.activeAppTab.collectAsStateWithLifecycle()
+                val activeMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+                val activeStartupOverlay by host.activeStartupOverlay.collectAsStateWithLifecycle()
                 val inOwnMcpCard =
                     (state == ConnectionState.DISCONNECTED && activeStartupOverlay == "MCP_AGENT") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
@@ -339,11 +339,11 @@ fun LinkpointApp(
                     }
                 }
                 if (worldSession == null && state == ConnectionState.CONNECTED && !isInPip) {
-                    val pendingOutbox by host.pendingOutboxItems.collectAsState()
-                    val bannerVisible by host.outboxReviewBannerVisible.collectAsState()
-                    val sheetOpen by host.outboxReviewSheetOpen.collectAsState()
-                    val outboxSyncing by host.outboxSyncing.collectAsState()
-                    val outboxSyncNotice by host.outboxSyncNotice.collectAsState()
+                    val pendingOutbox by host.pendingOutboxItems.collectAsStateWithLifecycle()
+                    val bannerVisible by host.outboxReviewBannerVisible.collectAsStateWithLifecycle()
+                    val sheetOpen by host.outboxReviewSheetOpen.collectAsStateWithLifecycle()
+                    val outboxSyncing by host.outboxSyncing.collectAsStateWithLifecycle()
+                    val outboxSyncNotice by host.outboxSyncNotice.collectAsStateWithLifecycle()
                     if (bannerVisible && pendingOutbox.isNotEmpty() && !sheetOpen) {
                         Box(
                             modifier = Modifier
@@ -387,7 +387,7 @@ private fun ConnectingScreen(
     host: ViewerHost,
     state: ConnectionState,
 ) {
-    val region by host.session.region.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
     Column(
         Modifier
             .fillMaxSize()
@@ -494,13 +494,13 @@ private fun Main(
     // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
     var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
-    val region by session.region.collectAsState()
-    val balance by session.balance.collectAsState()
-    val profileTarget by host.profileTarget.collectAsState()
-    val inventoryShareTarget by host.inventoryShareTarget.collectAsState()
-    val abuseReportTarget by host.abuseReportTarget.collectAsState()
+    val region by session.region.collectAsStateWithLifecycle()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
+    val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
+    val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
-    val imTarget by host.imTarget.collectAsState()
+    val imTarget by host.imTarget.collectAsStateWithLifecycle()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
             val nav =
@@ -516,7 +516,7 @@ private fun Main(
             if (nav.exitZenMode) zenMode = false
         }
     }
-    val groupTarget by host.groupTarget.collectAsState()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
             val nav =
@@ -532,7 +532,7 @@ private fun Main(
             if (nav.exitZenMode) zenMode = false
         }
     }
-    val conferenceTarget by host.conferenceTarget.collectAsState()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
     LaunchedEffect(conferenceTarget) {
         if (conferenceTarget != null) {
             val nav =
@@ -548,14 +548,14 @@ private fun Main(
             if (nav.exitZenMode) zenMode = false
         }
     }
-    val chatTabTarget by host.chatTabTarget.collectAsState()
+    val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
             destination = NavDestination.CHAT
             zenMode = false
         }
     }
-    val debugTab by host.debugTab.collectAsState()
+    val debugTab by host.debugTab.collectAsStateWithLifecycle()
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
             NavDestination.fromRouteName(name)?.let { target ->
@@ -567,7 +567,7 @@ private fun Main(
             }
         }
     }
-    val mcpTabReq by host.pendingTabNavigation.collectAsState()
+    val mcpTabReq by host.pendingTabNavigation.collectAsStateWithLifecycle()
     LaunchedEffect(mcpTabReq) {
         val req = mcpTabReq ?: return@LaunchedEffect
         NavDestination.fromRouteName(req.second)?.let { target ->
@@ -579,7 +579,7 @@ private fun Main(
         }
         host.consumeTabNavigation(req.first)
     }
-    val mcpZenReq by host.pendingZenModeRequest.collectAsState()
+    val mcpZenReq by host.pendingZenModeRequest.collectAsStateWithLifecycle()
     LaunchedEffect(mcpZenReq) {
         val req = mcpZenReq ?: return@LaunchedEffect
         if (req.second && destination != NavDestination.WORLD) {
@@ -620,9 +620,9 @@ private fun Main(
         }
     }
 
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val hideLocation =
         remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
             privacyShield.effectiveHideLocation(
@@ -648,13 +648,13 @@ private fun Main(
             privacyShield.formatBalance(balance, maskedBalanceLabel)
         }
 
-    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
-    val appInForeground by host.appInForeground.collectAsState()
-    val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsState()
-    val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsState()
-    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
-    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
-    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsState()
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
+    val appInForeground by host.appInForeground.collectAsStateWithLifecycle()
+    val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
+    val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
+    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
+    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
+    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -744,10 +744,10 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val autoPilot by session.autoPilot.collectAsState()
-                val showFavoritesBarPref by host.showFavoritesBar.collectAsState()
-                val rlvaEnabled by host.rlvaEnabled.collectAsState()
-                val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+                val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+                val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
+                val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+                val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
                 val showFavoritesBar =
                     remember(isZen, showFavoritesBarPref, rlvaEnabled, rlvaRestrictions) {
                         PlacesUiLogic.shouldShowFavoritesBar(
@@ -757,7 +757,7 @@ private fun Main(
                             canTeleportLandmark = session.rlva.canTeleportLandmark(),
                         )
                     }
-                val teleportSession by session.teleportSession.collectAsState()
+                val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
                 val currentDensity = LocalDensity.current
                 val currentWindowInfo = LocalWindowInfo.current
                 val currentPostureForKeys = LocalWindowPosture.current
@@ -802,9 +802,9 @@ private fun Main(
                         if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
                             LovenseConsentBanner(host)
                         }
-                        val shellActiveMore by host.activeMoreSubscreen.collectAsState()
-                        val shellActiveWorldTool by host.activeWorldToolName.collectAsState()
-                        val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsState()
+                        val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+                        val shellActiveWorldTool by host.activeWorldToolName.collectAsStateWithLifecycle()
+                        val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
                         val shellSubViewKey = resolveSubViewKey(
                             destination = currentDestination,
                             activeMoreSubscreen = shellActiveMore,
@@ -920,7 +920,7 @@ private fun Main(
                             onNavigateFallback = { destination = it },
                         )
                     }
-                    val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
+                    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
                     TeleportModalSheet(
                         session = session,
                         modifier = Modifier.align(Alignment.TopCenter),
@@ -960,7 +960,7 @@ private fun Main(
 
     val zenBackPreviewState = rememberPredictiveBackPreviewState()
     val zenReducedMotion = rememberReducedMotionEnabled()
-    val automationBanner by host.automationBannerState.collectAsState()
+    val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
     val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
     val automationUndoLabel = stringResource(R.string.automation_undo_button)
 
@@ -1049,7 +1049,7 @@ private fun Main(
                             !zenMode &&
                             splitCockpitAvailable &&
                             splitCockpitEnabled
-                    val layoutState by host.layoutState.collectAsState()
+                    val layoutState by host.layoutState.collectAsStateWithLifecycle()
                     val activeLayout = LocalLinkpointLayout.current
                     val packGeometry =
                         remember(layoutState.packKey, activeLayout.key) {
@@ -1077,7 +1077,7 @@ private fun Main(
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
-                        val parcelAudioState by host.parcelAudio.state.collectAsState()
+                        val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
                         Column(Modifier.fillMaxSize()) {
                             if (
                                 ParcelAudioBarLogic.shouldShowParcelAudioBar(
@@ -1133,7 +1133,7 @@ private fun Main(
                 inventoryShareTarget = inventoryShareTarget,
             )
         }
-        val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
+        val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
         if (showNotificationDrawer) {
             NotificationCenterDrawer(
                 host = host,
@@ -1146,7 +1146,7 @@ private fun Main(
                 },
             )
         }
-        val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
+        val showPlacesDrawer by host.placesDrawerOpen.collectAsStateWithLifecycle()
         if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
         }
@@ -1588,7 +1588,7 @@ private fun RootZenExitChromePreview(
 
 @Composable
 private fun UriChatCommandConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingChatCommandPrompt.collectAsState()
+    val pending by host.pendingChatCommandPrompt.collectAsStateWithLifecycle()
     val cmd = pending ?: return
     val cs = MaterialTheme.colorScheme
 
@@ -1640,7 +1640,7 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
 
 @Composable
 private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingRoutineTrigger.collectAsState()
+    val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val trigger = pending ?: return
     val cs = MaterialTheme.colorScheme
     val isKnownRoutine = !trigger.routineName.isNullOrBlank()
@@ -1732,9 +1732,9 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
 
 @Composable
 private fun UriGroupInspectorDialog(host: ViewerHost) {
-    val state by host.groupInspectorState.collectAsState()
+    val state by host.groupInspectorState.collectAsStateWithLifecycle()
     val current = state ?: return
-    val myGroups by host.session.groups.collectAsState()
+    val myGroups by host.session.groups.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var joining by remember(current) { mutableStateOf(false) }
@@ -1878,7 +1878,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
 
 @Composable
 internal fun UriParcelInspectorDialog(host: ViewerHost) {
-    val state by host.parcelInspectorState.collectAsState()
+    val state by host.parcelInspectorState.collectAsStateWithLifecycle()
     val current = state ?: return
     val cs = MaterialTheme.colorScheme
 
@@ -2028,7 +2028,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
 
 @Composable
 private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
-    val pending by host.pendingLocalRegionPairing.collectAsState()
+    val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val payload = pending ?: return
     val scope = rememberCoroutineScope()
     val defaultLocalRegionName = stringResource(R.string.shell_local_region_default_name)
@@ -2052,9 +2052,9 @@ private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
 
 @Composable
 private fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
-    val prompt by host.pendingCrossGridReminderTeleport.collectAsState()
+    val prompt by host.pendingCrossGridReminderTeleport.collectAsStateWithLifecycle()
     val pending = prompt ?: return
-    val activeGrid by host.activeGrid.collectAsState()
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
 
     ThemedDialog(
@@ -2098,12 +2098,12 @@ private fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
 
 @Composable
 private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingTeleportPrompt.collectAsState()
+    val pending by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
     val dest = pending ?: return
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val canTeleportLocation = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLocation()
@@ -2265,7 +2265,7 @@ internal fun HeaderActionIcons(
 
     // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
     if (host != null) {
-        val audioSettings by host.audioSettings.collectAsState()
+        val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
         MasterAudioMuteButton(
             muted = audioSettings.masterMuted,
             onToggle = host::toggleMasterMute,
@@ -2274,7 +2274,7 @@ internal fun HeaderActionIcons(
                 .padding(end = 2.dp)
                 .testTag("topbar_master_mute_button"),
         )
-        val privacyShield by host.privacyShieldState.collectAsState()
+        val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
         if (privacyShield.isActive) {
             val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
             PrivacyShieldHeaderPill(
@@ -2307,14 +2307,14 @@ internal fun HeaderActionIcons(
     var voiceIcon = Icons.Filled.RecordVoiceOver
     if (host != null) {
         val voice = host.session.voice
-        val voiceState by voice.state.collectAsState()
-        val voiceParticipants by voice.participants.collectAsState()
-        val voiceMicMuted by voice.microphoneMuted.collectAsState()
-        val voiceListenOnly by voice.listenOnly.collectAsState()
-        val voiceModeratorMuted by voice.moderatorMuted.collectAsState()
-        val voicePttEnabled by voice.pttEnabled.collectAsState()
-        val voicePttActive by voice.pttActive.collectAsState()
-        val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
+        val voiceState by voice.state.collectAsStateWithLifecycle()
+        val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
+        val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+        val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+        val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+        val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+        val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+        val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
         val activeSpeakers = voiceParticipants.values.count { it.speaking }
         val resolvedLabel = when (voiceState) {
             VoiceSessionState.IDLE, VoiceSessionState.CLOSED ->
@@ -2438,7 +2438,7 @@ internal fun HeaderActionIcons(
     val presenceStatus =
         if (host != null) {
             host.session.presenceConfig
-                .collectAsState()
+                .collectAsStateWithLifecycle()
                 .value.status
         } else {
             PresenceStatus.ONLINE
@@ -2455,7 +2455,7 @@ internal fun HeaderActionIcons(
         val unreadCount =
             if (host != null) {
                 host.session.unreadNotificationCount
-                    .collectAsState()
+                    .collectAsStateWithLifecycle()
                     .value
             } else {
                 0
@@ -2464,7 +2464,7 @@ internal fun HeaderActionIcons(
             host
                 ?.session
                 ?.teleportHistory
-                ?.collectAsState()
+                ?.collectAsStateWithLifecycle()
                 ?.value
         val voiceMenuLabel =
             voiceStatusLabel?.let { stringResource(R.string.shell_root_voice_menu_item, it) }
@@ -2596,7 +2596,7 @@ internal fun HeaderActionIcons(
                 val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
                 val gridLabel =
                     if (host != null) {
-                        val customGrids by host.customGrids.collectAsState()
+                        val customGrids by host.customGrids.collectAsStateWithLifecycle()
                         Grid.byKey(host.prefs.gridKey, customGrids).label
                     } else {
                         "—"
@@ -2697,7 +2697,7 @@ internal fun HeaderActionIcons(
                     }
 
                     // Teleport History (only shown when Back/Forward is available)
-                    val teleportHistory by host.session.teleportHistory.collectAsState()
+                    val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
                     if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
                         ThemedSectionTitle(stringResource(R.string.shell_root_teleport_history))
                         ThemedFlowActionRow(
@@ -2749,7 +2749,7 @@ internal fun HeaderActionIcons(
                     }
 
                     // Switch Alt & Quick Actions
-                    val savedAccounts by host.savedAccounts.collectAsState()
+                    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
@@ -2919,11 +2919,11 @@ internal fun TopOverlayStack(
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
 ) {
-    val activeAlertToasts by host.activeAlertToasts.collectAsState()
-    val quickReplyItems by host.quickReplyToasts.items.collectAsState()
-    val connectionState by host.session.state.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
+    val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
     if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
 
@@ -3786,10 +3786,10 @@ private fun LcarsSplitFrameShell(
                         contentPadding = PaddingValues(vertical = (spacingUnit * 0.2f).coerceIn(0.dp, 4.dp)),
                         verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) {
-                        val subViewSelections by host.subViews.activeSubViews.collectAsState()
-                        val activeMoreSubscreen by host.activeMoreSubscreen.collectAsState()
-                        val activeWorldToolName by host.activeWorldToolName.collectAsState()
-                        val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
+                        val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+                        val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+                        val activeWorldToolName by host.activeWorldToolName.collectAsStateWithLifecycle()
+                        val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
                         NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                             val isPrimaryActive = state.selectedDestination == dest
                             val active = state.isDestinationActive(dest)
@@ -5002,7 +5002,7 @@ internal fun SubViewBarHost(
     val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
     if (subEntries.isEmpty()) return
 
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
     val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
     val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
@@ -5010,8 +5010,8 @@ internal fun SubViewBarHost(
     val unreadImTotal: Int
     val unreadGroupTotal: Int
     if (isChat) {
-        val chatUnread by host.session.chatUnreadState.collectAsState()
-        val unreadNotices by host.session.unreadNoticeCount.collectAsState()
+        val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+        val unreadNotices by host.session.unreadNoticeCount.collectAsStateWithLifecycle()
         unreadLocal = chatUnread.localCount
         unreadImTotal = chatUnread.messagesTotal
         unreadGroupTotal = chatUnread.groupTotal + unreadNotices
@@ -5021,7 +5021,7 @@ internal fun SubViewBarHost(
         unreadGroupTotal = 0
     }
     val inventoryInboxCount = if (isInventory) {
-        val inv by host.session.inventory.collectAsState()
+        val inv by host.session.inventory.collectAsStateWithLifecycle()
         inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
     } else {
         0
