@@ -398,8 +398,16 @@
         <item quantity="other">RLVa active (%1$d restrictions)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa disabled</string>
+    <string name="settings_appearance_badge_crt_off">CRT OFF</string>
+    <string name="settings_appearance_badge_crt_on">CRT ON</string>
+    <string name="settings_appearance_badge_crt_paused">CRT PAUSED</string>
+    <string name="settings_appearance_badge_glass_off">GLASS OFF</string>
+    <string name="settings_appearance_badge_glass_on">GLASS ON</string>
+    <string name="settings_appearance_badge_glass_paused">GLASS PAUSED</string>
     <string name="settings_appearance_colour_presets_title">Colour Presets (%1$d)</string>
     <string name="settings_appearance_corners_value">Corners: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT Off</string>
+    <string name="settings_appearance_crt_on">CRT On</string>
     <string name="settings_appearance_crt_summary">Subtle retro CRT texture over Pip-Boy chrome</string>
     <string name="settings_appearance_crt_title">CRT scanlines &amp; phosphor vignette</string>
     <string name="settings_appearance_density_value">Density: %1$s</string>
@@ -412,6 +420,8 @@
     <string name="settings_appearance_layout_pack_title">Layout Pack (%1$d)</string>
     <string name="settings_appearance_minimize_all">Minimize all</string>
     <string name="settings_appearance_minimize_group_action">Minimize %1$s</string>
+    <string name="settings_appearance_mode_dark">Dark</string>
+    <string name="settings_appearance_mode_light">Light</string>
     <string name="settings_appearance_motion_value">Motion: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Dark palette</string>
     <string name="settings_appearance_palette_light_cd">Light palette</string>
@@ -419,6 +429,9 @@
     <string name="settings_appearance_picker_active">Active: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Structural geometry, framing, typography and navigation chrome — pairs independently with any of the %1$s colour presets.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tap any preset group below to expand</string>
+    <string name="settings_appearance_preview_chip_friends">Friends</string>
+    <string name="settings_appearance_preview_chip_groups">Groups</string>
+    <string name="settings_appearance_preview_chip_nearby">Nearby</string>
     <string name="settings_auto_replace_add_entry">Add Entry</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Add Auto-Replace Entry</string>
     <string name="settings_auto_replace_back_cd">Back</string>
@@ -1663,6 +1676,20 @@
     <string name="settings_outfits_status_deleted_outfit">Deleted outfit \"%1$s\"</string>
     <string name="settings_outfits_status_removed_outfit">Removed %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Renamed outfit to \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Fade duration</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Off — only nearby avatars display overhead chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Active — speaking in-world objects also display fading bubbles</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Show scripted object chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Bubble opacity</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Adjust translucency of in-world speech bubbles from 40% to 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">In-world overhead chat bubbles</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Off — nearby local speech appears only in the chat sheet</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Active — floating speech bubbles appear above speaking avatars in the 3D scene (separate from Android notification bubbles)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Show overhead chat bubbles</string>
     <string name="settings_panel_category_appearance">Appearance</string>
     <string name="settings_panel_category_connectivity">Connectivity</string>
     <string name="settings_panel_category_controls">Controls</string>

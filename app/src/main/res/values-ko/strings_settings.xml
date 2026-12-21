@@ -389,8 +389,16 @@
         <item quantity="other">RLVa 활성화됨 (%1$d개 제한)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 비활성화됨</string>
+    <string name="settings_appearance_badge_crt_off">CRT 꺼짐</string>
+    <string name="settings_appearance_badge_crt_on">CRT 켜짐</string>
+    <string name="settings_appearance_badge_crt_paused">CRT 일시 중지</string>
+    <string name="settings_appearance_badge_glass_off">유리 꺼짐</string>
+    <string name="settings_appearance_badge_glass_on">유리 켜짐</string>
+    <string name="settings_appearance_badge_glass_paused">유리 일시 중지</string>
     <string name="settings_appearance_colour_presets_title">색상 프리셋 (%1$d)</string>
     <string name="settings_appearance_corners_value">모서리: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT 꺼짐</string>
+    <string name="settings_appearance_crt_on">CRT 켜짐</string>
     <string name="settings_appearance_crt_summary">Pip-Boy 외관 위에 은은한 레트로 CRT 질감을 적용합니다</string>
     <string name="settings_appearance_crt_title">CRT 스캔라인 및 형광 비네트</string>
     <string name="settings_appearance_density_value">밀도: %1$s</string>
@@ -403,6 +411,8 @@
     <string name="settings_appearance_layout_pack_title">레이아웃 팩 (%1$d)</string>
     <string name="settings_appearance_minimize_all">모두 접기</string>
     <string name="settings_appearance_minimize_group_action">%1$s 접기</string>
+    <string name="settings_appearance_mode_dark">다크</string>
+    <string name="settings_appearance_mode_light">라이트</string>
     <string name="settings_appearance_motion_value">모션: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">다크 팔레트</string>
     <string name="settings_appearance_palette_light_cd">라이트 팔레트</string>
@@ -410,6 +420,9 @@
     <string name="settings_appearance_picker_active">활성: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">구조적 레이아웃, 프레임, 타이포그래피 및 내비게이션 UI — %1$s가지 색상 프리셋 중 어느 것과도 독립적으로 조합할 수 있습니다.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · 아래 프리셋 그룹을 탭하여 펼치세요</string>
+    <string name="settings_appearance_preview_chip_friends">친구</string>
+    <string name="settings_appearance_preview_chip_groups">그룹</string>
+    <string name="settings_appearance_preview_chip_nearby">근처</string>
     <string name="settings_auto_replace_add_entry">항목 추가</string>
     <string name="settings_auto_replace_add_entry_dialog_title">자동 치환 항목 추가</string>
     <string name="settings_auto_replace_back_cd">뒤로</string>
@@ -1616,6 +1629,19 @@
     <string name="settings_outfits_status_deleted_outfit">의상 \"%1$s\"을(를) 삭제했습니다</string>
     <string name="settings_outfits_status_removed_outfit">%1$s을(를) 제거했습니다</string>
     <string name="settings_outfits_status_renamed_outfit">의상 이름을 \"%1$s\"(으)로 변경했습니다</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">사라짐 시간</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="other">%1$d초</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">꺼짐 — 가까운 아바타만 머리 위 채팅 말풍선을 표시합니다</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">켜짐 — 말하는 월드 오브젝트에도 서서히 사라지는 말풍선을 표시합니다</string>
+    <string name="settings_overhead_chat_bubbles_object_title">스크립트 오브젝트 채팅 말풍선 표시</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">말풍선 불투명도</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">월드 내 말풍선 투명도를 40%에서 100% 사이로 조절합니다</string>
+    <string name="settings_overhead_chat_bubbles_section_title">월드 내 머리 위 채팅 말풍선</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">꺼짐 — 근처 로컬 채팅이 채팅 시트에만 표시됩니다</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">켜짐 — 3D 장면에서 말하는 아바타 머리 위에 말풍선이 표시됩니다(Android 알림 버블과 별도)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">머리 위 채팅 말풍선 표시</string>
     <string name="settings_panel_category_appearance">외관</string>
     <string name="settings_panel_category_connectivity">연결</string>
     <string name="settings_panel_category_controls">조작</string>

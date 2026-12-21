@@ -401,8 +401,16 @@
         <item quantity="other">RLVa attivo (%1$d restrizioni)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa disattivato</string>
+    <string name="settings_appearance_badge_crt_off">CRT DISATTIVO</string>
+    <string name="settings_appearance_badge_crt_on">CRT ATTIVO</string>
+    <string name="settings_appearance_badge_crt_paused">CRT IN PAUSA</string>
+    <string name="settings_appearance_badge_glass_off">VETRO DISATTIVO</string>
+    <string name="settings_appearance_badge_glass_on">VETRO ATTIVO</string>
+    <string name="settings_appearance_badge_glass_paused">VETRO IN PAUSA</string>
     <string name="settings_appearance_colour_presets_title">Preimpostazioni colore (%1$d)</string>
     <string name="settings_appearance_corners_value">Angoli: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT disattivo</string>
+    <string name="settings_appearance_crt_on">CRT attivo</string>
     <string name="settings_appearance_crt_summary">Sottile trama CRT rétro sullo stile Pip-Boy</string>
     <string name="settings_appearance_crt_title">Linee di scansione CRT e vignettatura al fosforo</string>
     <string name="settings_appearance_density_value">Densità: %1$s</string>
@@ -415,6 +423,8 @@
     <string name="settings_appearance_layout_pack_title">Pacchetto layout (%1$d)</string>
     <string name="settings_appearance_minimize_all">Comprimi tutto</string>
     <string name="settings_appearance_minimize_group_action">Riduci a icona %1$s</string>
+    <string name="settings_appearance_mode_dark">Scuro</string>
+    <string name="settings_appearance_mode_light">Chiaro</string>
     <string name="settings_appearance_motion_value">Movimento: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Tavolozza scura</string>
     <string name="settings_appearance_palette_light_cd">Tavolozza chiara</string>
@@ -422,6 +432,9 @@
     <string name="settings_appearance_picker_active">Attivo: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Geometria strutturale, cornici, tipografia e navigazione — abbinabile indipendentemente a uno qualsiasi dei %1$s preset colore.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tocca un gruppo di preset qui sotto per espanderlo</string>
+    <string name="settings_appearance_preview_chip_friends">Amici</string>
+    <string name="settings_appearance_preview_chip_groups">Gruppi</string>
+    <string name="settings_appearance_preview_chip_nearby">Vicino</string>
     <string name="settings_auto_replace_add_entry">Aggiungi voce</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Aggiungi voce di sostituzione automatica</string>
     <string name="settings_auto_replace_back_cd">Indietro</string>
@@ -1700,6 +1713,21 @@
     <string name="settings_outfits_status_deleted_outfit">Outfit \"%1$s\" eliminato</string>
     <string name="settings_outfits_status_removed_outfit">Rimosso %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Outfit rinominato in \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Durata dissolvenza</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d secondo</item>
+        <item quantity="many">%1$d secondi</item>
+        <item quantity="other">%1$d secondi</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Disattivo — solo gli avatar vicini mostrano nuvolette di chat sopra la testa</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Attivo — anche gli oggetti parlanti nel mondo mostrano nuvolette</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Mostra nuvolette di chat degli oggetti con script</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Opacità delle nuvolette</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Regola la trasparenza delle nuvolette di dialogo nel mondo dal 40% al 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Nuvolette di chat sopra la testa nel mondo</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Disattivo — la chat locale vicina appare solo nel pannello chat</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Attivo — nuvolette di dialogo fluttuanti appaiono sopra gli avatar parlanti nella scena 3D (separate dalle bolle di notifica Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Mostra nuvolette di chat sopra la testa</string>
     <string name="settings_panel_category_appearance">Aspetto</string>
     <string name="settings_panel_category_connectivity">Connettività</string>
     <string name="settings_panel_category_controls">Controlli</string>

@@ -284,6 +284,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showLookAtLines: Boolean
         get() = false
         set(_) {}
+    var showChatBubbleLabels: Boolean
+    var allowChatBubbleLabels: Boolean
+    var showObjectChatBubbleLabels: Boolean
+    var chatBubbleOpacity: Float
+    var chatBubbleFadeDurationMs: Long
     var showPropertyLines: Boolean
         get() = false
         set(_) {}

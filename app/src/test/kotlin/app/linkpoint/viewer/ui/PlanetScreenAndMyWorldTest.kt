@@ -41,7 +41,6 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class PlanetScreenAndMyWorldTest {
 
     @get:Rule
@@ -266,7 +265,7 @@ class PlanetScreenAndMyWorldTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h740dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun wideViewportKeepsUpperDockSingleRowWhenFlying() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.enterWorld(Grid.MY_WORLD, "Explorer")

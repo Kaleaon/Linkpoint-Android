@@ -407,8 +407,16 @@
         <item quantity="other">RLVa активен (%1$d ограничения)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa отключён</string>
+    <string name="settings_appearance_badge_crt_off">CRT ВЫКЛЮЧЕН</string>
+    <string name="settings_appearance_badge_crt_on">CRT ВКЛЮЧЁН</string>
+    <string name="settings_appearance_badge_crt_paused">CRT НА ПАУЗЕ</string>
+    <string name="settings_appearance_badge_glass_off">СТЕКЛО ВЫКЛЮЧЕНО</string>
+    <string name="settings_appearance_badge_glass_on">СТЕКЛО ВКЛЮЧЕНО</string>
+    <string name="settings_appearance_badge_glass_paused">СТЕКЛО НА ПАУЗЕ</string>
     <string name="settings_appearance_colour_presets_title">Цветовые пресеты (%1$d)</string>
     <string name="settings_appearance_corners_value">Углы: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT выключен</string>
+    <string name="settings_appearance_crt_on">CRT включён</string>
     <string name="settings_appearance_crt_summary">Мягкая ретро-текстура ЭЛТ поверх интерфейса Pip-Boy</string>
     <string name="settings_appearance_crt_title">Строки развёртки ЭЛТ и фосфорная виньетка</string>
     <string name="settings_appearance_density_value">Плотность: %1$s</string>
@@ -421,6 +429,8 @@
     <string name="settings_appearance_layout_pack_title">Пакет макетов (%1$d)</string>
     <string name="settings_appearance_minimize_all">Свернуть все</string>
     <string name="settings_appearance_minimize_group_action">Свернуть %1$s</string>
+    <string name="settings_appearance_mode_dark">Тёмный</string>
+    <string name="settings_appearance_mode_light">Светлый</string>
     <string name="settings_appearance_motion_value">Анимация: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Тёмная палитра</string>
     <string name="settings_appearance_palette_light_cd">Светлая палитра</string>
@@ -428,6 +438,9 @@
     <string name="settings_appearance_picker_active">Активно: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Структурная геометрия, рамки, типографика и навигация — независимо сочетается с любой из %1$s цветовых тем.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Нажмите на любую группу пресетов ниже, чтобы раскрыть</string>
+    <string name="settings_appearance_preview_chip_friends">Друзья</string>
+    <string name="settings_appearance_preview_chip_groups">Группы</string>
+    <string name="settings_appearance_preview_chip_nearby">Рядом</string>
     <string name="settings_auto_replace_add_entry">Добавить запись</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Добавить запись автозамены</string>
     <string name="settings_auto_replace_back_cd">Назад</string>
@@ -1742,6 +1755,22 @@
     <string name="settings_outfits_status_deleted_outfit">Комплект «%1$s» удалён</string>
     <string name="settings_outfits_status_removed_outfit">Снято: %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Комплект переименован в «%1$s»</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Время затухания</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d секунда</item>
+        <item quantity="few">%1$d секунды</item>
+        <item quantity="many">%1$d секунд</item>
+        <item quantity="other">%1$d секунды</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Выкл — облачка чата показываются только над ближайшими аватарами</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Вкл — говорящие объекты в мире также показывают затухающие облачка</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Показывать облачка чата скриптовых объектов</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Непрозрачность облачков</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Настройте прозрачность облачков речи в мире от 40% до 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Облачка чата над головами в мире</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Выкл — локальный чат рядом отображается только в панели чата</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Вкл — плавающие облачка речи появляются над говорящими аватарами в 3D-сцене (отдельно от пузырей уведомлений Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Показывать облачка чата над головами</string>
     <string name="settings_panel_category_appearance">Внешний вид</string>
     <string name="settings_panel_category_connectivity">Подключение</string>
     <string name="settings_panel_category_controls">Управление</string>

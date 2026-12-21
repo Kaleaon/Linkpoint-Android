@@ -401,8 +401,16 @@
         <item quantity="other">RLVa actif (%1$d restrictions)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa désactivé</string>
+    <string name="settings_appearance_badge_crt_off">CRT DÉSACTIVÉ</string>
+    <string name="settings_appearance_badge_crt_on">CRT ACTIVÉ</string>
+    <string name="settings_appearance_badge_crt_paused">CRT EN PAUSE</string>
+    <string name="settings_appearance_badge_glass_off">VERRE DÉSACTIVÉ</string>
+    <string name="settings_appearance_badge_glass_on">VERRE ACTIVÉ</string>
+    <string name="settings_appearance_badge_glass_paused">VERRE EN PAUSE</string>
     <string name="settings_appearance_colour_presets_title">Préréglages de couleurs (%1$d)</string>
     <string name="settings_appearance_corners_value">Coins : %1$s</string>
+    <string name="settings_appearance_crt_off">CRT désactivé</string>
+    <string name="settings_appearance_crt_on">CRT activé</string>
     <string name="settings_appearance_crt_summary">Texture CRT rétro subtile sur l\'habillage Pip-Boy</string>
     <string name="settings_appearance_crt_title">Lignes de balayage CRT et vignettage phosphore</string>
     <string name="settings_appearance_density_value">Densité : %1$s</string>
@@ -415,6 +423,8 @@
     <string name="settings_appearance_layout_pack_title">Pack de mise en page (%1$d)</string>
     <string name="settings_appearance_minimize_all">Tout réduire</string>
     <string name="settings_appearance_minimize_group_action">Réduire %1$s</string>
+    <string name="settings_appearance_mode_dark">Sombre</string>
+    <string name="settings_appearance_mode_light">Clair</string>
     <string name="settings_appearance_motion_value">Mouvement : %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Palette sombre</string>
     <string name="settings_appearance_palette_light_cd">Palette claire</string>
@@ -422,6 +432,9 @@
     <string name="settings_appearance_picker_active">Active : %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Géométrie de structure, encadrement, typographie et chrome de navigation — se jumele indépendamment à l\'un des préréglages de couleur %1$s.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tapez sur n\'importe quel groupe prédéfini ci-dessous pour étendre</string>
+    <string name="settings_appearance_preview_chip_friends">Amis</string>
+    <string name="settings_appearance_preview_chip_groups">Groupes</string>
+    <string name="settings_appearance_preview_chip_nearby">À proximité</string>
     <string name="settings_auto_replace_add_entry">Ajouter une entrée</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Ajouter une entrée de remplacement auto</string>
     <string name="settings_auto_replace_back_cd">Retour</string>
@@ -1700,6 +1713,21 @@
     <string name="settings_outfits_status_deleted_outfit">Tenue « %1$s » supprimée</string>
     <string name="settings_outfits_status_removed_outfit">%1$s retiré</string>
     <string name="settings_outfits_status_renamed_outfit">Tenue renommée en « %1$s »</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Durée de disparition</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d seconde</item>
+        <item quantity="many">%1$d secondes</item>
+        <item quantity="other">%1$d secondes</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Désactivé — seuls les avatars proches affichent des bulles de discussion</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Actif — les objets parlants dans le monde affichent aussi des bulles</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Afficher les bulles de discussion des objets scriptés</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Opacité des bulles</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Ajuster la translucidité des bulles de parole dans le monde de 40 % à 100 %</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Bulles de discussion au-dessus des têtes</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Désactivé — la discussion locale proche apparaît uniquement dans le panneau de discussion</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Actif — des bulles flottantes apparaissent au-dessus des avatars qui parlent dans la scène 3D (distinctes des bulles de notification Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Afficher les bulles de discussion en jeu</string>
     <string name="settings_panel_category_appearance">Apparence</string>
     <string name="settings_panel_category_connectivity">Connectivité</string>
     <string name="settings_panel_category_controls">Contrôles</string>

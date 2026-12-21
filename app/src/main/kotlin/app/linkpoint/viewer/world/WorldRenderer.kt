@@ -68,6 +68,7 @@ import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -1496,17 +1497,13 @@ class WorldRenderer(
 
     private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
-        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
-            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-        )
-        return VideoRecordingPolicy.evaluate(
+        return resolveWorldVideoRecordingPolicy(
             deviceTier = deviceTier,
             graphicsPresetLevel = currentGraphicsPreset().level,
-            powerPolicy = videoPowerPolicy,
-            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            budget = currentBudget,
+            powerState = powerState,
+            batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
             availableStorageBytes = availableStorageBytes,
         )
     }
@@ -1571,17 +1568,13 @@ class WorldRenderer(
 
     private fun evaluateReplayBufferPolicy(availableStorageBytes: Long? = null): app.linkpoint.core.scene.ReplayBufferDecision {
         val powerState = displayPowerMonitor.telemetry.value.powerState
-        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
-            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-        )
-        return VideoRecordingPolicy.evaluateReplay(
+        return resolveWorldReplayBufferPolicy(
             deviceTier = deviceTier,
             graphicsPresetLevel = currentGraphicsPreset().level,
-            powerPolicy = videoPowerPolicy,
-            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            budget = currentBudget,
+            powerState = powerState,
+            batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
             availableStorageBytes = availableStorageBytes,
         )
     }
@@ -2533,6 +2526,36 @@ class WorldRenderer(
         get() = projectedLabels.showLookAtLines
         set(value) {
             projectedLabels.showLookAtLines = value
+        }
+
+    override var showChatBubbleLabels: Boolean
+        get() = projectedLabels.showChatBubbleLabels
+        set(value) {
+            projectedLabels.showChatBubbleLabels = value
+        }
+
+    override var allowChatBubbleLabels: Boolean
+        get() = projectedLabels.allowChatBubbleLabels
+        set(value) {
+            projectedLabels.allowChatBubbleLabels = value
+        }
+
+    override var showObjectChatBubbleLabels: Boolean
+        get() = projectedLabels.showObjectChatBubbleLabels
+        set(value) {
+            projectedLabels.showObjectChatBubbleLabels = value
+        }
+
+    override var chatBubbleOpacity: Float
+        get() = projectedLabels.chatBubbleOpacity
+        set(value) {
+            projectedLabels.chatBubbleOpacity = value
+        }
+
+    override var chatBubbleFadeDurationMs: Long
+        get() = projectedLabels.chatBubbleFadeDurationMs
+        set(value) {
+            projectedLabels.chatBubbleFadeDurationMs = value
         }
 
     @Volatile override var showPropertyLines: Boolean = false
@@ -3938,17 +3961,28 @@ class WorldRenderer(
     ) {
         if (destroyed) return
         val previous = externalSurfaceView
-        if (previous != null && previous !== surfaceView) {
+        val sameSurfaceView = previous === surfaceView
+        if (previous != null && !sameSurfaceView) {
             detachExternalDisplay()
         }
         externalSurfaceView = surfaceView
         externalDisplay = display ?: surfaceView.display
         onExternalSurfaceReadyChanged = onSurfaceReadyChanged
-        surfaceView.holder.addCallback(externalSurfaceCallback)
+        if (!sameSurfaceView) {
+            surfaceView.holder.addCallback(externalSurfaceCallback)
+        }
         val holder = surfaceView.holder
         if (holder.surface?.isValid == true) {
-            val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            val hasActiveOrPendingExternal =
+                swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+            if (!sameSurfaceView || !hasActiveOrPendingExternal) {
+                val _ = swapChainCoordinator.onExternalSurfaceCreated {
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
+                }
             }
             if (surfaceView.width > 0 && surfaceView.height > 0) {
                 externalViewportWidth = surfaceView.width
@@ -4151,7 +4185,10 @@ class WorldRenderer(
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
             val externalSubmitEndNs = System.nanoTime()
-            val externalMeasuredGpuNanos = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
+            // Fence ring maintenance only: pollCompleted's duration is quantized
+            // to the poll frame (and stale between completions), so it is not
+            // used as gpuWaitNanos below.
+            val _ = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
             val _ = gpuFenceTracker.recordSubmission(externalSubmitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -4173,7 +4210,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (externalMeasuredGpuNanos > 0L) externalMeasuredGpuNanos else frameSwapPhaseNs,
+                gpuWaitNanos = frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -4872,9 +4909,14 @@ class WorldRenderer(
                 // Camera Passthrough is active on hardware that supports translucent blending.
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, flags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, flags).also {
+                            appliedWindowSwapChainFlags = flags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = flags
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4910,9 +4952,14 @@ class WorldRenderer(
         if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
             val flags = desiredWindowSwapChainFlags()
             val _ = swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, flags)
+                if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                    null
+                } else {
+                    engine.createSwapChain(holder.surface, flags).also {
+                        appliedWindowSwapChainFlags = flags
+                    }
+                }
             }
-            appliedWindowSwapChainFlags = flags
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -5295,7 +5342,9 @@ class WorldRenderer(
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
             val submitEndNs = System.nanoTime()
-            val measuredGpuDurationNanos = gpuFenceTracker.pollCompleted(submitEndNs)
+            // Fence ring maintenance only; see the external-display site above
+            // for why the polled duration is not used as gpuWaitNanos.
+            val _ = gpuFenceTracker.pollCompleted(submitEndNs)
             val _ = gpuFenceTracker.recordSubmission(submitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -5330,7 +5379,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (measuredGpuDurationNanos > 0L) measuredGpuDurationNanos else frameSwapPhaseNs,
+                gpuWaitNanos = frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -5454,11 +5503,15 @@ class WorldRenderer(
 
     private val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && holder.surface.isValid) {
+            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
                 }
                 val sv = externalSurfaceView
                 if (sv != null && sv.width > 0 && sv.height > 0) {
@@ -6241,6 +6294,11 @@ class WorldRenderer(
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         val drawDist = effectiveDrawDistanceMeters()
+        val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
+        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = tierPolicyForSync,
+            budget = budget,
+        )
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
@@ -6272,6 +6330,8 @@ class WorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
+                maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             )
         }
         val keep = HashSet<Long>()
@@ -6294,6 +6354,7 @@ class WorldRenderer(
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
+        val jellyStateVer = avatarRenderer.jellyDollStateVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -6312,6 +6373,10 @@ class WorldRenderer(
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
                     meshDecodeVersion = meshDecodeVer,
+                    jellyDollStateVersion = jellyStateVer,
+                    cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                    maxDrawnObjects = maxObjects,
+                    minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -6335,6 +6400,7 @@ class WorldRenderer(
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -6368,8 +6434,17 @@ class WorldRenderer(
                 priorVisibleLocalIds = lastVisibleCandidateIds,
                 meshDecodeVersion = meshDecodeVer,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                jellyDollStateVersion = jellyStateVer,
+                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxObjects,
+                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
             )
         }
+        val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
+            candidates = candidates,
+            maxDrawnObjects = maxObjects,
+            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+        )
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
         val culled = culling.culledCount
@@ -6389,10 +6464,9 @@ class WorldRenderer(
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
         val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
-        val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         sceneAddBatch.clear()
-        for (c in candidates) {
+        for (c in budgetedCandidates) {
             if (drawnCount >= maxObjects) break
             val o = c.obj
             val dist = sqrt(c.distSq)
@@ -6414,6 +6488,9 @@ class WorldRenderer(
                     effectiveRadius,
                     drawDist,
                     pbrAlphaModeForFace = { faceIdx -> resolvePbrAlphaModeNoFetch(o, faceIdx) },
+                    deviceTier = deviceTier,
+                    budgetTier = budget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
                 )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
@@ -7398,6 +7475,10 @@ class WorldRenderer(
         if (!posesAlreadyUpdated) {
             val effectiveMaxArc = effectiveMaxAvatarComplexity()
             lastEffectiveMaxAvatarComplexity = effectiveMaxArc
+            val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+                tierPolicy = RenderTierPolicy.forTier(deviceTier),
+                budget = currentBudget,
+            )
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -7417,6 +7498,8 @@ class WorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
+                maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             )
         }
         ownerTransformCache.beginFrame()
@@ -7669,11 +7752,7 @@ class WorldRenderer(
         val prioritize = auroraSettings.progressiveAvatarStreaming &&
             (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
         meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-        val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-            meshes.peekNonBlocking(assetId, lod)
-        } else {
-            meshes.peek(assetId, lod)
-        }
+        val decoded = meshes.peekNonBlocking(assetId, lod, highPriority = prioritize)
         if (decoded == null) {
             if (ownerAvatar != null && !isAnimesh && meshes.failure(assetId) == null) {
                 pendingRiggedAttachmentOwners += ownerAvatar.localId
@@ -8904,12 +8983,10 @@ class WorldRenderer(
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask)
             val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
-                meshes.request(s.assetId, preferredLod = lod, highPriority = distance < AVATAR_SKIN_DISTANCE)
-                val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                    meshes.peekNonBlocking(s.assetId, lod) ?: return@uploadFromSharedOrEnqueue null
-                } else {
-                    meshes.peek(s.assetId, lod) ?: return@uploadFromSharedOrEnqueue null
-                }
+                val highPriority = distance < AVATAR_SKIN_DISTANCE
+                meshes.request(s.assetId, preferredLod = lod, highPriority = highPriority)
+                val decoded = meshes.peekNonBlocking(s.assetId, lod, highPriority = highPriority)
+                    ?: return@uploadFromSharedOrEnqueue null
                 GeometryBuildSpec.Mesh(rawFaces = decoded.faces, mirrorMask = mask)
             } ?: return null
             meshCache[key] = up
@@ -12592,54 +12669,66 @@ class WorldRenderer(
             translucentBlendSupported = postProcessingSupported,
         )
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
-        if (appliedStudioBackdrop == mode && appliedTransparentPassthrough == transparentActive && !swapChainFlagsChanged) {
+        val backdropVisualsChanged =
+            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+        if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
-        appliedStudioBackdrop = mode
-        appliedTransparentPassthrough = transparentActive
+        if (backdropVisualsChanged) {
+            appliedStudioBackdrop = mode
+            appliedTransparentPassthrough = transparentActive
 
-        if (transparentActive) {
-            val prev = studioSkybox
-            studioSkybox = null
-            scene.skybox = null
-            if (prev != null) engine.destroySkybox(prev)
-            view.blendMode = View.BlendMode.TRANSLUCENT
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = true
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-                discard = true
-            }
-        } else {
-            view.blendMode = View.BlendMode.OPAQUE
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = false
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-                discard = true
-            }
-            if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
-                val prev = studioSkybox
-                val linearRgb = resolveStudioBackdropLinearColor(mode)
-                val next = Skybox.Builder()
-                    .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
-                    .build(engine)
-                scene.skybox = next
-                studioSkybox = next
-                if (prev != null) engine.destroySkybox(prev)
-            } else {
+            if (transparentActive) {
                 val prev = studioSkybox
                 studioSkybox = null
-                scene.skybox = reflections.activeSkybox
+                scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
+                view.blendMode = View.BlendMode.TRANSLUCENT
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                    discard = true
+                }
+            } else {
+                view.blendMode = View.BlendMode.OPAQUE
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    discard = true
+                }
+                if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
+                    val prev = studioSkybox
+                    val linearRgb = resolveStudioBackdropLinearColor(mode)
+                    val next = Skybox.Builder()
+                        .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
+                        .build(engine)
+                    scene.skybox = next
+                    studioSkybox = next
+                    if (prev != null) engine.destroySkybox(prev)
+                } else {
+                    val prev = studioSkybox
+                    studioSkybox = null
+                    scene.skybox = reflections.activeSkybox
+                    if (prev != null) engine.destroySkybox(prev)
+                }
             }
         }
 
-        if (swapChainFlagsChanged) {
+        if (swapChainFlagsChanged || swapChainCoordinator.hasPendingWindowCreate) {
             val holder = attachedSurface?.holder
-            if (holder != null && holder.surface.isValid && swapChainCoordinator.windowSwapChain != null) {
+            if (holder != null &&
+                holder.surface.isValid &&
+                (swapChainCoordinator.windowSwapChain != null || swapChainCoordinator.hasPendingWindowCreate)
+            ) {
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, desiredFlags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, desiredFlags).also {
+                            appliedWindowSwapChainFlags = desiredFlags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = desiredFlags
             }
         }
     }
@@ -16181,6 +16270,54 @@ internal fun runBoundedCloseAction(
         onTimeout()
     }
     return completed
+}
+
+internal fun resolveWorldVideoRecordingPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): VideoRecordingDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluate(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
+internal fun resolveWorldReplayBufferPolicy(
+    deviceTier: DeviceTier,
+    graphicsPresetLevel: Int,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    availableStorageBytes: Long? = null,
+): app.linkpoint.core.scene.ReplayBufferDecision {
+    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
+        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
+        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+        gpuOverloaded = gpuOverloaded,
+    )
+    return VideoRecordingPolicy.evaluateReplay(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = graphicsPresetLevel,
+        powerPolicy = videoPowerPolicy,
+        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+        budgetTier = budget.tier.toVideoBudgetTier(),
+        availableStorageBytes = availableStorageBytes,
+    )
 }
 
 /**
