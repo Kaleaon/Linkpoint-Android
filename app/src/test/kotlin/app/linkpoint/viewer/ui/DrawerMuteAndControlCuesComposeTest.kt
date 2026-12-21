@@ -38,7 +38,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class DrawerMuteAndControlCuesComposeTest {
 
     @get:Rule
@@ -248,7 +247,7 @@ class DrawerMuteAndControlCuesComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h800dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun notificationBellAndDrawerControlsEmitExpectedSemanticCues() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

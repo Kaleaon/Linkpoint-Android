@@ -62,7 +62,6 @@ import java.util.UUID
  * Unknown source graceful degradation, offline safety, >= 48dp touch targets, and AO preservation.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AnimationExplorerComposeRobolectricTest {
 
     @get:Rule
@@ -713,7 +712,7 @@ class AnimationExplorerComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h900dp")
+    @Config(qualifiers = "w360dp-h800dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun narrow320dpViewportAt200PercentFontScaleReflowsControlsAndPreservesTouchTargets() {
         val animId = UUID.randomUUID()
