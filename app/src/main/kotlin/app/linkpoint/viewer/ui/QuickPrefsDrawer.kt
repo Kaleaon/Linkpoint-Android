@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +58,6 @@ import kotlin.math.roundToInt
  * directly accessible from the World HUD cockpit bar without duplicating movement, flight, hover,
  * or camera controls owned by the thumb-zone HUD and Cam bottom sheet.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickPrefsDrawer(
     host: ViewerHost,
@@ -76,30 +73,30 @@ fun QuickPrefsDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
-    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
+    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
-    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
-    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
-    val drawDistance by host.drawDistanceMeters.collectAsState()
-    val maxComplexity by host.maxAvatarComplexity.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val batterySaver by host.batterySaverEnabled.collectAsState()
-    val frameRateCap by host.frameRateCap.collectAsState()
-    val showHoverText by host.showHoverText.collectAsState()
-    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
-    val showPropertyLines by host.showPropertyLines.collectAsState()
-    val showLandOwners by host.showLandOwners.collectAsState()
-    val banLineMode by host.banLineMode.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
-    val renderDebugFilter by host.renderDebugFilter.collectAsState()
-    val presenceCfg by host.session.presenceConfig.collectAsState()
-    val phototoolsSky by host.phototoolsSkyState.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsStateWithLifecycle()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
+    val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
+    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
+    val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
+    val presenceCfg by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val phototoolsSky by host.phototoolsSkyState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
@@ -107,7 +104,7 @@ fun QuickPrefsDrawer(
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
-    val audioCfg by host.audioSettings.collectAsState()
+    val audioCfg by host.audioSettings.collectAsStateWithLifecycle()
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed: () -> Unit = {

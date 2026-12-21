@@ -1316,8 +1316,9 @@ def render_markdown(
     failures = comparison["failures"]
     defaults = comparison["defaults"]
 
-    normalized_outcome = str(step_outcome or "").strip().lower()
-    upstream_failed = bool(normalized_outcome and normalized_outcome != "success")
+    normalized_outcome = (step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
+
     display_rows = (
         [row for row in rows if row.get("status") != STATUS_MISSING]
         if upstream_failed
@@ -1332,7 +1333,7 @@ def render_markdown(
     lines = [f"## {title}", ""]
 
     if upstream_failed:
-        overall = f"SKIPPED (upstream step outcome: {normalized_outcome})"
+        overall = f"SKIPPED (upstream benchmark step outcome: {normalized_outcome})"
     elif parse_errors or failures:
         overall = f"FAILED ({len(failures)} regression/missing, {len(parse_errors)} parse error(s))"
     elif warnings:
@@ -1379,34 +1380,42 @@ def render_markdown(
         )
     lines.append("")
 
-    show_table = False
     if upstream_failed:
-        if file_count == 0:
+        if file_count == 0 or not display_rows:
             lines.append(
-                f"Benchmark comparison was skipped because the upstream step outcome was `{normalized_outcome}`; "
-                "no JSON benchmark reports were produced."
-            )
-            lines.append("")
-        elif not display_rows:
-            lines.append(
-                f"Benchmark comparison was skipped because the upstream step outcome was `{normalized_outcome}`; "
-                "no measured benchmark results were available."
+                f"Baseline comparison was skipped because the upstream benchmark step ended with outcome "
+                f"`{normalized_outcome}` and produced no benchmark results."
             )
             lines.append("")
         else:
             lines.append(
-                f"Benchmark comparison was skipped because the upstream step outcome was `{normalized_outcome}`; "
-                "missing benchmark cases were omitted and partial results collected before failure are listed below."
+                f"Baseline comparison was skipped because the upstream benchmark step ended with outcome "
+                f"`{normalized_outcome}`. Partial benchmark results collected before failure are listed below "
+                f"(missing baseline cases omitted):"
             )
             lines.append("")
-            show_table = True
+            lines.extend([
+                "| Suite | Metric | Samples | Baseline | Median | Delta | Baseline p95 | p95 | p95 Delta | Status |",
+                "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
+            ])
+            for row in display_rows:
+                unit = row["unit"]
+                base_str = _fmt_num(row["baselineMedian"], unit)
+                med_str = _fmt_num(row["actualMedian"], unit)
+                delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+                base_p95_str = _fmt_num(row.get("baselineP95"), unit)
+                p95_str = _fmt_num(row["actualP95"], unit)
+                p95_delta_str = f"{row['p95DeltaPct']:+.1f}%" if row.get("p95DeltaPct") is not None else "—"
+                lines.append(
+                    f"| `{row['suite']}` | `{row['metric']}` | {row['sampleCount']} "
+                    f"| {base_str} | {med_str} | {delta_str} "
+                    f"| {base_p95_str} | {p95_str} | {p95_delta_str} | **{row['status']}** |"
+                )
+            lines.append("")
     elif file_count == 0:
         lines.append("No JSON benchmark reports were found in the configured report directories.")
         lines.append("")
     else:
-        show_table = True
-
-    if show_table:
         lines.extend([
             "| Suite | Metric | Samples | Baseline | Median | Delta | Baseline p95 | p95 | p95 Delta | Status |",
             "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
@@ -1550,7 +1559,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--step-outcome",
         default="",
-        help="Optional upstream GitHub Actions step outcome label (e.g. success, failure, cancelled, skipped).",
+        help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
     )
     ap.add_argument(
         "--summary-file",
@@ -1602,8 +1611,8 @@ def main(argv: list[str] | None = None) -> int:
         suites=args.suites,
     )
 
-    step_outcome = str(args.step_outcome or "").strip().lower()
-    upstream_failed = bool(step_outcome and step_outcome != "success")
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
 
     if args.write_baseline and records and not upstream_failed:
         out_doc = build_baseline_document(
@@ -1634,7 +1643,7 @@ def main(argv: list[str] | None = None) -> int:
         title=args.title,
         baseline_path=args.baseline,
         write_baseline_path="" if upstream_failed else args.write_baseline,
-        step_outcome=step_outcome,
+        step_outcome=normalized_step_outcome,
     )
 
     if args.summary_file:
