@@ -10763,6 +10763,17 @@
     <string name="world_map_home_set_success">تم تعيين الموقع الحالي كمنزل</string>
     <string name="world_map_hud_coords">الشبكة %1$d، %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">رقم غير صالح</string>
+    <string name="world_map_item_type_adult_event">فعالية للبالغين</string>
+    <string name="world_map_item_type_adult_land_for_sale">أرض للبالغين للبيع</string>
+    <string name="world_map_item_type_classified">إعلان مبوب</string>
+    <string name="world_map_item_type_general_event">فعالية عامة</string>
+    <string name="world_map_item_type_infohub">مركز معلومات</string>
+    <string name="world_map_item_type_land_for_sale">أرض للبيع</string>
+    <string name="world_map_item_type_moderate_event">فعالية متوسطة</string>
+    <string name="world_map_item_type_popular_place">مكان شائع</string>
+    <string name="world_map_item_type_residents">السكان</string>
+    <string name="world_map_item_type_telehub">مركز نقل</string>
+    <string name="world_map_item_type_unknown">عنصر خريطة</string>
     <string name="world_map_jump_dialog_title">الانتقال إلى إحداثيات الشبكة</string>
     <string name="world_map_jump_go">انتقال</string>
     <string name="world_map_jump_grid_x">الشبكة X (0–65535)</string>

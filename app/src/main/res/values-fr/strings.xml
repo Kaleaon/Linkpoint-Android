@@ -9914,6 +9914,17 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_map_home_set_success">Domicile défini sur la position actuelle</string>
     <string name="world_map_hud_coords">Grille %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Nombre non valide</string>
+    <string name="world_map_item_type_adult_event">Événement adulte</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terrain adulte à vendre</string>
+    <string name="world_map_item_type_classified">Petite annonce</string>
+    <string name="world_map_item_type_general_event">Événement général</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terrain à vendre</string>
+    <string name="world_map_item_type_moderate_event">Événement modéré</string>
+    <string name="world_map_item_type_popular_place">Lieu populaire</string>
+    <string name="world_map_item_type_residents">Résidents</string>
+    <string name="world_map_item_type_telehub">Téléhub</string>
+    <string name="world_map_item_type_unknown">Élément de la carte</string>
     <string name="world_map_jump_dialog_title">Aller aux coordonnées de la grille</string>
     <string name="world_map_jump_go">Aller</string>
     <string name="world_map_jump_grid_x">Grille X (0–65535)</string>

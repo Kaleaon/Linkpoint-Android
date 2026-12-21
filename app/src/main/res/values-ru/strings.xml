@@ -10197,6 +10197,17 @@
     <string name="world_map_home_set_success">Домашняя точка установлена в текущей позиции</string>
     <string name="world_map_hud_coords">Грид %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Недопустимое число</string>
+    <string name="world_map_item_type_adult_event">Событие для взрослых</string>
+    <string name="world_map_item_type_adult_land_for_sale">Земля для взрослых на продажу</string>
+    <string name="world_map_item_type_classified">Объявление</string>
+    <string name="world_map_item_type_general_event">Общее событие</string>
+    <string name="world_map_item_type_infohub">Инфохаб</string>
+    <string name="world_map_item_type_land_for_sale">Земля на продажу</string>
+    <string name="world_map_item_type_moderate_event">Умеренное событие</string>
+    <string name="world_map_item_type_popular_place">Популярное место</string>
+    <string name="world_map_item_type_residents">Жители</string>
+    <string name="world_map_item_type_telehub">Телехаб</string>
+    <string name="world_map_item_type_unknown">Объект карты</string>
     <string name="world_map_jump_dialog_title">Перейти к координатам грида</string>
     <string name="world_map_jump_go">Перейти</string>
     <string name="world_map_jump_grid_x">Грид X (0–65535)</string>

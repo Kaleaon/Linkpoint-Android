@@ -9348,6 +9348,17 @@
     <string name="world_map_home_set_success">現在地をホームに設定しました</string>
     <string name="world_map_hud_coords">グリッド %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">無効な数値</string>
+    <string name="world_map_item_type_adult_event">アダルトイベント</string>
+    <string name="world_map_item_type_adult_land_for_sale">販売中のアダルト土地</string>
+    <string name="world_map_item_type_classified">クラシファイド</string>
+    <string name="world_map_item_type_general_event">一般イベント</string>
+    <string name="world_map_item_type_infohub">インフォハブ</string>
+    <string name="world_map_item_type_land_for_sale">販売中の土地</string>
+    <string name="world_map_item_type_moderate_event">モデレートイベント</string>
+    <string name="world_map_item_type_popular_place">人気スポット</string>
+    <string name="world_map_item_type_residents">住民</string>
+    <string name="world_map_item_type_telehub">テレハブ</string>
+    <string name="world_map_item_type_unknown">マップ項目</string>
     <string name="world_map_jump_dialog_title">グリッド座標へ移動</string>
     <string name="world_map_jump_go">移動</string>
     <string name="world_map_jump_grid_x">グリッド X（0–65535）</string>

@@ -9914,6 +9914,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_home_set_success">Posizione casa impostata sulla posizione attuale</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Numero non valido</string>
+    <string name="world_map_item_type_adult_event">Evento per adulti</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terreno per adulti in vendita</string>
+    <string name="world_map_item_type_classified">Annuncio classificato</string>
+    <string name="world_map_item_type_general_event">Evento generale</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terreno in vendita</string>
+    <string name="world_map_item_type_moderate_event">Evento moderato</string>
+    <string name="world_map_item_type_popular_place">Luogo popolare</string>
+    <string name="world_map_item_type_residents">Residenti</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Elemento mappa</string>
     <string name="world_map_jump_dialog_title">Vai alle coordinate grid</string>
     <string name="world_map_jump_go">Vai</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>

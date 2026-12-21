@@ -9660,6 +9660,17 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_home_set_success">Home location set to current position</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Invalid number</string>
+    <string name="world_map_item_type_adult_event">Adult Event</string>
+    <string name="world_map_item_type_adult_land_for_sale">Adult Land for Sale</string>
+    <string name="world_map_item_type_classified">Classified</string>
+    <string name="world_map_item_type_general_event">General Event</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Land for Sale</string>
+    <string name="world_map_item_type_moderate_event">Moderate Event</string>
+    <string name="world_map_item_type_popular_place">Popular Place</string>
+    <string name="world_map_item_type_residents">Residents</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Map Item</string>
     <string name="world_map_jump_dialog_title">Jump to Grid Coordinates</string>
     <string name="world_map_jump_go">Jump</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
