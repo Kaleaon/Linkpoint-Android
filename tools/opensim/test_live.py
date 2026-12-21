@@ -1080,5 +1080,375 @@ class PrefetchBigOarTests(unittest.TestCase):
             mock_call_again.assert_not_called()
 
 
+class MultipartBigOarAndPreflightTests(unittest.TestCase):
+    def test_big_oar_part_urls_parsing_and_custom_url_precedence(self):
+        base_env = {
+            k: v for k, v in os.environ.items()
+            if k not in (
+                "OPENSIM_BIG_OAR_URL",
+                "OPENSIM_BIG_OAR_SHA256",
+                "OPENSIM_BIG_OAR_MIRROR_URLS",
+                "OPENSIM_BIG_OAR_PART_URLS",
+            )
+        }
+        part_env = dict(
+            base_env,
+            OPENSIM_BIG_OAR_PART_URLS=(
+                " , https://example.invalid/part-aa ,\n"
+                "  https://example.invalid/part-ab  \n"
+                "https://example.invalid/part-aa, https://example.invalid/part-ac "
+            ),
+        )
+        with mock.patch.dict(os.environ, part_env, clear=True):
+            mod = load_live_module("opensim_live_parts")
+            self.assertEqual(
+                mod.BIG_OAR_PART_URLS,
+                (
+                    "https://example.invalid/part-aa",
+                    "https://example.invalid/part-ab",
+                    "https://example.invalid/part-ac",
+                ),
+            )
+            self.assertEqual(mod.resolve_big_oar_part_urls(), mod.BIG_OAR_PART_URLS)
+            self.assertIn("OPENSIM_BIG_OAR_PART_URLS", mod.BIG_OAR_FAILURE_REMEDIATION)
+            self.assertIn("OPENSIM_BIG_OAR_MIRROR_URLS", mod.BIG_OAR_FAILURE_REMEDIATION)
+            self.assertIn("2 GiB", mod.BIG_OAR_FAILURE_REMEDIATION)
+
+        blank_env = dict(base_env, OPENSIM_BIG_OAR_PART_URLS=" , \n  ")
+        with mock.patch.dict(os.environ, blank_env, clear=True):
+            mod = load_live_module("opensim_live_parts_blank")
+            self.assertEqual(mod.BIG_OAR_PART_URLS, ())
+            self.assertEqual(mod.resolve_big_oar_part_urls(), ())
+
+        custom_env = dict(
+            base_env,
+            OPENSIM_BIG_OAR_URL="https://custom.example/other.oar",
+            OPENSIM_BIG_OAR_PART_URLS="https://example.invalid/part-aa,https://example.invalid/part-ab",
+        )
+        with mock.patch.dict(os.environ, custom_env, clear=True):
+            mod = load_live_module("opensim_live_parts_custom")
+            self.assertEqual(mod.resolve_big_oar_part_urls(), ())
+
+    def test_download_multipart_reassembles_ordered_parts_verifies_sha256_and_removes_stale_ids(self):
+        parts = [b"chunk-one-", b"chunk-two-", b"chunk-three"]
+        full_payload = b"".join(parts)
+        expected_sha = sha256_bytes(full_payload)
+        part_urls = [
+            "https://example.invalid/oar.tgz.part.aa",
+            "https://example.invalid/oar.tgz.part.ab",
+            "https://example.invalid/oar.tgz.part.ac",
+        ]
+        url_to_bytes = dict(zip(part_urls, parts))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            ids_path = dest + ".ids"
+            with open(dest, "wb") as f:
+                f.write(b"stale-corrupted-cache")
+            with open(ids_path, "w", encoding="utf-8") as f:
+                f.write("stale-id\n")
+
+            preflighted = []
+            downloaded = []
+
+            def fake_run(cmd, **kwargs):
+                url = cmd[-1]
+                preflighted.append(url)
+                return subprocess.CompletedProcess(cmd, 0, stdout="200", stderr="")
+
+            def fake_curl(cmd):
+                url = cmd[-1]
+                downloaded.append(url)
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(url_to_bytes[url])
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl):
+                result = live.download_multipart(part_urls, dest, expected_sha)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(preflighted, part_urls)
+            self.assertEqual(downloaded, part_urls)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), full_payload)
+            self.assertFalse(os.path.exists(ids_path))
+            self.assertEqual(os.listdir(tmp), [live.BIG_OAR_FILENAME])
+
+            # Warm cache reuse skips preflight and download.
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "run") as mock_run_again, \
+                 mock.patch.object(live.subprocess, "call") as mock_call_again:
+                result2 = live.download_multipart(part_urls, dest, expected_sha)
+            self.assertEqual(result2, dest)
+            mock_run_again.assert_not_called()
+            mock_call_again.assert_not_called()
+
+    def test_download_multipart_urllib_fallback_reassembles_and_verifies(self):
+        parts = [b"urllib-part-1-", b"urllib-part-2"]
+        full_payload = b"".join(parts)
+        expected_sha = sha256_bytes(full_payload)
+        part_urls = [
+            "https://example.invalid/part-1",
+            "https://example.invalid/part-2",
+        ]
+        url_to_bytes = dict(zip(part_urls, parts))
+
+        class FakeResponse:
+            def __init__(self, data):
+                self._pos = 0
+                self._data = data
+
+            def read(self, n=-1):
+                if self._pos >= len(self._data):
+                    return b""
+                if n < 0:
+                    chunk = self._data[self._pos:]
+                    self._pos = len(self._data)
+                    return chunk
+                chunk = self._data[self._pos:self._pos + n]
+                self._pos += len(chunk)
+                return chunk
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            with mock.patch.object(live.shutil, "which", return_value=None), \
+                 mock.patch.object(
+                     live.urllib.request,
+                     "urlopen",
+                     side_effect=lambda url, timeout=None: FakeResponse(url_to_bytes[url]),
+                 ):
+                result = live.download_multipart(part_urls, dest, expected_sha)
+
+            self.assertEqual(result, dest)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), full_payload)
+            self.assertEqual(os.listdir(tmp), [live.BIG_OAR_FILENAME])
+
+    def test_download_multipart_preflight_405_falls_through_to_get_download(self):
+        parts = [b"part-200-", b"part-405"]
+        full_payload = b"".join(parts)
+        expected_sha = sha256_bytes(full_payload)
+        part_urls = [
+            "https://example.invalid/part-1",
+            "https://get-only.invalid/part-2",
+        ]
+        url_to_bytes = dict(zip(part_urls, parts))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+
+            def fake_run(cmd, **kwargs):
+                code = "405" if cmd[-1] == part_urls[1] else "200"
+                return subprocess.CompletedProcess(cmd, 0, stdout=code, stderr="")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(url_to_bytes[cmd[-1]])
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_call:
+                result = live.download_multipart(part_urls, dest, expected_sha)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(mock_call.call_count, 2)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), full_payload)
+
+    def test_download_multipart_preflight_404_fails_fast_without_downloading_and_leaves_no_temp_files(self):
+        expected_sha = sha256_bytes(b"expected-multipart-oar")
+        part_urls = [
+            "https://example.invalid/part-aa",
+            "https://example.invalid/part-ab-missing",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+
+            def fake_run(cmd, **kwargs):
+                code = "404" if cmd[-1] == part_urls[1] else "200"
+                return subprocess.CompletedProcess(cmd, 0, stdout=code, stderr="")
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(live.subprocess, "call") as mock_call:
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download_multipart(part_urls, dest, expected_sha)
+
+            msg = str(ctx.exception)
+            mock_call.assert_not_called()
+            self.assertIn("HTTP 404", msg)
+            self.assertIn(part_urls[1], msg)
+            self.assertIn("OPENSIM_BIG_OAR_PART_URLS", msg)
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_download_multipart_sha256_mismatch_cleans_staging_and_part_files(self):
+        expected_sha = sha256_bytes(b"expected-archive-bytes")
+        part_urls = [
+            "https://example.invalid/part-aa",
+            "https://example.invalid/part-ab",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+
+            def fake_run(cmd, **kwargs):
+                return subprocess.CompletedProcess(cmd, 0, stdout="200", stderr="")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(b"tampered-chunk")
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download_multipart(part_urls, dest, expected_sha)
+
+            self.assertIn("SHA-256 mismatch", str(ctx.exception))
+            self.assertFalse(os.path.exists(dest))
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_download_multipart_mid_download_failure_cleans_earlier_part_files(self):
+        expected_sha = sha256_bytes(b"expected-archive-bytes")
+        part_urls = [
+            "https://example.invalid/part-aa",
+            "https://example.invalid/part-ab",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+
+            def fake_run(cmd, **kwargs):
+                return subprocess.CompletedProcess(cmd, 0, stdout="200", stderr="")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                if cmd[-1] == part_urls[0]:
+                    with open(out_path, "wb") as f:
+                        f.write(b"good-first-part")
+                    return 0
+                with open(out_path, "wb") as f:
+                    f.write(b"partial-second-part")
+                return 28
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live.time, "sleep"):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download_multipart(part_urls, dest, expected_sha)
+
+            self.assertIn("curl exit 28", str(ctx.exception))
+            self.assertFalse(os.path.exists(dest))
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_check_big_oar_source_passes_for_cache_mirror_405_and_all_parts(self):
+        payload = b"cached-big-oar"
+        digest = sha256_bytes(payload)
+
+        # 1) Verified cached file passes without any network preflight.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            with open(dest, "wb") as f:
+                f.write(payload)
+            with mock.patch.object(live, "BIG_OAR_SHA256", digest), \
+                 mock.patch.object(live, "preflight_url_status") as mock_preflight:
+                self.assertTrue(live.check_big_oar_source(cache=tmp))
+            mock_preflight.assert_not_called()
+
+        # 2) Cold cache with reachable mirror (200) or HEAD-blocking mirror (405) passes.
+        for status_code in (200, 405):
+            with self.subTest(mirror_status=status_code), tempfile.TemporaryDirectory() as tmp:
+                mirror = "https://mirror.invalid/OAR-Furniture_Vault(1X1).tgz"
+                with mock.patch.object(live, "BIG_OAR", live.DEFAULT_BIG_OAR), \
+                     mock.patch.object(live, "BIG_OAR_MIRROR_URLS", (mirror,)), \
+                     mock.patch.object(live, "BIG_OAR_PART_URLS", ()), \
+                     mock.patch.object(live, "BIG_OAR_SHA256", digest), \
+                     mock.patch.object(live, "preflight_url_status", return_value=status_code) as mock_preflight:
+                    self.assertTrue(live.check_big_oar_source(cache=tmp))
+                mock_preflight.assert_called_once_with(mirror)
+
+        # 3) Cold cache with all configured part URLs passing preflight (200 / 405) passes.
+        with tempfile.TemporaryDirectory() as tmp:
+            parts = (
+                "https://example.invalid/part-aa",
+                "https://example.invalid/part-ab",
+            )
+            statuses = {parts[0]: 200, parts[1]: 405}
+            with mock.patch.object(live, "BIG_OAR", live.DEFAULT_BIG_OAR), \
+                 mock.patch.object(live, "BIG_OAR_MIRROR_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_PART_URLS", parts), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", digest), \
+                 mock.patch.object(live, "preflight_url_status", side_effect=lambda u: statuses[u]) as mock_preflight:
+                self.assertTrue(live.check_big_oar_source(cache=tmp))
+            self.assertEqual([c.args[0] for c in mock_preflight.call_args_list], list(parts))
+
+    def test_check_big_oar_source_fails_fast_with_remediation_when_unreachable_or_part_missing(self):
+        digest = sha256_bytes(b"expected-big-oar")
+
+        # 1) Cold cache and HTTP 404 on default release URL fails fast with remediation.
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(live, "BIG_OAR", live.DEFAULT_BIG_OAR), \
+                 mock.patch.object(live, "BIG_OAR_MIRROR_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_PART_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", digest), \
+                 mock.patch.object(live, "preflight_url_status", return_value=404):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.check_big_oar_source(cache=tmp)
+            msg = str(ctx.exception)
+            self.assertIn("HTTP 404", msg)
+            self.assertIn(live.BIG_OAR_FAILURE_REMEDIATION, msg)
+
+        # 2) Cold cache with one missing part URL and unreachable default fails fast.
+        with tempfile.TemporaryDirectory() as tmp:
+            parts = (
+                "https://example.invalid/part-aa",
+                "https://example.invalid/part-ab-missing",
+            )
+            statuses = {
+                parts[0]: 200,
+                parts[1]: 404,
+                live.DEFAULT_BIG_OAR: 404,
+            }
+            with mock.patch.object(live, "BIG_OAR", live.DEFAULT_BIG_OAR), \
+                 mock.patch.object(live, "BIG_OAR_MIRROR_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_PART_URLS", parts), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", digest), \
+                 mock.patch.object(live, "preflight_url_status", side_effect=lambda u: statuses[u]):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.check_big_oar_source(cache=tmp)
+            msg = str(ctx.exception)
+            self.assertIn(parts[1], msg)
+            self.assertIn("HTTP 404", msg)
+            self.assertIn(live.BIG_OAR_FAILURE_REMEDIATION, msg)
+
+        # 3) Corrupted cached archive with unreachable remote fails fast.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            with open(dest, "wb") as f:
+                f.write(b"corrupted-cache-bytes")
+            with mock.patch.object(live, "BIG_OAR", live.DEFAULT_BIG_OAR), \
+                 mock.patch.object(live, "BIG_OAR_MIRROR_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_PART_URLS", ()), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", digest), \
+                 mock.patch.object(live, "preflight_url_status", return_value=None):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.check_big_oar_source(cache=tmp)
+            msg = str(ctx.exception)
+            self.assertIn("unreachable", msg)
+            self.assertIn(live.BIG_OAR_FAILURE_REMEDIATION, msg)
+
+
 if __name__ == "__main__":
     unittest.main()

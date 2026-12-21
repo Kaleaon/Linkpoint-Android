@@ -1,0 +1,328 @@
+package app.linkpoint.viewer.world.gles
+
+import app.linkpoint.core.scene.AvatarBodyMesh
+import app.linkpoint.core.scene.AvatarPose
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
+import java.util.UUID
+
+/**
+ * Focused coordinator for OpenGL ES avatar skeleton joint overrides, progressive BoM classic-slot
+ * hiding, and per-frame dynamic avatar/attachment/flexi pose stepping.
+ *
+ * Keeps avatar pose and BoM sync isolated from [GlesWorldRenderer] while preserving exact
+ * render-thread ownership.
+ */
+internal object GlesAvatarSyncCoordinator {
+    /**
+     * Keeps `alt_inverse_bind_matrix` joint overrides, `pelvis_offset` shifts, and progressive
+     * BoM classic-slot hiding in sync across all drawn rigged avatars, attachments, and animesh.
+     *
+     * Returns `true` if hidden classic avatar slots changed and the retained draw cache must be
+     * invalidated.
+     */
+    fun syncJointOverridesAndBom(
+        drawn: Map<Long, GlesDrawnObject>,
+        avatarTracker: SharedAvatarPoseCoordinator,
+        scene: SceneStore,
+        drawSetMutated: Boolean,
+        readyAttachmentsVersion: Long,
+        materialVersion: Long,
+        baseColorResolver: (SimObject, Int) -> UUID?,
+        faceCountLookup: (SimObject) -> Int?,
+    ): Boolean {
+        val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
+        val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
+        for ((localId, d) in drawn.entries) {
+            val skin = d.riggedSkin ?: continue
+            if (!skin.hasSkeletonOverrides) continue
+            when {
+                d.isAnimesh -> {
+                    val animeshRootId = d.animeshRootLocalId ?: localId
+                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }
+                        .add(SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, localId, skin))
+                }
+
+                d.isRiggedAttachment && d.ownerAvatarLocalId != null -> {
+                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }
+                        .add(SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, localId, skin))
+                }
+            }
+        }
+        avatarTracker.updateJointOverrides(
+            SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins),
+            SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins),
+        )
+        if (!drawSetMutated) return false
+        return avatarTracker.refreshHiddenClassicSlots(
+            scene,
+            drawn.keys,
+            readyAttachmentsVersion = readyAttachmentsVersion,
+            materialVersion = materialVersion,
+            baseColorResolver = baseColorResolver,
+            faceCountLookup = faceCountLookup,
+        ).isNotEmpty()
+    }
+
+    /**
+     * Pure-Kotlin dynamic-geometry stepper backing [GlesWorldRenderer.GlesDynamicGeometryStepper.step]:
+     * iterates only tracked [animatedDrawnIds] and [flexDrawnIds] instead of scanning every entry
+     * in [drawn], and returns `true` only when `RetainedGlesDrawCache` must be invalidated
+     * (JellyDoll state transition or newly allocated/resized bone scratch arrays).
+     */
+    fun stepDynamicGeometry(
+        drawn: Map<Long, GlesDrawnObject>,
+        animatedDrawnIds: Set<Long>,
+        flexDrawnIds: Set<Long>,
+        scene: SceneStore,
+        avatarTracker: SharedAvatarPoseCoordinator,
+        dt: Float,
+        nowNanos: Long,
+        elapsedSeconds: Float,
+        updateObjectTransform: (GlesDrawnObject, SimObject, Vec3, Quat, SimObject?, SimObject?) -> Unit,
+        updateRiggedPose: (GlesDrawnObject, LlMesh.MeshSkin, AvatarPose, List<MeshFace?>?) -> Boolean,
+        updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+        camPos: FloatArray? = null,
+        maxSkinDistance: Float = GlesWorldRenderer.GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE,
+        maxGpuSkinDistance: Float = GlesWorldRenderer.GlesDynamicGeometryStepper.AVATAR_GPU_SKIN_DISTANCE,
+        frustumCuller: FrustumCuller? = null,
+        frameIndex: Long = 0L,
+        flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
+        maxFlexiDistance: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+        flexiScratch: FlexiScratchBuffers? = null,
+        updateStaticVerticesRaw: GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader? = null,
+        ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
+        onDynamicShadowMotion: (() -> Unit)? = null,
+        windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
+    ): Boolean {
+        var drawCacheInvalidated = false
+        val maxSkinD2 = maxSkinDistance * maxSkinDistance
+        val maxGpuSkinD2 = maxGpuSkinDistance * maxGpuSkinDistance
+        val ownerCache = ownerTransformCache ?: SharedAvatarPoseCoordinator.OwnerTransformCache()
+        ownerCache.beginFrame()
+
+        fun isWithinReskinDistance(
+            worldPos: Vec3,
+            isGpuSkinned: Boolean,
+        ): Boolean {
+            if (camPos == null || camPos.size < 3) return true
+            val dx = worldPos.x - camPos[0]
+            val dy = worldPos.y - camPos[1]
+            val dz = worldPos.z - camPos[2]
+            val limitD2 = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+            return dx * dx + dy * dy + dz * dz <= limitD2
+        }
+
+        fun reskinRiggedIfNeeded(
+            d: GlesDrawnObject,
+            ownerLocalId: Long,
+            isAnimesh: Boolean,
+            worldPos: Vec3,
+        ) {
+            if (!isWithinReskinDistance(worldPos, d.isGpuSkinned)) return
+            val skin = d.riggedSkin ?: return
+            val pose: AvatarPose
+            val poseRevision: Long
+            if (isAnimesh) {
+                val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
+                pose = st.pose
+                poseRevision = st.poseRevision
+            } else {
+                val st = avatarTracker.stateFor(ownerLocalId) ?: return
+                if (st.jellyDolled) return
+                pose = st.pose
+                poseRevision = st.poseRevision
+            }
+            if (d.appliedPoseRevision != poseRevision) {
+                if (updateRiggedPose(d, skin, pose, d.cpuSkinningFaces)) {
+                    drawCacheInvalidated = true
+                }
+                d.appliedPoseRevision = poseRevision
+                onDynamicShadowMotion?.invoke()
+            }
+        }
+
+        for (localId in animatedDrawnIds) {
+            val d = drawn[localId] ?: continue
+            val o = scene.get(localId) ?: continue
+            if (o.isAvatar) {
+                val ownerEntry = ownerCache.resolve(localId, scene, avatarTracker, nowNanos)
+                if (ownerEntry != null) {
+                    updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, null, null)
+                }
+                val st = avatarTracker.stateFor(localId) ?: continue
+                if (d.appliedJellyDoll != st.jellyDolled) {
+                    d.appliedJellyDoll = st.jellyDolled
+                    drawCacheInvalidated = true
+                    onDynamicShadowMotion?.invoke()
+                }
+                val worldPos = ownerEntry?.worldPos ?: d.worldCenterPos
+                if (d.appliedPoseRevision >= 0L &&
+                    (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
+                ) {
+                    continue
+                }
+                if (d.appliedPoseRevision != st.poseRevision) {
+                    if (d.isGpuSkinned) {
+                        if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
+                            drawCacheInvalidated = true
+                        }
+                    } else {
+                        val skinned = AvatarBodyMesh.skinFor(st.pose)
+                        for (i in d.faces.indices) {
+                            if (i < skinned.size) {
+                                updateStaticVertices(d.faces[i], skinned[i])
+                            }
+                        }
+                    }
+                    d.appliedPoseRevision = st.poseRevision
+                    onDynamicShadowMotion?.invoke()
+                }
+            } else if (d.isAnimesh && d.riggedSkin != null) {
+                val animeshRootId = d.animeshRootLocalId ?: localId
+                if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
+                    val ownerEntry = ownerCache.resolve(d.ownerAvatarLocalId, scene, avatarTracker, nowNanos)
+                    val attachRoot = scene.attachmentRoot(o)
+                    val ownerAv = ownerEntry?.avatar
+                    if (ownerEntry != null && ownerAv != null && attachRoot != null) {
+                        val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+                            avatar = ownerAv,
+                            avatarWorldPos = ownerEntry.worldPos,
+                            avatarWorldRot = ownerEntry.worldRot,
+                            ownerPoseRevision = ownerEntry.poseRevision,
+                            attachRoot = attachRoot,
+                            member = o,
+                            scene = scene,
+                            isRigged = false,
+                            isAnimesh = true,
+                        )
+                        if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
+                            d.appliedAttachmentTransformSignature != attachSig
+                        ) {
+                            updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, ownerAv, attachRoot)
+                            if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                                d.appliedAttachmentTransformSignature = attachSig
+                            }
+                        }
+                        reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, d.worldCenterPos)
+                    }
+                } else {
+                    val poseRoot = scene.get(animeshRootId) ?: o
+                    val wt = scene.interpolatedWorldTransform(poseRoot, nowNanos)
+                    if (wt != null) {
+                        if (animeshRootId != localId) {
+                            updateObjectTransform(d, o, wt.first, wt.second, null, null)
+                        }
+                        reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, wt.first)
+                    }
+                }
+            } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
+                val ownerEntry = ownerCache.resolve(d.ownerAvatarLocalId, scene, avatarTracker, nowNanos)
+                val attachRoot = scene.attachmentRoot(o)
+                val ownerAv = ownerEntry?.avatar
+                if (ownerEntry != null && ownerAv != null && attachRoot != null) {
+                    val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+                        avatar = ownerAv,
+                        avatarWorldPos = ownerEntry.worldPos,
+                        avatarWorldRot = ownerEntry.worldRot,
+                        ownerPoseRevision = ownerEntry.poseRevision,
+                        attachRoot = attachRoot,
+                        member = o,
+                        scene = scene,
+                        isRigged = d.isRiggedAttachment,
+                    )
+                    if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
+                        d.appliedAttachmentTransformSignature != attachSig
+                    ) {
+                        updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, ownerAv, attachRoot)
+                        if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
+                            d.appliedAttachmentTransformSignature = attachSig
+                        }
+                    }
+                }
+                if (d.isRiggedAttachment && d.riggedSkin != null && ownerEntry != null) {
+                    reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, ownerEntry.worldPos)
+                }
+            }
+        }
+
+        if (dt > 0f && flexDrawnIds.isNotEmpty()) {
+            val hasCam = camPos != null && camPos.size >= 3
+            val camX = if (hasCam) camPos[0] else 0f
+            val camY = if (hasCam) camPos[1] else 0f
+            val camZ = if (hasCam) camPos[2] else 0f
+            for (localId in flexDrawnIds) {
+                val d = drawn[localId] ?: continue
+                val baseFlex = d.baseFlexMesh ?: continue
+                val o = scene.get(localId) ?: continue
+                val flex = o.flexible ?: continue
+                val shouldUpdate = if (hasCam) {
+                    SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
+                        localId = localId,
+                        worldCenterPos = d.worldCenterPos,
+                        worldHalfExtents = d.worldHalfExtents,
+                        scale = d.appliedScale,
+                        flex = flex,
+                        camX = camX,
+                        camY = camY,
+                        camZ = camZ,
+                        frustumCuller = frustumCuller,
+                        frameIndex = frameIndex,
+                        stepDivisor = flexiStepDivisor,
+                        maxDistanceMeters = maxFlexiDistance,
+                    )
+                } else {
+                    SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, flexiStepDivisor)
+                }
+                if (!shouldUpdate) continue
+                onDynamicShadowMotion?.invoke()
+                for (i in d.faces.indices) {
+                    if (i < baseFlex.size) {
+                        val baseFace = baseFlex[i]
+                        if (flexiScratch != null && updateStaticVerticesRaw != null) {
+                            val n = baseFace.vertexCount
+                            if (n > 0) {
+                                flexiScratch.ensureCapacity(n)
+                                val written = flex.deformFaceInto(
+                                    baseFace,
+                                    elapsedSeconds,
+                                    flexiScratch.positions,
+                                    flexiScratch.normals,
+                                    windDir = windDir,
+                                    worldRot = d.worldCenterRot,
+                                )
+                                updateStaticVerticesRaw.upload(
+                                    d.faces[i],
+                                    written,
+                                    flexiScratch.positions,
+                                    flexiScratch.normals,
+                                    baseFace.uvs,
+                                    flexiScratch.boundsMinMax,
+                                )
+                            }
+                        } else {
+                            val deformed = flex.deformFace(
+                                baseFlex[i],
+                                elapsedSeconds,
+                                windDir = windDir,
+                                worldRot = d.worldCenterRot,
+                            )
+                            updateStaticVertices(d.faces[i], deformed)
+                        }
+                    }
+                }
+            }
+        }
+
+        return drawCacheInvalidated
+    }
+}

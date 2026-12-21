@@ -725,15 +725,16 @@ class OfflineOutboxStore internal constructor(
      * (matching either `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
     fun clearGrid(gridScope: String): Int {
+        if (gridScope.isBlank()) return 0
         val safeGrid = sanitizeScope(gridScope)
-        if (safeGrid.isEmpty()) return 0
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
         val prefix = "${safeGrid}_"
         return synchronized(peerIoLock) {
             synchronized(lock) {
                 val clearedInMemoryScopes = LinkedHashSet<String>()
                 synchronized(peerLock) {
                     val matchingScopes = (peerCache.keys + dirtyPeerScopes)
-                        .filter { it == safeGrid || it.startsWith(prefix) }
+                        .filter { matchesGridScope(it, safeGrid, prefix, canonicalGrid) }
                     for (scope in matchingScopes) {
                         val removed = peerCache.remove(scope)
                         val wasDirty = dirtyPeerScopes.remove(scope)
@@ -746,7 +747,7 @@ class OfflineOutboxStore internal constructor(
                 val clearedDiskScopes = LinkedHashSet<String>()
                 if (rootDir.isDirectory) {
                     rootDir.listFiles()?.forEach { child ->
-                        if (child.isDirectory && (child.name == safeGrid || child.name.startsWith(prefix))) {
+                        if (child.isDirectory && matchesGridScope(child.name, safeGrid, prefix, canonicalGrid)) {
                             if (child.deleteRecursively()) {
                                 val _ = clearedDiskScopes.add(child.name)
                             }
@@ -762,10 +763,20 @@ class OfflineOutboxStore internal constructor(
         }
     }
 
-    /**
-     * Per-grid bytes currently occupied by encrypted outbox and cached IM peer files grouped
-     * by canonical grid key. Acquires locks in strict `peerIoLock -> lock` order.
-     */
+    private fun matchesGridScope(
+        scope: String,
+        safeGrid: String,
+        prefix: String,
+        canonicalGrid: String,
+    ): Boolean {
+        val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(scope)
+        return if (parsedCanonical != null) {
+            parsedCanonical.first == canonicalGrid
+        } else {
+            scope == safeGrid || scope.startsWith(prefix) || GridCacheKey.sanitize(scope) == canonicalGrid
+        }
+    }
+
     private fun ensurePeersLoaded(scope: String): Boolean {
         synchronized(peerLock) {
             if (peerCache.containsKey(scope)) return true
