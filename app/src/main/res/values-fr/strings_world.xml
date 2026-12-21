@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Brouillard brumeux</string>
     <string name="enum_weather_preset_northern_lights">Aurores boréales</string>
     <string name="enum_weather_preset_thunderstorm">Orage</string>
+    <string name="hud_layout_cluster_action_cluster_label">Groupe d\'actions</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barre de discussion</string>
+    <string name="hud_layout_cluster_minimap_label">Minicarte</string>
+    <string name="hud_layout_cluster_movement_pad_label">Pavé de déplacement</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Superposition de performances</string>
+    <string name="hud_layout_cluster_scales_label">Échelle des groupes HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barre supérieure</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
@@ -397,8 +404,19 @@
         <item quantity="other">%1$d étapes · En cours</item>
     </plurals>
     <string name="quick_routines_stop_button">Arrêter</string>
+    <string name="render_auto_reason_driver_denylisted">Le mode automatique a choisi OpenGL ES car ce pilote GPU (%1$s) figure sur la liste d\'exclusion de stabilité Vulkan.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">Le mode automatique a choisi OpenGL ES car le pilote GPU de cet appareil figure sur la liste d\'exclusion de stabilité Vulkan.</string>
+    <string name="render_auto_reason_gpu_unverified">Le mode automatique a choisi OpenGL ES car le nom du pilote GPU n\'a pas encore pu être vérifié.</string>
+    <string name="render_auto_reason_runtime_crash_latched">Le mode automatique est passé à OpenGL ES après un plantage natif Vulkan précédent sur cette version du système. Touchez Réessayer Vulkan pour tester à nouveau.</string>
+    <string name="render_auto_reason_sdk_too_old">Le mode automatique a choisi OpenGL ES car Vulkan automatique requiert Android API %1$d+ (cet appareil utilise API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">Le mode automatique a choisi OpenGL ES car la prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil.</string>
+    <string name="render_auto_reason_vulkan_unsupported">Le mode automatique a choisi OpenGL ES car cet appareil signale Vulkan %1$d.%2$d (Vulkan 1.1+ requis).</string>
+    <string name="render_engine_status_requested_active">Demandé : %1$s · Actif : %2$s</string>
+    <string name="render_fallback_dismiss_action">Ignorer</string>
     <string name="render_fallback_filament_init_failed">Filament n\'a pas pu initialiser sur ce GPU (%1$s). Linkpoint a automatiquement commuté sur le moteur OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Ce périphérique rapporte OpenGL ES %1$d.%2$d, alors que Filament nécessite OpenGL ES 3.0+. Linkpoint a automatiquement commuté sur le moteur OpenGL ES.</string>
+    <string name="render_fallback_retry_filament">Réessayer Filament</string>
+    <string name="render_fallback_retry_vulkan">Réessayer Vulkan</string>
     <string name="render_fallback_running_gles">Fonctionnant sur OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan n\'a pas pu initialiser sur ce GPU (%1$s). Filament a automatiquement changé en OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">La prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil. Filament passe automatiquement à OpenGL ES.</string>
@@ -1625,6 +1643,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Faire une demande pour Parcelle?</string>
     <string name="world_eep_editor_confirm_region_body">Remplacer l\'environnement EEP de la région «%1$s»? Tous les résidents de cette région verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_region_title">Faire une demande pour la Région?</string>
+    <string name="world_eep_editor_default_asset_name">Environnement Linkpoint</string>
     <string name="world_eep_editor_eep_environment_studio">Studio Environnement EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Ciel fixe + eau</string>
     <string name="world_eep_editor_peek_collapse">Réduire EEP Editor pour inspecter la scène 3D</string>

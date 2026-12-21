@@ -58,13 +58,17 @@ import app.linkpoint.core.model.SimStatId
 import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.delay
 
@@ -357,20 +361,64 @@ private fun LagMeterCauseSection(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
+    val resolvedLook = LocalLinkpointLook.current
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
     val primary = assessment.primaryCause
     val severity = primary?.severity ?: assessment.overallSeverity
     val accentColor = lagSeverityColor(severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
-    val bgColor = when (severity) {
-        LagSeverity.CRITICAL -> cs.error.copy(alpha = 0.14f)
-        LagSeverity.WARNING -> lp.warn.copy(alpha = 0.14f)
-        LagSeverity.NORMAL, LagSeverity.UNKNOWN -> cs.surfaceContainerLow
+    val (_, hudParentSurface) = hudSurfaceColors(
+        pack = layout,
+        accentColor = accentColor,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        extra = lp,
+        resolvedLook = resolvedLook,
+    )
+    val tintedColors = when (severity) {
+        LagSeverity.CRITICAL -> AccessibleControlsDefaults.resolveStatusBadgeColors(
+            tone = StatusBadgeTone.ERROR,
+            surface = hudParentSurface,
+            surfaceVariant = cs.surfaceVariant,
+            onSurface = cs.onSurface,
+            onSurfaceVariant = cs.onSurfaceVariant,
+            primary = cs.primary,
+            error = cs.error,
+            ok = lp.ok,
+            warn = lp.warn,
+            outlineVariant = cs.outlineVariant,
+            blendFraction = 0.14f,
+        )
+
+        LagSeverity.WARNING -> AccessibleControlsDefaults.resolveStatusBadgeColors(
+            tone = StatusBadgeTone.WARNING,
+            surface = hudParentSurface,
+            surfaceVariant = cs.surfaceVariant,
+            onSurface = cs.onSurface,
+            onSurfaceVariant = cs.onSurfaceVariant,
+            primary = cs.primary,
+            error = cs.error,
+            ok = lp.ok,
+            warn = lp.warn,
+            outlineVariant = cs.outlineVariant,
+            blendFraction = 0.14f,
+        )
+
+        LagSeverity.NORMAL, LagSeverity.UNKNOWN -> null
     }
-    val borderColor = when (severity) {
-        LagSeverity.CRITICAL -> cs.error.copy(alpha = 0.45f)
-        LagSeverity.WARNING -> lp.warn.copy(alpha = 0.45f)
-        LagSeverity.NORMAL, LagSeverity.UNKNOWN -> cs.outlineVariant.copy(alpha = 0.45f)
-    }
+    val bgColor = tintedColors?.containerColor ?: cs.surfaceContainerLow
+    val effectiveBg = tintedColors?.effectiveBackground ?: cs.surfaceContainerLow
+    val borderColor = tintedColors?.borderColor ?: cs.outlineVariant.copy(alpha = 0.45f)
+    val headingColor = tintedColors?.textTint ?: ColorContrast.ensureMinContrast(
+        fg = cs.onSurfaceVariant,
+        bg = effectiveBg,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val iconTint = tintedColors?.iconTint ?: accentColor
+    val bodyTextColor = ColorContrast.ensureMinContrast(
+        fg = cs.onSurface,
+        bg = effectiveBg,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
 
     val regionLabel = regionName?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.world_lag_meter_region_fallback)
@@ -399,7 +447,7 @@ private fun LagMeterCauseSection(
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = iconTint,
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -407,14 +455,14 @@ private fun LagMeterCauseSection(
                 text = stringResource(R.string.world_lag_meter_section_causes),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (severity == LagSeverity.WARNING || severity == LagSeverity.CRITICAL) accentColor else cs.onSurfaceVariant,
+                color = headingColor,
                 modifier = Modifier.semantics { heading() },
             )
         }
         Text(
             text = causeText,
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurface,
+            color = bodyTextColor,
             modifier = Modifier.testTag("world_lag_meter_cause_text"),
         )
     }
@@ -653,15 +701,24 @@ private fun LagSubsystemTile(
     val layout = LocalLinkpointLayout.current
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
     val valueText = valueMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
-    val bgColor = if (highlighted) highlightColor.copy(alpha = 0.14f) else cs.surfaceContainer
+    val highlightedColors = if (highlighted) {
+        AccessibleControlsDefaults.resolveTintedSurfaceColors(
+            parentSurface = cs.surfaceContainerLow,
+            tintSource = highlightColor,
+            blendFraction = 0.14f,
+        )
+    } else {
+        null
+    }
+    val bgColor = highlightedColors?.containerColor ?: cs.surfaceContainer
     val tileModifier = modifier
         .clip(MaterialTheme.shapes.extraSmall)
         .background(bgColor)
         .then(
-            if (highlighted) {
+            if (highlightedColors != null) {
                 Modifier.border(
                     width = borderWidth,
-                    color = highlightColor.copy(alpha = 0.45f),
+                    color = highlightedColors.borderColor,
                     shape = MaterialTheme.shapes.extraSmall,
                 )
             } else {
@@ -678,7 +735,7 @@ private fun LagSubsystemTile(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (highlighted) highlightColor else cs.onSurfaceVariant,
+            color = highlightedColors?.textTint ?: cs.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -688,7 +745,7 @@ private fun LagSubsystemTile(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
             ),
-            color = if (highlighted) highlightColor else cs.onSurface,
+            color = highlightedColors?.textTint ?: cs.onSurface,
             maxLines = 1,
         )
     }

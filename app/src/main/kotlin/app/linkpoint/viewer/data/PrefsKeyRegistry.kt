@@ -140,7 +140,9 @@ object PrefsKeyRegistry {
         "device",
         Prefs.KEY_CACHED_GPU_RENDERER,
         Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT,
+        Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT,
         Prefs.KEY_RENDER_ATTEMPT_MARKER,
+        Prefs.KEY_RENDER_CRASH_RECOVERY_NOTICE,
         "bug_unacknowledged_crash_id",
         "bug_last_exit_ts",
         "update_last_check_ms",
@@ -206,6 +208,12 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_top_essentials", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_movement_pad", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_action_cluster", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_chat_bar", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_minimap", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_perf_overlay", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_MOVEMENT_PAD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_ACTION_CLUSTER, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

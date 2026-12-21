@@ -1290,6 +1290,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nombre de usuario, id o dirección</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mando visual y asignación de teclas (predeterminados de SL)</string>
     <string name="shell_more_where_region_slurl">Donde (región / SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
+    <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
+    <string name="shell_notification_bell_unread_cd">%1$d sin leer</string>
     <string name="shell_notification_center_accept">Aceptar</string>
     <string name="shell_notification_center_blocked_unsafe_link">Enlace inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Devolver llamada</string>
@@ -1329,6 +1332,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">por %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Contraer cabina inferior</string>
     <string name="shell_root_collapse_side_cockpit">Contraer cabina lateral</string>
+    <string name="shell_side_pane_hide">Ocultar panel lateral</string>
+    <string name="shell_side_pane_show">Mostrar panel lateral</string>
     <string name="shell_root_confirm_logout_message">Desconectar de la actual sesión Second Life / OpenSim y volver a la pantalla de inicio de sesión?</string>
     <string name="shell_root_confirm_logout_title">¿Salir?</string>
     <string name="shell_root_connecting">Conectando…</string>

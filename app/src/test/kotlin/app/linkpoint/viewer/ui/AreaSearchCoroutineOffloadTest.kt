@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
@@ -15,6 +16,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -34,8 +39,10 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +76,15 @@ class AreaSearchCoroutineOffloadTest {
             frameTimeNanos += 16_000_000L
             return onFrame(frameTimeNanos)
         }
+    }
+
+    private fun startedLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply {
+            currentState = Lifecycle.State.STARTED
+        }
+
+        override val lifecycle: Lifecycle
+            get() = registry
     }
 
     private fun TestScope.flushCompose() {
@@ -128,6 +144,8 @@ class AreaSearchCoroutineOffloadTest {
     @Test
     fun quantizedCollectorAvoidsParentRecompositionWhileSmoothScopeTracksSubMeterUpdates() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -142,13 +160,15 @@ class AreaSearchCoroutineOffloadTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
-                parentCompositions++
-                lastParentRefPos = refPos
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
+                    parentCompositions++
+                    lastParentRefPos = refPos
 
-                // Mirrors radarPlot's local collector for smooth 2D scope rendering without reading in parent.
-                val smoothState = agentPositionFlow.collectAsState()
-                capturedSmoothPosState = smoothState
+                    // Mirrors radarPlot's local collector for smooth 2D scope rendering without reading in parent.
+                    val smoothState = agentPositionFlow.collectAsState()
+                    capturedSmoothPosState = smoothState
+                }
             }
             flushCompose()
 
@@ -179,6 +199,7 @@ class AreaSearchCoroutineOffloadTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 
@@ -343,7 +364,7 @@ class AreaSearchCoroutineOffloadTest {
         )
         assertTrue(
             "AreaSearchPanel must observe session.scene.structuralRevision",
-            areaPanelSection.contains("session.scene.structuralRevision.collectAsState()"),
+            areaPanelSection.contains("session.scene.structuralRevision.collectAsStateWithLifecycle()"),
         )
         assertFalse(
             "AreaSearchPanel must not run an unconditional 1-second tick++ loop",
@@ -425,6 +446,8 @@ class AreaSearchCoroutineOffloadTest {
         val searchCalls = AtomicInteger(0)
 
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -441,33 +464,35 @@ class AreaSearchCoroutineOffloadTest {
             runCurrent()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
-                val structuralRevision by scene.structuralRevision.collectAsState()
-                var observedSceneVersion by remember { mutableLongStateOf(scene.version) }
-                var sceneVersionTick by remember { mutableIntStateOf(0) }
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
+                    val structuralRevision by scene.structuralRevision.collectAsState()
+                    var observedSceneVersion by remember { mutableLongStateOf(scene.version) }
+                    var sceneVersionTick by remember { mutableIntStateOf(0) }
 
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        delay(AREA_SEARCH_FALLBACK_POLL_MS)
-                        val currentVersion = scene.version
-                        if (currentVersion != observedSceneVersion) {
-                            observedSceneVersion = currentVersion
-                            sceneVersionTick++
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(AREA_SEARCH_FALLBACK_POLL_MS)
+                            val currentVersion = scene.version
+                            if (currentVersion != observedSceneVersion) {
+                                observedSceneVersion = currentVersion
+                                sceneVersionTick++
+                            }
                         }
                     }
-                }
 
-                val _results by produceState<List<AreaSearchItem>>(
-                    initialValue = emptyList(),
-                    keys = arrayOf(refPos, structuralRevision, sceneVersionTick),
-                ) {
-                    observedSceneVersion = scene.version
-                    searchCalls.incrementAndGet()
-                    value = AreaSearchEngine.search(
-                        scene = scene,
-                        referencePos = refPos,
-                        query = AreaSearchQuery(),
-                    )
+                    val _results by produceState<List<AreaSearchItem>>(
+                        initialValue = emptyList(),
+                        keys = arrayOf(refPos, structuralRevision, sceneVersionTick),
+                    ) {
+                        observedSceneVersion = scene.version
+                        searchCalls.incrementAndGet()
+                        value = AreaSearchEngine.search(
+                            scene = scene,
+                            referencePos = refPos,
+                            query = AreaSearchQuery(),
+                        )
+                    }
                 }
             }
             flushCurrent()
@@ -499,6 +524,7 @@ class AreaSearchCoroutineOffloadTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 }

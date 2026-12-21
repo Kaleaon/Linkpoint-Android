@@ -210,13 +210,29 @@ class SharedAvatarRevealCoordinator(
 
     /**
      * True while any tracked avatar is still [AvatarLoadPhase.LOADING] or
-     * [AvatarLoadPhase.REVEALING]. Renderers with retained draw lists must keep
-     * rebuilding while this is true: the load timeout and reveal sweep only
-     * advance when [updateAvatar] is re-evaluated, so retaining a draw list
-     * built during LOADING freezes the avatar as a silhouette blob with its
-     * rigged attachments gated off indefinitely.
+     * [AvatarLoadPhase.REVEALING].
      */
     fun hasLoadingOrRevealingAvatars(): Boolean = entries.values.any { it.phase != AvatarLoadPhase.READY }
+
+    /**
+     * Copies the region-local IDs of all tracked avatars currently in [AvatarLoadPhase.LOADING] or
+     * [AvatarLoadPhase.REVEALING] into [out] without scanning non-avatar scene objects.
+     *
+     * Callers may safely invoke [updateAvatar] or [remove] while iterating [out].
+     */
+    fun copyLoadingOrRevealingAvatarIds(out: MutableList<Long>) {
+        out.clear()
+        for ((localId, entry) in entries) {
+            if (entry.phase != AvatarLoadPhase.READY) {
+                val _ = out.add(localId)
+            }
+        }
+    }
+
+    /** Remove tracking state for a single departed avatar. */
+    fun remove(avatarLocalId: Long) {
+        val _ = entries.remove(avatarLocalId)
+    }
 
     /** Remove entries for avatars no longer present in the region. */
     fun pruneAbsent(activeAvatarIds: Set<Long>) {

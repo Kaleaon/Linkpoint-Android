@@ -195,6 +195,41 @@ object AppLocaleController {
         readStoredTag = { Prefs.readAppLanguageTag(context) },
     )
 
+    /**
+     * Resolves the effective [Locale] for non-Compose voice, speech recognition, and TTS surfaces:
+     * returns the active per-app locale when selected, or falls back to [resolveSystemLocale].
+     */
+    fun resolveEffectiveLocale(context: Context): Locale {
+        val appContext = context.applicationContext ?: context
+        return resolveEffectiveLocaleInternal(
+            activeTag = readActiveTag(appContext),
+            resolveSystemLocale = { resolveSystemLocale(appContext) },
+        )
+    }
+
+    /**
+     * Resolves the effective BCP-47 language tag for non-Compose voice, speech recognition, and
+     * TTS surfaces: returns the active per-app tag when selected, or falls back to
+     * [resolveSystemLocale]'s language tag.
+     */
+    fun resolveEffectiveLanguageTag(context: Context): String {
+        val appContext = context.applicationContext ?: context
+        val activeTag = readActiveTag(appContext)
+        return activeTag.ifEmpty { resolveSystemLocale(appContext).toLanguageTag() }
+    }
+
+    internal fun resolveEffectiveLocaleInternal(
+        activeTag: String,
+        resolveSystemLocale: () -> Locale,
+    ): Locale {
+        val normalized = normalizeStoredTag(activeTag)
+        return if (normalized.isNotEmpty()) {
+            AppLanguages.toLocale(normalized)
+        } else {
+            resolveSystemLocale()
+        }
+    }
+
     internal fun readInitialTagInternal(
         sdkInt: Int,
         storedTag: String,

@@ -430,11 +430,7 @@ class AndroidPipeVoiceCaptionRecognizer(
         private const val PUMP_CHUNK_BYTES = 1600 // 50 ms of 16 kHz mono PCM16
         private const val RESTART_DELAY_MS = 200L
 
-        internal fun resolveLanguageTag(context: Context): String {
-            val appContext = context.applicationContext ?: context
-            val activeTag = AppLocaleController.readActiveTag(appContext)
-            return activeTag.ifEmpty { AppLocaleController.resolveSystemLocale(appContext).toLanguageTag() }
-        }
+        internal fun resolveLanguageTag(context: Context): String = AppLocaleController.resolveEffectiveLanguageTag(context)
 
         internal fun resolveLanguageTagForRefresh(context: Context): String {
             val localized = LocalizedContextProvider.wrap(context)

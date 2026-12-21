@@ -312,6 +312,13 @@
     <string name="enum_weather_preset_misty_fog">Misty Fog</string>
     <string name="enum_weather_preset_northern_lights">Northern Lights</string>
     <string name="enum_weather_preset_thunderstorm">Thunderstorm</string>
+    <string name="hud_layout_cluster_action_cluster_label">Action Cluster</string>
+    <string name="hud_layout_cluster_chat_bar_label">Chat Bar</string>
+    <string name="hud_layout_cluster_minimap_label">Minimap</string>
+    <string name="hud_layout_cluster_movement_pad_label">Movement Pad</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Perf Overlay</string>
+    <string name="hud_layout_cluster_scales_label">2D HUD Cluster Scales</string>
+    <string name="hud_layout_cluster_top_essentials_label">Top Essentials</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
@@ -394,8 +401,19 @@
         <item quantity="other">%1$d steps · Running</item>
     </plurals>
     <string name="quick_routines_stop_button">Stop</string>
+    <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
+    <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
+    <string name="render_auto_reason_runtime_crash_latched">Auto mode switched to OpenGL ES after a previous Vulkan native crash on this OS build. Tap Retry Vulkan to test Vulkan again.</string>
+    <string name="render_auto_reason_sdk_too_old">Auto mode selected OpenGL ES because automatic Vulkan requires Android API %1$d+ (device is API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">Auto mode selected OpenGL ES because Vulkan 1.1+ hardware support is unavailable on this device.</string>
+    <string name="render_auto_reason_vulkan_unsupported">Auto mode selected OpenGL ES because this device reports Vulkan %1$d.%2$d (Vulkan 1.1+ required).</string>
+    <string name="render_engine_status_requested_active">Requested: %1$s · Active: %2$s</string>
+    <string name="render_fallback_dismiss_action">Dismiss</string>
     <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically switched to the OpenGL ES engine.</string>
     <string name="render_fallback_gles_too_low">This device reports OpenGL ES %1$d.%2$d, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.</string>
+    <string name="render_fallback_retry_filament">Retry Filament</string>
+    <string name="render_fallback_retry_vulkan">Retry Vulkan</string>
     <string name="render_fallback_running_gles">Running on OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
@@ -1570,6 +1588,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Apply to Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Overwrite the EEP environment for region \"%1$s\"? All residents in this region will immediately see this change.</string>
     <string name="world_eep_editor_confirm_region_title">Apply to Region?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint Environment</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor to inspect 3D scene</string>

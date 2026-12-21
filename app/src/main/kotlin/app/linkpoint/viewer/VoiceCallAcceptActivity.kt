@@ -109,11 +109,13 @@ class VoiceCallAcceptActivity : Activity() {
         }
 
         VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL -> {
+            val localized = LocalizedContextProvider.wrap(this)
             val request = VoiceCallNotifications.parseCallBackRequest(
                 sessionIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID),
                 callerIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALLER_ID),
                 labelRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALL_LABEL),
                 isGroupCall = intent.getBooleanExtra(VoiceCallNotifications.EXTRA_VOICE_IS_GROUP_CALL, false),
+                defaultLabel = localized.getString(R.string.voice_call_default_label),
             )
             intent.action = null
             intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID)

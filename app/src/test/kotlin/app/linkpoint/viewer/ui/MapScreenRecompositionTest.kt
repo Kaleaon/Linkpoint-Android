@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
@@ -11,6 +12,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.NearbyAvatar
@@ -18,13 +23,16 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +76,15 @@ class MapScreenRecompositionTest {
         }
     }
 
+    private fun startedLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply {
+            currentState = Lifecycle.State.STARTED
+        }
+
+        override val lifecycle: Lifecycle
+            get() = registry
+    }
+
     private fun TestScope.flushCompose() {
         Snapshot.sendApplyNotifications()
         advanceUntilIdle()
@@ -107,6 +124,8 @@ class MapScreenRecompositionTest {
     @Test
     fun recompositionBenchmarkUnder50MovementAnd20NearbyUpdates() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -149,55 +168,57 @@ class MapScreenRecompositionTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                WorldMapTileLayer(
-                    viewport = viewport,
-                    canvasSize = canvasSize,
-                    region = region,
-                    mapBlocks = mapBlocks,
-                    mapServerUrl = null,
-                    localTerrainTile = null,
-                    onSelectTile = onSelectTile,
-                    onComposed = { tileLayerCompositions++ },
-                    tileSlot = { spec ->
-                        SkippableTileProbe(
-                            spec = spec,
-                            onTileComposed = { _, _ -> totalTileNodeCompositions++ },
-                        )
-                    },
-                )
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    WorldMapTileLayer(
+                        viewport = viewport,
+                        canvasSize = canvasSize,
+                        region = region,
+                        mapBlocks = mapBlocks,
+                        mapServerUrl = null,
+                        localTerrainTile = null,
+                        onSelectTile = onSelectTile,
+                        onComposed = { tileLayerCompositions++ },
+                        tileSlot = { spec ->
+                            SkippableTileProbe(
+                                spec = spec,
+                                onTileComposed = { _, _ -> totalTileNodeCompositions++ },
+                            )
+                        },
+                    )
 
-                WorldMapLiveOverlay(
-                    viewport = viewport,
-                    canvasSize = canvasSize,
-                    region = region,
-                    trackedFriend = null,
-                    agentPositionFlow = agentPositionFlow,
-                    nearbyFlow = nearbyFlow,
-                    onComposed = { liveOverlayCompositions++ },
-                    overlayContent = { agentPosState, nearbyState ->
-                        // Store State handles without reading .value in composition (mirrors Canvas draw + Modifier.offset)
-                        capturedAgentPosState = agentPosState
-                        capturedNearbyState = nearbyState
-                    },
-                )
+                    WorldMapLiveOverlay(
+                        viewport = viewport,
+                        canvasSize = canvasSize,
+                        region = region,
+                        trackedFriend = null,
+                        agentPositionFlow = agentPositionFlow,
+                        nearbyFlow = nearbyFlow,
+                        onComposed = { liveOverlayCompositions++ },
+                        overlayContent = { agentPosState, nearbyState ->
+                            // Store State handles without reading .value in composition (mirrors Canvas draw + Modifier.offset)
+                            capturedAgentPosState = agentPosState
+                            capturedNearbyState = nearbyState
+                        },
+                    )
 
-                // Inspector sheet body containing leaf MapInspectorSubtitle
-                inspectorBodyCompositions++
-                MapInspectorSubtitle(
-                    selectedTarget = null,
-                    region = region,
-                    agentPositionFlow = agentPositionFlow,
-                    onComposed = { inspectorSubtitleCompositions++ },
-                ) { subtitle ->
-                    lastSubtitle = subtitle
-                }
+                    // Inspector sheet body containing leaf MapInspectorSubtitle
+                    inspectorBodyCompositions++
+                    MapInspectorSubtitle(
+                        selectedTarget = null,
+                        region = region,
+                        agentPositionFlow = agentPositionFlow,
+                        onComposed = { inspectorSubtitleCompositions++ },
+                    ) { subtitle ->
+                        lastSubtitle = subtitle
+                    }
 
-                // Mini-Map nearby count leaf composable
-                MiniMapNearbyCountBadge(
-                    nearbyFlow = nearbyFlow,
-                    onComposed = { miniNearbyBadgeCompositions++ },
-                ) { count ->
-                    lastMiniCount = count
+                    // Mini-Map nearby count leaf composable
+                    MiniMapNearbyCountBadge(
+                        nearbyFlow = nearbyFlow,
+                        onComposed = { miniNearbyBadgeCompositions++ },
+                    ) { count ->
+                        lastMiniCount = count
+                    }
                 }
             }
             flushCompose()
@@ -267,12 +288,15 @@ class MapScreenRecompositionTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 
     @Test
     fun tileLayerSkipsUnchangedTilesAndDoesNotRecomposeOnMovementOrNearby() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -293,33 +317,35 @@ class MapScreenRecompositionTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                WorldMapTileLayer(
-                    viewport = viewport,
-                    canvasSize = canvasSize,
-                    region = region,
-                    mapBlocks = mapBlocks,
-                    mapServerUrl = null,
-                    localTerrainTile = null,
-                    onSelectTile = onSelectTile,
-                    onComposed = { tileLayerCompositions++ },
-                    tileSlot = { spec ->
-                        SkippableTileProbe(
-                            spec = spec,
-                            onTileComposed = { x, y ->
-                                perTileCompositions[x to y] = (perTileCompositions[x to y] ?: 0) + 1
-                            },
-                        )
-                    },
-                )
-                WorldMapLiveOverlay(
-                    viewport = viewport,
-                    canvasSize = canvasSize,
-                    region = region,
-                    trackedFriend = null,
-                    agentPositionFlow = agentPositionFlow,
-                    nearbyFlow = nearbyFlow,
-                    overlayContent = { _, _ -> },
-                )
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    WorldMapTileLayer(
+                        viewport = viewport,
+                        canvasSize = canvasSize,
+                        region = region,
+                        mapBlocks = mapBlocks,
+                        mapServerUrl = null,
+                        localTerrainTile = null,
+                        onSelectTile = onSelectTile,
+                        onComposed = { tileLayerCompositions++ },
+                        tileSlot = { spec ->
+                            SkippableTileProbe(
+                                spec = spec,
+                                onTileComposed = { x, y ->
+                                    perTileCompositions[x to y] = (perTileCompositions[x to y] ?: 0) + 1
+                                },
+                            )
+                        },
+                    )
+                    WorldMapLiveOverlay(
+                        viewport = viewport,
+                        canvasSize = canvasSize,
+                        region = region,
+                        trackedFriend = null,
+                        agentPositionFlow = agentPositionFlow,
+                        nearbyFlow = nearbyFlow,
+                        overlayContent = { _, _ -> },
+                    )
+                }
             }
             flushCompose()
 
@@ -374,6 +400,7 @@ class MapScreenRecompositionTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 
