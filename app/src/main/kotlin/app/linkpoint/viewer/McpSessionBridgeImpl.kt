@@ -5,8 +5,8 @@ import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpExecutionResult
-import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpSessionBridge
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -356,15 +356,25 @@ class McpSessionBridgeImpl(
 
     override suspend fun readResource(uri: String): McpExecutionResult = when (uri) {
         "linkpoint://app/state" -> McpExecutionResult(text = buildAppStateJson())
+
         "linkpoint://app/diagnostics" -> McpExecutionResult(text = buildAppDiagnosticsJson(includeBreadcrumbs = true, includeMeshScan = false))
+
         "linkpoint://app/render-stats" -> McpExecutionResult(text = buildRenderStatsJson())
+
         "linkpoint://session/status" -> McpExecutionResult(text = buildSessionStatusJson())
+
         "linkpoint://region/current" -> McpExecutionResult(text = buildRegionJson())
+
         "linkpoint://scene/nearby-avatars" -> McpExecutionResult(text = buildNearbyAvatarsJson())
+
         "linkpoint://scene/nearby-objects" -> searchSceneObjects(buildJsonObject { put("limit", 25) })
+
         "linkpoint://chat/recent" -> McpExecutionResult(text = buildRecentChatJson(25))
+
         "linkpoint://rlva/restrictions" -> McpExecutionResult(text = buildRlvaJson())
+
         "linkpoint://weather/current" -> McpExecutionResult(text = buildWeatherAndLookJson())
+
         "linkpoint://app/ui-tree" -> if (
             host.mcpPolicy.permissionFor("get_ui_tree") == McpToolPermission.ALLOW
         ) {
@@ -377,7 +387,9 @@ class McpSessionBridgeImpl(
                     " (not ALLOW); the ui-tree resource honors the same gate as the tool.",
             )
         }
+
         "linkpoint://app/mcp-status" -> McpExecutionResult(text = buildMcpStatusJson())
+
         else -> McpExecutionResult(isError = true, text = "Unknown resource URI: $uri")
     }
 

@@ -69,8 +69,7 @@ sealed interface McpRelayStatus {
     }
 
     data object TokenMatchesBearer : McpRelayStatus {
-        override fun englishText(): String =
-            "Relay registration token must be separate from the local MCP Bearer token."
+        override fun englishText(): String = "Relay registration token must be separate from the local MCP Bearer token."
     }
 
     data class Validation(val invalid: McpUrlValidation.Invalid) : McpRelayStatus {

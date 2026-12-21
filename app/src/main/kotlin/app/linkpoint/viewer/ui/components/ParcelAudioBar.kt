@@ -106,13 +106,12 @@ object ParcelAudioBarLogic {
      * "No parcel music stream configured" row duplicating the shell sound controls, so it stays
      * hidden until there is something to control or recover.
      */
-    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean =
-        !audioState.activeMusicUrl.isNullOrBlank() ||
-            !audioState.musicUrl.isNullOrBlank() ||
-            audioState.customMusicUrl.isNotBlank() ||
-            audioState.music == StreamStatus.ERROR ||
-            audioState.meteredPaused ||
-            audioState.isAnyStreamActive
+    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean = !audioState.activeMusicUrl.isNullOrBlank() ||
+        !audioState.musicUrl.isNullOrBlank() ||
+        audioState.customMusicUrl.isNotBlank() ||
+        audioState.music == StreamStatus.ERROR ||
+        audioState.meteredPaused ||
+        audioState.isAnyStreamActive
 
     /**
      * Shows the persistent parcel audio bar only when a stream is configured/active/error (see
