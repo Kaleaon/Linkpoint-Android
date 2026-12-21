@@ -356,7 +356,11 @@ class HudRenderer(
     }
 
     /** Step live `llSetTextureAnim` UV transforms on animated HUD prim faces. */
-    fun stepTextureAnims(elapsedSeconds: Float, rm: RenderableManager) {
+    fun stepTextureAnims(
+        elapsedSeconds: Float,
+        rm: RenderableManager,
+        nowNanos: Long = 0L,
+    ) {
         if (destroyed || slots.isEmpty() || !session.rlva.canShowHud()) return
         for (slot in slots.values) {
             val animIds = slot.texAnimMemberIds
@@ -366,6 +370,7 @@ class HudRenderer(
                 drawn = slot.members,
                 scene = session.scene,
                 elapsedSeconds = elapsedSeconds,
+                nowNanos = nowNanos,
                 frustumCuller = null,
                 uvScratch = texAnimUvScratch,
                 defaultAppearance = DEFAULT_APPEARANCE,
