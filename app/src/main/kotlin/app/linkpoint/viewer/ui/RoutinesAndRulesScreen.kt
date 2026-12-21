@@ -1430,32 +1430,10 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.EEP_ENVIRONMENT -> {
-                    val eepOptions = listOf("Region", "Sunrise", "Midday", "Sunset", "Midnight")
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        for (opt in eepOptions) {
-                            ThemedChip(
-                                selected = presetParam.equals(opt, ignoreCase = true),
-                                onClick = { presetParam = opt },
-                                label = {
-                                    Text(
-                                        stringResource(
-                                            when (opt) {
-                                                "Region" -> R.string.world_quick_prefs_sky_preset_region
-                                                "Sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
-                                                "Midday" -> R.string.world_quick_prefs_sky_preset_midday
-                                                "Sunset" -> R.string.world_quick_prefs_sky_preset_sunset
-                                                "Midnight" -> R.string.world_quick_prefs_sky_preset_midnight
-                                                else -> R.string.world_quick_prefs_sky_preset_region
-                                            },
-                                        ),
-                                    )
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                    }
+                    RoutineEepEnvironmentPresetSelector(
+                        selectedPreset = presetParam,
+                        onSelectPreset = { presetParam = it },
+                    )
                 }
 
                 AutomationStepKind.LANDMARK -> {
@@ -1865,6 +1843,35 @@ private fun RoutineBuilderSheet(
             }
         }
     }
+}
+
+@Composable
+private fun RoutineEepEnvironmentPresetSelector(
+    selectedPreset: String,
+    onSelectPreset: (String) -> Unit,
+) {
+    val eepOptions = listOf("Region", "Sunrise", "Midday", "Sunset", "Midnight")
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+    ) {
+        for (opt in eepOptions) {
+            ThemedChip(
+                selected = selectedPreset.equals(opt, ignoreCase = true),
+                onClick = { onSelectPreset(opt) },
+                label = { Text(stringResource(routineSkyPresetLabelRes(opt))) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            )
+        }
+    }
+}
+
+private fun routineSkyPresetLabelRes(preset: String): Int = when (preset) {
+    "Region" -> R.string.world_quick_prefs_sky_preset_region
+    "Sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
+    "Midday" -> R.string.world_quick_prefs_sky_preset_midday
+    "Sunset" -> R.string.world_quick_prefs_sky_preset_sunset
+    "Midnight" -> R.string.world_quick_prefs_sky_preset_midnight
+    else -> R.string.world_quick_prefs_sky_preset_region
 }
 
 private val DEBOUNCE_PRESET_SECONDS = listOf(0L, 3L, 5L, 15L, 30L)
