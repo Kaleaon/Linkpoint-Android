@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
@@ -1092,11 +1094,15 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} progressTrackShape must be RectangleShape", RectangleShape, resolved.progressTrackShape)
         }
 
-        // RULE and QUIET cards must be transparent with no 4-sided border and single hairline rule
+        // RULE and QUIET cards must be transparent, sharp RectangleShape, with no 4-sided border and single hairline rule
         for (pack in LayoutPacks.ALL.filter { it.look.card == CardStyle.RULE || it.look.card == CardStyle.QUIET }) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardShapeFor must be RectangleShape", RectangleShape, LookResolver.cardShapeFor(pack))
+            assertEquals("${pack.key} cardShape must be RectangleShape", RectangleShape, resolved.cardShape)
+            assertEquals("${pack.key} tileShape must be RectangleShape", RectangleShape, resolved.tileShape)
+            assertEquals("${pack.key} feedShape must be RectangleShape", RectangleShape, resolved.feedShape)
             assertEquals("${pack.key} cardSurface must be Transparent", Color.Transparent, resolved.cardSurface)
             assertNull("${pack.key} cardBorder must be null", resolved.cardBorder)
             if (pack.look.card == CardStyle.RULE) {
@@ -1107,6 +1113,36 @@ class LookTokenAndControlContractTest {
                 assertEquals("${pack.key} must have 1.dp bottom rule", 1.dp, resolved.cardBottomRuleWidth)
             }
         }
+
+        // Press keeps rounded buttons, badges, inputs, and floating tool panels while preserving 0.dp tool panel bodySpacing
+        val pressScheme = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressResolved = LookResolver.resolve(LayoutPacks.PRESS, pressScheme, pressExtra)
+        assertTrue("press buttonShape must remain RoundedCornerShape", pressResolved.buttonShape is RoundedCornerShape)
+        assertTrue("press badgeShape must remain RoundedCornerShape", pressResolved.badgeShape is RoundedCornerShape)
+        assertTrue("press inputShape must remain RoundedCornerShape", pressResolved.inputShape is RoundedCornerShape)
+        assertTrue("press panelShape must remain RoundedCornerShape", pressResolved.panelShape is RoundedCornerShape)
+        val pressPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.PRESS,
+            accentColor = pressScheme.primary,
+            colorScheme = pressScheme,
+            typography = Typography(),
+            extra = pressExtra,
+            resolvedLook = pressResolved,
+        )
+        assertEquals("press panelChromeStyle bodySpacing must be 0.dp", 0.dp, pressPanelStyle.bodySpacing)
+        val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedResolved = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
+        val polishedPanelStyle = panelChromeStyle(
+            pack = LayoutPacks.POLISHED,
+            accentColor = polishedScheme.primary,
+            colorScheme = polishedScheme,
+            typography = Typography(),
+            extra = polishedExtra,
+            resolvedLook = polishedResolved,
+        )
+        assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
 
         // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
