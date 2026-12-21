@@ -394,7 +394,7 @@ class UiSemanticTokenGuardrailTest {
      * files are migrated.
      */
     private val legacyRawSurfaceAllowlist = mapOf(
-        "AdaptiveSplitCockpit.kt" to 2,
+        "AdaptiveSplitCockpit.kt" to 1,
         "AddCustomGridDialog.kt" to 1,
         "AnimationExplorerPanel.kt" to 1,
         "AreaSearchPanel.kt" to 3,
@@ -466,7 +466,7 @@ class UiSemanticTokenGuardrailTest {
         "SharedMediaSheet.kt" to 2,
         "ShellChromePrimitives.kt" to 2,
         "SoundScreen.kt" to 1,
-        "SystemDialogSheetHost.kt" to 4,
+        "SystemDialogSheetHost.kt" to 3,
         "WardrobeLayerPickerSheet.kt" to 4,
         "WorldActionSheet.kt" to 2,
         "WorldMapLandmarksPanel.kt" to 1,
@@ -480,7 +480,7 @@ class UiSemanticTokenGuardrailTest {
         "components/ThemedSegmentedSubViewBar.kt" to 1,
         "components/ThemedToolChrome.kt" to 2,
         "components/TranscriptSearch.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 2,
+        "crystal/TeleportModalSheet.kt" to 1,
         "lens/VisualLensCropOverlay.kt" to 2,
         "lens/VisualLensSheet.kt" to 3,
     )
@@ -640,37 +640,13 @@ class UiSemanticTokenGuardrailTest {
      * Ratcheted legacy allowlist of UI files that still specify non-zero `shadowElevation = <N>.dp`
      * literals directly (`0.dp` resets remain permitted for flat theme packs).
      */
-    private val legacyShadowElevationLiteralAllowlist = mapOf(
-        "AdaptiveSplitCockpit.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
-        "InfoScreens.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
-        "SystemDialogSheetHost.kt" to 1,
-        "VoiceUi.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
-        "WorldScreen.kt" to 3,
-        "crystal/TeleportModalSheet.kt" to 1,
-    )
+    private val legacyShadowElevationLiteralAllowlist = emptyMap<String, Int>()
 
     /**
      * Ratcheted legacy allowlist of UI files that still specify non-zero `tonalElevation = <N>.dp`
      * literals directly (`0.dp` resets remain permitted for flat theme packs).
      */
-    private val legacyTonalElevationLiteralAllowlist = mapOf(
-        "AssetUploadPreviewCards.kt" to 1,
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "ChatScreen.kt" to 1,
-        "InfoScreens.kt" to 1,
-        "LoginScreen.kt" to 1,
-        "MapScreen.kt" to 2,
-        "PeopleScreens.kt" to 1,
-        "PlacesDrawer.kt" to 1,
-        "Root.kt" to 2,
-        "SystemDialogSheetHost.kt" to 1,
-        "WorldScreen.kt" to 1,
-        "components/TeleportHistoryDropdown.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
-    )
+    private val legacyTonalElevationLiteralAllowlist = emptyMap<String, Int>()
 
     /**
      * Zero-growth legacy allowlist of UI files that still invoke raw `.navigationBarsPadding()`,

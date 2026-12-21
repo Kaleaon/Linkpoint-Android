@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
@@ -54,7 +53,6 @@ import org.robolectric.annotation.Config
 import kotlin.math.PI
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldPresentationAndCockpitTest {
 
     @get:Rule
