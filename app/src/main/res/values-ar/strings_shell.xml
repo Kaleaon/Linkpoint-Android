@@ -1654,6 +1654,11 @@
     <string name="shell_update_check_for_updates">التحقق من المستجدات</string>
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
+    <string name="shell_update_download_detail_checksum">فشل التنزيل في التحقق من المجموع الاختباري SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_exceeds">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <string name="shell_update_download_detail_http">فشل التنزيل (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>

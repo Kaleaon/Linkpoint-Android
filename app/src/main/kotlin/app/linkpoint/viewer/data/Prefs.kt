@@ -423,6 +423,15 @@ class Prefs(
     var chatBarCommandLineEnabled: Boolean
         get() = sp.getBoolean("chat_bar_command_line_enabled", true)
         set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
+    var chatAllowMuPose: Boolean
+        get() = sp.getBoolean(KEY_CHAT_ALLOW_MU_POSE, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_ALLOW_MU_POSE, v) }
+    var chatAutoCloseOoc: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_CLOSE_OOC, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_CLOSE_OOC, v) }
+    var chatAutoSplitLongMessages: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, v) }
     var chatAutoReplaceEnabled: Boolean
         get() = sp.getBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_CHAT_AUTO_REPLACE_ENABLED, v) }
@@ -735,6 +744,9 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_CHAT_ALLOW_MU_POSE = "chat_allow_mu_pose"
+        const val KEY_CHAT_AUTO_CLOSE_OOC = "chat_auto_close_ooc"
+        const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
         const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
@@ -810,6 +822,8 @@ class Prefs(
         internal const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
+        internal const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
+        internal const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
@@ -1684,9 +1698,10 @@ class Prefs(
 
     /**
      * Purges ephemeral per-grid session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`) for
-     * [gridCacheKey] only (covering both canonical and legacy key variants) while preserving
-     * shared app preferences, credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_people_v1_*`,
+     * `recent_teleports_*`) for [gridCacheKey] only (covering both canonical and legacy key
+     * variants) while preserving shared app preferences, credentials, ToS flags, and user-authored
+     * settings.
      */
     fun clearGridSessionCaches(gridCacheKey: String) {
         val customGrids = loadCustomGrids()
@@ -1715,6 +1730,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
@@ -1757,9 +1773,9 @@ class Prefs(
 
     /**
      * Purges ephemeral session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`)
-     * across ALL grids while preserving shared app preferences, credentials, ToS flags, and
-     * user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_people_v1_*`,
+     * `recent_teleports_*`) across ALL grids while preserving shared app preferences, credentials,
+     * ToS flags, and user-authored settings.
      */
     fun clearAllGridSessionCaches() {
         val keysToRemove = sp.all.keys.filter { storedKey ->
@@ -1771,6 +1787,7 @@ class Prefs(
                 storedKey.startsWith("notifications_") ||
                 storedKey.startsWith("cached_favorites_") ||
                 storedKey.startsWith(KEY_OUTFIT_METADATA_PREFIX) ||
+                storedKey.startsWith(KEY_RECENT_PEOPLE_V1_PREFIX) ||
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
@@ -2004,6 +2021,47 @@ class Prefs(
     /** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId]. */
     fun setNotificationChannelRevision(channelId: String, revision: Int) {
         sp.edit { putInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", revision.coerceAtLeast(1)) }
+    }
+
+    /**
+     * Device-local set of superseded Android `NotificationChannel` IDs awaiting deferred deletion
+     * once `NotificationManager.getActiveNotifications()` shows no active alert or bubble using them.
+     * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+     */
+    fun retiredNotificationChannelIds(): Set<String> = sp.getStringSet(KEY_RETIRED_NOTIFICATION_CHANNELS, emptySet())
+        ?.asSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.toSet()
+        .orEmpty()
+
+    /** Replaces the device-local queue of retired Android `NotificationChannel` IDs. */
+    fun setRetiredNotificationChannelIds(channelIds: Set<String>) {
+        val cleaned = channelIds.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+        sp.edit {
+            if (cleaned.isEmpty()) {
+                remove(KEY_RETIRED_NOTIFICATION_CHANNELS)
+            } else {
+                putStringSet(KEY_RETIRED_NOTIFICATION_CHANNELS, cleaned)
+            }
+        }
+    }
+
+    /**
+     * Device-local one-shot flag set by [LinkpointBackupAgent] when Auto Backup restores settings,
+     * allowing [app.linkpoint.viewer.ViewerHost] to run [app.linkpoint.viewer.NotificationChannelSoundReconciler]
+     * once on next startup if restore-time reconciliation could not complete.
+     * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+     */
+    var pendingNotificationChannelRestoreReconcile: Boolean
+        get() = sp.getBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, false)
+        set(v) = sp.edit { putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, v) }
+
+    internal fun setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
+        val _ = sp.edit().putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending).commit()
     }
 
     /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */

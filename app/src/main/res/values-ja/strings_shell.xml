@@ -1389,6 +1389,11 @@
     <string name="shell_update_check_for_updates">アップデートをチェックする</string>
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
+    <string name="shell_update_download_detail_checksum">ダウンロードは SHA-256 チェックサム確認に失敗しました</string>
+    <string name="shell_update_download_detail_exceeded">ダウンロードが最大許容サイズ %1$d バイトを超えました</string>
+    <string name="shell_update_download_detail_exceeds">ダウンロードが最大許容サイズ %1$d バイトを超えています</string>
+    <string name="shell_update_download_detail_http">ダウンロードに失敗しました (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>

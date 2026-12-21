@@ -1495,6 +1495,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Comprobación de actualizaciones</string>
     <string name="shell_update_checking">Comprobando actualizaciones…</string>
     <string name="shell_update_dismiss">Sueldo</string>
+    <string name="shell_update_download_detail_checksum">La descarga no superó la comprobación de suma de verificación SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">La descarga superó el tamaño máximo permitido de %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds">La descarga supera el tamaño máximo permitido de %1$d bytes</string>
+    <string name="shell_update_download_detail_http">La descarga falló (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Descarga incompleta: se obtuvieron %1$d de %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Descargar Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Actualización de descarga</string>

@@ -155,6 +155,8 @@ object PrefsKeyRegistry {
         Prefs.KEY_NOTIFY_IM_GROUP_LEGACY,
         Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED,
         Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED,
+        Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS,
+        Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
         Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM,
     )
 
@@ -304,6 +306,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("world_haptics_quiet_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("chat_bar_command_line_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_CHAT_ALLOW_MU_POSE, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_CLOSE_OOC, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

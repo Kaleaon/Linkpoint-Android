@@ -1365,7 +1365,7 @@ private fun NotificationHubContent(
                             .clip(filterTabShape)
                             .audioClickable(
                                 role = Role.Tab,
-                                sound = if (selectedFilter != tab) UiInteractionSound.SELECTION_TICK else null,
+                                sound = if (selectedFilter != tab) UiInteractionSound.TAB_SWITCH else null,
                             ) {
                                 if (selectedFilter != tab) {
                                     selectedFilter = tab

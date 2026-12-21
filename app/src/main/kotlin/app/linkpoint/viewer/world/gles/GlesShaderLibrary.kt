@@ -139,6 +139,7 @@ object GlesShaderCatalog {
             #define uCameraPos uCameraPosCount.xyz
             #define uLightCount int(uCameraPosCount.w + 0.5)
             #define uLightDir uLightDirPad.xyz
+            #define uWaterClipZ uLightDirPad.w
             #define uLightColor uLightColorPad.xyz
             #define uAmbientColor uAmbientColorPad.xyz
             """,
@@ -1189,6 +1190,9 @@ object GlesShaderCatalog {
                 vec2 rawDdxYZ = dFdx(rawUvYZ);
                 vec2 rawDdyYZ = dFdy(rawUvYZ);
 
+                // Planar reflection horizontal clip plane (after derivatives so helper lanes stay valid).
+                if (vWorldPos.z < uWaterClipZ) discard;
+
                 const float slopeThreshold = 0.90;
                 bool useTriplanar = uUseTriplanar > 0.5 && abs(worldGeoNormal.z) < slopeThreshold;
                 float signX = worldGeoNormal.x < 0.0 ? -1.0 : 1.0;
@@ -1697,6 +1701,7 @@ object GlesShaderCatalog {
                 ${acesFilmSnippet("                ")}
                 $unlitColorHelpers
                 void main() {
+                    ${if (isEs3) "if (vWorldPos.z < uWaterClipZ) discard;" else ""}
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
                     vec4 tex = ${d.texFn}(uTex, sampleUv);
                     vec4 base = tex * uColor;
@@ -1925,7 +1930,24 @@ object GlesShaderCatalog {
             } else {
                 "float spec = pow(max(dot(n, halfVec), 0.0), 64.0) * 0.85;"
             }
-        val waterLinearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
+        val es3UniformDecls =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    uniform float uLinearOutput;
+                    uniform sampler2D uRefractionColorMap;
+                    uniform highp sampler2D uRefractionDepthMap;
+                    uniform sampler2D uPlanarReflectionMap;
+                    uniform vec4 uWaterPassFlags;
+                    uniform vec4 uRefractionParams;
+                    uniform highp vec4 uViewportNearFar;
+                    uniform mat4 uViewMatrix;
+                    """,
+                    "                ",
+                )
+            } else {
+                ""
+            }
         val waterColorHelpers =
             if (isEs3) {
                 indentBlock(
@@ -1933,6 +1955,12 @@ object GlesShaderCatalog {
                     ${acesFilmSnippet("                    ")}
                     ${srgbToLinearSnippet("                    ")}
                     ${linearToSrgbSnippet("                    ")}
+                    highp float linearizeWaterDepth(highp float depthSample) {
+                        highp float nearP = max(uViewportNearFar.z, 0.01);
+                        highp float farP = max(uViewportNearFar.w, nearP + 1.0);
+                        highp float zNdc = depthSample * 2.0 - 1.0;
+                        return (2.0 * nearP * farP) / max(farP + nearP - zNdc * (farP - nearP), 1e-4);
+                    }
                     """,
                     "                ",
                 )
@@ -1945,8 +1973,85 @@ object GlesShaderCatalog {
                     """
                     vec3 fogLin = srgbToLinear(uFogColor);
                     vec3 skyLin = (uLinearOutput > 0.5) ? max(uSkyColor, vec3(0.0)) : srgbToLinear(uSkyColor);
-                    vec3 waterCol = mix(fogLin, skyLin, fresnel) + uLightColor * spec;
-                    ${d.highp} float dist = length(vWorldPos - uCameraPos);
+                    vec3 zenithLin = (uLinearOutput > 0.5) ? max(uZenithColor, vec3(0.0)) : srgbToLinear(uZenithColor);
+                    vec3 sunLin = (uLinearOutput > 0.5) ? max(uSunColor, vec3(0.0)) : srgbToLinear(uSunColor);
+                    vec3 reflDir = reflect(-viewDir, n);
+                    float skyElev = clamp(reflDir.z, 0.0, 1.0);
+                    float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35;
+                    vec3 analyticSky = mix(skyLin, zenithLin, pow(skyElev, 0.55)) + sunLin * sunHalo;
+
+                    highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
+                    vec3 reflCol = analyticSky;
+                    if (uWaterPassFlags.z > 0.5) {
+                        vec2 reflUv = clamp(screenUv + n.xy * 0.038, vec2(0.002), vec2(0.998));
+                        vec3 planarRaw = texture(uPlanarReflectionMap, reflUv).rgb;
+                        vec3 planarLin = (uLinearOutput > 0.5) ? max(planarRaw, vec3(0.0)) : srgbToLinear(planarRaw);
+                        float edgeDist = min(min(screenUv.x, 1.0 - screenUv.x), min(screenUv.y, 1.0 - screenUv.y));
+                        float edgeFade = smoothstep(0.0, 0.06, edgeDist);
+                        reflCol = mix(analyticSky, planarLin, edgeFade);
+                    }
+
+                    float terrainShoreFade = 1.0;
+                    if (uUseTerrainHeight > 0.5 && vWorldPos.x >= 0.0 && vWorldPos.x <= 256.0 && vWorldPos.y >= 0.0 && vWorldPos.y <= 256.0) {
+                        float terrainZ = uTerrainHeightRange.x + texture(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
+                        terrainShoreFade = smoothstep(0.0, 1.6, max(uWaterHeight - terrainZ, 0.0));
+                    }
+
+                    float shoreFade = terrainShoreFade;
+                    vec3 waterCol;
+                    float alpha;
+                    if (uWaterPassFlags.x > 0.5) {
+                        vec3 worldOffset = vec3(n.xy, 0.0);
+                        if (uRefractionParams.w > 0.001) {
+                            vec3 refr = refract(-viewDir, n, uRefractionParams.w);
+                            if (dot(refr, refr) > 0.0001) worldOffset = refr + viewDir;
+                        }
+                        vec2 offsetDir = (mat3(uViewMatrix) * worldOffset).xy;
+                        float refractOff = uRefractionParams.x;
+                        float refractDisp = uRefractionParams.z;
+                        float columnDepth = max(uRefractionParams.y, 0.05);
+                        highp float waterDepth = gl_FragCoord.z;
+                        highp float baseSceneDepth = 1.0;
+                        highp float waterViewZ = linearizeWaterDepth(waterDepth);
+                        if (uWaterPassFlags.y > 0.5) {
+                            baseSceneDepth = texture(uRefractionDepthMap, screenUv).r;
+                            highp float baseSceneViewZ = linearizeWaterDepth(baseSceneDepth);
+                            float baseColumnDepth = clamp(baseSceneViewZ - waterViewZ, 0.0, 100.0);
+                            refractOff *= smoothstep(0.0, 0.85, baseColumnDepth);
+                        }
+                        vec2 uvR = clamp(screenUv + offsetDir * (refractOff * (1.0 + refractDisp)), vec2(0.002), vec2(0.998));
+                        vec2 uvG = clamp(screenUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));
+                        vec2 uvB = clamp(screenUv + offsetDir * (refractOff * (1.0 - refractDisp)), vec2(0.002), vec2(0.998));
+                        if (uWaterPassFlags.y > 0.5) {
+                            highp float depthR = texture(uRefractionDepthMap, uvR).r;
+                            highp float depthG = texture(uRefractionDepthMap, uvG).r;
+                            highp float depthB = texture(uRefractionDepthMap, uvB).r;
+                            if (depthR < waterDepth) uvR = screenUv;
+                            if (depthG < waterDepth) {
+                                uvG = screenUv;
+                                depthG = baseSceneDepth;
+                            }
+                            if (depthB < waterDepth) uvB = screenUv;
+                            highp float sceneViewZ = linearizeWaterDepth(depthG);
+                            columnDepth = clamp(sceneViewZ - waterViewZ, 0.0, 100.0);
+                            shoreFade = smoothstep(0.0, 0.75, columnDepth);
+                        }
+                        vec3 sampledRaw;
+                        sampledRaw.r = texture(uRefractionColorMap, uvR).r;
+                        sampledRaw.g = texture(uRefractionColorMap, uvG).g;
+                        sampledRaw.b = texture(uRefractionColorMap, uvB).b;
+                        vec3 sampledLin = (uLinearOutput > 0.5) ? max(sampledRaw, vec3(0.0)) : srgbToLinear(sampledRaw);
+                        float refractFog = clamp(1.0 - exp(-max(uFogDensity, 0.15) * 0.6 * columnDepth), 0.0, 0.96);
+                        vec3 refracted = mix(sampledLin, fogLin, refractFog);
+                        float caustic = pow(clamp((1.0 - abs(n.z)) * 4.0, 0.0, 1.0), 2.0);
+                        refracted *= 1.0 + uWaterPassFlags.w * 0.1 * caustic;
+                        waterCol = mix(refracted, reflCol, fresnel * shoreFade) + uLightColor * (spec * shoreFade);
+                        alpha = shoreFade;
+                    } else {
+                        waterCol = mix(fogLin, reflCol, fresnel) + uLightColor * spec;
+                        alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
+                    }
+                    highp float dist = length(vWorldPos - uCameraPos);
                     float fog = clamp(1.0 - exp(-dist * max(uFogDensity * 0.004, 0.0015)), 0.0, 0.85);
                     waterCol = mix(waterCol, skyLin, fog);
                     if (uLinearOutput < 0.5) waterCol = linearToSrgb(acesFilm(waterCol));
@@ -1956,10 +2061,20 @@ object GlesShaderCatalog {
             } else {
                 indentBlock(
                     """
-                    vec3 waterCol = mix(uFogColor, uSkyColor, fresnel) + uLightColor * spec;
-                    ${d.highp} float dist = length(vWorldPos - uCameraPos);
+                    vec3 reflDir = reflect(-viewDir, n);
+                    float skyElev = clamp(reflDir.z, 0.0, 1.0);
+                    float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 20.0) * 0.30;
+                    vec3 analyticSky = mix(uSkyColor, uZenithColor, pow(skyElev, 0.55)) + uSunColor * sunHalo;
+                    float shoreFade = 1.0;
+                    if (uUseTerrainHeight > 0.5 && vWorldPos.x >= 0.0 && vWorldPos.x <= 256.0 && vWorldPos.y >= 0.0 && vWorldPos.y <= 256.0) {
+                        float terrainZ = uTerrainHeightRange.x + texture2D(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
+                        shoreFade = smoothstep(0.0, 1.6, max(uWaterHeight - terrainZ, 0.0));
+                    }
+                    vec3 waterCol = mix(uFogColor, analyticSky, fresnel) + uLightColor * (spec * shoreFade);
+                    float dist = length(vWorldPos - uCameraPos);
                     float fog = clamp(1.0 - exp(-dist * max(uFogDensity * 0.004, 0.0015)), 0.0, 0.85);
                     waterCol = mix(waterCol, uSkyColor, fog);
+                    float alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
                     """,
                     "                    ",
                 )
@@ -1992,17 +2107,22 @@ object GlesShaderCatalog {
                 uniform sampler2D uNormalMap;
                 uniform float uUseNormalMap;
                 uniform float uNormalMapFlipY;
+                uniform sampler2D uTerrainHeightMap;
+                uniform float uUseTerrainHeight;
+                uniform vec2 uTerrainHeightRange;
                 uniform ${d.highp} float uTime;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform float uWaterHeight;
                 uniform vec3 uFogColor;
                 uniform float uFogDensity;
                 uniform vec3 uSkyColor;
+                uniform vec3 uZenithColor;
+                uniform vec3 uSunColor;
                 uniform vec3 uLightDir;
                 uniform vec3 uLightColor;
                 uniform vec2 uFresnelParams;
                 uniform vec4 uWaveDirs;
-                $waterLinearDecl
+                $es3UniformDecls
                 ${d.outDecl}
                 $waterColorHelpers
                 void main() {
@@ -2022,11 +2142,11 @@ object GlesShaderCatalog {
                     vec3 viewDir = normalize(uCameraPos - vWorldPos);
                     if (uCameraPos.z < uWaterHeight) n = -n;
                     float ndv = clamp(abs(dot(n, viewDir)), 0.0, 1.0);
-                    float fresnel = clamp(uFresnelParams.y + uFresnelParams.x * pow(1.0 - ndv, 4.0), 0.08, 0.95);
-                    vec3 halfVec = normalize(normalize(uLightDir) + viewDir);
+                    float fresnel = clamp(uFresnelParams.y + uFresnelParams.x * pow(1.0 - ndv, 4.0), 0.06, 0.95);
+                    vec3 lDir = normalize(uLightDir);
+                    vec3 halfVec = normalize(lDir + viewDir);
                     $specExpr
                     $waterColorBody
-                    float alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94);
                     ${d.outAssign} = vec4(waterCol, alpha);
                 }
             """.trimIndent(),
@@ -2894,6 +3014,7 @@ object GlesShaderCatalog {
             ${spotProjectorPbrHelperSnippet("            ")}
 
             void main() {
+                if (vWorldPos.z < uWaterClipZ) discard;
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
@@ -3299,6 +3420,7 @@ internal class GlesUniformBuffers {
         ambientColor: FloatArray,
         lightPosRange: FloatArray,
         lightColorInt: FloatArray,
+        waterClipZ: Float = NO_WATER_CLIP_Z,
     ) {
         if (frameUbo == 0) return
         packFrameArray(
@@ -3321,6 +3443,7 @@ internal class GlesUniformBuffers {
             ambientColor = ambientColor,
             lightPosRange = lightPosRange,
             lightColorInt = lightColorInt,
+            waterClipZ = waterClipZ,
         )
 
         frameBuf.clear()
@@ -3333,6 +3456,9 @@ internal class GlesUniformBuffers {
     }
 
     companion object {
+        /** Sentinel `uWaterClipZ` value disabling horizontal water-plane fragment clipping. */
+        const val NO_WATER_CLIP_Z: Float = -1_000_000f
+
         internal fun packFrameArray(
             out: FloatArray,
             viewProj: FloatArray,
@@ -3353,6 +3479,7 @@ internal class GlesUniformBuffers {
             ambientColor: FloatArray,
             lightPosRange: FloatArray,
             lightColorInt: FloatArray,
+            waterClipZ: Float = NO_WATER_CLIP_Z,
         ) {
             viewProj.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
             out[16] = fogColor[0]
@@ -3378,7 +3505,7 @@ internal class GlesUniformBuffers {
             out[36] = lightDir[0]
             out[37] = lightDir[1]
             out[38] = lightDir[2]
-            out[39] = 0f
+            out[39] = waterClipZ
             out[40] = lightColor[0]
             out[41] = lightColor[1]
             out[42] = lightColor[2]

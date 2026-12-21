@@ -1389,6 +1389,11 @@
     <string name="shell_update_check_for_updates">检查更新</string>
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
+    <string name="shell_update_download_detail_checksum">下载未通过 SHA-256 校验和检查</string>
+    <string name="shell_update_download_detail_exceeded">下载超过了最大允许大小 %1$d 字节</string>
+    <string name="shell_update_download_detail_exceeds">下载超过最大允许大小 %1$d 字节</string>
+    <string name="shell_update_download_detail_http">下载失败 (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">下载不完整：已获取 %2$d 字节中的 %1$d 字节</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>

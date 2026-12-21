@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -954,38 +955,12 @@ private fun Main(
                             onNavigateFallback = { destination = it },
                         )
                     }
-                    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
-                    TeleportModalSheet(
-                        session = session,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        recentLocations = recentTeleportLocations,
-                        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-                        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
-                        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-                        onOpenMaturitySettings = {
-                            session.cancelTeleportSession()
-                            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-                            host.openSettingsRequested.value = true
-                            destination = NavDestination.MORE
-                        },
-                    )
-                    RootAutoPilotChipOverlay(
-                        isZen = isZen,
-                        destination = currentDestination,
+                    RootModalAndStatusOverlays(
                         host = host,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                    SystemDialogSheetHost(
-                        host = host,
-                        modifier = Modifier.align(Alignment.BottomCenter),
                         isZen = isZen,
-                        renderPaymentModal = { target ->
-                            LindenPaymentModal(
-                                host = host,
-                                target = target,
-                                onDismiss = host::dismissPaymentModal,
-                            )
-                        },
+                        currentDestination = currentDestination,
+                        snack = snack,
+                        onNavigateToMore = { destination = NavDestination.MORE },
                     )
                 }
             }
@@ -1202,6 +1177,51 @@ private fun RootNotificationDrawerHost(
             onOpenNotificationSettings = onOpenSettings,
         )
     }
+}
+
+@Composable
+private fun BoxScope.RootModalAndStatusOverlays(
+    host: ViewerHost,
+    isZen: Boolean,
+    currentDestination: NavDestination,
+    snack: SnackbarHostState,
+    onNavigateToMore: () -> Unit,
+) {
+    val session = host.session
+    val context = LocalContext.current
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    TeleportModalSheet(
+        session = session,
+        modifier = Modifier.align(Alignment.TopCenter),
+        recentLocations = recentTeleportLocations,
+        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
+        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+        onOpenMaturitySettings = {
+            session.cancelTeleportSession()
+            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            host.openSettingsRequested.value = true
+            onNavigateToMore()
+        },
+    )
+    RootAutoPilotChipOverlay(
+        isZen = isZen,
+        destination = currentDestination,
+        host = host,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+    SystemDialogSheetHost(
+        host = host,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        isZen = isZen,
+        renderPaymentModal = { target ->
+            LindenPaymentModal(
+                host = host,
+                target = target,
+                onDismiss = host::dismissPaymentModal,
+            )
+        },
+    )
 }
 
 @Composable

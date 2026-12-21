@@ -1495,6 +1495,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_check_for_updates">Vérifier les mises à jour</string>
     <string name="shell_update_checking">Vérification des mises à jour…</string>
     <string name="shell_update_dismiss">Rejeter</string>
+    <string name="shell_update_download_detail_checksum">Le téléchargement a échoué à la vérification de la somme de contrôle SHA-256</string>
+    <string name="shell_update_download_detail_exceeded">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</string>
+    <string name="shell_update_download_detail_exceeds">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</string>
+    <string name="shell_update_download_detail_http">Échec du téléchargement (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Téléchargement incomplet : %1$d octets sur %2$d reçus</string>
     <string name="shell_update_downloading_indeterminate">Téléchargement de Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Téléchargement de la mise à jour</string>
