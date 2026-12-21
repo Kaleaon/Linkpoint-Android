@@ -8953,6 +8953,7 @@ internal fun BoxScope.WorldMinimapHud(
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
         mapServerUrl = mapServerUrl,
+        mapTileLoader = host.mapTileLoader,
         terrainTileBitmapFlow = host.terrainTileBitmap,
         parcelOverlaySnapshot = parcelOverlaySnapshot,
         showPropertyLines = showPropertyLines,

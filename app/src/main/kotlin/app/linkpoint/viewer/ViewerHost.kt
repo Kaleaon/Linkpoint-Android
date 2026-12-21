@@ -258,6 +258,7 @@ import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -1262,6 +1263,13 @@ class ViewerHost(
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
+
+    /** Grid-aware map tile loader backed by [http] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    val mapTileLoader: MapTileLoader = MapTileLoader(
+        http = http,
+        diskCacheProvider = streamingCache::mapTileDiskCache,
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+    )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
@@ -6909,6 +6917,7 @@ class ViewerHost(
             flushMedia = true,
         )
         streamingCache.clearMemoryCache()
+        mapTileLoader.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
@@ -7092,6 +7101,7 @@ class ViewerHost(
 
                             CacheBucket.DOWNLOADS -> {
                                 streamingCache.clearMemoryCache()
+                                mapTileLoader.clearMemoryCache()
                                 _mapTileCacheTrimSignal.value += 1L
                             }
 
@@ -12180,6 +12190,7 @@ class ViewerHost(
             _releaseParkedWorldSignal.value += 1L
         }
         streamingCache.clearMemoryCache()
+        mapTileLoader.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
         animations.trimMemory()

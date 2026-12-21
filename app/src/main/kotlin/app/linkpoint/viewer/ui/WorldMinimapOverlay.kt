@@ -118,6 +118,7 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -139,7 +140,6 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
@@ -636,6 +636,7 @@ fun WorldMinimapOverlay(
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
+    mapTileLoader: MapTileLoader? = null,
     terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
@@ -693,6 +694,7 @@ fun WorldMinimapOverlay(
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
         mapServerUrl = mapServerUrl,
+        mapTileLoader = mapTileLoader,
         terrainTileBitmapFlow = terrainTileBitmapFlow,
         parcelOverlaySnapshot = parcelOverlaySnapshot,
         showPropertyLines = showPropertyLines,
@@ -756,6 +758,7 @@ fun WorldMinimapOverlay(
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
+    mapTileLoader: MapTileLoader? = null,
     terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
@@ -1251,13 +1254,8 @@ fun WorldMinimapOverlay(
                             modifier = backdropModifier,
                         )
                     }
-                    if (backdropUrl != null) {
-                        AsyncImage(
-                            model = backdropUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = backdropModifier,
-                        )
+                    if (backdropUrl != null && mapTileLoader != null) {
+                        MapTileImage(backdropUrl, mapTileLoader, ContentScale.FillBounds, backdropModifier)
                     }
                     if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
                         val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
