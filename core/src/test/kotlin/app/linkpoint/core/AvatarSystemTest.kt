@@ -1439,6 +1439,46 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun extractJointPositionOverridesKeepsFirstOverridePerJointInOrderedSkinList() {
+        val idMat = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
+        fun matWithTrans(x: Float, y: Float, z: Float): FloatArray = idMat.copyOf().apply {
+            this[12] = x
+            this[13] = y
+            this[14] = z
+        }
+
+        val firstSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mFaceJaw"),
+            bindShape = idMat,
+            inverseBind = listOf(idMat),
+            altInverseBind = listOf(matWithTrans(0.02f, 0f, -0.01f)),
+            pelvisOffset = 0.05f,
+        )
+        val secondSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mFaceJaw", "mFaceChin"),
+            bindShape = idMat,
+            inverseBind = listOf(idMat, idMat),
+            altInverseBind = listOf(
+                matWithTrans(0.09f, 0f, -0.09f),
+                matWithTrans(0.04f, 0f, -0.02f),
+            ),
+            pelvisOffset = 0.15f,
+        )
+
+        val overrides = AvatarRig.extractJointPositionOverrides(listOf(firstSkin, secondSkin))
+        assertEquals(setOf("mFaceJaw", "mFaceChin"), overrides.keys)
+        assertEquals(Vec3(0.02f, 0f, -0.01f), overrides.getValue("mFaceJaw"))
+        assertEquals(Vec3(0.04f, 0f, -0.02f), overrides.getValue("mFaceChin"))
+        assertEquals(0.10f, AvatarRig.extractPelvisOffset(listOf(firstSkin, secondSkin)), 1e-6f)
+        assertEquals(0.10f, AvatarRig.extractPelvisOffset(listOf(secondSkin, firstSkin)), 1e-6f)
+    }
+
+    @Test
     fun bentoFaceJointCompactionReducesToMaxBonesAndMatchesCpuSkinning() {
         val totalJoints = 90
         val jointNames = List(totalJoints) { idx ->

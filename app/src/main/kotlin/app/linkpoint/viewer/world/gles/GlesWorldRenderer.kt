@@ -2621,22 +2621,27 @@ class GlesWorldRenderer(
         }
 
         // Keep alt_inverse_bind_matrix joint overrides, pelvis_offset shifts, and progressive BoM classic-slot hiding in sync.
-        val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
-        val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
+        val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
+        val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         for ((localId, d) in drawn.entries) {
             val skin = d.riggedSkin ?: continue
             if (!skin.hasSkeletonOverrides) continue
             when {
                 d.isAnimesh -> {
                     val animeshRootId = d.animeshRootLocalId ?: localId
-                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }.add(skin)
+                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }
+                        .add(SharedAvatarPoseCoordinator.createRiggedSkinCandidate(session.scene, localId, skin))
                 }
 
                 d.isRiggedAttachment && d.ownerAvatarLocalId != null ->
-                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(skin)
+                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }
+                        .add(SharedAvatarPoseCoordinator.createRiggedSkinCandidate(session.scene, localId, skin))
             }
         }
-        avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
+        avatarTracker.updateJointOverrides(
+            SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins),
+            SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins),
+        )
         if (drawSetMutated) {
             if (
                 avatarTracker.refreshHiddenClassicSlots(
