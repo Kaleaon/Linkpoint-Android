@@ -28,11 +28,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w400dp-h2000dp", application = TestLinkpointApp::class)
 class ExperiencesScreenComposeRobolectricTest {
 
     @get:Rule
@@ -40,6 +39,7 @@ class ExperiencesScreenComposeRobolectricTest {
 
     @Test
     fun moreHubIncludesExperiencesUnderWorldSocialAndOpensExperiencesScreen() {
+        RuntimeEnvironment.setQualifiers("w400dp-h2000dp")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
 

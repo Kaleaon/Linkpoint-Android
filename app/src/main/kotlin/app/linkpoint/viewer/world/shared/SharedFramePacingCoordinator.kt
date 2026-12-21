@@ -506,10 +506,7 @@ class SharedFramePacingCoordinator(
     private fun resolveEffectiveBatterySaver(
         batterySaverEnabled: Boolean,
         telemetry: DisplayPowerTelemetry?,
-    ): Boolean = batterySaverEnabled ||
-        (telemetry?.powerState?.osPowerSaveMode == true) ||
-        (telemetry?.powerState?.appBatterySaver == true) ||
-        (telemetry?.powerState?.isGameModeBattery == true)
+    ): Boolean = telemetry?.powerState?.isEffectiveBatterySaver(batterySaverEnabled) ?: batterySaverEnabled
 
     companion object {
         /**
@@ -520,10 +517,7 @@ class SharedFramePacingCoordinator(
             effectiveBatterySaver: Boolean,
             powerState: DevicePowerState,
             pictureInPictureMode: Boolean = false,
-        ): Boolean = effectiveBatterySaver ||
-            powerState.osPowerSaveMode ||
-            powerState.appBatterySaver ||
-            powerState.isGameModeBattery ||
+        ): Boolean = powerState.isEffectiveBatterySaver(effectiveBatterySaver) ||
             powerState.inPictureInPicture ||
             pictureInPictureMode ||
             powerState.thermalPressure != ThermalPressure.NONE

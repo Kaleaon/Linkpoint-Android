@@ -405,6 +405,16 @@
     <string name="planet_viewport_content_description_named">Vista del planeta 3D: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Mensaje oculto mientras el Escudo de privacidad está activo</string>
     <string name="privacy_shield_redacted_chat_sender">Chat privado</string>
+    <string name="quick_routine_status_blocked_tool">Bloqueado: las rutinas rápidas no pueden ejecutar la herramienta de construcción o restringida \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s completada (%2$d paso)</item>
+        <item quantity="many">%1$s completada (%2$d pasos)</item>
+        <item quantity="other">%1$s completada (%2$d pasos)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Detenido por el interruptor de emergencia</string>
+    <string name="quick_routine_status_stopped_by_user">Detenido por el usuario</string>
+    <string name="quick_routine_trigger_source_nfc">Etiqueta NFC</string>
+    <string name="quick_routine_trigger_source_uri">Enlace URI</string>
     <string name="quick_routines_cancelled_banner">%1$s detenida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Descartar</string>
     <string name="quick_routines_failed_banner">%1$s falló en el paso %2$d (%3$s): %4$s</string>
@@ -1933,6 +1943,32 @@
     <string name="world_grief_guard_action_restore">Restaurar</string>
     <string name="world_grief_guard_action_turn_off">Desactivar</string>
     <string name="world_grief_guard_action_undo">Deshacer</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s adjunto</item>
+        <item quantity="many">%1$s adjuntos</item>
+        <item quantity="other">%1$s adjuntos</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s adjunto)</item>
+        <item quantity="many">ARC %1$s (%2$s adjuntos)</item>
+        <item quantity="other">ARC %1$s (%2$s adjuntos)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s partícula</item>
+        <item quantity="many">%1$s partículas</item>
+        <item quantity="other">%1$s partículas</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s partícula (%2$s%% del límite)</item>
+        <item quantity="many">%1$s partículas (%2$s%% del límite)</item>
+        <item quantity="other">%1$s partículas (%2$s%% del límite)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s activación/%2$s</item>
+        <item quantity="many">%1$s activaciones/%2$s</item>
+        <item quantity="other">%1$s activaciones/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">No hay fuentes en cuarentena automática en esta sesión.</string>
     <string name="world_grief_guard_incidents_header">Incidentes registrados (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Partículas desactivadas, audio 3D silenciado, avatares cercanos simplificados</string>

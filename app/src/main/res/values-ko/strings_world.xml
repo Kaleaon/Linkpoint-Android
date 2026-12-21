@@ -405,6 +405,14 @@
     <string name="planet_viewport_content_description_named">3D 행성 뷰포트: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">개인정보 보호 실드가 켜져 있는 동안 메시지가 숨겨집니다</string>
     <string name="privacy_shield_redacted_chat_sender">비공개 채팅</string>
+    <string name="quick_routine_status_blocked_tool">차단됨: 빠른 루틴은 월드 제작 또는 제한된 도구 \'%1$s\'을(를) 실행할 수 없습니다.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 완료(%2$d단계)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">긴급 킬 스위치에 의해 중지됨</string>
+    <string name="quick_routine_status_stopped_by_user">사용자가 중지함</string>
+    <string name="quick_routine_trigger_source_nfc">NFC 태그</string>
+    <string name="quick_routine_trigger_source_uri">URI 링크</string>
     <string name="quick_routines_cancelled_banner">%1$s 중지됨 (%2$s)</string>
     <string name="quick_routines_dismiss_button">닫기</string>
     <string name="quick_routines_failed_banner">%1$s이(가) %2$d단계(%3$s)에서 실패함: %4$s</string>
@@ -1807,6 +1815,22 @@
     <string name="world_grief_guard_action_restore">복원</string>
     <string name="world_grief_guard_action_turn_off">끄기</string>
     <string name="world_grief_guard_action_undo">실행 취소</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">부착물 %1$s개</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s (부착물 %2$s개)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">스프라이트 %1$s개</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">스프라이트 %1$s개 (한도의 %2$s%%)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">%1$s회 재생/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s초</string>
     <string name="world_grief_guard_incidents_empty">이 세션에서 자동 격리된 항목이 없습니다.</string>
     <string name="world_grief_guard_incidents_header">감지된 사건 (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">파티클 끔, 3D 오디오 음소거, 주변 아바타 단순화</string>
