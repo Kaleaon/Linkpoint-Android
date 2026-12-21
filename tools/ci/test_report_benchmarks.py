@@ -305,6 +305,7 @@ class ReportBenchmarksTest(unittest.TestCase):
         }
         baseline = {
             "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "refs/heads/main"},
             "defaults": {"softThresholdPct": 25.0, "hardThresholdPct": 100.0, "minDeltaAbs": 0.05},
             "benchmarks": {
                 "FastSuite::tiny_op": {
@@ -327,6 +328,7 @@ class ReportBenchmarksTest(unittest.TestCase):
     def test_unit_aware_noise_floor_catches_sub_millisecond_regression(self) -> None:
         baseline = {
             "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "refs/heads/main"},
             "defaults": {
                 "softThresholdPct": 35.0,
                 "hardThresholdPct": 100.0,
@@ -386,6 +388,7 @@ class ReportBenchmarksTest(unittest.TestCase):
     def test_p95_soft_and_hard_regressions_detected_when_median_flat(self) -> None:
         baseline = {
             "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "refs/heads/main"},
             "defaults": {
                 "softThresholdPct": 35.0,
                 "hardThresholdPct": 100.0,
@@ -449,6 +452,7 @@ class ReportBenchmarksTest(unittest.TestCase):
     def test_min_samples_enforced_for_single_sample_metrics(self) -> None:
         baseline = {
             "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "refs/heads/main"},
             "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minSamples": 5},
             "benchmarks": {
                 "SuiteSingle::op": {
@@ -494,6 +498,7 @@ class ReportBenchmarksTest(unittest.TestCase):
     def test_min_samples_per_metric_override_exempts_derived_ratio(self) -> None:
         baseline = {
             "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "refs/heads/main"},
             "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minSamples": 5},
             "benchmarks": {
                 "SuiteDerived::aggregate_ratio": {
