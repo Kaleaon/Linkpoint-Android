@@ -14,6 +14,9 @@ REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
 )
+PSS_SOAK_BASELINE_REFRESH_YML = (
+    REPO_ROOT / ".github" / "workflows" / "pss-soak-baseline-refresh.yml"
+)
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
@@ -912,6 +915,48 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(
             "--baseline tools/ci/thermal_stability_baseline.json",
             verify_run,
+        )
+
+    def test_pss_soak_baseline_refresh_workflow_is_read_only_and_records_provenance(self) -> None:
+        self.assertTrue(PSS_SOAK_BASELINE_REFRESH_YML.is_file())
+        workflow = _load_workflow(PSS_SOAK_BASELINE_REFRESH_YML)
+        self.assertEqual(workflow.get("permissions"), {"contents": "read"})
+        triggers = workflow.get("on") or workflow.get("true") or workflow.get(True) or {}
+        self.assertIn("schedule", triggers)
+        self.assertIn("workflow_dispatch", triggers)
+
+        job = workflow["jobs"]["refresh-pss-soak-baseline"]
+        steps = job["steps"]
+        gradle_run = next(
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        )
+        self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
+        self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
+        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("--dependency-verification=strict", gradle_run)
+
+        report_run = next(
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "report_pss_soak.py" in str(s.get("run") or "")
+        )
+        self.assertIn("--write-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
+        self.assertIn("--provenance-commit-sha", report_run)
+        self.assertIn("--provenance-timestamp-utc", report_run)
+        self.assertIn("--provenance-device-profile pixel6Api34Atd", report_run)
+        self.assertIn("--provenance-gpu-mode swiftshader_indirect", report_run)
+        self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertIn(
+            "build/reports/pss_soak_baseline_candidate.json",
+            str(upload_steps[0].get("with", {}).get("path") or ""),
         )
 
     def test_benchmark_baseline_refresh_includes_macrobenchmark_and_baseline_profile_jobs(self) -> None:

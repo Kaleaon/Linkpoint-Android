@@ -14,6 +14,7 @@ Uses only the Python standard library and works with `permissions: contents: rea
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
@@ -24,6 +25,8 @@ from typing import Any
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
 SCHEMA_VERSION = 1
+DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
+DEFAULT_GPU_MODE = "swiftshader_indirect"
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
 )
@@ -43,16 +46,22 @@ METRIC_SPECS: tuple[tuple[str, str, str, float], ...] = (
     ("peakNativeAndGraphicsPssKb", "KB", "lower_is_better", 16_384.0),
     ("slopeKbPerCycle", "KB/cycle", "lower_is_better", 256.0),
     ("medianGrowthKb", "KB", "lower_is_better", 2_048.0),
+    ("uiHiddenTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
     ("backgroundTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
     ("lowMemoryTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
 )
 
 TRIM_STAGE_TO_METRIC = {
+    "TRIM_MEMORY_UI_HIDDEN": "uiHiddenTrimCacheResidencyDeltaBytes",
     "TRIM_MEMORY_BACKGROUND": "backgroundTrimCacheResidencyDeltaBytes",
     "onLowMemory": "lowMemoryTrimCacheResidencyDeltaBytes",
 }
 
-REQUIRED_TRIM_STAGES = frozenset({"TRIM_MEMORY_BACKGROUND", "onLowMemory"})
+REQUIRED_TRIM_STAGES = frozenset({
+    "TRIM_MEMORY_UI_HIDDEN",
+    "TRIM_MEMORY_BACKGROUND",
+    "onLowMemory",
+})
 
 
 def escape_annotation_value(value: str) -> str:
@@ -250,6 +259,23 @@ def parse_soak_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any]], l
     return reports, parse_errors, len(json_files)
 
 
+def _require_non_empty_str(container: dict[str, Any], field: str, context: str) -> str:
+    raw = container.get(field)
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"{context} must contain a non-empty string '{field}'")
+    return raw.strip()
+
+
+def _validate_utc_timestamp(raw: str, context: str) -> None:
+    if not (raw.endswith("Z") or raw.endswith("+00:00")):
+        raise ValueError(f"{context} field 'timestampUtc' must be an ISO-8601 UTC timestamp (got {raw!r})")
+    normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
+
+
 def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
     """Strictly validate a PSS soak baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -261,6 +287,15 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
             f"(expected {SCHEMA_VERSION})"
         )
+
+    provenance = data.get("provenance")
+    if not isinstance(provenance, dict):
+        raise ValueError(f"Baseline file {source!r} must contain a 'provenance' JSON object")
+    _require_non_empty_str(provenance, "commitSha", f"Baseline {source!r} provenance")
+    ts_utc = _require_non_empty_str(provenance, "timestampUtc", f"Baseline {source!r} provenance")
+    _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
+    _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
+    _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -536,8 +571,17 @@ def build_baseline_document(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    provenance_commit_sha: str | None = None,
+    provenance_timestamp_utc: str | None = None,
+    provenance_device_profile: str | None = None,
+    provenance_gpu_mode: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
+    existing_provenance = (
+        existing_baseline.get("provenance", {})
+        if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("provenance"), dict)
+        else {}
+    )
     existing_min_abs = (
         existing_defaults.get("minDeltaAbs", {})
         if isinstance(existing_defaults.get("minDeltaAbs"), dict)
@@ -569,8 +613,35 @@ def build_baseline_document(
                 entry[metric_key] = round(float(report["metrics"][metric_key]), 2)
         backends[backend] = entry
 
+    commit_sha = (
+        (provenance_commit_sha or "").strip()
+        or os.environ.get("GITHUB_SHA", "").strip()
+        or str(existing_provenance.get("commitSha") or "").strip()
+        or "unknown"
+    )
+    timestamp_utc = (
+        (provenance_timestamp_utc or "").strip()
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    device_profile = (
+        (provenance_device_profile or "").strip()
+        or str(existing_provenance.get("deviceProfile") or "").strip()
+        or DEFAULT_DEVICE_PROFILE
+    )
+    gpu_mode = (
+        (provenance_gpu_mode or "").strip()
+        or str(existing_provenance.get("gpuMode") or "").strip()
+        or DEFAULT_GPU_MODE
+    )
+
     return {
         "schemaVersion": SCHEMA_VERSION,
+        "provenance": {
+            "commitSha": commit_sha,
+            "timestampUtc": timestamp_utc,
+            "deviceProfile": device_profile,
+            "gpuMode": gpu_mode,
+        },
         "defaults": {
             "softThresholdPct": float(
                 soft_threshold_pct
@@ -786,6 +857,31 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Write a refreshed baseline JSON document from the discovered reports to this path.",
     )
     ap.add_argument(
+        "--provenance-commit-sha",
+        default="",
+        help="Git commit SHA to record in provenance.commitSha when using --write-baseline.",
+    )
+    ap.add_argument(
+        "--provenance-timestamp-utc",
+        default="",
+        help="ISO-8601 UTC timestamp to record in provenance.timestampUtc when using --write-baseline.",
+    )
+    ap.add_argument(
+        "--provenance-device-profile",
+        default="",
+        help="Managed device profile (e.g. pixel6Api34Atd) to record in provenance.deviceProfile.",
+    )
+    ap.add_argument(
+        "--provenance-gpu-mode",
+        default="",
+        help="Emulator GPU mode (e.g. swiftshader_indirect) to record in provenance.gpuMode.",
+    )
+    ap.add_argument(
+        "--no-fail-on-regression",
+        action="store_true",
+        help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -833,6 +929,10 @@ def main(argv: list[str] | None = None) -> int:
             existing_baseline=baseline_data,
             soft_threshold_pct=args.soft_threshold_pct,
             hard_threshold_pct=args.hard_threshold_pct,
+            provenance_commit_sha=args.provenance_commit_sha or None,
+            provenance_timestamp_utc=args.provenance_timestamp_utc or None,
+            provenance_device_profile=args.provenance_device_profile or None,
+            provenance_gpu_mode=args.provenance_gpu_mode or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
@@ -867,7 +967,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(markdown)
 
-    if file_count == 0 or parse_errors or comparison["failures"]:
+    blocking_failures = [
+        item
+        for item in comparison["failures"]
+        if not (args.no_fail_on_regression and item.get("kind") == "hard_regression")
+    ]
+    if file_count == 0 or parse_errors or blocking_failures:
         return 1
     return 0
 
