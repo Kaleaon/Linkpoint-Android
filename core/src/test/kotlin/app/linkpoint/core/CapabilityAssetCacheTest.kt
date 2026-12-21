@@ -348,7 +348,7 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
-    fun animFetcherTrimMemoryDropsCompletedAnimationsButPreservesFailures() = runBlocking {
+    fun animFetcherTrimMemoryDropsCompletedAnimationsAndClearsFailureTombstones() = runBlocking {
         val goodId = UUID.randomUUID()
         val badId = UUID.randomUUID()
         val animBytes = AnimDecoder.encode(
@@ -385,7 +385,7 @@ class CapabilityAssetCacheTest {
 
             fetcher.trimMemory()
             assertNull("trimMemory must drop completed animations from heap", fetcher.peek(goodId))
-            assertNotNull("trimMemory must preserve cached failure entries", fetcher.failure(badId))
+            assertNull("trimMemory must clear failure tombstones so assets can retry", fetcher.failure(badId))
         } finally {
             scope.cancel()
         }
