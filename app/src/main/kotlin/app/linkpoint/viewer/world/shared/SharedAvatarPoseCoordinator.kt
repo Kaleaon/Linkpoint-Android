@@ -660,6 +660,7 @@ class SharedAvatarPoseCoordinator(
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
+        val rot = wt.second
         val appState = scene.avatarAppearance(o.fullId)
         val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
         val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
@@ -764,7 +765,7 @@ class SharedAvatarPoseCoordinator(
                 poserPositionOverrides = poserPos,
                 collisionPlane = o.collisionPlane,
                 avatarWorldPos = pos,
-                avatarWorldRot = o.rotation,
+                avatarWorldRot = rot,
                 indexedJointPosOverrides = indexedOverrides,
                 useWorkspaceAnim = useWorkspaceAnim,
                 pelvisOffsetZ = pelvisOffsetZ,
@@ -808,7 +809,7 @@ class SharedAvatarPoseCoordinator(
                 wasBeyondSkinDistance = !isSelf && cameraPos != null && distanceSquared(pos, cameraPos) > maxSkinDistSq,
                 cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
-                lastAvatarRot = o.rotation,
+                lastAvatarRot = rot,
             )
         } else {
             val wasJellyDolled = existing.jellyDolled
@@ -942,10 +943,10 @@ class SharedAvatarPoseCoordinator(
             val plane = o.collisionPlane
             val planeChanged = plane != existing.lastCollisionPlane
             val isSlopedPlane = plane != null && (abs(plane.x) > 1e-4f || abs(plane.y) > 1e-4f)
-            val rotChangedOnSlope = isSlopedPlane && o.rotation != existing.lastAvatarRot
+            val rotChangedOnSlope = isSlopedPlane && rot != existing.lastAvatarRot
             existing.motion = motion
             existing.lastCollisionPlane = plane
-            existing.lastAvatarRot = o.rotation
+            existing.lastAvatarRot = rot
             existing.phaseSeconds += dt
 
             if (!isSelf && !inFrustum) {
@@ -1031,7 +1032,7 @@ class SharedAvatarPoseCoordinator(
                     poserPositionOverrides = poserPos,
                     collisionPlane = o.collisionPlane,
                     avatarWorldPos = pos,
-                    avatarWorldRot = o.rotation,
+                    avatarWorldRot = rot,
                     indexedJointPosOverrides = existing.indexedJointPosOverrides,
                     useWorkspaceAnim = useWorkspaceAnim,
                     pelvisOffsetZ = existing.pelvisOffsetZ,

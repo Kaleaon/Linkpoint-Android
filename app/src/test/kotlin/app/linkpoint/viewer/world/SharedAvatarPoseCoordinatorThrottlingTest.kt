@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AnimConstraints
+import app.linkpoint.core.scene.AnimDecoder
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -14,13 +21,21 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 
 class SharedAvatarPoseCoordinatorThrottlingTest {
@@ -1123,5 +1138,426 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
             revOnSlope + 1L,
             coordinator.stateFor(10L)!!.poseRevision,
         )
+    }
+
+    private fun encodeRaisedLegGroundConstrainedAnim(): ByteArray {
+        val anim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 4,
+            duration = 10f,
+            emoteName = "",
+            loopInPoint = 0f,
+            loopOutPoint = 10f,
+            loop = true,
+            easeInDuration = 0f,
+            easeOutDuration = 0f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mHipLeft",
+                    priority = 4,
+                    rotations = listOf(
+                        KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f)),
+                    ),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mKneeLeft",
+                    priority = 4,
+                    rotations = listOf(
+                        KeyframeAnim.RotKey(0f, Quat.IDENTITY),
+                    ),
+                    positions = emptyList(),
+                ),
+            ),
+        )
+        val baseBytes = AnimDecoder.encode(anim)
+        // Replace trailing 4-byte constraint count (0) with 1 GROUND_TARGET_VOLUME constraint on L_FOOT.
+        val constraintBlockSize = 4 + 2 + 16 + 12 + 16 + 12 + 12 + 16
+        val buf = ByteBuffer.allocate(baseBytes.size - 4 + constraintBlockSize).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put(baseBytes, 0, baseBytes.size - 4)
+        buf.putInt(1)
+        buf.put(2.toByte()) // chainLength
+        buf.put(AnimConstraints.CONSTRAINT_TYPE_POINT.toByte())
+        fun putFixed16(s: String) {
+            val bytes = s.toByteArray(Charsets.UTF_8)
+            val padded = ByteArray(16)
+            bytes.copyInto(padded, 0, 0, minOf(bytes.size, 16))
+            buf.put(padded)
+        }
+        putFixed16("L_FOOT")
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        putFixed16(AnimConstraints.GROUND_TARGET_VOLUME)
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(0f)
+        buf.putFloat(0f) // easeInStart
+        buf.putFloat(0f) // easeInStop
+        buf.putFloat(9f) // easeOutStart
+        buf.putFloat(10f) // easeOutStop
+        return buf.array()
+    }
+
+    private fun buildPreloadedAnimFetcher(scope: CoroutineScope, animId: UUID, animBytes: ByteArray): AnimFetcher {
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, animBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(501, ByteArray(0))
+        }
+        val fetcher = AnimFetcher(stubHttp, scope, capability = { "https://sim.example/ViewerAsset" })
+        runBlocking {
+            val decoded = fetcher.request(animId)?.await()?.getOrThrow()
+            assertNotNull("Test animation must decode cleanly", decoded)
+            assertEquals("Test animation must retain ground constraint", 1, decoded!!.constraints.size)
+        }
+        return fetcher
+    }
+
+    @Test
+    fun seatedParentedAvatarUsesWorldRotationForSlopedGroundConstraintAndRecompute() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val animId = UUID.randomUUID()
+            val animFetcher = buildPreloadedAnimFetcher(scope, animId, encodeRaisedLegGroundConstrainedAnim())
+            val scene = SceneStore()
+            val seatedId = UUID.randomUUID()
+            val unparentedId = UUID.randomUUID()
+            val unrotatedId = UUID.randomUUID()
+
+            val pos = Vec3(128f, 128f, 25f)
+            val rot90 = Quat.aroundZ((Math.PI / 2.0).toFloat())
+            val rot180 = Quat.aroundZ(Math.PI.toFloat())
+            val groundOrigin = Vec3(pos.x, pos.y, pos.z - 0.9f)
+            val normal0 = Vec3(-0.5f, 0f, 0.8660254f)
+            val slopedPlane0 = Vec4(
+                normal0.x,
+                normal0.y,
+                normal0.z,
+                -normal0.dot(groundOrigin),
+            )
+            val normal180 = rot180.rotate(normal0)
+            val slopedPlane180 = Vec4(
+                normal180.x,
+                normal180.y,
+                normal180.z,
+                -normal180.dot(groundOrigin),
+            )
+            val flatPlane = Vec4(0f, 0f, 1f, -24.1f)
+
+            // Parent seat prim 100 rotated 180° in world space; seated avatar 10 has parent-local Quat.IDENTITY.
+            scene.putForTest(
+                SimObject(
+                    localId = 100L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = pos,
+                    rotation = rot180,
+                ),
+            )
+            // Parent seat prim 200 at identity rotation for 0°-reference and unrotated-control seated avatars.
+            scene.putForTest(
+                SimObject(
+                    localId = 200L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = pos,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            val avatarScale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT)
+            val seatedAvatar = SimObject(
+                localId = 10L,
+                fullId = seatedId,
+                parentId = 100L,
+                pcode = PCode.AVATAR,
+                position = Vec3.ZERO,
+                scale = avatarScale,
+                rotation = Quat.IDENTITY,
+                collisionPlane = slopedPlane180,
+            )
+            scene.putForTest(seatedAvatar)
+            scene.putForTest(
+                SimObject(
+                    localId = 20L,
+                    fullId = unparentedId,
+                    parentId = 200L,
+                    pcode = PCode.AVATAR,
+                    position = Vec3.ZERO,
+                    scale = avatarScale,
+                    rotation = Quat.IDENTITY,
+                    collisionPlane = slopedPlane0,
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 30L,
+                    fullId = unrotatedId,
+                    parentId = 200L,
+                    pcode = PCode.AVATAR,
+                    position = Vec3.ZERO,
+                    scale = avatarScale,
+                    rotation = Quat.IDENTITY,
+                    collisionPlane = slopedPlane180,
+                ),
+            )
+            scene.applyAvatarAnimation(seatedId, listOf(animId))
+            scene.applyAvatarAnimation(unparentedId, listOf(animId))
+            scene.applyAvatarAnimation(unrotatedId, listOf(animId))
+
+            val coordinator = SharedAvatarPoseCoordinator(animFetcher = animFetcher)
+            val t0 = 1_000_000_000L
+            coordinator.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = t0,
+                ownAvatarId = seatedId,
+            )
+
+            val expectedWorldRot = scene.interpolatedWorldTransform(seatedAvatar, t0)!!.second
+            assertEquals(
+                "Seated avatar lastAvatarRot must track parent-composed world rotation, not parent-local Quat.IDENTITY",
+                expectedWorldRot,
+                coordinator.stateFor(10L)!!.lastAvatarRot,
+            )
+
+            val seatedFoot180 = coordinator.poseFor(10L)!!.jointPosition("L_FOOT")
+            val seatedFoot0 = coordinator.poseFor(20L)!!.jointPosition("L_FOOT")
+            val unrotatedControlFoot = coordinator.poseFor(30L)!!.jointPosition("L_FOOT")
+            assertEquals("180° parent-rotated seated avatar L_FOOT.x must match 0° reference", seatedFoot0.x, seatedFoot180.x, 1e-4f)
+            assertEquals("180° parent-rotated seated avatar L_FOOT.y must match 0° reference", seatedFoot0.y, seatedFoot180.y, 1e-4f)
+            assertEquals("180° parent-rotated seated avatar L_FOOT.z must match 0° reference", seatedFoot0.z, seatedFoot180.z, 1e-4f)
+            assertTrue(
+                "Seated avatar on 180° parent must diverge from unrotated Quat.IDENTITY ground projection",
+                (seatedFoot180 - unrotatedControlFoot).length() > 0.05f,
+            )
+
+            // Rotating ONLY the parent prim on a sloped plane within active cadence (+4ms < 16ms)
+            // must trigger immediate recompute via rotChangedOnSlope even though o.rotation is unchanged.
+            val revBeforeParentTurn = coordinator.stateFor(10L)!!.poseRevision
+            scene.putForTest(
+                SimObject(
+                    localId = 100L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = pos,
+                    rotation = rot90,
+                ),
+            )
+            val t1 = t0 + 4_000_000L
+            coordinator.updatePoses(
+                scene = scene,
+                dt = 0.004f,
+                nowNanos = t1,
+                ownAvatarId = seatedId,
+            )
+            assertEquals(
+                "Rotating parent prim of seated avatar on a sloped plane must trigger immediate pose recompute",
+                revBeforeParentTurn + 1L,
+                coordinator.stateFor(10L)!!.poseRevision,
+            )
+            assertEquals(
+                scene.interpolatedWorldTransform(seatedAvatar, t1)!!.second,
+                coordinator.stateFor(10L)!!.lastAvatarRot,
+            )
+
+            // Switch to a flat plane (planeChanged triggers recompute), then rotate parent prim within +4ms:
+            // must NOT force a recompute on a flat plane.
+            scene.putForTest(seatedAvatar.copy(collisionPlane = flatPlane))
+            val t2 = t1 + 4_000_000L
+            coordinator.updatePoses(
+                scene = scene,
+                dt = 0.004f,
+                nowNanos = t2,
+                ownAvatarId = seatedId,
+            )
+            val revOnFlat = coordinator.stateFor(10L)!!.poseRevision
+            scene.putForTest(
+                SimObject(
+                    localId = 100L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = pos,
+                    rotation = rot180,
+                ),
+            )
+            val t3 = t2 + 4_000_000L
+            coordinator.updatePoses(
+                scene = scene,
+                dt = 0.004f,
+                nowNanos = t3,
+                ownAvatarId = seatedId,
+            )
+            assertEquals(
+                "Rotating parent prim on a flat horizontal plane within cadence must not force pose recompute",
+                revOnFlat,
+                coordinator.stateFor(10L)!!.poseRevision,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun deadReckonedAngularVelocityUsesWorldRotationForSlopedGroundConstraintAndRecompute() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val animId = UUID.randomUUID()
+            val animFetcher = buildPreloadedAnimFetcher(scope, animId, encodeRaisedLegGroundConstrainedAnim())
+            val scene = SceneStore()
+            val spinningId = UUID.randomUUID()
+            val staticRefId = UUID.randomUUID()
+
+            val pos = Vec3(128f, 128f, 25f)
+            val flatPlane = Vec4(0f, 0f, 1f, -24.1f)
+            val slopedNormal = Vec3(-0.5f, 0f, 0.8660254f)
+            val groundOrigin = Vec3(pos.x, pos.y, pos.z - 0.9f)
+            val slopedPlane = Vec4(
+                slopedNormal.x,
+                slopedNormal.y,
+                slopedNormal.z,
+                -slopedNormal.dot(groundOrigin),
+            )
+
+            val t0 = 1_000_000_000L
+            val avatarScale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT)
+            val spinningOnFlat = SimObject(
+                localId = 10L,
+                fullId = spinningId,
+                pcode = PCode.AVATAR,
+                position = pos,
+                scale = avatarScale,
+                rotation = Quat.IDENTITY,
+                angularVelocity = Vec3(0f, 0f, 2.0f),
+                motionTimestampNanos = t0,
+                collisionPlane = flatPlane,
+            )
+            scene.putForTest(spinningOnFlat)
+
+            // Phase 1: throttling & lastAvatarRot tracking with dead-reckoned angular velocity (no custom anims).
+            val throttleCoordinator = SharedAvatarPoseCoordinator()
+            throttleCoordinator.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = t0,
+                ownAvatarId = spinningId,
+            )
+            val rev1 = throttleCoordinator.stateFor(10L)!!.poseRevision
+            assertEquals(1L, rev1)
+
+            // Advance 16ms (within idle cadence) with unchanged o.rotation == Quat.IDENTITY on a flat plane:
+            // dead-reckoned rotation changes, lastAvatarRot updates, but flat plane must NOT force recompute.
+            val t1 = t0 + 16_000_000L
+            throttleCoordinator.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = t1,
+                ownAvatarId = spinningId,
+            )
+            val expectedRotT1 = scene.interpolatedWorldTransform(spinningOnFlat, t1)!!.second
+            assertNotEquals("Dead-reckoned rotation must advance beyond Quat.IDENTITY", Quat.IDENTITY, expectedRotT1)
+            assertEquals(expectedRotT1, throttleCoordinator.stateFor(10L)!!.lastAvatarRot)
+            assertEquals(
+                "Dead-reckoned angular velocity on a flat plane must not force an idle pose recompute",
+                rev1,
+                throttleCoordinator.stateFor(10L)!!.poseRevision,
+            )
+
+            // Switch to sloped plane (triggers recompute via planeChanged), then advance another 16ms
+            // with unchanged o.rotation == Quat.IDENTITY: dead-reckoned rotation must trigger immediate recompute.
+            val spinningOnSlope = spinningOnFlat.copy(collisionPlane = slopedPlane)
+            scene.putForTest(spinningOnSlope)
+            val t2 = t1 + 16_000_000L
+            throttleCoordinator.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = t2,
+                ownAvatarId = spinningId,
+            )
+            val revOnSlope = throttleCoordinator.stateFor(10L)!!.poseRevision
+            assertEquals(rev1 + 1L, revOnSlope)
+
+            val t3 = t2 + 16_000_000L
+            throttleCoordinator.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = t3,
+                ownAvatarId = spinningId,
+            )
+            val expectedRotT3 = scene.interpolatedWorldTransform(spinningOnSlope, t3)!!.second
+            assertEquals(expectedRotT3, throttleCoordinator.stateFor(10L)!!.lastAvatarRot)
+            assertEquals(
+                "Dead-reckoned angular velocity on a sloped plane must trigger immediate pose recompute",
+                revOnSlope + 1L,
+                throttleCoordinator.stateFor(10L)!!.poseRevision,
+            )
+
+            // Phase 2: verify ground constraint projection uses dead-reckoned world rotation at t0 + 500ms.
+            val tEval = t0 + 500_000_000L
+            val expectedDeadReckonedRot = scene.interpolatedWorldTransform(spinningOnSlope, tEval)!!.second
+            val unrotatedControlId = UUID.randomUUID()
+            scene.putForTest(
+                SimObject(
+                    localId = 20L,
+                    fullId = staticRefId,
+                    pcode = PCode.AVATAR,
+                    position = pos,
+                    scale = avatarScale,
+                    rotation = expectedDeadReckonedRot,
+                    collisionPlane = slopedPlane,
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 30L,
+                    fullId = unrotatedControlId,
+                    pcode = PCode.AVATAR,
+                    position = pos,
+                    scale = avatarScale,
+                    rotation = Quat.IDENTITY,
+                    collisionPlane = slopedPlane,
+                ),
+            )
+            scene.applyAvatarAnimation(spinningId, listOf(animId))
+            scene.applyAvatarAnimation(staticRefId, listOf(animId))
+            scene.applyAvatarAnimation(unrotatedControlId, listOf(animId))
+
+            val animCoordinator = SharedAvatarPoseCoordinator(animFetcher = animFetcher)
+            animCoordinator.updatePoses(
+                scene = scene,
+                dt = 0.016f,
+                nowNanos = tEval,
+                ownAvatarId = spinningId,
+            )
+            val deadReckonedFoot = animCoordinator.poseFor(10L)!!.jointPosition("L_FOOT")
+            val staticRefFoot = animCoordinator.poseFor(20L)!!.jointPosition("L_FOOT")
+            val unrotatedControlFoot = animCoordinator.poseFor(30L)!!.jointPosition("L_FOOT")
+            assertEquals("Dead-reckoned avatar L_FOOT.x must match static avatar at extrapolated yaw", staticRefFoot.x, deadReckonedFoot.x, 1e-4f)
+            assertEquals("Dead-reckoned avatar L_FOOT.y must match static avatar at extrapolated yaw", staticRefFoot.y, deadReckonedFoot.y, 1e-4f)
+            assertEquals("Dead-reckoned avatar L_FOOT.z must match static avatar at extrapolated yaw", staticRefFoot.z, deadReckonedFoot.z, 1e-4f)
+            assertTrue(
+                "Dead-reckoned avatar L_FOOT must diverge from unrotated Quat.IDENTITY ground projection",
+                (deadReckonedFoot - unrotatedControlFoot).length() > 0.02f,
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 }
