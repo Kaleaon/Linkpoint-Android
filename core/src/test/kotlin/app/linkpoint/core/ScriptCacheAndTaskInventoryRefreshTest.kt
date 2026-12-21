@@ -209,8 +209,8 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         val itemId = UUID.fromString("bbbbbbbb-1111-4222-8333-bbbbbbbbbbbb")
         val oldAssetId = UUID.fromString("cccccccc-1111-4222-8333-cccccccccccc")
         val localId = 7331L
-        val updateCap = "http://fake.local/cap/update-script-task"
-        val uploaderUrl = "http://fake.local/upload/task-script-masked"
+        val updateCap = "https://fake.local/cap/update-script-task"
+        val uploaderUrl = "https://fake.local/upload/task-script-masked"
         val diskCache = DiskByteCache(tempFolder.newFolder("masked_task_cache"), initialMaxBytes = 1024L * 1024L)
 
         val http = stubHttp(
@@ -300,8 +300,8 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         val taskId = UUID.fromString("aaaaaaaa-2222-4222-8333-aaaaaaaaaaaa")
         val itemId = UUID.fromString("bbbbbbbb-2222-4222-8333-bbbbbbbbbbbb")
         val localId = 8442L
-        val updateCap = "http://fake.local/cap/update-script-task"
-        val uploaderUrl = "http://fake.local/upload/task-script-failed"
+        val updateCap = "https://fake.local/cap/update-script-task"
+        val uploaderUrl = "https://fake.local/upload/task-script-failed"
 
         val http = stubHttp(
             onPost = { url, _ ->
@@ -378,12 +378,12 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         val scriptsFolderId = UUID.fromString("ffffffff-1111-4222-8333-ffffffffffff")
         val rootFolderId = UUID.fromString("ffffffff-0000-4222-8333-ffffffffffff")
 
-        val updateTaskCap = "http://fake.local/cap/update-script-task"
-        val updateAgentCap = "http://fake.local/cap/update-script-agent"
-        val viewerAssetCap = "http://fake.local/cap/viewer-asset"
-        val fetchDescCap = "http://fake.local/cap/fetch-desc"
-        val taskUploaderUrl = "http://fake.local/upload/task-script"
-        val agentUploaderUrl = "http://fake.local/upload/agent-script"
+        val updateTaskCap = "https://fake.local/cap/update-script-task"
+        val updateAgentCap = "https://fake.local/cap/update-script-agent"
+        val viewerAssetCap = "https://fake.local/cap/viewer-asset"
+        val fetchDescCap = "https://fake.local/cap/fetch-desc"
+        val taskUploaderUrl = "https://fake.local/upload/task-script"
+        val agentUploaderUrl = "https://fake.local/upload/agent-script"
 
         val taskSource = "default { state_entry() { llSay(0, \"Task cached!\"); } }"
         val agentSource = "default { state_entry() { llSay(0, \"Agent cached!\"); } }"
@@ -555,8 +555,8 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         val taskId = UUID.fromString("12121212-1111-4222-8333-121212121212")
         val itemId = UUID.fromString("12121212-2222-4222-8333-121212121212")
         val newAssetId = UUID.fromString("12121212-3333-4222-8333-121212121212")
-        val updateTaskCap = "http://fake.local/cap/update-script-task"
-        val uploaderUrl = "http://fake.local/upload/task-script-gen-guard"
+        val updateTaskCap = "https://fake.local/cap/update-script-task"
+        val uploaderUrl = "https://fake.local/upload/task-script-gen-guard"
         val diskCache = DiskByteCache(tempFolder.newFolder("dir_gen_guard_cache"), initialMaxBytes = 1024L * 1024L)
 
         val http = stubHttp(

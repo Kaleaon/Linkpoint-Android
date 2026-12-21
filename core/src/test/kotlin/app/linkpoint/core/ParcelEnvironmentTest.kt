@@ -22,14 +22,14 @@ import org.junit.Test
 class ParcelEnvironmentTest {
 
     @Test fun regionRequestCarriesNoQuery() {
-        assertEquals("http://caps.test/env", ParcelEnvironment.environmentUrl("http://caps.test/env", null))
-        assertEquals("http://caps.test/env", ParcelEnvironment.environmentUrl("http://caps.test/env", -1))
+        assertEquals("https://caps.test/env", ParcelEnvironment.environmentUrl("https://caps.test/env", null))
+        assertEquals("https://caps.test/env", ParcelEnvironment.environmentUrl("https://caps.test/env", -1))
     }
 
     @Test fun parcelRequestAppendsLocalId() {
-        assertEquals("http://caps.test/env?parcelid=0", ParcelEnvironment.environmentUrl("http://caps.test/env", 0))
-        assertEquals("http://caps.test/env?parcelid=3", ParcelEnvironment.environmentUrl("http://caps.test/env", 3))
-        assertEquals("http://caps.test/env?parcelid=42", ParcelEnvironment.environmentUrl("http://caps.test/env", 42))
+        assertEquals("https://caps.test/env?parcelid=0", ParcelEnvironment.environmentUrl("https://caps.test/env", 0))
+        assertEquals("https://caps.test/env?parcelid=3", ParcelEnvironment.environmentUrl("https://caps.test/env", 3))
+        assertEquals("https://caps.test/env?parcelid=42", ParcelEnvironment.environmentUrl("https://caps.test/env", 42))
     }
 
     @Test fun trackerFetchesEachParcelOnce() {

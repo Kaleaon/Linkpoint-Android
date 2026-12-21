@@ -169,12 +169,12 @@ class OutfitWearablesAndAttachmentTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when (url) {
-            "http://sim.test/seed" -> HttpResponse(
+            "https://sim.test/seed" -> HttpResponse(
                 200,
-                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
             )
 
-            "http://sim.test/inv" -> {
+            "https://sim.test/inv" -> {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                 val items = when (folderId) {
@@ -338,7 +338,7 @@ class OutfitWearablesAndAttachmentTest {
         circuitCode = 99,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Test",
         lastName = "Resident",
         regionX = 256000,
@@ -600,12 +600,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -745,12 +745,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     if (folderId == cofId && failCofRefresh) {
@@ -1356,12 +1356,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -1516,17 +1516,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -1593,7 +1593,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                "http://sim.test/fetch_items" -> {
+                "https://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                     fetchInventory2Requests += requestedIds
@@ -1774,17 +1774,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -1826,7 +1826,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                "http://sim.test/fetch_items" -> {
+                "https://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                     fetchInventoryBatches += requestedIds
@@ -1916,17 +1916,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = if (folderId == casualOutfitId) {
@@ -1964,7 +1964,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
 
                 // Deleted target on grid: FetchInventory2 returns empty items list
-                "http://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                "https://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
 
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -2083,17 +2083,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "InventoryAPIv3" to "http://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "InventoryAPIv3" to "https://sim.test/ais",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -2135,7 +2135,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                method == "GET" && url == "http://sim.test/ais/item/$shirtTargetId" -> {
+                method == "GET" && url == "https://sim.test/ais/item/$shirtTargetId" -> {
                     aisGets += url
                     val xml = Llsd.toXml(
                         mapOf(
@@ -2151,7 +2151,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, xml.toByteArray())
                 }
 
-                method == "GET" && url == "http://sim.test/ais/item/$shoesTargetId" -> {
+                method == "GET" && url == "https://sim.test/ais/item/$shoesTargetId" -> {
                     aisGets += url
                     val json = """
                         {
@@ -2167,7 +2167,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, json.toByteArray())
                 }
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
                     HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
                 }
 
@@ -2195,7 +2195,7 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
 
                 assertEquals(
-                    setOf("http://sim.test/ais/item/$shirtTargetId", "http://sim.test/ais/item/$shoesTargetId"),
+                    setOf("https://sim.test/ais/item/$shirtTargetId", "https://sim.test/ais/item/$shoesTargetId"),
                     aisGets.toSet(),
                 )
                 val worn = session.wornWearables.value
@@ -2234,18 +2234,18 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
-                            "InventoryAPIv3" to "http://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
+                            "InventoryAPIv3" to "https://sim.test/ais",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = if (folderId == casualOutfitId) {
@@ -2278,7 +2278,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                "http://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                "https://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
 
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -2373,12 +2373,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -2516,17 +2516,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -2593,7 +2593,7 @@ class OutfitWearablesAndAttachmentTest {
                     )
                 }
 
-                "http://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                "https://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
 
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -2757,12 +2757,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -2879,12 +2879,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderReqs = req["folders"] as List<*>
                     val responseFolders = folderReqs.map { entry ->
@@ -2981,12 +2981,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderReqs = req["folders"] as List<*>
                     val responseFolders = folderReqs.map { entry ->
@@ -3106,12 +3106,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedIds = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     fetchRequests += requestedIds
@@ -3240,12 +3240,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedIds = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     if (cofId in requestedIds) {
@@ -3349,17 +3349,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "ViewerAsset" to "http://sim.test/asset",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "ViewerAsset" to "https://sim.test/asset",
                         ),
                     ).toByteArray(),
                 )
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -3438,7 +3438,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/asset") && "gesture_id=$waveGestureAssetId" in url ->
+                url.startsWith("https://sim.test/asset") && "gesture_id=$waveGestureAssetId" in url ->
                     HttpResponse(200, gestureAssetPayload)
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -3539,12 +3539,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -3735,12 +3735,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -3981,12 +3981,12 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when {
-                        url == "http://sim.test/seed" -> HttpResponse(
+                        url == "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                            Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
                         )
 
-                        url.startsWith("http://sim.test/asset?gesture_id=") -> {
+                        url.startsWith("https://sim.test/asset?gesture_id=") -> {
                             val assetId = url.substringAfter("gesture_id=")
                             val _ = requestCounts.computeIfAbsent(assetId) { AtomicInteger(0) }.incrementAndGet()
                             val cur = inFlight.incrementAndGet()
@@ -4126,12 +4126,12 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when {
-                        url == "http://sim.test/seed" -> HttpResponse(
+                        url == "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                            Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
                         )
 
-                        url.startsWith("http://sim.test/asset?gesture_id=") -> {
+                        url.startsWith("https://sim.test/asset?gesture_id=") -> {
                             val assetId = url.substringAfter("gesture_id=")
                             val _ = requestCounts.computeIfAbsent(assetId) { AtomicInteger(0) }.incrementAndGet()
                             val cur = inFlight.incrementAndGet()
@@ -4247,12 +4247,12 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when {
-                        url == "http://sim.test/seed" -> HttpResponse(
+                        url == "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                            Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
                         )
 
-                        url.startsWith("http://sim.test/asset?gesture_id=") -> {
+                        url.startsWith("https://sim.test/asset?gesture_id=") -> {
                             val assetId = url.substringAfter("gesture_id=")
                             if (assetId == deactivatedGesture.assetId.toString()) {
                                 val _ = deactivatedFetchStarted.complete(Unit)
@@ -4360,12 +4360,12 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                            Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
                         )
 
-                        "http://sim.test/asset?gesture_id=${inactiveGesture.assetId}" -> HttpResponse(200, payload)
+                        "https://sim.test/asset?gesture_id=${inactiveGesture.assetId}" -> HttpResponse(200, payload)
 
                         else -> HttpResponse(404, ByteArray(0))
                     }
@@ -4456,12 +4456,12 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                            Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
                         )
 
-                        "http://sim.test/asset?gesture_id=${gesture.assetId}" -> {
+                        "https://sim.test/asset?gesture_id=${gesture.assetId}" -> {
                             val _ = fetchStarted.complete(Unit)
                             releaseFetch.await()
                             HttpResponse(200, payload)
@@ -4559,12 +4559,12 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("ViewerAsset" to "http://sim.test/asset")).toByteArray(),
+                            Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
                         )
 
-                        "http://sim.test/asset?gesture_id=${gesture.assetId}" -> {
+                        "https://sim.test/asset?gesture_id=${gesture.assetId}" -> {
                             val attempt = fetchCount.incrementAndGet()
                             if (attempt == 1) {
                                 val _ = firstFetchStarted.complete(Unit)
@@ -4661,28 +4661,28 @@ class OutfitWearablesAndAttachmentTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
-                                    "ViewerAsset" to "http://sim.test/asset",
-                                    "UpdateGestureAgentInventory" to "http://sim.test/update_gesture",
+                                    "ViewerAsset" to "https://sim.test/asset",
+                                    "UpdateGestureAgentInventory" to "https://sim.test/update_gesture",
                                 ),
                             ).toByteArray(),
                         )
 
-                        "http://sim.test/asset?gesture_id=$oldAssetId" -> {
+                        "https://sim.test/asset?gesture_id=$oldAssetId" -> {
                             val _ = oldFetchStarted.complete(Unit)
                             releaseOldFetch.await()
                             HttpResponse(200, oldPayload)
                         }
 
-                        "http://sim.test/update_gesture" -> HttpResponse(
+                        "https://sim.test/update_gesture" -> HttpResponse(
                             200,
-                            Llsd.toXml(mapOf("uploader" to "http://sim.test/upload_gesture")).toByteArray(),
+                            Llsd.toXml(mapOf("uploader" to "https://sim.test/upload_gesture")).toByteArray(),
                         )
 
-                        "http://sim.test/upload_gesture" -> HttpResponse(
+                        "https://sim.test/upload_gesture" -> HttpResponse(
                             200,
                             Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAssetId)).toByteArray(),
                         )
@@ -4756,17 +4756,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -4845,7 +4845,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
                 }
 
-                "http://sim.test/fetch_items" -> {
+                "https://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val reqItems = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                     fetchedItemIds.addAll(reqItems)
@@ -4928,17 +4928,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -5005,7 +5005,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
                 }
 
-                "http://sim.test/fetch_items" -> {
+                "https://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val reqItems = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                     val found = reqItems.mapNotNull { id ->
@@ -5118,12 +5118,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -5248,17 +5248,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "FetchInventoryDescendents2" to "http://sim.test/inv",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -5316,7 +5316,7 @@ class OutfitWearablesAndAttachmentTest {
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray())
                 }
 
-                "http://sim.test/fetch_items" -> {
+                "https://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val reqItems = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                     fetchedItemIds.addAll(reqItems)
@@ -5428,12 +5428,12 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
                 )
 
-                "http://sim.test/inv" -> {
+                "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedFolders = (req["folders"] as List<*>).map { (it as Map<*, *>)["folder_id"] as UUID }
                     val folderResponses = requestedFolders.map { fid ->
@@ -5620,9 +5620,9 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -5668,7 +5668,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val libShirt = InventoryItem(
                     id = libShirtId,
@@ -5831,9 +5831,9 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -5880,7 +5880,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val noCopyLibShape = InventoryItem(
                     id = noCopyLibShapeId,
@@ -6016,17 +6016,17 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
-                            "InventoryAPIv3" to "http://sim.test/ais",
-                            "FetchInventory2" to "http://sim.test/fetch_items",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "FetchInventory2" to "https://sim.test/fetch_items",
                         ),
                     ).toByteArray(),
                 )
 
-                "http://sim.test/fetch_items" -> {
+                "https://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val reqItems = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
                     val _ = fetchedItemIds.addAll(reqItems)
@@ -6105,7 +6105,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val libShirtLink = InventoryItem(
                     id = UUID.randomUUID(),
@@ -6221,9 +6221,9 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -6271,7 +6271,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val libShirt = InventoryItem(
                     id = libShirtId,
@@ -6414,9 +6414,9 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -6462,7 +6462,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val libShirt = InventoryItem(
                     id = libShirtId,
@@ -6922,9 +6922,9 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -6951,7 +6951,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val selfLocalId = 100L
                 session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
@@ -7082,9 +7082,9 @@ class OutfitWearablesAndAttachmentTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(),
                 )
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -7111,7 +7111,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
                 ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
-                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
 
                 val selfLocalId = 100L
                 session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))

@@ -63,7 +63,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class CommerceAccessibilityComposeRobolectricTest {
 
     @get:Rule
@@ -371,7 +370,7 @@ class CommerceAccessibilityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h1024dp-mdpi")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun themedCommerceConfirmationDialogConstrainsWidthOnTabletBreakpoint() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -395,7 +394,7 @@ class CommerceAccessibilityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-mdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun themedCommerceConfirmationDialogConstrainsWidthOnDesktopBreakpoint() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

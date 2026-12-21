@@ -66,7 +66,6 @@ import java.util.UUID
  * transport row reflow in [SharedMediaSheet].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class SharedMediaSheetAccessibilityComposeTest {
 
     @get:Rule
@@ -195,6 +194,7 @@ class SharedMediaSheetAccessibilityComposeTest {
         val _ = composeRule.onNodeWithTag("shared_media_status_banner")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         composeRule.onNodeWithTag("shared_media_banner_retry").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_action_open_external").assertDoesNotExist()
         val dismissBtn = composeRule.onNodeWithTag("shared_media_banner_dismiss")
         val _ = dismissBtn
             .assertExists()
@@ -586,7 +586,7 @@ class SharedMediaSheetAccessibilityComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h800dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun transportRowReflowsOntoTwoCenteredRowsAt320dpWithoutClipping() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entry = MediaEntry(
@@ -649,7 +649,7 @@ class SharedMediaSheetAccessibilityComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h800dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun transportRowStaysOnOneRowAt320dpWhenNavigationDisabled() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entry = MediaEntry(

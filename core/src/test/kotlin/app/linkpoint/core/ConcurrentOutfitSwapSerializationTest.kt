@@ -199,7 +199,7 @@ class ConcurrentOutfitSwapSerializationTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Ava",
         lastName = "Tester",
         regionX = 256000,
@@ -330,17 +330,17 @@ class ConcurrentOutfitSwapSerializationTest {
         FakeOutfitSim().use { sim ->
             val http = fakeHttp { method, url, _, body ->
                 when {
-                    url == "http://sim.test/seed" -> {
+                    url == "https://sim.test/seed" -> {
                         val resp = Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8)
                         HttpResponse(200, resp)
                     }
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         when {
                             reqText.contains(outfitAId.toString()) -> {
@@ -361,7 +361,7 @@ class ConcurrentOutfitSwapSerializationTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
                         val payload = body?.toString(Charsets.UTF_8).orEmpty()
                         if (payload.contains(shirtA.id.toString())) orderLog += "COF_ADD_SHIRT_A"
                         if (payload.contains(attachA.id.toString())) orderLog += "COF_ADD_ATTACH_A"
@@ -370,7 +370,7 @@ class ConcurrentOutfitSwapSerializationTest {
                         HttpResponse(200, aisCreateLinksResponse(body))
                     }
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         orderLog += "COF_DELETE:${url.substringAfterLast('/')}"
                         HttpResponse(200, ByteArray(0))
                     }
@@ -505,17 +505,17 @@ class ConcurrentOutfitSwapSerializationTest {
         FakeOutfitSim().use { sim ->
             val http = fakeHttp { method, url, _, body ->
                 when {
-                    url == "http://sim.test/seed" -> {
+                    url == "https://sim.test/seed" -> {
                         val resp = Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8)
                         HttpResponse(200, resp)
                     }
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         if (reqText.contains(outfitAId.toString())) {
                             val _ = wearFetchEntered.complete(Unit)
@@ -526,10 +526,10 @@ class ConcurrentOutfitSwapSerializationTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
                         HttpResponse(200, aisCreateLinksResponse(body))
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") ->
                         HttpResponse(200, ByteArray(0))
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -630,17 +630,17 @@ class ConcurrentOutfitSwapSerializationTest {
         FakeOutfitSim().use { sim ->
             val http = fakeHttp { method, url, _, body ->
                 when {
-                    url == "http://sim.test/seed" -> {
+                    url == "https://sim.test/seed" -> {
                         val resp = Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8)
                         HttpResponse(200, resp)
                     }
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         when {
                             reqText.contains(outfitAId.toString()) -> {
@@ -656,10 +656,10 @@ class ConcurrentOutfitSwapSerializationTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
                         HttpResponse(200, aisCreateLinksResponse(body))
 
-                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") ->
                         HttpResponse(200, ByteArray(0))
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -730,17 +730,17 @@ class ConcurrentOutfitSwapSerializationTest {
         FakeOutfitSim().use { sim ->
             val http = fakeHttp { method, url, _, body ->
                 when {
-                    url == "http://sim.test/seed" -> {
+                    url == "https://sim.test/seed" -> {
                         val resp = Llsd.toXml(
                             mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
                             ),
                         ).toByteArray(Charsets.UTF_8)
                         HttpResponse(200, resp)
                     }
 
-                    url == "http://sim.test/fetch" -> {
+                    url == "https://sim.test/fetch" -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         if (reqText.contains(outfitAId.toString())) {
                             val _ = outfitAFetchEntered.complete(Unit)
@@ -751,7 +751,7 @@ class ConcurrentOutfitSwapSerializationTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
                         HttpResponse(200, aisCreateLinksResponse(body))
 
                     else -> HttpResponse(404, ByteArray(0))

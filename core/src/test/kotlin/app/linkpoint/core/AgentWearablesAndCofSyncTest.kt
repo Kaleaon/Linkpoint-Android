@@ -83,7 +83,7 @@ class AgentWearablesAndCofSyncTest {
         circuitCode = 99,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Wearable",
         lastName = "Tester",
         regionX = 256000,
@@ -128,15 +128,15 @@ class AgentWearablesAndCofSyncTest {
             calls += HttpCall(method, url, body?.toString(Charsets.UTF_8))
             signal.signal()
             return when {
-                url == "http://sim.test/seed" -> {
+                url == "https://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>().apply {
-                        put("FetchInventoryDescendents2", "http://sim.test/inv")
-                        if (includeAis) put("InventoryAPIv3", "http://sim.test/ais")
+                        put("FetchInventoryDescendents2", "https://sim.test/inv")
+                        if (includeAis) put("InventoryAPIv3", "https://sim.test/ais")
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
 
-                url == "http://sim.test/inv" -> {
+                url == "https://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                     val items = when (folderId) {
@@ -203,17 +203,17 @@ class AgentWearablesAndCofSyncTest {
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
+                url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                     val createdLinkId = UUID.randomUUID().toString()
                     HttpResponse(200, """{"_embedded":{"links":[{"item_id":"$createdLinkId"}]}}""".toByteArray())
                 }
 
-                url.startsWith("http://sim.test/ais/item/") && method == "PATCH" -> {
+                url.startsWith("https://sim.test/ais/item/") && method == "PATCH" -> {
                     onAisPatch?.invoke(url, body?.toString(Charsets.UTF_8))
                     HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 }
 
-                url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
+                url.startsWith("https://sim.test/ais/item/") && method == "DELETE" -> {
                     HttpResponse(200, ByteArray(0))
                 }
 
@@ -356,7 +356,7 @@ class AgentWearablesAndCofSyncTest {
                     httpSignal.awaitValue(what = "AIS POST COF link") {
                         calls.firstOrNull {
                             it.method == "POST" &&
-                                it.url.startsWith("http://sim.test/ais/category/$cofId?tid=") &&
+                                it.url.startsWith("https://sim.test/ais/category/$cofId?tid=") &&
                                 it.body?.contains(jacketItemId.toString()) == true
                         }
                     }
@@ -377,7 +377,7 @@ class AgentWearablesAndCofSyncTest {
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
                 val _ =
                     httpSignal.awaitValue(what = "AIS DELETE COF link") {
-                        calls.firstOrNull { it.method == "DELETE" && it.url.startsWith("http://sim.test/ais/item/") }
+                        calls.firstOrNull { it.method == "DELETE" && it.url.startsWith("https://sim.test/ais/item/") }
                     }
             } finally {
                 session.logout()
@@ -711,7 +711,7 @@ class AgentWearablesAndCofSyncTest {
                     "Base shirt COF link should have been patched to @400 via AIS PATCH",
                     calls.any {
                         it.method == "PATCH" &&
-                            it.url == "http://sim.test/ais/item/$baseShirtLinkId" &&
+                            it.url == "https://sim.test/ais/item/$baseShirtLinkId" &&
                             it.body?.contains("@400") == true
                     },
                 )
@@ -863,14 +863,14 @@ class AgentWearablesAndCofSyncTest {
                 assertTrue(
                     calls.any {
                         it.method == "PATCH" &&
-                            it.url == "http://sim.test/ais/item/$shirt2LinkId" &&
+                            it.url == "https://sim.test/ais/item/$shirt2LinkId" &&
                             it.body?.contains("@400") == true
                     },
                 )
                 assertTrue(
                     calls.any {
                         it.method == "PATCH" &&
-                            it.url == "http://sim.test/ais/item/$shirt3LinkId" &&
+                            it.url == "https://sim.test/ais/item/$shirt3LinkId" &&
                             it.body?.contains("@401") == true
                     },
                 )

@@ -322,7 +322,7 @@ class AttachmentStateReconcilerTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = sim2.socket.localPort,
-                        seedCapability = "http://sim2.test/seed",
+                        seedCapability = "https://sim2.test/seed",
                         startCapabilities = false,
                     )
                     assertTrue(session.attachmentStateReconciler.currentTransitionEpoch() > priorEpoch)
@@ -423,7 +423,7 @@ class AttachmentStateReconcilerTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = sim2.socket.localPort,
-                        seedCapability = "http://sim2.test/seed",
+                        seedCapability = "https://sim2.test/seed",
                         startCapabilities = false,
                     )
 
@@ -506,7 +506,7 @@ class AttachmentStateReconcilerTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = sim2.socket.localPort,
-                        seedCapability = "http://sim2.test/seed",
+                        seedCapability = "https://sim2.test/seed",
                         startCapabilities = false,
                     )
 
@@ -643,7 +643,7 @@ class AttachmentStateReconcilerTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = sim2.socket.localPort,
-                        seedCapability = "http://sim2.test/seed",
+                        seedCapability = "https://sim2.test/seed",
                         startCapabilities = false,
                     )
 
@@ -1077,12 +1077,12 @@ class AttachmentStateReconcilerTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                 )
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                method == "POST" && url.startsWith("https://sim.test/ais/category/$myOutfitsId?tid=") -> {
                     val respXml = Llsd.toXml(
                         mapOf(
                             "category_id" to myOutfitsId,
@@ -1101,7 +1101,7 @@ class AttachmentStateReconcilerTest {
                     HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
                 }
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
                     val folderId = UUID.fromString(url.substringAfter("/ais/category/").substringBefore('?'))
                     val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                     val reqLinks = (parsed?.get("links") as? List<*>).orEmpty()
@@ -1126,7 +1126,7 @@ class AttachmentStateReconcilerTest {
                     HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
                 }
 
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") ->
                     HttpResponse(200, ByteArray(0))
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -1271,12 +1271,12 @@ class AttachmentStateReconcilerTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                 )
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId") -> {
                     cofPostCount.incrementAndGet()
                     HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
                 }
@@ -1362,12 +1362,12 @@ class AttachmentStateReconcilerTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                 )
 
-                method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                     val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
                     val reqLinks = (parsed?.get("links") as? List<*>).orEmpty()
                     val embeddedLinks = LinkedHashMap<String, Any>()
@@ -1446,7 +1446,7 @@ class AttachmentStateReconcilerTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = sim2.socket.localPort,
-                        seedCapability = "http://sim.test/seed",
+                        seedCapability = "https://sim.test/seed",
                         startCapabilities = true,
                     )
                     val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap after region switch") { it["InventoryAPIv3"] != null }
@@ -1639,12 +1639,12 @@ class AttachmentStateReconcilerTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                 )
 
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
                     deletedCofItemIds += itemId
                     HttpResponse(200, ByteArray(0))
@@ -1718,7 +1718,7 @@ class AttachmentStateReconcilerTest {
                 // Simulate an active CrossedRegion handoff in regionHandoffCoordinator (teleport flags remain IDLE/false).
                 val _ = session.regionHandoffCoordinator.submit(
                     scope = scope,
-                    target = RegionHandoffTarget(ip = "127.0.0.1", port = 9999, seedCapability = "http://sim2.test/seed"),
+                    target = RegionHandoffTarget(ip = "127.0.0.1", port = 9999, seedCapability = "https://sim2.test/seed"),
                 ) {
                     handoffGate.await()
                     true
@@ -1796,12 +1796,12 @@ class AttachmentStateReconcilerTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                 )
 
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
                     deletedCofItemIds += itemId
                     HttpResponse(200, ByteArray(0))
@@ -1907,7 +1907,7 @@ class AttachmentStateReconcilerTest {
                     session.enterSimulator(
                         ip = "127.0.0.1",
                         port = sim2.socket.localPort,
-                        seedCapability = "http://sim.test/seed",
+                        seedCapability = "https://sim.test/seed",
                         startCapabilities = true,
                     )
                     val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap on sim2") { it["InventoryAPIv3"] != null }
@@ -2037,12 +2037,12 @@ class AttachmentStateReconcilerTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when {
-                url == "http://sim.test/seed" -> HttpResponse(
+                url == "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
                 )
 
-                method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
                     deletedCofItemIds += itemId
                     HttpResponse(200, ByteArray(0))
@@ -2461,7 +2461,7 @@ class AttachmentStateReconcilerTest {
         circuitCode = 42,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Ava",
         lastName = "Tester",
         regionX = 256000,

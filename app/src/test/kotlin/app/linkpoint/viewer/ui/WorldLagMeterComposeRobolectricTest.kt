@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * (`computeTopStartAvailableWidth`), C.17 stale telemetry handling, and >= 48dp touch targets.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class WorldLagMeterComposeRobolectricTest {
 
     @get:Rule
@@ -200,6 +200,34 @@ class WorldLagMeterComposeRobolectricTest {
             .assertTextContains("Stale", substring = true)
         val _ = composeRule.onNodeWithTag("world_lag_meter_cause_text")
             .assertTextContains("stale", substring = true, ignoreCase = true)
+    }
+
+    @Test
+    fun circuitPingAndLossFallbackEvaluatesNetworkSeverityWhenSimPingIsAbsent() {
+        val nowMs = 60_000L
+        val liveNoPingTelemetry = sampleServerLagTelemetry(nowMs = nowMs).copy(
+            pingRttMs = null,
+            packetLossRatio = 0f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldLagMeterOverlay(
+                    worldStats = sampleWorldStats(),
+                    simTelemetry = liveNoPingTelemetry,
+                    regionName = "Sandbox",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = false,
+                    nowMsOverride = nowMs,
+                    circuitPingRttMs = 450L,
+                    circuitPacketLossRatio = 0.08f,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.CRITICAL.name))
     }
 
     @Test

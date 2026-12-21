@@ -1,10 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +18,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -26,7 +33,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -37,23 +48,27 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class NotecardReaderComposeRobolectricTest {
 
     @get:Rule
@@ -932,6 +947,198 @@ class NotecardReaderComposeRobolectricTest {
         assertTrue(
             "Plain localized labels must not expose raw UTF-8 jargon",
             composeRule.onAllNodes(hasText("UTF-8", substring = true)).fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "+es")
+    fun compact360DpComfortableDensityAnd2xFontScaleWrapAttachmentActionsAcrossCopyStates() {
+        val landmarkId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111111")
+        val failedLandmarkId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val items = listOf(
+            NotecardEmbeddedItem(
+                extCharIndex = 0,
+                itemId = UUID.fromString("11111111-2222-4222-8222-111111111111"),
+                name = "Plaza Central",
+                assetType = 3,
+                invType = 3,
+                assetId = landmarkId,
+            ),
+            NotecardEmbeddedItem(
+                extCharIndex = 1,
+                itemId = UUID.fromString("22222222-2222-4222-8222-222222222222"),
+                name = "Mercado Norte",
+                assetType = 3,
+                invType = 3,
+                assetId = failedLandmarkId,
+            ),
+        )
+        val copyGate = CompletableDeferred<Unit>()
+        val comfortableLayout = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = comfortableLayout) {
+                        Box(modifier = Modifier.width(360.dp)) {
+                            NotecardReaderBottomSheet(
+                                notecardKey = "card-flowrow-360",
+                                title = "Guía del evento",
+                                loading = false,
+                                error = null,
+                                body = "Contenido de prueba",
+                                embeddedItems = items,
+                                canEdit = false,
+                                onDismiss = {},
+                                onRetryLoad = {},
+                                onEdit = {},
+                                onTeleportSlurl = {},
+                                onCopyItem = { item ->
+                                    if (item.itemId == items[0].itemId) {
+                                        copyGate.await()
+                                    } else {
+                                        throw IOException("Region busy")
+                                    }
+                                },
+                                onTeleportLandmark = {},
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+
+            // 1. Idle state (Teletransportar + Copiar)
+            assertAttachmentActionRowBounds(index = 0, stateLabel = "Idle")
+
+            // 2. Copying state (Teletransportar + Copiando… with inline spinner)
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag("notecard_attachment_copy_button_0")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            val _ = composeRule.onNodeWithTag("notecard_attachment_copy_button_0")
+                .assertTextContains("Copiando", substring = true)
+            assertAttachmentActionRowBounds(index = 0, stateLabel = "Copying", scrollIntoView = false)
+
+            // 3. Copied state (Teletransportar + Copiado with check icon)
+            val _ = copyGate.complete(Unit)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("notecard_attachment_copy_button_0")
+                    .fetchSemanticsNodes()
+                    .isNotEmpty() &&
+                    runCatching {
+                        val _ = composeRule.onNodeWithTag("notecard_attachment_copy_button_0")
+                            .assertTextContains("Copiado", substring = true)
+                    }.isSuccess
+            }
+            composeRule.waitForIdle()
+            assertAttachmentActionRowBounds(index = 0, stateLabel = "Copied")
+
+            // 4. Failed state (Teletransportar + Reintentar)
+            val _ = composeRule.onNodeWithTag("notecard_attachment_copy_button_1")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("notecard_attachment_copy_button_1")
+                        .assertTextContains("Reintentar", substring = true)
+                }.isSuccess
+            }
+            composeRule.waitForIdle()
+            assertAttachmentActionRowBounds(index = 1, stateLabel = "Failed")
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    private fun assertAttachmentActionRowBounds(
+        index: Int,
+        stateLabel: String,
+        scrollIntoView: Boolean = true,
+    ) {
+        val cardNode = composeRule.onNodeWithTag("notecard_attachment_row_$index")
+        if (scrollIntoView) {
+            val _ = cardNode.performScrollTo()
+        }
+        val cardBounds = cardNode.getUnclippedBoundsInRoot()
+
+        val directNode = composeRule.onNodeWithTag("notecard_attachment_direct_action_button_$index")
+        if (scrollIntoView) {
+            val _ = directNode.performScrollTo()
+        }
+        val _ = directNode.assertIsDisplayed()
+        assertNotecardButtonTextNotClipped("direct[$index]/$stateLabel", directNode)
+        val directBounds = directNode.getUnclippedBoundsInRoot()
+
+        val copyNode = composeRule.onNodeWithTag("notecard_attachment_copy_button_$index")
+        if (scrollIntoView) {
+            val _ = copyNode.performScrollTo()
+        }
+        val _ = copyNode.assertIsDisplayed()
+        assertNotecardButtonTextNotClipped("copy[$index]/$stateLabel", copyNode)
+        val copyBounds = copyNode.getUnclippedBoundsInRoot()
+
+        for ((name, bounds) in listOf("direct" to directBounds, "copy" to copyBounds)) {
+            assertTrue(
+                "Expected $name[$index] ($stateLabel) left (${bounds.left}) >= card left (${cardBounds.left})",
+                bounds.left >= cardBounds.left - 0.5.dp,
+            )
+            assertTrue(
+                "Expected $name[$index] ($stateLabel) right (${bounds.right}) <= card right (${cardBounds.right})",
+                bounds.right <= cardBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Expected $name[$index] ($stateLabel) width >= 48.dp, was ${bounds.width}",
+                bounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected $name[$index] ($stateLabel) height >= 48.dp, was ${bounds.height}",
+                bounds.height >= 48.dp,
+            )
+        }
+
+        val horizontalOverlap = directBounds.left < copyBounds.right - 0.5.dp && copyBounds.left < directBounds.right - 0.5.dp
+        val verticalOverlap = directBounds.top < copyBounds.bottom - 0.5.dp && copyBounds.top < directBounds.bottom - 0.5.dp
+        assertFalse(
+            "Expected no overlap in $stateLabel: direct=$directBounds, copy=$copyBounds",
+            horizontalOverlap && verticalOverlap,
+        )
+        assertTrue(
+            "Expected attachment buttons to wrap onto a second line at 360dp COMFORTABLE 2.0x in $stateLabel " +
+                "(card=$cardBounds, direct=$directBounds, copy=$copyBounds)",
+            copyBounds.top >= directBounds.bottom - 0.5.dp,
+        )
+    }
+
+    private fun assertNotecardButtonTextNotClipped(
+        label: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        val layout = results.first()
+        val lastLine = layout.lineCount - 1
+        assertFalse(
+            "Expected $label not to ellipsize or clip horizontally " +
+                "(lines=${layout.lineCount}, size=${layout.size}, " +
+                "lineRight=${layout.getLineRight(lastLine)}, " +
+                "didOverflowHeight=${layout.didOverflowHeight}, " +
+                "ellipsized=${layout.isLineEllipsized(lastLine)})",
+            layout.isLineEllipsized(lastLine) ||
+                layout.didOverflowHeight ||
+                layout.getLineRight(lastLine) > layout.size.width.toFloat() + 0.5f,
         )
     }
 }

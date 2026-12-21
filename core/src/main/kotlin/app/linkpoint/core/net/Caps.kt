@@ -127,6 +127,7 @@ object Caps {
     data class SeedResult(
         val caps: Map<String, String>,
         val simulatorFeatures: Map<String, Any?>? = null,
+        val droppedCleartextCount: Int = 0,
     )
 
     // Small fixed-shape capability replies (SetDisplayName, SimulatorFeatures,
@@ -149,6 +150,7 @@ object Caps {
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): SeedResult {
+        val _ = EndpointPolicy.requireHttpsOrLoopback(seedUrl)
         val seedUri = endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val hostAllowedCache = HashMap<String, Boolean>()
         hostAllowedCache["${seedUri.scheme.lowercase()}:${normalizeHost(seedUri.host)}"] = true
@@ -163,11 +165,20 @@ object Caps {
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
+        var droppedCleartextCount = 0
         val caps = map.mapNotNull { (k, v) ->
             val url = v as? String ?: return@mapNotNull null
-            val uri = try {
+            val parsedUri = try {
                 EndpointPolicy.parseHttpUri(url)
             } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            val uri = try {
+                EndpointPolicy.requireHttpsOrLoopback(url)
+            } catch (_: IllegalArgumentException) {
+                if (parsedUri.scheme.equals("http", ignoreCase = true) && !EndpointPolicy.isLoopbackHost(parsedUri.host)) {
+                    droppedCleartextCount++
+                }
                 return@mapNotNull null
             }
             val isHttps = uri.scheme.equals("https", ignoreCase = true)
@@ -185,7 +196,7 @@ object Caps {
             if (allowed) k to url else null
         }.toMap()
         val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
-        return SeedResult(caps, inlineFeatures)
+        return SeedResult(caps, inlineFeatures, droppedCleartextCount)
     }
 
     suspend fun fetch(

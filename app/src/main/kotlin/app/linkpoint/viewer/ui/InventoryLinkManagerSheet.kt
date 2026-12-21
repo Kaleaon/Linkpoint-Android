@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,6 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -656,7 +657,7 @@ internal fun InventoryLinkManagerSheetContent(
                 )
             }
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // 2. Three-option Segmented Tab Bar
         LinkManagerSegmentedTabs(
@@ -904,6 +905,7 @@ internal fun InventoryLinkManagerSheetContent(
             },
             allowLinks = mode == LinkManagerPickerMode.SOURCE,
             allowFolderLinks = allowFolderLinks,
+            allowLibraryItems = mode == LinkManagerPickerMode.SOURCE,
             excludeItemId = if (mode == LinkManagerPickerMode.REPLACEMENT) source?.targetId else null,
             scanDispatcher = scanDispatcher,
             onSelect = { item ->
@@ -943,7 +945,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
     }
     val isFolderReplaceBlocked = source?.isFolder == true ||
         (selectedReplaceLinks.isNotEmpty() && selectedReplaceLinks.all { it.assetType == InventoryActionLogic.ASSET_LINK_FOLDER })
-    val validReplacement = replacementItem?.takeIf { !it.isLink && it.id != source?.targetId }
+    val validReplacement = replacementItem?.takeIf { inv.canCreateLinkTo(it) && it.id != source?.targetId }
     val canExecute = !isRunning &&
         source != null &&
         selectedReplaceLinks.isNotEmpty() &&
@@ -1044,7 +1046,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
         // Delete links only switch (FIRE-17695)
         item(key = "replace_delete_only_toggle") {
             Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1079,7 +1081,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                         modifier = Modifier.testTag("link_manager_delete_only_switch"),
                     )
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
         }
 
@@ -1114,7 +1116,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                                 onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
                             )
                             if (index < mutableMatches.lastIndex) {
-                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                             }
                         }
                     }
@@ -2004,7 +2006,7 @@ private fun StickySheetFooter(
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2041,6 +2043,7 @@ private fun LinkManagerItemPickerSheet(
     title: String,
     allowLinks: Boolean,
     allowFolderLinks: Boolean = allowLinks,
+    allowLibraryItems: Boolean = true,
     excludeItemId: UUID?,
     scanDispatcher: CoroutineDispatcher,
     onSelect: (InventoryItem) -> Unit,
@@ -2051,16 +2054,20 @@ private fun LinkManagerItemPickerSheet(
     var query by rememberSaveable { mutableStateOf("") }
     var scanResult by remember { mutableStateOf(PickerScanResult()) }
 
-    LaunchedEffect(inv, query, allowLinks, allowFolderLinks, excludeItemId) {
+    LaunchedEffect(inv, query, allowLinks, allowFolderLinks, allowLibraryItems, excludeItemId) {
         val q = query.trim().lowercase()
         scanResult = withContext(scanDispatcher) {
             val matched = ArrayList<InventoryItem>()
             for ((_, items) in inv.items) {
                 for (item in items) {
-                    if (!allowLinks && item.isLink) continue
-                    if (!allowFolderLinks && item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) continue
+                    if (!allowLibraryItems) {
+                        if (!inv.canCreateLinkTo(item)) continue
+                    } else {
+                        if (!allowLinks && item.isLink) continue
+                        if (!allowFolderLinks && item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) continue
+                        if (inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item)) continue
+                    }
                     if (excludeItemId != null && item.id == excludeItemId) continue
-                    if (inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item)) continue
                     if (q.isNotEmpty() && !item.name.lowercase().contains(q)) continue
                     matched += item
                 }

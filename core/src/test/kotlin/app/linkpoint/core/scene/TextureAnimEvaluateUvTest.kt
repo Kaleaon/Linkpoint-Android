@@ -220,5 +220,127 @@ class TextureAnimEvaluateUvTest {
         assertTrue(missingAfterFull.isEmpty())
         assertTrue(store.structuralVersion > structBeforeMotion)
         assertNull(store.get(500L)?.textureAnim)
+        assertEquals(0L, store.get(500L)?.textureAnimStartNanos)
+    }
+
+    @Test
+    fun sceneStoreTracksTextureAnimStartNanosAcrossEnableUpdateMotionAndDisable() {
+        var fakeNowNanos = 100_000_000_000L
+        val store = SceneStore(clockNanos = { fakeNowNanos })
+        val oneShot =
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 4,
+                sizeY = 2,
+                start = 0f,
+                length = 4f,
+                rate = 1f,
+            )
+        val fullId = UUID(77L, 88L)
+
+        // Enabling textureAnim records the current clock timestamp.
+        store.putForTest(
+            SimObject(
+                localId = 600L,
+                fullId = fullId,
+                position = Vec3(1f, 2f, 3f),
+                textureAnim = oneShot,
+            ),
+        )
+        assertEquals(100_000_000_000L, store.get(600L)?.textureAnimStartNanos)
+
+        // Terse motion update preserves textureAnimStartNanos.
+        fakeNowNanos = 101_000_000_000L
+        val _ = store.process(Received(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(600L, Vec3(2f, 3f, 4f))))
+        assertEquals(100_000_000_000L, store.get(600L)?.textureAnimStartNanos)
+
+        // Unrelated full update with identical textureAnim preserves textureAnimStartNanos.
+        fakeNowNanos = 101_500_000_000L
+        store.putForTest(
+            SimObject(
+                localId = 600L,
+                fullId = fullId,
+                position = Vec3(5f, 6f, 7f),
+                textureAnim = oneShot,
+            ),
+        )
+        assertEquals(100_000_000_000L, store.get(600L)?.textureAnimStartNanos)
+
+        // Evaluating at nowNanos = start + 1.5s uses elapsed = 1.5s (frame 1), not global uptime (101.5s -> frame 3).
+        val storedObj = store.get(600L)!!
+        val animTime = TextureAnimParams.elapsedSecondsSince(storedObj.textureAnimStartNanos, fakeNowNanos)
+        assertEquals(1.5f, animTime, 1e-6f)
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+        storedObj.textureAnim!!.evaluateUv(
+            baseRepeatU = 1f,
+            baseRepeatV = 1f,
+            baseOffsetU = 0f,
+            baseOffsetV = 0f,
+            baseRotation = 0f,
+            faceIndex = 0,
+            timeSeconds = animTime,
+            out = scratch,
+        )
+        val expectedFrame1 = oneShot.applyTo(customBase, 0, 1.5f)
+        assertEquals(expectedFrame1.offsetU, scratch[TextureAnimParams.UV_OFFSET_U], 1e-6f)
+        assertEquals(expectedFrame1.offsetV, scratch[TextureAnimParams.UV_OFFSET_V], 1e-6f)
+
+        // Changing textureAnim parameters resets textureAnimStartNanos to the new clock timestamp.
+        fakeNowNanos = 105_000_000_000L
+        val changedAnim = oneShot.copy(rate = -1f)
+        store.putForTest(
+            SimObject(
+                localId = 600L,
+                fullId = fullId,
+                position = Vec3(5f, 6f, 7f),
+                textureAnim = changedAnim,
+            ),
+        )
+        assertEquals(105_000_000_000L, store.get(600L)?.textureAnimStartNanos)
+
+        // Disabling textureAnim clears textureAnimStartNanos to 0L.
+        fakeNowNanos = 108_000_000_000L
+        val _ = store.process(
+            Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(600, fullId = fullId, position = Vec3(5f, 6f, 7f)))),
+        )
+        assertNull(store.get(600L)?.textureAnim)
+        assertEquals(0L, store.get(600L)?.textureAnimStartNanos)
+    }
+
+    @Test
+    fun evaluateUvMatchesApplyToForNegativeNonLoopingRatesAndMultiCellSmooth() {
+        val cases = listOf(
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 4,
+                sizeY = 2,
+                start = 0f,
+                length = 4f,
+                rate = -1.5f,
+            ),
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.SMOOTH,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 4,
+                sizeY = 2,
+                start = 0f,
+                length = 8f,
+                rate = -1.25f,
+            ),
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 3,
+                sizeY = 2,
+                start = 0.5f,
+                length = 6f,
+                rate = 1.75f,
+            ),
+        )
+        for (anim in cases) {
+            assertEvaluateMatchesApplyTo(anim, faceIndex = 0)
+        }
     }
 }

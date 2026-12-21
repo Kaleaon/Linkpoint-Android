@@ -1275,4 +1275,214 @@ class SoundSceneTest {
         localScene.tick(here, localWorld)
         assertTrue(localScene.activeSources.isEmpty())
     }
+
+    // ---- attached precedence, stop overrides, and per-object queueing --------------------------
+
+    @Test fun attachedSoundTakesPrecedenceOverStaleSimObjectSound() {
+        assets.ready += listOf(a, b, c)
+        emitter(1, 102f, 100f, loop(a))
+        val id = fullId(1)
+        sounds.tick(here, world)
+        assertEquals(a, backend.plays().single().soundId)
+
+        // Newer AttachedSound overrides stale SimObject.sound even while SimObject.sound still holds `a`.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(b, id, 0.8f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        assertEquals(1, backend.stops().size)
+        val attachedPlay = backend.plays().single()
+        assertEquals(b, attachedPlay.soundId)
+        assertTrue(attachedPlay.loop)
+
+        // A one-shot AttachedSound also overrides stale SimObject.sound and does not resurrect `a` when finished.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(c, id, 0.9f, 0))
+        sounds.tick(here, world)
+        val oneShotPlay = backend.plays().single()
+        assertEquals(c, oneShotPlay.soundId)
+        assertFalse(oneShotPlay.loop)
+        sounds.onChannelFinished(oneShotPlay.channel)
+
+        backend.clear()
+        repeat(2) { sounds.tick(here, world) }
+        assertTrue("stale SimObject.sound must not resurrect after attached one-shot finishes", backend.plays().isEmpty())
+
+        // Once SimObject.sound changes to a genuinely new sound, it plays.
+        val d = UUID.fromString("5a5a5a5a-0000-4000-8000-00000000000d")
+        assets.ready += d
+        emitter(1, 102f, 100f, loop(d))
+        sounds.tick(here, world)
+        assertEquals(d, backend.plays().single().soundId)
+    }
+
+    @Test fun attachedStopOverrideSilencesLoopingObjectSoundUntilSoundChangesOrNonStopEventArrives() {
+        assets.ready += listOf(a, b, c)
+        emitter(1, 102f, 100f, loop(a))
+        val id = fullId(1)
+        sounds.tick(here, world)
+        assertEquals(1, sounds.activeChannels)
+        assertEquals(a, backend.plays().single().soundId)
+
+        // SoundFlags.STOP silences active Key.Obj channel and suppresses stale SimObject.sound across ticks.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.STOP))
+        sounds.tick(here, world)
+        assertEquals(0, sounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        assertTrue(backend.plays().isEmpty())
+
+        backend.clear()
+        repeat(3) { sounds.tick(here, world) }
+        assertEquals(0, sounds.activeChannels)
+        assertTrue("stopped SimObject.sound must stay suppressed while soundId is unchanged", backend.plays().isEmpty())
+
+        // Changing SimObject.sound to a new soundId clears suppression and plays the new sound.
+        emitter(1, 102f, 100f, loop(b))
+        sounds.tick(here, world)
+        assertEquals(1, sounds.activeChannels)
+        assertEquals(b, backend.plays().single().soundId)
+
+        // SoundFlags.STOP with NULL_UUID (as sent by llStopSound) also suppresses active SimObject.sound.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(UUID(0L, 0L), id, 0f, SoundFlags.STOP))
+        sounds.tick(here, world)
+        assertEquals(0, sounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        sounds.tick(here, world)
+        assertTrue(backend.plays().isEmpty())
+
+        // A non-stop AttachedSound clears the stop override and plays immediately.
+        sounds.onEvent(SoundEvent.Attached(c, id, 1f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        assertEquals(1, sounds.activeChannels)
+        assertEquals(c, backend.plays().single().soundId)
+
+        // Stopping an attached override does not resurrect the underlying stale SimObject.sound (`b`).
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(c, id, 1f, SoundFlags.STOP))
+        sounds.tick(here, world)
+        assertEquals(0, sounds.activeChannels)
+        sounds.tick(here, world)
+        assertTrue("stale SimObject.sound must remain suppressed after stopping attached override", backend.plays().isEmpty())
+    }
+
+    @Test fun queuedAttachedSoundsPrefetchAndPlayInFifoOrderWithoutCuttingOffActiveClip() {
+        val d = UUID.fromString("5a5a5a5a-0000-4000-8000-00000000000d")
+        assets.ready += a
+        put(ObjectSpec(5, position = Vec3(103f, 100f, 30f)))
+        val id = fullId(5)
+
+        // First queued clip starts immediately when no sound is active; subsequent queued clips buffer and prefetch.
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.QUEUE))
+        sounds.onEvent(SoundEvent.Attached(b, id, 0.8f, SoundFlags.QUEUE))
+        sounds.onEvent(SoundEvent.Attached(c, id, 0.6f, SoundFlags.QUEUE))
+        assertTrue("queued clip b must be prefetched", b in assets.requested)
+        assertTrue("queued clip c must be prefetched", c in assets.requested)
+
+        sounds.tick(here, world)
+        val firstPlay = backend.plays().single()
+        assertEquals(a, firstPlay.soundId)
+        assertFalse(firstPlay.loop)
+
+        // Intermediate ticks while clip `a` is still playing must not cut off `a` or start `b` early.
+        assets.ready += listOf(b, c, d)
+        backend.clear()
+        repeat(2) { sounds.tick(here, world) }
+        assertTrue("active clip must not be cut off by queued clips", backend.stops().isEmpty())
+        assertTrue("queued clip must wait until active channel finishes", backend.plays().isEmpty())
+
+        // Finishing `a` promotes `b` on the next tick.
+        sounds.onChannelFinished(firstPlay.channel)
+        sounds.tick(here, world)
+        val secondPlay = backend.plays().single()
+        assertEquals(b, secondPlay.soundId)
+
+        // Enqueueing `d` while `b` is active places it after `c` in FIFO order.
+        sounds.onEvent(SoundEvent.Attached(d, id, 1f, SoundFlags.QUEUE))
+        backend.clear()
+        sounds.onChannelFinished(secondPlay.channel)
+        sounds.tick(here, world)
+        val thirdPlay = backend.plays().single()
+        assertEquals(c, thirdPlay.soundId)
+
+        backend.clear()
+        sounds.onChannelFinished(thirdPlay.channel)
+        sounds.tick(here, world)
+        val fourthPlay = backend.plays().single()
+        assertEquals(d, fourthPlay.soundId)
+
+        // After final queued clip finishes, no further clips replay.
+        backend.clear()
+        sounds.onChannelFinished(fourthPlay.channel)
+        repeat(2) { sounds.tick(here, world) }
+        assertTrue(backend.plays().isEmpty())
+    }
+
+    @Test fun queuedAttachedSoundsAreBoundedPerObjectAndClearedByStopOrNonQueuedReplace() {
+        put(ObjectSpec(6, position = Vec3(103f, 100f, 30f)))
+        val id = fullId(6)
+        val activeId = a
+        val queuedIds = List(SoundScene.MAX_QUEUED_SOUNDS_PER_OBJECT + 4) { index ->
+            UUID(0x7000L, index.toLong() + 1L)
+        }
+        assets.ready += activeId
+        assets.ready += queuedIds
+
+        sounds.onEvent(SoundEvent.Attached(activeId, id, 1f, 0))
+        sounds.tick(here, world)
+        var currentChannel = backend.plays().single().channel
+
+        assets.requested.clear()
+        for (soundId in queuedIds) {
+            sounds.onEvent(SoundEvent.Attached(soundId, id, 1f, SoundFlags.QUEUE))
+        }
+
+        // Only the bounded number of queued clips should be prefetched and played in FIFO order.
+        val expectedQueued = queuedIds.take(SoundScene.MAX_QUEUED_SOUNDS_PER_OBJECT)
+        val droppedQueued = queuedIds.drop(SoundScene.MAX_QUEUED_SOUNDS_PER_OBJECT)
+        assertEquals(expectedQueued, assets.requested)
+
+        val playedOrder = ArrayList<UUID>()
+        for (expected in expectedQueued) {
+            backend.clear()
+            sounds.onChannelFinished(currentChannel)
+            sounds.tick(here, world)
+            val play = backend.plays().single()
+            playedOrder += play.soundId!!
+            currentChannel = play.channel
+        }
+        assertEquals(expectedQueued, playedOrder)
+
+        backend.clear()
+        sounds.onChannelFinished(currentChannel)
+        sounds.tick(here, world)
+        assertTrue("clips beyond per-object queue bound must be dropped", backend.plays().isEmpty())
+        assertTrue(droppedQueued.none { it in playedOrder })
+
+        // Verify SoundFlags.STOP clears any pending queued clips.
+        assets.ready += listOf(b, c)
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, 0))
+        sounds.onEvent(SoundEvent.Attached(b, id, 1f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.STOP))
+        sounds.tick(here, world)
+        assertEquals(0, sounds.activeChannels)
+        sounds.tick(here, world)
+        assertTrue("STOP must clear pending queued clips", backend.plays().isEmpty())
+
+        // Verify a non-queued AttachedSound replaces active playback and clears pending queued clips.
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, 0))
+        sounds.onEvent(SoundEvent.Attached(b, id, 1f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(c, id, 1f, 0))
+        sounds.tick(here, world)
+        val replacedPlay = backend.plays().single()
+        assertEquals(c, replacedPlay.soundId)
+        backend.clear()
+        sounds.onChannelFinished(replacedPlay.channel)
+        sounds.tick(here, world)
+        assertTrue("non-queued replacement must clear prior queued clips", backend.plays().isEmpty())
+    }
 }
