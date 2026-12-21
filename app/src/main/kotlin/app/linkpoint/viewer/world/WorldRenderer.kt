@@ -3918,17 +3918,28 @@ class WorldRenderer(
     ) {
         if (destroyed) return
         val previous = externalSurfaceView
-        if (previous != null && previous !== surfaceView) {
+        val sameSurfaceView = previous === surfaceView
+        if (previous != null && !sameSurfaceView) {
             detachExternalDisplay()
         }
         externalSurfaceView = surfaceView
         externalDisplay = display ?: surfaceView.display
         onExternalSurfaceReadyChanged = onSurfaceReadyChanged
-        surfaceView.holder.addCallback(externalSurfaceCallback)
+        if (!sameSurfaceView) {
+            surfaceView.holder.addCallback(externalSurfaceCallback)
+        }
         val holder = surfaceView.holder
         if (holder.surface?.isValid == true) {
-            val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            val hasActiveOrPendingExternal =
+                swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+            if (!sameSurfaceView || !hasActiveOrPendingExternal) {
+                val _ = swapChainCoordinator.onExternalSurfaceCreated {
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
+                }
             }
             if (surfaceView.width > 0 && surfaceView.height > 0) {
                 externalViewportWidth = surfaceView.width
@@ -4131,7 +4142,10 @@ class WorldRenderer(
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
             val externalSubmitEndNs = System.nanoTime()
-            val externalMeasuredGpuNanos = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
+            // Fence ring maintenance only: pollCompleted's duration is quantized
+            // to the poll frame (and stale between completions), so it is not
+            // used as gpuWaitNanos below.
+            val _ = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
             val _ = gpuFenceTracker.recordSubmission(externalSubmitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -4153,7 +4167,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (externalMeasuredGpuNanos > 0L) externalMeasuredGpuNanos else frameSwapPhaseNs,
+                gpuWaitNanos = frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -4852,9 +4866,14 @@ class WorldRenderer(
                 // Camera Passthrough is active on hardware that supports translucent blending.
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, flags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, flags).also {
+                            appliedWindowSwapChainFlags = flags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = flags
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4890,9 +4909,14 @@ class WorldRenderer(
         if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
             val flags = desiredWindowSwapChainFlags()
             val _ = swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, flags)
+                if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                    null
+                } else {
+                    engine.createSwapChain(holder.surface, flags).also {
+                        appliedWindowSwapChainFlags = flags
+                    }
+                }
             }
-            appliedWindowSwapChainFlags = flags
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -5275,7 +5299,9 @@ class WorldRenderer(
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
             val submitEndNs = System.nanoTime()
-            val measuredGpuDurationNanos = gpuFenceTracker.pollCompleted(submitEndNs)
+            // Fence ring maintenance only; see the external-display site above
+            // for why the polled duration is not used as gpuWaitNanos.
+            val _ = gpuFenceTracker.pollCompleted(submitEndNs)
             val _ = gpuFenceTracker.recordSubmission(submitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -5310,7 +5336,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (measuredGpuDurationNanos > 0L) measuredGpuDurationNanos else frameSwapPhaseNs,
+                gpuWaitNanos = frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -5434,11 +5460,15 @@ class WorldRenderer(
 
     private val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && holder.surface.isValid) {
+            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
                 }
                 val sv = externalSurfaceView
                 if (sv != null && sv.width > 0 && sv.height > 0) {
@@ -6394,6 +6424,9 @@ class WorldRenderer(
                     effectiveRadius,
                     drawDist,
                     pbrAlphaModeForFace = { faceIdx -> resolvePbrAlphaModeNoFetch(o, faceIdx) },
+                    deviceTier = deviceTier,
+                    budgetTier = budget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
                 )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
@@ -7649,11 +7682,7 @@ class WorldRenderer(
         val prioritize = auroraSettings.progressiveAvatarStreaming &&
             (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
         meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-        val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-            meshes.peekNonBlocking(assetId, lod)
-        } else {
-            meshes.peek(assetId, lod)
-        }
+        val decoded = meshes.peekNonBlocking(assetId, lod, highPriority = prioritize)
         if (decoded == null) {
             if (ownerAvatar != null && !isAnimesh && meshes.failure(assetId) == null) {
                 pendingRiggedAttachmentOwners += ownerAvatar.localId
@@ -8895,12 +8924,10 @@ class WorldRenderer(
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
             val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
-                meshes.request(s.assetId, preferredLod = lod, highPriority = distance < AVATAR_SKIN_DISTANCE)
-                val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                    meshes.peekNonBlocking(s.assetId, lod) ?: return@uploadFromSharedOrEnqueue null
-                } else {
-                    meshes.peek(s.assetId, lod) ?: return@uploadFromSharedOrEnqueue null
-                }
+                val highPriority = distance < AVATAR_SKIN_DISTANCE
+                meshes.request(s.assetId, preferredLod = lod, highPriority = highPriority)
+                val decoded = meshes.peekNonBlocking(s.assetId, lod, highPriority = highPriority)
+                    ?: return@uploadFromSharedOrEnqueue null
                 GeometryBuildSpec.Mesh(
                     rawFaces = decoded.faces,
                     mirrorMask = mask,
@@ -12564,54 +12591,66 @@ class WorldRenderer(
             translucentBlendSupported = postProcessingSupported,
         )
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
-        if (appliedStudioBackdrop == mode && appliedTransparentPassthrough == transparentActive && !swapChainFlagsChanged) {
+        val backdropVisualsChanged =
+            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+        if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
-        appliedStudioBackdrop = mode
-        appliedTransparentPassthrough = transparentActive
+        if (backdropVisualsChanged) {
+            appliedStudioBackdrop = mode
+            appliedTransparentPassthrough = transparentActive
 
-        if (transparentActive) {
-            val prev = studioSkybox
-            studioSkybox = null
-            scene.skybox = null
-            if (prev != null) engine.destroySkybox(prev)
-            view.blendMode = View.BlendMode.TRANSLUCENT
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = true
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-                discard = true
-            }
-        } else {
-            view.blendMode = View.BlendMode.OPAQUE
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = false
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-                discard = true
-            }
-            if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
-                val prev = studioSkybox
-                val linearRgb = resolveStudioBackdropLinearColor(mode)
-                val next = Skybox.Builder()
-                    .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
-                    .build(engine)
-                scene.skybox = next
-                studioSkybox = next
-                if (prev != null) engine.destroySkybox(prev)
-            } else {
+            if (transparentActive) {
                 val prev = studioSkybox
                 studioSkybox = null
-                scene.skybox = reflections.activeSkybox
+                scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
+                view.blendMode = View.BlendMode.TRANSLUCENT
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                    discard = true
+                }
+            } else {
+                view.blendMode = View.BlendMode.OPAQUE
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    discard = true
+                }
+                if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
+                    val prev = studioSkybox
+                    val linearRgb = resolveStudioBackdropLinearColor(mode)
+                    val next = Skybox.Builder()
+                        .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
+                        .build(engine)
+                    scene.skybox = next
+                    studioSkybox = next
+                    if (prev != null) engine.destroySkybox(prev)
+                } else {
+                    val prev = studioSkybox
+                    studioSkybox = null
+                    scene.skybox = reflections.activeSkybox
+                    if (prev != null) engine.destroySkybox(prev)
+                }
             }
         }
 
-        if (swapChainFlagsChanged) {
+        if (swapChainFlagsChanged || swapChainCoordinator.hasPendingWindowCreate) {
             val holder = attachedSurface?.holder
-            if (holder != null && holder.surface.isValid && swapChainCoordinator.windowSwapChain != null) {
+            if (holder != null &&
+                holder.surface.isValid &&
+                (swapChainCoordinator.windowSwapChain != null || swapChainCoordinator.hasPendingWindowCreate)
+            ) {
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, desiredFlags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, desiredFlags).also {
+                            appliedWindowSwapChainFlags = desiredFlags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = desiredFlags
             }
         }
     }
