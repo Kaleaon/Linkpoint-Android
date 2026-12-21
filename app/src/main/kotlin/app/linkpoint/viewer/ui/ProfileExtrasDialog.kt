@@ -1768,7 +1768,9 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                         }
                         if (result.isSuccess) {
                             val cid = result.getOrThrow()
-                            val title = adTitleInput.trim().ifBlank { "Classified Ad" }
+                            val title = adTitleInput.trim().ifBlank {
+                                context.getString(R.string.social_profile_classified_ad_default_title)
+                            }
                             classifieds = if (classifieds.any { it.classifiedId == cid }) {
                                 classifieds.map { if (it.classifiedId == cid) AvatarClassifiedSummary(cid, title) else it }
                             } else {
@@ -2545,7 +2547,13 @@ private fun ProfileAboutHeader(
             }
             ThemedButton(
                 onClick = {
-                    if (copyTextToClipboard(context, "Resident UUID", residentId.toString())) {
+                    if (
+                        copyTextToClipboard(
+                            context,
+                            context.getString(R.string.social_profile_resident_uuid_clip_label),
+                            residentId.toString(),
+                        )
+                    ) {
                         onStatus(context.getString(R.string.social_profile_status_copied_uuid), false)
                     } else {
                         onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)

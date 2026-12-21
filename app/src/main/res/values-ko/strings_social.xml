@@ -955,6 +955,7 @@
     <string name="social_profile_card_groups">그룹</string>
     <string name="social_profile_card_rezzed">가입일</string>
     <string name="social_profile_card_second_life">세컨드 라이프</string>
+    <string name="social_profile_classified_ad_default_title">분류 광고</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 자동 갱신"</string>
     <string name="social_profile_classified_details">분류 광고 세부 정보</string>
     <string name="social_profile_classified_err_invalid_fee">L$ 0 이상의 정수 등록 수수료를 입력하세요.</string>
@@ -1090,6 +1091,7 @@
     <string name="social_profile_request_tp_failed">텔레포트 요청을 보낼 수 없습니다.</string>
     <string name="social_profile_request_tp_sent">%1$s님에게 텔레포트를 요청했습니다.</string>
     <string name="social_profile_resident_profile">주거 단면도</string>
+    <string name="social_profile_resident_uuid_clip_label">주민 UUID</string>
     <string name="social_profile_save_pick">추천 장소 저장</string>
     <string name="social_profile_share_profile">프로필 공유</string>
     <string name="social_profile_status_blocked_resident">%1$s을(를) 차단했습니다.</string>
