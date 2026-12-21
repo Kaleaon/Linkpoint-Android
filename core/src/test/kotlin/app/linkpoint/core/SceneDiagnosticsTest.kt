@@ -1297,6 +1297,94 @@ class SceneDiagnosticsTest {
         assertTrue(markdown.contains("p95=`21.80 ms`"))
         assertTrue(markdown.contains("jank=`4/120` (`3.33%`)"))
         assertTrue(markdown.contains("drawCalls=`312`"))
+        assertFalse(markdown.contains("**Compose HUD Pacing:**"))
+    }
+
+    @Test
+    fun `toJson and toMarkdown serialize optional uiFrameTelemetry separately from 3D frameTelemetry`() {
+        val snapshot = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "HUD Telemetry",
+            waterHeight = 20.0f,
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3(1f, 0f, 0f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            drawnCount = 10,
+            inSightTotalCount = 12,
+            regionObjectCount = 20,
+            avatarsCount = 1,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            frameTelemetry = FramePerformanceTelemetry(
+                fps = 60,
+                targetFps = 60,
+                meanFrameMs = 16.5f,
+                cpuFrameMs = 5.2f,
+                gpuFrameMs = 4.1f,
+                p50FrameMs = 16.2f,
+                p95FrameMs = 18.4f,
+                p99FrameMs = 20.1f,
+                jankFrames = 1,
+                sampleCount = 120,
+                uiToSwapMs = 0f,
+                source = FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK,
+            ),
+            uiFrameTelemetry = app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry(
+                p50FrameMs = 7.4f,
+                p95FrameMs = 12.6f,
+                p99FrameMs = 15.8f,
+                cpuFrameMs = 3.1f,
+                gpuFrameMs = 4.3f,
+                jankFrames = 2,
+                sampleCount = 40,
+                uiToSwapMs = 6.9f,
+                active = true,
+                gpuDurationMeanMs = 4.3f,
+                gpuDurationP50Ms = 4.0f,
+                gpuDurationP95Ms = 6.2f,
+                gpuDurationSampleCount = 40,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snapshot)).jsonObject
+        val ft = root["frameTelemetry"]!!.jsonObject
+        assertEquals(FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK, ft["source"]!!.jsonPrimitive.content)
+        assertEquals(16.2f, ft["percentiles"]!!.jsonObject["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(120, ft["sampleCount"]!!.jsonPrimitive.int)
+
+        val uft = root["uiFrameTelemetry"]!!.jsonObject
+        assertEquals(true, uft["active"]!!.jsonPrimitive.content.toBooleanStrict())
+        assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, uft["source"]!!.jsonPrimitive.content)
+        assertEquals(7.4f, uft["percentiles"]!!.jsonObject["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(12.6f, uft["percentiles"]!!.jsonObject["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(15.8f, uft["percentiles"]!!.jsonObject["p99Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(2, uft["jankFrames"]!!.jsonPrimitive.int)
+        assertEquals(40, uft["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(5.0f, uft["jankPercent"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(6.9f, uft["uiToSwapMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(
+            FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+            uft["gpu"]!!.jsonObject["source"]!!.jsonPrimitive.content,
+        )
+
+        val markdown = SceneDiagnosticsFormatter.toMarkdown(snapshot)
+        assertTrue(markdown.contains("**Compose HUD Pacing:**"))
+        assertTrue(markdown.contains("active=`true`"))
+        assertTrue(markdown.contains("p50=`7.40 ms`, p95=`12.60 ms`, p99=`15.80 ms`"))
+        assertTrue(markdown.contains("jank=`2/40` (`5.00%`)"))
+        assertTrue(markdown.contains("uiToSwap=`6.90 ms`"))
     }
 
     @Test

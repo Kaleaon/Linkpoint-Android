@@ -184,9 +184,9 @@ data class WorldStats(
     val frameSampleCount: Int = 0,
     /** Percentage of jank frames in the rolling telemetry window (`0f` when no samples). */
     val jankPercent: Float = 0f,
-    /** Rolling mean UI-to-swap latency in milliseconds from Android `FrameMetrics` (`0f` when unavailable). */
+    /** Rolling mean Compose HUD UI-to-swap latency in milliseconds from Android `FrameMetrics` (`0f` when unavailable). */
     val uiToSwapMs: Float = 0f,
-    /** True when percentiles are sourced from Android `Window.OnFrameMetricsAvailableListener`. */
+    /** True when Android Activity Window `FrameMetrics` callbacks for the Compose HUD are active and fresh. */
     val frameMetricsActive: Boolean = false,
     /** Rolling mean scene-sync phase time in milliseconds. */
     val syncPhaseMs: Float = 0f,
@@ -14241,6 +14241,7 @@ class WorldRenderer(
             shaderVariantsWarmed = materials.warmedVariantCount,
             shaderVariantsScheduled = materials.scheduledWarmupCount,
         )
+        val telemetryNowNanos = System.nanoTime()
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,
             drawn = toDiagnosticDrawnMap(),
@@ -14274,6 +14275,10 @@ class WorldRenderer(
                 fps = stats.fps,
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
+                nowNanos = telemetryNowNanos,
+            ),
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(
+                nowNanos = telemetryNowNanos,
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,

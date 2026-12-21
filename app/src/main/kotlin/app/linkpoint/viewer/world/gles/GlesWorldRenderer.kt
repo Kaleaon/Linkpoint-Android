@@ -1136,6 +1136,7 @@ class GlesWorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val tex = textures
         val env = envPasses
+        val telemetryNowNanos = System.nanoTime()
         return GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
@@ -1206,6 +1207,10 @@ class GlesWorldRenderer(
                 fps = stats.fps,
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
+                nowNanos = telemetryNowNanos,
+            ),
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(
+                nowNanos = telemetryNowNanos,
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,

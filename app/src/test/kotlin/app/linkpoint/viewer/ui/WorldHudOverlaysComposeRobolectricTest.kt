@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -362,8 +363,10 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("6.2", substring = true)
             .assertTextContains("9.7", substring = true)
+            .assertTextContains("HUD UI→Swap", substring = true)
             .assertTextContains("11.4", substring = true)
-            .assertTextContains("FrameMetrics", substring = true)
+            .assertTextContains("3D Loop", substring = true)
+        composeRule.onNodeWithText("FrameMetrics", substring = true).assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
             .assertIsDisplayed()
@@ -420,7 +423,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
-            .assertTextContains("Fallback", substring = true)
+            .assertTextContains("HUD UI→Swap", substring = true)
+            .assertTextContains("3D Loop", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
             .assertIsDisplayed()
