@@ -1971,28 +1971,14 @@ fun WorldChatBar(
 
         val glassEnabled = LocalGlassEffectsEnabled.current
         val isLiquidGlassActive = pack.navChrome == NavChrome.LIQUID_GLASS && glassEnabled
-        val isBottomDockFrosted = pack.navChrome == NavChrome.BOTTOM_DOCK && glassEnabled
-        val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
-                Modifier
-                    .fillMaxWidth()
-                    .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
-            } else {
-                Modifier.fillMaxWidth()
-            }
-
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
-
-            NavChrome.FRUTIGER_AERO ->
-                Modifier
-                    .fillMaxWidth()
-                    .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
-
-            else -> Modifier.fillMaxWidth()
-        }
+        val chatBarModifier = Modifier.fillMaxWidth().then(
+            when (pack.navChrome) {
+                NavChrome.LIQUID_GLASS -> if (glassEnabled) Modifier.themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f) else Modifier
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.bevel3DFrame(raised = true, thickness = 1.5.dp)
+                NavChrome.FRUTIGER_AERO -> Modifier.frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+                else -> Modifier
+            },
+        )
 
         val surfaceModifier = chatBarModifier
             .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
@@ -2002,7 +1988,7 @@ fun WorldChatBar(
             shape = shape,
             containerColor = if (isLiquidGlassActive) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
-            border = if (isLiquidGlassActive || isBottomDockFrosted) null else border,
+            border = if (isLiquidGlassActive || (pack.navChrome == NavChrome.BOTTOM_DOCK && glassEnabled)) null else border,
             useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation
