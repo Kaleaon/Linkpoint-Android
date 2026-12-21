@@ -35,6 +35,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -264,7 +265,7 @@ fun EstateToolsSection(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.world_estate_section_region_covenant))
         val cov = covenant
         if (cov != null) {
@@ -320,7 +321,7 @@ fun EstateToolsSection(
             variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_estate_tools_refresh_estate_covenant)) }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.world_estate_section_admin))
         EstateAdminTabs(
             host = host,
@@ -338,7 +339,7 @@ fun EstateToolsSection(
             },
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.world_estate_section_manager_actions))
         ThemedTextField(
             value = broadcastMsg,

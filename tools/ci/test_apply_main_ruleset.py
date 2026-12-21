@@ -803,6 +803,128 @@ else:
         self.assertEqual(res_missing.returncode, 2)
         self.assertIn("--phase requires an argument", res_missing.stderr)
 
+    def test_sync_branches_only_dry_run_limits_output_to_sync_ruleset(self) -> None:
+        for extra_args in (("--sync-branches-only", "--dry-run"), ("--phase", "phase1", "--sync-branches-only", "--dry-run")):
+            result = self._run_apply(*extra_args)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit 0 for {extra_args}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+            self.assertIn("Dry-run OK (scope=sync-branches-only)", result.stdout)
+            self.assertIn("ruleset 'Protect sync branches'", result.stdout)
+            self.assertIn("refs/heads/import-build", result.stdout)
+            self.assertIn("refs/heads/tests-only", result.stdout)
+            self.assertNotIn("ruleset 'Protect main'", result.stdout)
+            self.assertNotIn("ruleset 'Protect shared branches'", result.stdout)
+            self.assertNotIn("delete_branch_on_merge=true", result.stdout)
+            self.assertNotIn("production-release", result.stdout)
+
+    def test_sync_branches_only_apply_and_verify_touches_only_sync_ruleset(self) -> None:
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": False}), encoding="utf-8")
+        bin_dir = self._make_fake_gh(state_dir)
+
+        res_apply = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--sync-branches-only", bin_dir=bin_dir)
+        self.assertEqual(
+            res_apply.returncode,
+            0,
+            msg=f"stdout:\n{res_apply.stdout}\nstderr:\n{res_apply.stderr}",
+        )
+        self.assertIn("Verified active ruleset #42 (Protect sync branches)", res_apply.stdout)
+        self.assertNotIn("Protect main", res_apply.stdout)
+        self.assertNotIn("Protect shared branches", res_apply.stdout)
+        self.assertNotIn("delete_branch_on_merge", res_apply.stdout)
+        self.assertNotIn("production-release", res_apply.stdout)
+
+        live_rulesets = json.loads((state_dir / "live_rulesets.json").read_text(encoding="utf-8"))
+        self.assertEqual([rs["name"] for rs in live_rulesets], ["Protect sync branches"])
+        live_repo = json.loads((state_dir / "live_repo.json").read_text(encoding="utf-8"))
+        self.assertFalse(live_repo["delete_branch_on_merge"])
+        self.assertFalse((state_dir / "live_env.json").exists())
+
+        res_verify_sync = self._run_apply("--sync-branches-only", "--verify", bin_dir=bin_dir)
+        self.assertEqual(
+            res_verify_sync.returncode,
+            0,
+            msg=f"stdout:\n{res_verify_sync.stdout}\nstderr:\n{res_verify_sync.stderr}",
+        )
+        self.assertIn("Verified active ruleset #42 (Protect sync branches)", res_verify_sync.stdout)
+
+        # Full --verify still fails because main/shared/repo/env were intentionally untouched.
+        res_verify_full = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertNotEqual(res_verify_full.returncode, 0)
+        self.assertIn("ruleset 'Protect main' not found", res_verify_full.stderr)
+
+    def test_sync_branches_only_verify_effective_queries_only_sync_branches(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        payloads_file = tmpdir / "payloads.json"
+        endpoints_log = tmpdir / "endpoints.log"
+        payloads_file.write_text(
+            json.dumps(
+                {
+                    "import-build": _build_matching_sync_effective_rules(),
+                    "tests-only": _build_matching_sync_effective_rules(),
+                }
+            ),
+            encoding="utf-8",
+        )
+        fake_gh = tmpdir / "gh"
+        fake_gh.write_text(
+            f"""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+endpoint = [a for a in sys.argv[1:] if a.startswith("/repos/")][-1]
+with Path({str(endpoints_log)!r}).open("a", encoding="utf-8") as fh:
+    fh.write(endpoint + "\\n")
+if endpoint.endswith("/rules/branches/main") or "/environments/production-release" in endpoint:
+    sys.stderr.write(f"unexpected endpoint queried in --sync-branches-only mode: {{endpoint}}\\n")
+    sys.exit(99)
+branch = endpoint.rsplit("/", 1)[1]
+payloads = json.loads(Path({str(payloads_file)!r}).read_text(encoding="utf-8"))
+print(json.dumps(payloads[branch]))
+""",
+            encoding="utf-8",
+        )
+        fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+
+        res_ok = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--sync-branches-only",
+            "--verify-effective",
+            bin_dir=tmpdir,
+        )
+        self.assertEqual(res_ok.returncode, 0, msg=f"stdout:\n{res_ok.stdout}\nstderr:\n{res_ok.stderr}")
+        queried = endpoints_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            queried,
+            [
+                "/repos/Kaleaon/Linkpoint-Android/rules/branches/import-build",
+                "/repos/Kaleaon/Linkpoint-Android/rules/branches/tests-only",
+            ],
+        )
+
+        # Drift on a sync branch still fails --sync-branches-only --verify-effective
+        payloads_file.write_text(
+            json.dumps(
+                {
+                    "import-build": _build_matching_sync_effective_rules(),
+                    "tests-only": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_drift = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--sync-branches-only",
+            "--verify-effective",
+            bin_dir=tmpdir,
+        )
+        self.assertEqual(res_drift.returncode, 1)
+        self.assertIn("(tests-only): missing effective rule type deletion", res_drift.stderr)
+
     def test_dry_run_ignores_unrelated_guardrail_failures_but_rejects_invalid_ruleset(self) -> None:
         fixture = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shutil.copytree(REPO_ROOT / ".github/rulesets", fixture / ".github/rulesets")

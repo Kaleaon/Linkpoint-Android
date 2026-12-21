@@ -762,5 +762,56 @@ class EndpointPolicyAndTransportSecurityTest {
         for (url in allowedUrls) {
             assertTrue("Expected parcel media URL to be allowed: $url", EndpointPolicy.isParcelMediaUrlAllowed(url))
         }
+
+    fun strictHttpsOrLoopbackEnforcedAcrossSetupMetadataAndLogin() = runBlocking {
+        // Loopback hosts remain allowed over HTTP; remote and RFC 1918 LAN hosts require HTTPS.
+        for (allowed in listOf(
+            "https://grid.example.com/",
+            "https://192.168.1.42:9000/login",
+            "http://localhost:9000/login",
+            "http://127.0.0.1:9000/login",
+            "http://[::1]:9000/login",
+            "http://10.0.2.2:9000/login",
+        )) {
+            assertNotNull(EndpointPolicy.requireHttpsOrLoopback(allowed))
+        }
+
+        val noOpHttp = FakeHttp { _, _ -> error("No network call allowed for non-loopback cleartext HTTP") }
+        for (blocked in listOf(
+            "http://grid.example.com/",
+            "http://192.168.1.42:9000/login",
+            "http://10.0.0.5:8002/",
+            "http://172.16.0.10:8002/",
+        )) {
+            val policyErr = assertThrows("Expected requireHttpsOrLoopback to reject $blocked", IllegalArgumentException::class.java) {
+                val _ = EndpointPolicy.requireHttpsOrLoopback(blocked)
+            }
+            assertTrue(policyErr.message.orEmpty().contains("HTTPS", ignoreCase = true))
+            assertTrue(policyErr.message.orEmpty().contains("tunnel", ignoreCase = true))
+
+            assertThrows("Expected resolveCustomGrid to reject $blocked", IllegalArgumentException::class.java) {
+                runBlocking { LoginClient.resolveCustomGrid(noOpHttp, blocked) }
+            }
+
+            val cleartextGrid = Grid(
+                key = "custom-lan-cleartext",
+                label = "LAN Cleartext",
+                loginUrl = blocked,
+                gridInfoUrl = blocked,
+            )
+            val liveInfo = GridInfoClient.fetchLiveInfo(noOpHttp, cleartextGrid)
+            assertNotNull("Expected GridInfoClient.fetchLiveInfo to return error for $blocked", liveInfo.error)
+            assertTrue(liveInfo.error.orEmpty().contains("HTTPS", ignoreCase = true))
+
+            assertThrows("Expected LoginClient.login to reject $blocked", IllegalArgumentException::class.java) {
+                runBlocking {
+                    LoginClient.login(
+                        http = noOpHttp,
+                        req = LoginRequest(cleartextGrid, "Test Resident", "secret", deviceId = "dev-strict"),
+                    )
+                }
+            }
+        }
+        assertTrue("Zero HTTP requests may leave device for non-loopback cleartext URLs", noOpHttp.requests.isEmpty())
     }
 }

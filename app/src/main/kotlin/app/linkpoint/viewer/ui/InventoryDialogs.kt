@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -433,7 +433,7 @@ internal fun ResidentPickerDialog(
                 }
             }
             if (selectedTab == 2) {
-                HorizontalDivider()
+                ThemedHorizontalDivider()
                 ThemedTextField(
                     value = uuidFallback,
                     onValueChange = { uuidFallback = it },
@@ -810,7 +810,7 @@ internal fun InventoryPropertiesSheet(
                 }
             }
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             PropertyMetaRow(label = stringResource(R.string.inventory_properties_creator), value = creatorName)
             PropertyMetaRow(label = stringResource(R.string.inventory_properties_owner), value = ownerName)
@@ -834,7 +834,7 @@ internal fun InventoryPropertiesSheet(
                     .testTag("inventory_properties_description_input"),
             )
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_next_owner),
@@ -883,7 +883,7 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.testTag("inventory_prop_next_transfer"),
             )
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_group_everyone),
@@ -908,7 +908,7 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.testTag("inventory_prop_everyone_copy"),
             )
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_for_sale),
@@ -955,7 +955,7 @@ internal fun InventoryPropertiesSheet(
                 )
             }
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_identifiers),
