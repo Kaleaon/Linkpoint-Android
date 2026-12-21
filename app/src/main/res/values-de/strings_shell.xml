@@ -392,8 +392,11 @@
         <item quantity="other">%1$d Fotos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Aus Tagebuch entfernen</string>
+    <string name="offline_hub_journal_remove_confirm_body">Diesen Eintrag aus deinem Reisetagebuch entfernen? Das Originalfoto in deiner Gerätegalerie wird nicht gelöscht.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Aus Reisetagebuch entfernen?</string>
     <string name="offline_hub_journal_search_label">Tagebuch durchsuchen</string>
     <string name="offline_hub_journal_search_placeholder">Nach Region oder Parzelle filtern</string>
+    <string name="offline_hub_journal_share_failed">SLURL kann auf diesem Gerät nicht geteilt werden.</string>
     <string name="offline_hub_journal_share_slurl">SLURL teilen</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Landmarken-Suche leeren</string>

@@ -378,8 +378,11 @@
         <item quantity="other">%1$d 张</item>
     </plurals>
     <string name="offline_hub_journal_remove">从日志移除</string>
+    <string name="offline_hub_journal_remove_confirm_body">要从旅行日志中移除此条目吗？设备相册中的原始照片不会被删除。</string>
+    <string name="offline_hub_journal_remove_confirm_title">从旅行日志中移除？</string>
     <string name="offline_hub_journal_search_label">搜索日志</string>
     <string name="offline_hub_journal_search_placeholder">按区域或地块筛选</string>
+    <string name="offline_hub_journal_share_failed">无法在此设备上分享 SLURL。</string>
     <string name="offline_hub_journal_share_slurl">分享 SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>

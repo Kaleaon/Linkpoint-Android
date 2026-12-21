@@ -378,8 +378,11 @@
         <item quantity="other">%1$d枚</item>
     </plurals>
     <string name="offline_hub_journal_remove">ジャーナルから削除</string>
+    <string name="offline_hub_journal_remove_confirm_body">この項目をトラベルジャーナルから削除しますか？端末のギャラリーにある元の写真は削除されません。</string>
+    <string name="offline_hub_journal_remove_confirm_title">トラベルジャーナルから削除しますか？</string>
     <string name="offline_hub_journal_search_label">ジャーナルを検索</string>
     <string name="offline_hub_journal_search_placeholder">リージョンまたは区画で絞り込み</string>
+    <string name="offline_hub_journal_share_failed">この端末では SLURL を共有できません。</string>
     <string name="offline_hub_journal_share_slurl">SLURLを共有</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">ランドマーク検索をクリア</string>

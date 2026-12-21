@@ -2166,15 +2166,18 @@
         <item quantity="other">%1$d Fotos</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">Das Originalfoto wurde aus der Galerie entfernt. Zwischengespeicherte Vorschau wird angezeigt.</string>
-    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Foto-Erinnerung öffnen</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d Foto-Erinnerung</item>
         <item quantity="other">%1$s, %2$d Foto-Erinnerungen</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Aus Tagebuch entfernen</string>
+    <string name="world_map_photo_memory_remove_confirm_body">Diesen Eintrag aus deinem Reisetagebuch entfernen? Das Originalfoto in deiner Gerätegalerie wird nicht gelöscht.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">Foto-Erinnerung entfernen?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Teleportieren</string>
+    <string name="world_map_photo_memory_teleport_rejected">Teleport zu diesem Ort kann derzeit nicht gestartet werden.</string>
     <string name="world_map_photo_memory_title">Foto-Erinnerung</string>
     <string name="world_map_places">Orte</string>
     <string name="world_map_recenter_cd">Karte zentrieren</string>

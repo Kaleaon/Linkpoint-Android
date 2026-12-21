@@ -420,8 +420,11 @@
         <item quantity="other">%1$d фото</item>
     </plurals>
     <string name="offline_hub_journal_remove">Удалить из дневника</string>
+    <string name="offline_hub_journal_remove_confirm_body">Удалить эту запись из дневника путешествий? Исходное фото в галерее устройства не будет удалено.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Удалить из дневника путешествий?</string>
     <string name="offline_hub_journal_search_label">Поиск в дневнике</string>
     <string name="offline_hub_journal_search_placeholder">Фильтр по региону или участку</string>
+    <string name="offline_hub_journal_share_failed">Не удалось поделиться SLURL на этом устройстве.</string>
     <string name="offline_hub_journal_share_slurl">Поделиться SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>

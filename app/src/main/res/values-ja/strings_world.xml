@@ -2099,14 +2099,17 @@
         <item quantity="other">%1$d枚の写真</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">元の写真はギャラリーから削除されました。キャッシュされたプレビューを表示しています。</string>
-    <string name="world_map_photo_memory_item_label">写真 %1$d</string>
+    <string name="world_map_photo_memory_item_label">写真 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">フォトメモリーを開く</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s、%2$d件のフォトメモリー</item>
     </plurals>
     <string name="world_map_photo_memory_remove">ジャーナルから削除</string>
+    <string name="world_map_photo_memory_remove_confirm_body">この項目をトラベルジャーナルから削除しますか？端末のギャラリーにある元の写真は削除されません。</string>
+    <string name="world_map_photo_memory_remove_confirm_title">写真メモリーを削除しますか？</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">テレポート</string>
+    <string name="world_map_photo_memory_teleport_rejected">現在この場所へのテレポートを開始できません。</string>
     <string name="world_map_photo_memory_title">フォトメモリー</string>
     <string name="world_map_places">開催場所</string>
     <string name="world_map_recenter_cd">マップを再中央配置</string>
