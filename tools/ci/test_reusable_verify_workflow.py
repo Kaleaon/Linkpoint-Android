@@ -1090,50 +1090,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             str(upload_steps[0].get("with", {}).get("path") or ""),
         )
 
-    def test_benchmark_baseline_refresh_includes_macrobenchmark_and_baseline_profile_jobs(self) -> None:
+    def test_benchmark_baseline_refresh_omits_duplicate_gmd_jobs(self) -> None:
         wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
         self.assertEqual(wf.get("permissions"), {"contents": "read"})
         jobs = wf["jobs"]
-
-        self.assertIn("refresh-macrobenchmark-baseline", jobs)
-        macro_job = jobs["refresh-macrobenchmark-baseline"]
-        macro_steps = macro_job["steps"]
-        macro_runs = "\n".join(str(s.get("run") or "") for s in macro_steps if isinstance(s, dict))
-        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macro_runs)
-        self.assertIn("linkpoint.benchmark.iterations=5", macro_runs)
-        self.assertIn("linkpoint.benchmark.suiteTier=full", macro_runs)
-        self.assertIn("--dependency-verification=strict", macro_runs)
-        self.assertIn("tools/ci/report_benchmarks.py", macro_runs)
-        self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", macro_runs)
-        macro_uploads = [
-            s for s in macro_steps
-            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
-        ]
-        self.assertEqual(len(macro_uploads), 1)
-        self.assertEqual(
-            macro_uploads[0]["with"]["name"],
-            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
-        )
-        self.assertIn("build/reports/macrobenchmark_baseline_candidate.json", macro_uploads[0]["with"]["path"])
-
-        self.assertIn("refresh-baseline-profile", jobs)
-        prof_job = jobs["refresh-baseline-profile"]
-        prof_steps = prof_job["steps"]
-        prof_runs = "\n".join(str(s.get("run") or "") for s in prof_steps if isinstance(s, dict))
-        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", prof_runs)
-        self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", prof_runs)
-        self.assertIn("--dependency-verification=strict", prof_runs)
-        self.assertIn("build/reports/baseline-prof.txt", prof_runs)
-        prof_uploads = [
-            s for s in prof_steps
-            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
-        ]
-        self.assertEqual(len(prof_uploads), 1)
-        self.assertEqual(
-            prof_uploads[0]["with"]["name"],
-            "baseline-profile-candidate-${{ github.run_attempt }}",
-        )
-        self.assertIn("build/reports/baseline-prof.txt", prof_uploads[0]["with"]["path"])
+        self.assertIn("refresh-baseline", jobs)
+        self.assertNotIn("refresh-macrobenchmark-baseline", jobs)
+        self.assertNotIn("refresh-baseline-profile", jobs)
 
     def test_preflight_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
         steps = self._jobs["preflight"]["steps"]
@@ -1153,28 +1116,93 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_macrobenchmark_baseline_refresh_workflow_is_read_only_and_strict(self) -> None:
         wf_path = REPO_ROOT / ".github" / "workflows" / "macrobenchmark-baseline-refresh.yml"
         self.assertTrue(wf_path.is_file(), f"Missing {wf_path}")
-        raw = wf_path.read_text(encoding="utf-8")
-        self.assertIn("permissions:\n  contents: read", raw)
-        self.assertIn("schedule:", raw)
-        self.assertIn("workflow_dispatch:", raw)
-        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", raw)
-        self.assertIn("linkpoint.benchmark.suiteTier=full", raw)
-        self.assertIn("--dependency-verification=strict", raw)
-        self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", raw)
-        self.assertIn("--validate-baseline build/reports/macrobenchmark_baseline_candidate.json", raw)
-        self.assertIn("macrobenchmark-baseline-candidate-${{ github.run_attempt }}", raw)
+        wf = _load_workflow(wf_path)
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        triggers = wf.get("on") or wf.get("true") or wf.get(True) or {}
+        self.assertEqual(triggers["schedule"], [{"cron": "30 4 * * 0"}])
+        inputs = triggers["workflow_dispatch"]["inputs"]
+        self.assertEqual(inputs["hard_threshold_pct"]["default"], "90")
+        self.assertEqual(inputs["p95_hard_threshold_pct"]["default"], "140")
+
+        jobs = wf["jobs"]
+        self.assertEqual(list(jobs.keys()), ["refresh-macrobenchmark-baseline"])
+        steps = jobs["refresh-macrobenchmark-baseline"]["steps"]
+        runs = "\n".join(str(s.get("run") or "") for s in steps if isinstance(s, dict))
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", runs)
+        self.assertIn("linkpoint.benchmark.suiteTier=full", runs)
+        self.assertIn("--dependency-verification=strict", runs)
+        self.assertIn("--tier full", runs)
+        self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", runs)
+        self.assertIn("--validate-baseline build/reports/macrobenchmark_baseline_candidate.json", runs)
+
+        gen_step = next(
+            s for s in steps
+            if isinstance(s, dict) and "--validate-baseline" in str(s.get("run") or "")
+        )
+        self.assertEqual(gen_step["env"]["HARD_THRESHOLD_PCT"], "${{ inputs.hard_threshold_pct || '90' }}")
+        self.assertEqual(gen_step["env"]["P95_HARD_THRESHOLD_PCT"], "${{ inputs.p95_hard_threshold_pct || '140' }}")
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(
+            upload_steps[0]["with"]["name"],
+            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+        )
+
+        save_paths = {
+            s.get("with", {}).get("path")
+            for s in steps
+            if isinstance(s, dict) and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        }
+        self.assertEqual(
+            save_paths,
+            {"~/.gradle/caches/build-cache-1", ".gradle/configuration-cache", "~/.cache/ccache"},
+        )
 
     def test_baseline_profile_refresh_workflow_is_read_only_and_targets_generator(self) -> None:
         wf_path = REPO_ROOT / ".github" / "workflows" / "baseline-profile-refresh.yml"
         self.assertTrue(wf_path.is_file(), f"Missing {wf_path}")
-        raw = wf_path.read_text(encoding="utf-8")
-        self.assertIn("permissions:\n  contents: read", raw)
-        self.assertIn("schedule:", raw)
-        self.assertIn("workflow_dispatch:", raw)
-        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", raw)
-        self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", raw)
-        self.assertIn("--dependency-verification=strict", raw)
-        self.assertIn("baseline-profile-candidate-${{ github.run_attempt }}", raw)
+        wf = _load_workflow(wf_path)
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        triggers = wf.get("on") or wf.get("true") or wf.get(True) or {}
+        self.assertEqual(triggers["schedule"], [{"cron": "0 6 * * 0"}])
+        self.assertIn("workflow_dispatch", triggers)
+
+        jobs = wf["jobs"]
+        self.assertEqual(list(jobs.keys()), ["generate-baseline-profile"])
+        steps = jobs["generate-baseline-profile"]["steps"]
+        runs = "\n".join(str(s.get("run") or "") for s in steps if isinstance(s, dict))
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", runs)
+        self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", runs)
+        self.assertIn("--dependency-verification=strict", runs)
+        self.assertIn('if [ "${RULE_COUNT}" -lt 10 ]; then', runs)
+        self.assertIn("startup-prof.txt", runs)
+        self.assertIn("GITHUB_STEP_SUMMARY", runs)
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(
+            upload_steps[0]["with"]["name"],
+            "baseline-profile-candidate-${{ github.run_attempt }}",
+        )
+
+        save_steps = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        save_paths = {s.get("with", {}).get("path") for s in save_steps}
+        self.assertEqual(
+            save_paths,
+            {"~/.gradle/caches/build-cache-1", ".gradle/configuration-cache", "~/.cache/ccache"},
+        )
+        for s in save_steps:
+            self.assertIn("app-macrobenchmark", str(s.get("with", {}).get("key") or ""))
 
 
 if __name__ == "__main__":
