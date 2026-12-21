@@ -2278,6 +2278,7 @@ class WorldRenderer(
         textureDestroyer = textureDestroyer,
         gpuPrefilterPass = if (gpuMipmapGenerationSupported) cubemapGgxPrefilterPass else null,
         allowGpuPrefilter = gpuMipmapGenerationSupported,
+        initialCubemapSize = RenderTierPolicy.forTier(deviceTier).skyCubemapSize,
     )
 
     /**
@@ -13646,6 +13647,7 @@ class WorldRenderer(
         destroyCategoryBeaconResources()
         destroyParticleBatches()
         weatherRenderer.destroy()
+        reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
             legacyBumpCache.clearLuminanceCache()
@@ -13714,6 +13716,7 @@ class WorldRenderer(
                 },
             )
         }
+        cubemapGgxPrefilterPass.releaseResources()
         if (fromStoppedHandler) {
             val _ = flushStoppedTrimTexturesBounded(
                 timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
@@ -13784,8 +13787,8 @@ class WorldRenderer(
         if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
             waterPrimRenderer.onWaterLitMaterialDetached()
         }
+        reflections.updateDeviceTier(engine, nextTier)
         if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)) {
-            reflections.abortPendingGpuPrefilter(engine)
             materials.unbindLocalBoxProbeToWhiteCubemap()
             detachLocalProbeFromIbl()
             if (localProbeCapturePass.hasAllocatedTargets) {
