@@ -409,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s falhou na etapa %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">As rotinas rápidas ficam pausadas enquanto o interruptor de emergência estiver ativado.</string>
     <string name="quick_routines_mcp_card_summary">Automação em várias etapas com um toque executada localmente sem iniciar o servidor MCP.</string>
+    <string name="quick_routines_preview_cancel_button">Cancelar</string>
+    <string name="quick_routines_preview_run_button">Executar</string>
+    <string name="quick_routines_preview_steps_heading">Etapas</string>
+    <string name="quick_routines_preview_undo_note">Alterações de configurações podem ser desfeitas no banner de status. Ações temporárias como poses ou parar o movimento não são revertidas.</string>
+    <string name="quick_routines_reset_kill_switch_button">Redefinir</string>
+    <string name="quick_routines_retry_button">Tentar novamente</string>
     <string name="quick_routines_running_banner">Executando %1$s · Etapa %2$d de %3$d: %4$s</string>
     <string name="quick_routines_section_title">Rotinas rápidas</string>
     <plurals name="quick_routines_step_count">
@@ -422,6 +428,7 @@
         <item quantity="other">%1$d etapas · Em execução</item>
     </plurals>
     <string name="quick_routines_stop_button">Parar</string>
+    <string name="quick_routines_undo_button">Desfazer</string>
     <string name="render_auto_reason_driver_denylisted">O modo automático escolheu OpenGL ES porque este driver de GPU (%1$s) está na lista de bloqueio de estabilidade do Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">O modo automático escolheu OpenGL ES porque o driver de GPU deste dispositivo está na lista de bloqueio de estabilidade do Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">O modo automático escolheu OpenGL ES porque o nome do driver de GPU ainda não pôde ser verificado.</string>

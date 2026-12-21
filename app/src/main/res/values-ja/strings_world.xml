@@ -409,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s がステップ %2$d (%3$s) で失敗しました: %4$s</string>
     <string name="quick_routines_kill_switch_notice">緊急キルスイッチが作動中のため、クイックルーチンは一時停止しています。</string>
     <string name="quick_routines_mcp_card_summary">MCP サーバーを起動せずローカルで実行するワンタップ多段階オートメーション。</string>
+    <string name="quick_routines_preview_cancel_button">キャンセル</string>
+    <string name="quick_routines_preview_run_button">実行</string>
+    <string name="quick_routines_preview_steps_heading">手順</string>
+    <string name="quick_routines_preview_undo_note">設定の変更はステータスバナーから元に戻せます。ポーズや移動停止などの一時的な操作は元に戻されません。</string>
+    <string name="quick_routines_reset_kill_switch_button">リセット</string>
+    <string name="quick_routines_retry_button">再試行</string>
     <string name="quick_routines_running_banner">%1$s を実行中 · ステップ %2$d / %3$d: %4$s</string>
     <string name="quick_routines_section_title">クイックルーチン</string>
     <plurals name="quick_routines_step_count">
@@ -418,6 +424,7 @@
         <item quantity="other">%1$d ステップ · 実行中</item>
     </plurals>
     <string name="quick_routines_stop_button">停止</string>
+    <string name="quick_routines_undo_button">元に戻す</string>
     <string name="render_auto_reason_driver_denylisted">この GPU ドライバー（%1$s）が Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">この端末の GPU ドライバーが Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_gpu_unverified">GPU ドライバー名をまだ確認できなかったため、自動モードは OpenGL ES を選択しました。</string>

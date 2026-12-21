@@ -409,6 +409,12 @@
     <string name="quick_routines_failed_banner">فشل %1$s في الخطوة %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">تتوقف الإجراءات السريعة مؤقتاً أثناء تفعيل مفتاح الإيقاف الطارئ.</string>
     <string name="quick_routines_mcp_card_summary">أتمتة متعددة الخطوات بلمسة واحدة تعمل محلياً دون تشغيل خادم MCP.</string>
+    <string name="quick_routines_preview_cancel_button">إلغاء</string>
+    <string name="quick_routines_preview_run_button">تشغيل</string>
+    <string name="quick_routines_preview_steps_heading">الخطوات</string>
+    <string name="quick_routines_preview_undo_note">يمكن التراجع عن تغييرات الإعدادات من شريط الحالة. لا يتم التراجع عن الإجراءات المؤقتة مثل الوضعيات أو إيقاف الحركة.</string>
+    <string name="quick_routines_reset_kill_switch_button">إعادة تعيين</string>
+    <string name="quick_routines_retry_button">إعادة المحاولة</string>
     <string name="quick_routines_running_banner">جارٍ تشغيل %1$s · الخطوة %2$d من %3$d: %4$s</string>
     <string name="quick_routines_section_title">الإجراءات السريعة</string>
     <plurals name="quick_routines_step_count">
@@ -428,6 +434,7 @@
         <item quantity="other">%1$d خطوة · قيد التشغيل</item>
     </plurals>
     <string name="quick_routines_stop_button">إيقاف</string>
+    <string name="quick_routines_undo_button">تراجع</string>
     <string name="render_auto_reason_driver_denylisted">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات (%1$s) مدرج في قائمة استبعاد استقرار Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات في هذا الجهاز مدرج في قائمة استبعاد استقرار Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">اختار الوضع التلقائي OpenGL ES لأنه تعذر التحقق من اسم برنامج تشغيل وحدة الرسوميات بعد.</string>

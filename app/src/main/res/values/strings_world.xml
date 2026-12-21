@@ -408,6 +408,13 @@
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
     <string name="quick_routines_mcp_card_summary">One-tap multi-step automation running locally without starting the MCP server.</string>
+    <string name="quick_routines_preview_cancel_button">Cancel</string>
+    <string name="quick_routines_preview_run_button">Run</string>
+    <string name="quick_routines_preview_step_item" translatable="false">%1$d. %2$s</string>
+    <string name="quick_routines_preview_steps_heading">Steps</string>
+    <string name="quick_routines_preview_undo_note">Settings changes can be undone from the status banner. Transient actions like poses or stopping movement are not rolled back.</string>
+    <string name="quick_routines_reset_kill_switch_button">Reset</string>
+    <string name="quick_routines_retry_button">Retry</string>
     <string name="quick_routines_running_banner">Running %1$s · Step %2$d of %3$d: %4$s</string>
     <string name="quick_routines_section_title">Quick Routines</string>
     <plurals name="quick_routines_step_count">
@@ -419,6 +426,7 @@
         <item quantity="other">%1$d steps · Running</item>
     </plurals>
     <string name="quick_routines_stop_button">Stop</string>
+    <string name="quick_routines_undo_button">Undo</string>
     <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>

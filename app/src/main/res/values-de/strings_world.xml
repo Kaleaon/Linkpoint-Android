@@ -409,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s bei Schritt %2$d (%3$s) fehlgeschlagen: %4$s</string>
     <string name="quick_routines_kill_switch_notice">Schnellroutinen sind pausiert, solange der Not-Aus-Schalter aktiv ist.</string>
     <string name="quick_routines_mcp_card_summary">Mehrstufige Ein-Tipp-Automatisierung lokal ohne Start des MCP-Servers.</string>
+    <string name="quick_routines_preview_cancel_button">Abbrechen</string>
+    <string name="quick_routines_preview_run_button">Ausführen</string>
+    <string name="quick_routines_preview_steps_heading">Schritte</string>
+    <string name="quick_routines_preview_undo_note">Einstellungsänderungen können über das Statusbanner rückgängig gemacht werden. Vorübergehende Aktionen wie Posen oder das Stoppen der Bewegung werden nicht zurückgesetzt.</string>
+    <string name="quick_routines_reset_kill_switch_button">Zurücksetzen</string>
+    <string name="quick_routines_retry_button">Erneut versuchen</string>
     <string name="quick_routines_running_banner">%1$s läuft · Schritt %2$d von %3$d: %4$s</string>
     <string name="quick_routines_section_title">Schnellroutinen</string>
     <plurals name="quick_routines_step_count">
@@ -420,6 +426,7 @@
         <item quantity="other">%1$d Schritte · Läuft</item>
     </plurals>
     <string name="quick_routines_stop_button">Stoppen</string>
+    <string name="quick_routines_undo_button">Rückgängig</string>
     <string name="render_auto_reason_driver_denylisted">Der Automatikmodus hat OpenGL ES gewählt, da dieser GPU-Treiber (%1$s) auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treiber dieses Geräts auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_gpu_unverified">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treibername noch nicht überprüft werden konnte.</string>

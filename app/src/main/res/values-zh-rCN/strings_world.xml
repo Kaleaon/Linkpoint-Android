@@ -409,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
     <string name="quick_routines_kill_switch_notice">紧急急停开关启用时，快捷例程已暂停。</string>
     <string name="quick_routines_mcp_card_summary">无需启动 MCP 服务器即可在本地运行的一键多步自动化。</string>
+    <string name="quick_routines_preview_cancel_button">取消</string>
+    <string name="quick_routines_preview_run_button">运行</string>
+    <string name="quick_routines_preview_steps_heading">步骤</string>
+    <string name="quick_routines_preview_undo_note">可在状态横幅中撤销设置更改。姿势或停止移动等临时操作不会被回滚。</string>
+    <string name="quick_routines_reset_kill_switch_button">重置</string>
+    <string name="quick_routines_retry_button">重试</string>
     <string name="quick_routines_running_banner">正在运行 %1$s · 第 %2$d / %3$d 步：%4$s</string>
     <string name="quick_routines_section_title">快捷例程</string>
     <plurals name="quick_routines_step_count">
@@ -418,6 +424,7 @@
         <item quantity="other">%1$d 步 · 运行中</item>
     </plurals>
     <string name="quick_routines_stop_button">停止</string>
+    <string name="quick_routines_undo_button">撤销</string>
     <string name="render_auto_reason_driver_denylisted">由于此 GPU 驱动（%1$s）位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">由于此设备的 GPU 驱动位于 Vulkan 稳定性排除列表中，自动模式已选择 OpenGL ES。</string>
     <string name="render_auto_reason_gpu_unverified">由于尚未能验证 GPU 驱动名称，自动模式已选择 OpenGL ES。</string>

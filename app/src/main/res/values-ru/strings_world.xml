@@ -409,6 +409,12 @@
     <string name="quick_routines_failed_banner">Сбой %1$s на шаге %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Быстрые сценарии приостановлены при активной аварийной остановке.</string>
     <string name="quick_routines_mcp_card_summary">Многошаговая автоматизация в одно касание без запуска MCP-сервера.</string>
+    <string name="quick_routines_preview_cancel_button">Отмена</string>
+    <string name="quick_routines_preview_run_button">Запустить</string>
+    <string name="quick_routines_preview_steps_heading">Шаги</string>
+    <string name="quick_routines_preview_undo_note">Изменения настроек можно отменить на баннере состояния. Временные действия, такие как позы или остановка движения, не откатываются.</string>
+    <string name="quick_routines_reset_kill_switch_button">Сбросить</string>
+    <string name="quick_routines_retry_button">Повторить</string>
     <string name="quick_routines_running_banner">Выполняется %1$s · Шаг %2$d из %3$d: %4$s</string>
     <string name="quick_routines_section_title">Быстрые сценарии</string>
     <plurals name="quick_routines_step_count">
@@ -424,6 +430,7 @@
         <item quantity="other">%1$d шага · Выполняется</item>
     </plurals>
     <string name="quick_routines_stop_button">Стоп</string>
+    <string name="quick_routines_undo_button">Отменить</string>
     <string name="render_auto_reason_driver_denylisted">Авторежим выбрал OpenGL ES, так как этот драйвер GPU (%1$s) находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Авторежим выбрал OpenGL ES, так как драйвер GPU этого устройства находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">Авторежим выбрал OpenGL ES, так как имя драйвера GPU пока не удалось проверить.</string>

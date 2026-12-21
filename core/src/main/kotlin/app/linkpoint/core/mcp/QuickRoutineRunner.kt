@@ -289,17 +289,22 @@ class QuickRoutineRunner(
     /**
      * Launch [routine] asynchronously in [scope]. Returns `false` if another routine is already
      * running (single-flight guarantee).
+     *
+     * When provided, [onBeforeStart] is invoked synchronously under the runner lock only when
+     * this call wins single-flight ownership and before step 1 begins executing.
      */
     fun start(
         routine: QuickRoutine,
         scope: CoroutineScope,
         triggerSource: String? = null,
         userInitiated: Boolean = true,
+        onBeforeStart: (() -> Unit)? = null,
     ): Boolean {
         synchronized(stateLock) {
             if (!runningFlag.compareAndSet(false, true)) {
                 return false
             }
+            onBeforeStart?.invoke()
             stopRequested.set(false)
             stopReason = DEFAULT_STOP_REASON
             activeJob = scope.launch {
