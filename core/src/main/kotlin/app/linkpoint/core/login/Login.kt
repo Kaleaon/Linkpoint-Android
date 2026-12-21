@@ -309,6 +309,18 @@ data class LoginRequest(
 
 data class Buddy(val id: String, val rightsGiven: Int, val rightsHas: Int)
 
+/**
+ * In-memory OpenID credentials returned by Second Life at login for authenticated web profile
+ * requests (such as Profile Feed snapshot uploads). Never logged or persisted to disk.
+ */
+data class WebProfileCredentials(
+    val openIdUrl: String,
+    val openIdToken: String,
+    val webProfileUrl: String? = null,
+) {
+    override fun toString(): String = "WebProfileCredentials(openIdUrl=<redacted>, openIdToken=<redacted>, webProfileUrl=<redacted>)"
+}
+
 data class LoginResult(
     val agentId: String,
     val sessionId: String,
@@ -338,6 +350,8 @@ data class LoginResult(
     val agentAccess: MaturityRating? = null,
     /** Maximum account maturity rating permitted for this account (`agent_access_max`), or null when omitted. */
     val agentAccessMax: MaturityRating? = null,
+    /** OpenID web profile credentials returned by Second Life at login, or null when unsupported/absent. */
+    val webProfileCredentials: WebProfileCredentials? = null,
     val raw: Map<String, Any?>,
 ) {
     val fullName: String get() = "$firstName $lastName"
@@ -769,6 +783,7 @@ object LoginClient {
         val mapServerUrl = sanitizeOptionalHttpUrl(rawMapServerUrl).trimEnd('/').takeIf { it.isNotEmpty() }
         val agentAccess = MaturityRating.fromWire(m["agent_access"]?.toString())
         val agentAccessMax = MaturityRating.fromWire(m["agent_access_max"]?.toString())
+        val webProfileCredentials = parseWebProfileCredentials(m)
         require(str("agent_id").isNotEmpty() && str("session_id").isNotEmpty()) { "The login response is missing the agent or session id" }
         return LoginResult(
             agentId = str("agent_id"), sessionId = str("session_id"), secureSessionId = str("secure_session_id"),
@@ -783,8 +798,43 @@ object LoginClient {
             mapServerUrl = mapServerUrl,
             agentAccess = agentAccess,
             agentAccessMax = agentAccessMax,
+            webProfileCredentials = webProfileCredentials,
             raw = m,
         )
+    }
+
+    /**
+     * Parse OpenID web profile credentials (`openid_url`, `openid_token`, and optional
+     * `web_profile_url`) from the login response. Enforces strict HTTPS-only URLs without
+     * userInfo so non-HTTPS or incomplete credentials are rejected cleanly.
+     */
+    internal fun parseWebProfileCredentials(fields: Map<String, Any?>): WebProfileCredentials? {
+        val rawOpenIdUrl = (fields["openid_url"] ?: fields["openid-url"])?.toString()?.trim().orEmpty()
+        val rawOpenIdToken = (fields["openid_token"] ?: fields["openid-token"])?.toString()?.trim().orEmpty()
+        if (rawOpenIdUrl.isEmpty() || rawOpenIdToken.isEmpty()) return null
+        val validOpenIdUrl = sanitizeStrictHttpsUrl(rawOpenIdUrl) ?: return null
+        val rawWebProfileUrl = (fields["web_profile_url"] ?: fields["web-profile-url"])?.toString()?.trim().orEmpty()
+        val validWebProfileUrl = if (rawWebProfileUrl.isNotEmpty()) {
+            sanitizeStrictHttpsUrl(rawWebProfileUrl)?.trimEnd('/')
+        } else {
+            null
+        }
+        return WebProfileCredentials(
+            openIdUrl = validOpenIdUrl,
+            openIdToken = rawOpenIdToken,
+            webProfileUrl = validWebProfileUrl,
+        )
+    }
+
+    internal fun sanitizeStrictHttpsUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "https" || uri.rawUserInfo != null || uri.userInfo != null || uri.host.isNullOrBlank()) {
+            return null
+        }
+        return trimmed
     }
 
     private fun parseFolderIdField(raw: Any?): String? = when (raw) {

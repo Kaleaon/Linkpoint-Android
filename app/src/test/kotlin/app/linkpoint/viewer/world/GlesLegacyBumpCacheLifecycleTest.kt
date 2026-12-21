@@ -32,8 +32,8 @@ import java.util.UUID
 /**
  * Pure-Kotlin JVM unit tests for [GlesLegacyBumpCache] pre-delete callback ordering and
  * draw-item scrubbing across procedural [GlesLegacyBumpCache.destroy] /
- * [GlesLegacyBumpCache.resetAfterContextLoss], [GlesLegacyBumpCache.clearLuminanceCache],
- * and [GlesTextureCache]-owned async luminance bump eviction/flushing.
+ * [GlesLegacyBumpCache.resetAfterContextLoss] and [GlesTextureCache]-owned async luminance
+ * bump eviction/flushing.
  */
 class GlesLegacyBumpCacheLifecycleTest {
     private val identity = FloatArray(16)
@@ -149,7 +149,7 @@ class GlesLegacyBumpCacheLifecycleTest {
     }
 
     @Test
-    fun clearLuminanceCachePreservesProceduralPresetsAndTextureFlushNotifiesBeforeDelete() = runBlocking {
+    fun textureFlushNotifiesBeforeDeleteAndPreservesProceduralPresets() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val j2k = rampJ2k()
@@ -225,10 +225,9 @@ class GlesLegacyBumpCacheLifecycleTest {
             val lum1 = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0], glesCache)!!
             val lum2 = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texIds[1], glesCache)!!
 
-            // Flushing luminance bumps via GlesTextureCache + clearLuminanceCache notifies before delete
+            // Flushing luminance bumps via GlesTextureCache notifies before delete
             // while keeping procedural presets warm.
             glesCache.flushCachedTextures()
-            bumpCache.clearLuminanceCache()
 
             for (glId in listOf(lum1.glId, lum2.glId)) {
                 val beforeIdx = events.indexOf("before:$glId")

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.RecentInteractionSource
+import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -434,6 +436,8 @@ class PrefsPerGridCacheTest {
         prefs.saveCachedFavoriteLandmarks(customGrid.key, "Jane Resident", listOf(CachedFavoriteLandmark("C", "CustomReg", 1, 2, 3)))
         prefs.saveCachedOutfitMetadata(agniAcct, listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 5)))
         prefs.saveCachedOutfitMetadata(customAcct, listOf(CachedOutfitMetadata(customOutfitId, "Custom Look", 3)))
+        prefs.saveRecentPeople(agniAcct, listOf(RecentPerson(agentId, "Agni Resident", RecentInteractionSource.LOCAL_CHAT, 100L)))
+        prefs.saveRecentPeople(customAcct, listOf(RecentPerson(agentId, "Custom Resident", RecentInteractionSource.IM, 200L)))
         prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(TeleportHistoryEntry("Ahern", 1L, 1f, 2f, 3f, 100L)))
         prefs.saveRecentTeleportLocations(customGrid.key, listOf(TeleportHistoryEntry("CustomReg", 2L, 1f, 2f, 3f, 200L)))
 
@@ -445,6 +449,7 @@ class PrefsPerGridCacheTest {
         assertNull(prefs.loadNotifications(agentId, customScope))
         assertTrue(prefs.loadCachedFavoriteLandmarks(customGrid.key, "Jane Resident").isEmpty())
         assertTrue(prefs.loadCachedOutfitMetadata(customAcct).isEmpty())
+        assertTrue(prefs.loadRecentPeople(customAcct).isEmpty())
         assertTrue(prefs.loadRecentTeleportLocations(customGrid.key).isEmpty())
 
         // Agni session caches untouched.
@@ -452,6 +457,7 @@ class PrefsPerGridCacheTest {
         assertNotNull(prefs.loadNotifications(agentId, agniScope))
         assertEquals(1, prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Jane Resident").size)
         assertEquals(listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 5)), prefs.loadCachedOutfitMetadata(agniAcct))
+        assertEquals(1, prefs.loadRecentPeople(agniAcct).size)
         assertEquals(1, prefs.loadRecentTeleportLocations(Grid.AGNI.key).size)
 
         // Shared prefs, credentials, ToS, AO, blacklist, overrides, hover heights, pinned outfits preserved.
@@ -474,6 +480,7 @@ class PrefsPerGridCacheTest {
         assertNull(prefs.loadNotifications(agentId, agniScope))
         assertTrue(prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Jane Resident").isEmpty())
         assertTrue(prefs.loadCachedOutfitMetadata(agniAcct).isEmpty())
+        assertTrue(prefs.loadRecentPeople(agniAcct).isEmpty())
         assertTrue(prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty())
 
         // Shared prefs, credentials, ToS, AO, blacklist, overrides, hover heights, pinned outfits STILL preserved.
@@ -733,6 +740,8 @@ class PrefsPerGridCacheTest {
         prefs.saveCachedFavoriteLandmarks(agniClone.key, "Bob Resident", listOf(CachedFavoriteLandmark("C", "CloneReg", 4, 5, 6)))
         prefs.saveCachedOutfitMetadata(agniAcct, listOf(CachedOutfitMetadata(agniOutfitId, "Agni Look", 2)))
         prefs.saveCachedOutfitMetadata(cloneAcct, listOf(CachedOutfitMetadata(cloneOutfitId, "Clone Look", 4)))
+        prefs.saveRecentPeople(agniAcct, listOf(RecentPerson(agentId, "Agni Peer", RecentInteractionSource.LOCAL_CHAT, 100L)))
+        prefs.saveRecentPeople(cloneAcct, listOf(RecentPerson(agentId, "Clone Peer", RecentInteractionSource.IM, 200L)))
         prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(TeleportHistoryEntry("Ahern", 1L, 1f, 2f, 3f, 100L)))
         prefs.saveRecentTeleportLocations(agniClone.key, listOf(TeleportHistoryEntry("CloneReg", 2L, 1f, 2f, 3f, 200L)))
 
@@ -743,6 +752,7 @@ class PrefsPerGridCacheTest {
         assertNull(prefs.loadNotifications(agentId, agniScope))
         assertTrue(prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Bob Resident").isEmpty())
         assertTrue(prefs.loadCachedOutfitMetadata(agniAcct).isEmpty())
+        assertTrue(prefs.loadRecentPeople(agniAcct).isEmpty())
         assertTrue(prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty())
 
         // agni_opensim_example_8002-<16hex> session caches completely untouched.
@@ -750,6 +760,7 @@ class PrefsPerGridCacheTest {
         assertNotNull(prefs.loadNotifications(agentId, cloneScope))
         assertEquals(1, prefs.loadCachedFavoriteLandmarks(agniClone.key, "Bob Resident").size)
         assertEquals(listOf(CachedOutfitMetadata(cloneOutfitId, "Clone Look", 4)), prefs.loadCachedOutfitMetadata(cloneAcct))
+        assertEquals(1, prefs.loadRecentPeople(cloneAcct).size)
         assertEquals(1, prefs.loadRecentTeleportLocations(agniClone.key).size)
     }
 

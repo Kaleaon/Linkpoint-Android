@@ -22,7 +22,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -706,5 +706,44 @@ class OutfitLookbookStoreTest {
         // Grid removal clears custom grid tags as well.
         val _ = prefs.removeCustomGrid(customGrid.key)
         assertTrue(store.loadOutfitTags(customScope).isEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun loadThumbnailBitmapBoundsOversizedOnDiskWebpToThumbnailDimensions() {
+        val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Oversized Thumb Resident")
+        val outfitId = UUID.randomUUID()
+        val oversized = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(40, 120, 220))
+        }
+        val webpBytes = try {
+            OutfitLookbookStore.encodeWebp(oversized, quality = 85)
+        } finally {
+            oversized.recycle()
+        }
+        assertTrue(webpBytes.isNotEmpty())
+
+        val targetFile = store.thumbnailFile(scope, outfitId)
+        val _ = targetFile.parentFile?.mkdirs()
+        targetFile.writeBytes(webpBytes)
+
+        val decoded = store.loadThumbnailBitmap(scope, outfitId)
+        assertNotNull(decoded)
+        try {
+            val bmp = decoded!!
+            assertFalse(bmp.isRecycled)
+            assertTrue(
+                "Decoded width ${bmp.width} must fit within ${OutfitLookbookStore.MAX_THUMB_WIDTH}",
+                bmp.width <= OutfitLookbookStore.MAX_THUMB_WIDTH,
+            )
+            assertTrue(
+                "Decoded height ${bmp.height} must fit within ${OutfitLookbookStore.MAX_THUMB_HEIGHT}",
+                bmp.height <= OutfitLookbookStore.MAX_THUMB_HEIGHT,
+            )
+            assertEquals(256, bmp.width)
+            assertEquals(256, bmp.height)
+        } finally {
+            decoded?.recycle()
+        }
     }
 }

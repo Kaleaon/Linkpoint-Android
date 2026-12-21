@@ -662,6 +662,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Set teleportieren</string>
     <string name="social_contact_sets_title">Kontakt-Sets</string>
+    <string name="social_contacts_delete_cd">Kontakt %1$s löschen</string>
     <string name="social_contacts_empty_hint">Speichere Freunde aus dem Tab Personen, um sie hier zu behalten.</string>
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>
@@ -1056,6 +1057,7 @@
     <string name="social_presence_status_chip_action">Präsenzstatus %1$s. Zum Ändern tippen.</string>
     <string name="social_presence_status_chip_action_auto_response">Präsenzstatus %1$s, Auto-Antwort aktiv. Zum Ändern tippen.</string>
     <string name="social_presence_status_section">Präsenzstatus</string>
+    <string name="social_profile_action_im">Nachricht</string>
     <string name="social_profile_add_pick_here">Favorit am aktuellen Ort hinzufügen</string>
     <string name="social_profile_born_on">Geboren: %1$s</string>
     <string name="social_profile_card_groups">Gruppen</string>

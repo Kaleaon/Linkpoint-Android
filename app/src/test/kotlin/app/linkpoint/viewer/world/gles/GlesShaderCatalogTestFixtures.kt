@@ -146,12 +146,17 @@ internal object GlesShaderCatalogTestFixtures {
                 "uNormalMap",
                 "uUseNormalMap",
                 "uNormalMapFlipY",
+                "uTerrainHeightMap",
+                "uUseTerrainHeight",
+                "uTerrainHeightRange",
                 "uTime",
                 "uCameraPos",
                 "uWaterHeight",
                 "uFogColor",
                 "uFogDensity",
                 "uSkyColor",
+                "uZenithColor",
+                "uSunColor",
                 "uLightDir",
                 "uLightColor",
                 "uFresnelParams",
@@ -292,12 +297,28 @@ internal object GlesShaderCatalogTestFixtures {
     /** Additional uniforms required only on OpenGL ES 3.0 (PBR maps, KHR transforms, shadow PCF, and linear HDR routing). */
     fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String> = when (id) {
         GlesShaderProgramId.SKY,
-        GlesShaderProgramId.WATER,
         GlesShaderProgramId.WEATHER_PRECIP,
         GlesShaderProgramId.GOD_RAYS,
         GlesShaderProgramId.AVATAR_SILHOUETTE,
         -> {
             listOf("uLinearOutput")
+        }
+
+        GlesShaderProgramId.WATER -> {
+            listOf(
+                "uLinearOutput",
+                "uRefractionColorMap",
+                "uRefractionDepthMap",
+                "uPlanarReflectionMap",
+                "uWaterPassFlags",
+                "uRefractionParams",
+                "uViewportNearFar",
+                "uViewMatrix",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_UNLIT -> {
+            listOf("uWaterClipZ")
         }
 
         GlesShaderProgramId.PARTICLE -> {
@@ -325,6 +346,7 @@ internal object GlesShaderCatalogTestFixtures {
                 "uProjCount",
                 "uProjMap0",
                 "uProjMap1",
+                "uWaterClipZ",
             )
         }
 
@@ -357,6 +379,7 @@ internal object GlesShaderCatalogTestFixtures {
                 "uProjCount",
                 "uProjMap0",
                 "uProjMap1",
+                "uWaterClipZ",
             )
         }
 

@@ -1,8 +1,10 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.net.LookAtTargetType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -10,6 +12,43 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/**
+ * Outgoing LookAt privacy policy mirroring Firestorm's LookAt privacy controls:
+ * - [dontSendAnyLookAt]: suppresses all outgoing `ViewerEffect` `EffectLookAt` broadcasts
+ *   (`PrivateLookAtTarget`).
+ * - [dontSendLookAtToOthers]: replaces live LookAt targets with a neutral forward offset
+ *   `(2.5, 0.0, 0.0)` relative to self (`PrivateLocalLookAtTarget`).
+ */
+data class LookAtPrivacyPolicy(
+    val dontSendLookAtToOthers: Boolean = false,
+    val dontSendAnyLookAt: Boolean = false,
+) {
+    /** True when either suppression or neutral spoofing is enabled. */
+    val isPrivate: Boolean get() = dontSendAnyLookAt || dontSendLookAtToOthers
+}
+
+/** Resolved outgoing `ViewerEffect` `EffectLookAt` payload parameters. */
+data class OutgoingLookAtSpec(
+    val sourceId: UUID,
+    val targetId: UUID,
+    val targetOffsetX: Double,
+    val targetOffsetY: Double,
+    val targetOffsetZ: Double,
+    val lookAtType: Int,
+)
+
+/** Tracked incoming `ViewerEffect` `EffectLookAt` target for a source avatar. */
+data class LookAtTargetState(
+    val sourceId: UUID,
+    val targetId: UUID,
+    val targetOffsetX: Double,
+    val targetOffsetY: Double,
+    val targetOffsetZ: Double,
+    val lookAtType: Int,
+    val colorArgb: Int,
+    val updatedAtMs: Long,
+)
 
 /**
  * Immutable camera pose snapshot transmitted inside outgoing `AgentUpdate` packets.
@@ -46,6 +85,7 @@ class AgentUpdateCoordinator(
     private val farEpsilon: Float = DEFAULT_FAR_EPSILON,
 ) {
     private val latestSnapshot = AtomicReference<AgentCameraSnapshot?>(null)
+    private val latestLookAtTarget = AtomicReference<Vec3?>(null)
     private val lastEmittedSnapshot = AtomicReference<AgentCameraSnapshot?>(null)
     private val lastEmittedAtMs = AtomicLong(Long.MIN_VALUE)
 
@@ -62,6 +102,10 @@ class AgentUpdateCoordinator(
                 if (snap.farMeters == currentFar) snap else snap.copy(farMeters = currentFar)
             }
 
+    /** Latest renderer-supplied camera look-at target in region coordinates, or `null` when cleared. */
+    val currentLookAtTarget: Vec3?
+        get() = latestLookAtTarget.get()
+
     /**
      * Record a new camera pose from the renderer (lock-free).
      *
@@ -77,6 +121,7 @@ class AgentUpdateCoordinator(
         if (!eye.isFinite() || !center.isFinite() || !up.isFinite()) return false
         val next = buildSnapshot(eye = eye, target = center, up = up, farMeters = farMeters)
         latestSnapshot.set(next)
+        latestLookAtTarget.set(center)
 
         val prev = lastEmittedSnapshot.get()
         if (prev != null && !isSignificantlyDifferent(prev, next)) return false
@@ -105,18 +150,60 @@ class AgentUpdateCoordinator(
     }
 
     /**
-     * Resolve the active [AgentCameraSnapshot] to send in `AgentUpdate`.
-     *
-     * When no renderer camera pose is available (e.g. headless session or immediately after a
-     * region switch / teleport), falls back to [fallbackPosition] and a level [bodyYaw] basis
-     * while preserving the configured [drawDistanceMeters].
+     * Resolve the active [AgentCameraSnapshot] to send in `AgentUpdate`, applying [lookAtPrivacy]
+     * so live camera orientation is neutralized when LookAt privacy is enabled while preserving
+     * camera position and draw distance.
      */
     fun resolveSnapshot(
         fallbackPosition: Vec3,
         bodyYaw: Float,
+        lookAtPrivacy: LookAtPrivacyPolicy = LookAtPrivacyPolicy(),
     ): AgentCameraSnapshot {
-        currentSnapshot?.let { return it }
-        return fallbackSnapshot(fallbackPosition, bodyYaw, farMeters)
+        val raw = currentSnapshot ?: fallbackSnapshot(fallbackPosition, bodyYaw, farMeters)
+        return applyLookAtPrivacy(raw, bodyYaw, lookAtPrivacy)
+    }
+
+    /**
+     * Resolve the outgoing `EffectLookAt` payload for [selfId], or `null` when outgoing LookAt
+     * packets are fully suppressed by [lookAtPrivacy].
+     */
+    fun resolveOutgoingLookAt(
+        selfId: UUID,
+        fallbackPosition: Vec3,
+        bodyYaw: Float,
+        regionHandle: Long,
+        lookAtPrivacy: LookAtPrivacyPolicy,
+        mouselook: Boolean = false,
+    ): OutgoingLookAtSpec? {
+        if (lookAtPrivacy.dontSendAnyLookAt) return null
+        if (lookAtPrivacy.dontSendLookAtToOthers) {
+            return OutgoingLookAtSpec(
+                sourceId = selfId,
+                targetId = selfId,
+                targetOffsetX = NEUTRAL_LOOKAT_OFFSET_X,
+                targetOffsetY = NEUTRAL_LOOKAT_OFFSET_Y,
+                targetOffsetZ = NEUTRAL_LOOKAT_OFFSET_Z,
+                lookAtType = LookAtTargetType.IDLE,
+            )
+        }
+        val regionOriginX = ((regionHandle ushr 32) and 0xFFFFFFFFL).toDouble()
+        val regionOriginY = (regionHandle and 0xFFFFFFFFL).toDouble()
+        val localTarget = currentLookAtTarget ?: run {
+            val yaw = Messages.wrapAngle(bodyYaw)
+            Vec3(
+                fallbackPosition.x + cos(yaw) * NEUTRAL_LOOKAT_OFFSET_X.toFloat(),
+                fallbackPosition.y + sin(yaw) * NEUTRAL_LOOKAT_OFFSET_X.toFloat(),
+                fallbackPosition.z,
+            )
+        }
+        return OutgoingLookAtSpec(
+            sourceId = selfId,
+            targetId = ZERO_UUID,
+            targetOffsetX = regionOriginX + localTarget.x.toDouble(),
+            targetOffsetY = regionOriginY + localTarget.y.toDouble(),
+            targetOffsetZ = localTarget.z.toDouble(),
+            lookAtType = if (mouselook) LookAtTargetType.MOUSELOOK else LookAtTargetType.FREELOOK,
+        )
     }
 
     /** Record that [snapshot] was just transmitted on the active circuit(s). */
@@ -131,6 +218,7 @@ class AgentUpdateCoordinator(
      */
     fun clearCameraPose() {
         latestSnapshot.set(null)
+        latestLookAtTarget.set(null)
         lastEmittedSnapshot.set(null)
         lastEmittedAtMs.set(Long.MIN_VALUE)
     }
@@ -158,9 +246,34 @@ class AgentUpdateCoordinator(
         const val DEFAULT_AXIS_DOT_THRESHOLD = 0.9995f
         const val DEFAULT_FAR_EPSILON = 0.5f
 
+        /** Firestorm-compatible neutral forward LookAt offset in meters (`(2.5, 0.0, 0.0)`). */
+        const val NEUTRAL_LOOKAT_OFFSET_X = 2.5
+        const val NEUTRAL_LOOKAT_OFFSET_Y = 0.0
+        const val NEUTRAL_LOOKAT_OFFSET_Z = 0.0
+
+        private val ZERO_UUID = UUID(0L, 0L)
+
         private val DEFAULT_AT = Vec3(1f, 0f, 0f)
         private val DEFAULT_LEFT = Vec3(0f, 1f, 0f)
         private val DEFAULT_UP = Vec3(0f, 0f, 1f)
+
+        /**
+         * Neutralize camera orientation and head rotation to a level [bodyYaw] forward basis when
+         * [lookAtPrivacy] is active, while keeping [AgentCameraSnapshot.center] and
+         * [AgentCameraSnapshot.farMeters] valid for simulator interest-list streaming.
+         */
+        fun applyLookAtPrivacy(
+            snapshot: AgentCameraSnapshot,
+            bodyYaw: Float,
+            lookAtPrivacy: LookAtPrivacyPolicy,
+        ): AgentCameraSnapshot {
+            if (!lookAtPrivacy.isPrivate) return snapshot
+            return fallbackSnapshot(
+                position = snapshot.center,
+                bodyYaw = bodyYaw,
+                farMeters = snapshot.farMeters,
+            )
+        }
 
         /**
          * Derive an orthonormal `(at, left, up)` basis and unit [Quat] (`w >= 0`) from camera

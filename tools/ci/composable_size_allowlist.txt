@@ -15,7 +15,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioSheet
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt:GroupsChat 1040
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt:Messages 1123
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt:ControlsSettingsScreen 616
-app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt:OfflineGridScreen 670
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt:EstateAdminTabs 756
 app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt:GraphicsSettingsPanel 1128
 app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt:InventoryActionBottomSheet 994
@@ -30,8 +29,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSel
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt:PlacesDrawer 922
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt:PlanetScreen 713
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:HeaderActionIcons 633
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 696
-app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBuilderSheet 717
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 668
+app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBuilderSheet 709
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt:SettingsScreen 1323
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt:SharedMediaSheet 1005
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt:SnapshotPreviewSheet 844
@@ -40,4 +39,3 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt:WorldActionSheet
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt:WorldAoDrawer 752
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt:WorldChatBar 955
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt:WorldMinimapOverlay 960
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt:ThemedLabeledSlider 619

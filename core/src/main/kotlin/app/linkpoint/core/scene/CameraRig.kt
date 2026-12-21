@@ -716,6 +716,10 @@ class CameraRig {
             val prev = _mode
             if (prev != target) {
                 mouselookZoomOutAccum = 0f
+                if (prev == CameraMode.MOUSELOOK) {
+                    sitForcedMouselook = false
+                    sitPreviousMode = null
+                }
                 _mode = target
                 _modeFlow.value = target
                 if (target != CameraMode.FOCUS) {
@@ -799,6 +803,9 @@ class CameraRig {
     var sitTargetId: UUID? = null
         private set
 
+    private var sitForcedMouselook: Boolean = false
+    private var sitPreviousMode: CameraMode? = null
+
     /** Stateful scripted follow-camera controller (`SetFollowCamProperties` / `ClearFollowCamProperties`). */
     private val followCam = FollowCamController()
 
@@ -862,6 +869,10 @@ class CameraRig {
         }
         _mode = effectiveMode
         _modeFlow.value = effectiveMode
+        if (effectiveMode != CameraMode.MOUSELOOK) {
+            sitForcedMouselook = false
+            sitPreviousMode = null
+        }
         this.focusTarget = if (effectiveMode == CameraMode.FOCUS) {
             focusTarget?.let { CameraFocusTarget(fallbackPosition = it) }
         } else {
@@ -1089,9 +1100,13 @@ class CameraRig {
             sitAtOffset = atOffset
             sitTargetId = targetId
         } else {
-            clearSitCamera()
+            clearSitOffsets()
         }
         if (isMouselookForced()) {
+            if (!forceMouselook) {
+                sitForcedMouselook = false
+                sitPreviousMode = null
+            }
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
@@ -1102,12 +1117,18 @@ class CameraRig {
         }
         if (forceMouselook) {
             if (isMouselookAllowed()) {
+                if (mode != CameraMode.MOUSELOOK) {
+                    sitForcedMouselook = true
+                    sitPreviousMode = mode
+                }
                 mode = CameraMode.MOUSELOOK
                 lockedYawOffset = 0f
                 focusTarget = null
                 freeOffset = Vec3.ZERO
                 pitch = pitch.coerceIn(-1.2f, 1.2f)
             } else {
+                sitForcedMouselook = false
+                sitPreviousMode = null
                 if (hasSitOffsets) {
                     if (scriptedCameraSuspended) {
                         followCam.resetIntegrator()
@@ -1117,26 +1138,51 @@ class CameraRig {
                 reconcileModeWithDistanceLimits()
                 clampDistance()
             }
-        } else if (hasSitOffsets) {
-            if (scriptedCameraSuspended) {
-                followCam.resetIntegrator()
+        } else {
+            sitForcedMouselook = false
+            sitPreviousMode = null
+            if (hasSitOffsets) {
+                if (scriptedCameraSuspended) {
+                    followCam.resetIntegrator()
+                }
+                scriptedCameraSuspended = false
+                mode = CameraMode.ORBIT
+                focusTarget = null
+                freeOffset = Vec3.ZERO
+                lockedYawOffset = 0f
+                clampDistance()
             }
-            scriptedCameraSuspended = false
-            mode = CameraMode.ORBIT
-            focusTarget = null
-            freeOffset = Vec3.ZERO
-            lockedYawOffset = 0f
-            clampDistance()
         }
     }
 
-    /** Clear any active sit camera overrides so standard orbit/follow camera resumes. */
-    fun clearSitCamera() {
+    private fun clearSitOffsets() {
         sitEyeOffset = null
         sitAtOffset = null
         sitFrameOrigin = null
         sitFrameRotation = null
         sitTargetId = null
+    }
+
+    /** Clear any active sit camera overrides so standard orbit/follow camera resumes. */
+    fun clearSitCamera() {
+        clearSitOffsets()
+        val wasSitForced = sitForcedMouselook
+        val priorMode = sitPreviousMode
+        sitForcedMouselook = false
+        sitPreviousMode = null
+        if (wasSitForced && mode == CameraMode.MOUSELOOK && !isMouselookForced()) {
+            val restoredMode = when {
+                priorMode == null || priorMode == CameraMode.MOUSELOOK -> CameraMode.ORBIT
+                priorMode.isDecoupled && !cameraUnlockAllowed -> CameraMode.ORBIT
+                else -> priorMode
+            }
+            mode = restoredMode
+            lockedYawOffset = 0f
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            distance = distance.coerceAtLeast(4.5f)
+            clampDistance()
+        }
     }
 
     /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
@@ -1298,6 +1344,8 @@ class CameraRig {
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
         sitTargetId = other.sitTargetId
+        sitForcedMouselook = other.sitForcedMouselook
+        sitPreviousMode = other.sitPreviousMode
         followCam.copyFrom(other.followCam)
         cameraConstraintPlane = other.cameraConstraintPlane
         disableCameraConstraints = other.disableCameraConstraints
@@ -1830,6 +1878,10 @@ class CameraRig {
         }
         _mode = effectiveMode
         _modeFlow.value = effectiveMode
+        if (effectiveMode != CameraMode.MOUSELOOK) {
+            sitForcedMouselook = false
+            sitPreviousMode = null
+        }
         focusTarget = if (effectiveMode == CameraMode.FOCUS) {
             b.focusTarget?.let { CameraFocusTarget(fallbackPosition = it) }
         } else {

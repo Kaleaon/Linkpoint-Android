@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryItem
@@ -38,6 +39,7 @@ internal data class OfflineHubAccountOption(
     val residentName: String,
     val canonicalScope: String,
     val legacyAccountKey: String,
+    val gridCacheKey: String = GridCacheKey.sanitize(gridKey),
 ) {
     val displayLabel: String
         get() = "$residentName · $gridLabel"
@@ -78,12 +80,27 @@ internal data class OfflineJournalRegionGroup(
  */
 internal object OfflineCompanionHubLogic {
 
+    fun resolveCanonicalGridCacheKey(
+        gridKey: String,
+        customGrids: List<Grid>,
+    ): String {
+        val clean = gridKey.trim().lowercase(Locale.US)
+        if (clean.isEmpty() || clean == GridCacheKey.DEFAULT) return GridCacheKey.DEFAULT
+        val custom = customGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == clean }
+        if (custom != null) return GridCacheKey.fromGrid(custom)
+        if (customGrids.any { GridCacheKey.fromGrid(it) == clean }) return clean
+        return GridCacheKey.fromIdentity(clean)
+    }
+
     fun buildAccountOptions(
         savedAccounts: List<SavedAccountProfile>,
         currentGridKey: String,
         currentResidentName: String,
         customGrids: List<Grid>,
         canonicalScopeResolver: (gridKey: String, residentName: String) -> String,
+        gridCacheKeyResolver: (gridKey: String) -> String = { gKey ->
+            resolveCanonicalGridCacheKey(gKey, customGrids)
+        },
     ): List<OfflineHubAccountOption> {
         val out = ArrayList<OfflineHubAccountOption>()
         val seenScopes = HashSet<String>()
@@ -96,12 +113,16 @@ internal object OfflineCompanionHubLogic {
             if (!seenScopes.add(scope)) return
             val resolvedLabel = Grid.byKey(cleanGrid, customGrids).label
                 .ifBlank { fallbackGridLabel?.takeIf { it.isNotBlank() } ?: cleanGrid }
+            val canonicalGridCacheKey = GridCacheKey.sanitize(
+                gridCacheKeyResolver(cleanGrid).trim().ifEmpty { cleanGrid },
+            )
             out += OfflineHubAccountOption(
                 gridKey = cleanGrid,
                 gridLabel = resolvedLabel,
                 residentName = cleanName,
                 canonicalScope = scope,
                 legacyAccountKey = ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName"),
+                gridCacheKey = canonicalGridCacheKey,
             )
         }
 

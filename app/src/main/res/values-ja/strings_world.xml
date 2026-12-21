@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">ルーチンを編集</string>
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
+    <string name="automation_camera_preset_reset">リセット</string>
     <string name="automation_cancel_button">キャンセル</string>
     <string name="automation_cancel_edit_button">編集をキャンセル</string>
     <string name="automation_cooldown_section_title">クールダウン時間</string>
@@ -762,9 +763,11 @@
     <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
     <string name="world_area_search_action_beacon">ビーコン</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
+    <string name="world_area_search_action_derez">削除</string>
     <string name="world_area_search_action_deselect">選択解除</string>
     <string name="world_area_search_action_focus">フォーカス</string>
     <string name="world_area_search_action_inspect">オブジェクトを調査</string>
+    <string name="world_area_search_action_inspect_short">調査</string>
     <string name="world_area_search_action_more">その他の操作</string>
     <string name="world_area_search_action_owner_profile">所有者のプロフィール</string>
     <string name="world_area_search_action_pay">L$を支払う</string>
@@ -773,8 +776,12 @@
     <string name="world_area_search_action_stand">立ち上がる</string>
     <string name="world_area_search_action_teleport">テレポート</string>
     <string name="world_area_search_action_touch">タッチ</string>
+    <string name="world_area_search_action_track">追跡</string>
     <string name="world_area_search_avatars">アバター</string>
     <string name="world_area_search_back_to_nearby">近くに戻る</string>
+    <string name="world_area_search_badge_phantom">ファントム</string>
+    <string name="world_area_search_badge_physical">物理</string>
+    <string name="world_area_search_badge_temp">一時</string>
     <string name="world_area_search_browse_nearby">近くを一覧表示</string>
     <string name="world_area_search_build_studio_title">ビルドスタジオ</string>
     <string name="world_area_search_bulk_action_blacklist">ブラックリスト</string>
@@ -827,19 +834,23 @@
     <string name="world_area_search_empty_offline">近くのオブジェクトや住人を検索するにはリージョンに接続してください。</string>
     <string name="world_area_search_empty_region">このリージョンではまだオブジェクトや住人が検出されていません。</string>
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
+    <string name="world_area_search_filter_all">すべて</string>
     <string name="world_area_search_filter_click_action_any">すべて</string>
     <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
     <string name="world_area_search_filter_description_placeholder">説明テキストを含む…</string>
+    <string name="world_area_search_filter_display_header">表示と範囲</string>
     <string name="world_area_search_filter_distance_header">距離 (m)</string>
     <string name="world_area_search_filter_exclude_header">除外</string>
     <string name="world_area_search_filter_group_placeholder">グループ名またはUUID…</string>
     <string name="world_area_search_filter_max_distance">最大 (m)</string>
     <string name="world_area_search_filter_min_distance">最小 (m)</string>
+    <string name="world_area_search_filter_mine">自分</string>
     <string name="world_area_search_filter_my_objects">自分のオブジェクト</string>
     <string name="world_area_search_filter_object_flags_header">オブジェクトフラグ</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名またはUUID…</string>
     <string name="world_area_search_filter_permissions_header">権限</string>
     <string name="world_area_search_filter_reset">フィルターをリセット</string>
+    <string name="world_area_search_filter_temp">一時</string>
     <string name="world_area_search_filters_subtitle">フラグ、クリック動作、距離、メタデータ、販売で絞り込み</string>
     <string name="world_area_search_filters_title">エリア検索フィルター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
@@ -849,6 +860,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">最も近いオブジェクトを確認</string>
     <string name="world_area_search_inspector_subtitle_empty">近くの一覧からオブジェクトを選択して調査</string>
+    <string name="world_area_search_land_impact_short">負荷 %1$d</string>
     <string name="world_area_search_lights">ライト</string>
     <string name="world_area_search_matches_in_region">リージョン内で %1$d 件一致</string>
     <string name="world_area_search_matches_within">%2$d m 以内で %1$d 件一致</string>
@@ -856,6 +868,9 @@
     <string name="world_area_search_object_inspector_title">オブジェクトインスペクター</string>
     <string name="world_area_search_objects">オブジェクト</string>
     <string name="world_area_search_order_frozen">並び順を固定中</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="other">%1$d プリム</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">リージョン</string>
@@ -1781,6 +1796,7 @@
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
     <string name="world_gestures_done_selecting">完了</string>
+    <string name="world_gestures_enable_action">ジェスチャーを有効にする</string>
     <string name="world_gestures_enabled_label">ジェスチャー有効</string>
     <string name="world_gestures_fallback_name">ジェスチャー %1$s</string>
     <string name="world_gestures_filter_active_only">有効のみ</string>
@@ -1893,6 +1909,26 @@
     <string name="world_hud_stats_particles">%1$d パーティクル</string>
     <string name="world_hud_stats_shadows_suffix"> · 影</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
+    <string name="world_inspector_action_derender">非表示にする</string>
+    <string name="world_inspector_action_reset_scripts">スクリプトをリセット</string>
+    <string name="world_inspector_card_geometry">変形とジオメトリ</string>
+    <string name="world_inspector_card_ownership">所有権と作成情報</string>
+    <string name="world_inspector_card_permissions">権限マトリクス</string>
+    <string name="world_inspector_card_scripts">スクリプトと実行状態</string>
+    <string name="world_inspector_perm_copy_short">コピー</string>
+    <string name="world_inspector_perm_mod_short">編集</string>
+    <string name="world_inspector_perm_trans_short">譲渡</string>
+    <string name="world_inspector_prim_count_label">プリム数</string>
+    <string name="world_inspector_script_count_label">スクリプト数</string>
+    <string name="world_inspector_script_status_label">スクリプト状態</string>
+    <string name="world_inspector_script_unscripted">スクリプトなし</string>
+    <string name="world_inspector_server_weight_label">サーバー負荷</string>
+    <string name="world_inspector_status_derendered">%1$s を非表示にしました</string>
+    <string name="world_inspector_status_no_scripts">オブジェクト内にスクリプトがありません</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="other">%1$d 件のスクリプトをリセットしました</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">オブジェクト UUID</string>
     <string name="world_inventory_rez_in_world">世界のレズ</string>
     <string name="world_inventory_rez_in_world_desc">アバターの前にオブジェクトを配置する</string>
     <string name="world_joystick_mode_strafe">シュトラフ</string>
@@ -2123,14 +2159,17 @@
         <item quantity="other">%1$d枚の写真</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">元の写真はギャラリーから削除されました。キャッシュされたプレビューを表示しています。</string>
-    <string name="world_map_photo_memory_item_label">写真 %1$d</string>
+    <string name="world_map_photo_memory_item_label">写真 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">フォトメモリーを開く</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s、%2$d件のフォトメモリー</item>
     </plurals>
     <string name="world_map_photo_memory_remove">ジャーナルから削除</string>
+    <string name="world_map_photo_memory_remove_confirm_body">この項目をトラベルジャーナルから削除しますか？端末のギャラリーにある元の写真は削除されません。</string>
+    <string name="world_map_photo_memory_remove_confirm_title">写真メモリーを削除しますか？</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">テレポート</string>
+    <string name="world_map_photo_memory_teleport_rejected">現在この場所へのテレポートを開始できません。</string>
     <string name="world_map_photo_memory_title">フォトメモリー</string>
     <string name="world_map_places">開催場所</string>
     <string name="world_map_recenter_cd">マップを再中央配置</string>
@@ -2259,6 +2298,7 @@
     <string name="world_minimap_track">追跡</string>
     <string name="world_minimap_waypoint_label">ミニマップ</string>
     <string name="world_minimap_world_map">ワールドマップ</string>
+    <string name="world_mouselook_click_to_recapture">ビューポートをクリックしてマウスを再捕捉</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
     <string name="world_nearby_resident">近くの住人</string>
@@ -2674,6 +2714,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">プライバシー保護の有効中は非表示（保存した設定は維持されます）</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">すべての送信LookAtパケットを抑制します</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">LookAtターゲットを送信しない</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">中立な前方カメラ焦点を送信します</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">他の住民にLookAtを隠す</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">自分のカメラ照準を除外します</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">自分のクロスヘアを隠す</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">近くのアバターの注目マーカーを投影します</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAtクロスヘアを表示</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">近くのアバターから破線の視線を描画します</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">ターゲットラインを表示</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">クロスヘアに住民名を表示します</string>
+    <string name="world_quick_prefs_lookat_show_names_title">アバター名を表示</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">最大アバター複雑度</string>
     <string name="world_quick_prefs_panel_title">クイック設定</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
@@ -2685,6 +2737,7 @@
     <string name="world_quick_prefs_property_lines">区画境界線</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">空とライティング</string>
+    <string name="world_quick_prefs_sky_preset_custom">カスタム</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">ゴールデンアワー</string>
     <string name="world_quick_prefs_sky_preset_midday">正午</string>
     <string name="world_quick_prefs_sky_preset_midnight">真夜中</string>
