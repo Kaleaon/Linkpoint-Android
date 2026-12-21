@@ -1066,6 +1066,15 @@ class ViewerHost(
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
 
+    @Volatile
+    private var snapshotJournalStoreRef: SnapshotJournalStore? = null
+
+    @Volatile
+    private var lindenLedgerStoreRef: LindenLedgerStore? = null
+
+    @Volatile
+    private var offlineOutboxStoreRef: OfflineOutboxStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1172,8 +1181,17 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS,
                 purgePriority = 4,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridThumbnailBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    snapshotJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 5,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
                 reclaimer = { bytesToFree ->
                     bugReporter.reclaimBytes(bytesToFree)
@@ -1182,7 +1200,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
-                purgePriority = 5,
+                purgePriority = 6,
                 bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
@@ -1192,7 +1210,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 6,
+                purgePriority = 7,
                 bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
                 reclaimer = { bytesToFree ->
                     AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
@@ -1201,9 +1219,28 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
-                purgePriority = 7,
+                purgePriority = 8,
                 bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX,
+                purgePriority = 9,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridIndexBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
+                purgePriority = 10,
+                bytesUsedProvider = { lindenLedgerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { lindenLedgerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX,
+                purgePriority = 11,
+                perGridBytesProvider = { offlineOutboxStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2217,7 +2254,7 @@ class ViewerHost(
     ).also { notecardDraftStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
-    )
+    ).also { lindenLedgerStoreRef = it }
     val lindenLedger = LindenLedgerController(
         store = lindenLedgerStore,
         prefs = prefs,
@@ -2231,11 +2268,14 @@ class ViewerHost(
     ).also { outfitLookbookStoreRef = it }
     val snapshotJournalStore = SnapshotJournalStore(
         rootDir = File(app.filesDir, "snapshot_journal"),
-    )
+    ).also { snapshotJournalStoreRef = it }
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
-    )
-        internal set
+    ).also { offlineOutboxStoreRef = it }
+        internal set(value) {
+            field = value
+            offlineOutboxStoreRef = value
+        }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -7157,7 +7197,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
-                val _ = snapshotJournalStore.clearGrid(activeKey)
+                val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 val _ = appSearchIndexManager.clearGrid(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -7190,7 +7230,7 @@ class ViewerHost(
                         chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
-                        val _ = snapshotJournalStore.clearAllGrids()
+                        val _ = snapshotJournalStore.clearAllThumbnails()
                         prefs.clearAllGridSessionCaches()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -7246,7 +7286,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
-            val _ = snapshotJournalStore.clearGrid(targetKey)
+            val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.inventory.NotecardParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -636,6 +637,36 @@ class OfflineOutboxStore internal constructor(
                 }
                 deleted
             }
+        }
+    }
+
+    /**
+     * Per-grid bytes currently occupied by encrypted outbox and cached IM peer files grouped
+     * by canonical grid key. Acquires locks in strict `peerIoLock -> lock` order.
+     */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(peerIoLock) {
+        synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized emptyMap()
+            val children = rootDir.listFiles() ?: return@synchronized emptyMap()
+            val byGrid = LinkedHashMap<String, Long>()
+            for (child in children) {
+                if (!child.isDirectory) continue
+                var dirBytes = 0L
+                val outboxFile = File(child, OUTBOX_FILE_NAME)
+                if (outboxFile.isFile) {
+                    dirBytes += outboxFile.length().coerceAtLeast(0L)
+                }
+                val peersFile = File(child, PEERS_FILE_NAME)
+                if (peersFile.isFile) {
+                    dirBytes += peersFile.length().coerceAtLeast(0L)
+                }
+                if (dirBytes > 0L) {
+                    val gridKey = ChatLogStore.parseCanonicalAccountScope(child.name)?.first
+                        ?: GridCacheKey.sanitize(child.name)
+                    byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + dirBytes
+                }
+            }
+            byGrid
         }
     }
 

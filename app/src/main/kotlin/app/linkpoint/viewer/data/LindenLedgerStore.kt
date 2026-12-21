@@ -139,6 +139,48 @@ class LindenLedgerStore(
         }
     }
 
+    /** Per-grid ledger bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/ledger.tsv` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return emptyMap()
+        val children = rootDir.listFiles() ?: return emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val grandChildren = child.listFiles() ?: continue
+            val gridKey = GridCacheKey.sanitize(child.name)
+            var gridBytes = 0L
+            for (grandChild in grandChildren) {
+                if (!grandChild.isDirectory) continue
+                val file = ledgerFile(grandChild)
+                if (file.isFile) {
+                    gridBytes += file.length().coerceAtLeast(0L)
+                }
+            }
+            if (gridBytes > 0L) {
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
+            }
+        }
+        byGrid
+    }
+
+    /**
+     * Total bytes stored under unmigrated flat `<rootDir>/<accountKey>/ledger.tsv` directories
+     * that cannot be attributed to a canonical `<gridCacheKey>` parent directory.
+     */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return 0L
+        val children = rootDir.listFiles() ?: return 0L
+        var total = 0L
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val file = ledgerFile(child)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
     internal fun dirForAccount(accountKey: String): File {
         val canonical = ChatLogStore.parseCanonicalAccountScope(accountKey)
         return if (canonical != null) {

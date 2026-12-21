@@ -498,7 +498,7 @@
     <string name="settings_cache_buckets_panel_subtitle">로컬 사운드, 스트리밍 미디어, 텍스처, 메시, glTF 및 다운로드</string>
     <string name="settings_cache_buckets_panel_title">캐시 저장소 구분</string>
     <string name="settings_cache_cached_grids_active_badge">활성</string>
-    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크에 저장된 캐시 파일과 스냅샷 썸네일을 삭제합니다. 여행 일지 기록, 세계 지도 사진 핀, 활성 그리드 및 기타 캐시된 그리드는 그대로 유지됩니다.</string>
     <string name="settings_cache_cached_grids_preserved_label">%1$s 보존됨 (삭제되지 않음)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
@@ -556,11 +556,11 @@
     <string name="settings_cache_settings_clear">지우기</string>
     <string name="settings_cache_settings_clear_all">모두 지우기</string>
     <string name="settings_cache_settings_clear_all_grids">모든 그리드 지우기</string>
-    <string name="settings_cache_settings_clear_all_grids_body">모든 그리드의 캐시된 애셋, 그리드별 WebView 프로필 및 회수 가능한 공유 캐시(총 %1$s)를 삭제하고 기존 캐시 파일도 제거합니다.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">모든 그리드의 캐시된 애셋, 스냅샷 썸네일, 그리드별 WebView 프로필 및 회수 가능한 공유 캐시(총 %1$s)를 삭제하고 기존 캐시 파일을 제거합니다. 여행 일지 기록과 세계 지도 사진 핀은 그대로 보존됩니다.</string>
     <string name="settings_cache_settings_clear_all_grids_title">모든 그리드의 캐시를 지우시겠습니까?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">저장된 모든 비밀번호 지우기 (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">그리드 캐시 지우기</string>
-    <string name="settings_cache_settings_clear_current_grid_body">%1$s(%2$s)의 캐시된 사운드, 스트림 세그먼트, 텍스처, 메시, glTF PBR 에셋, 애니메이션 및 다운로드를 삭제합니다. 다른 그리드 캐시는 유지됩니다.</string>
+    <string name="settings_cache_settings_clear_current_grid_body">%1$s(%2$s)의 캐시된 사운드, 스트리밍 세그먼트, 텍스처, 메시, glTF PBR 애셋, 애니메이션, 다운로드 및 스냅샷 썸네일을 삭제합니다. 여행 일지 기록, 세계 지도 사진 핀 및 다른 그리드는 그대로 보존됩니다.</string>
     <string name="settings_cache_settings_clear_current_grid_title">%1$s의 캐시를 지우시겠습니까?</string>
     <string name="settings_cache_settings_clear_grid_confirm">그리드 지우기</string>
     <string name="settings_cache_settings_clear_saved_passwords">저장된 비밀번호를 지우시겠습니까?</string>
@@ -577,8 +577,12 @@
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
+    <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
     <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>
+    <string name="settings_cache_shared_offline_outbox_label">오프라인 보낼 편지함 대기열</string>
     <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
+    <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
+    <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>

@@ -514,7 +514,7 @@
     <string name="settings_cache_buckets_panel_subtitle">Local sounds, streaming media, textures, meshes, glTF &amp; downloads</string>
     <string name="settings_cache_buckets_panel_title">Cache Buckets</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>
-    <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files and snapshot thumbnails stored on disk for %1$s (%2$s). Travel Journal entries, World Map photo pins, your active grid, and other cached grids remain intact.</string>
     <string name="settings_cache_cached_grids_preserved_label">%1$s preserved (not cleared)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s stored across %2$d grid</item>
@@ -575,11 +575,11 @@
     <string name="settings_cache_settings_clear">Clear</string>
     <string name="settings_cache_settings_clear_all">Clear All</string>
     <string name="settings_cache_settings_clear_all_grids">Clear All Grids</string>
-    <string name="settings_cache_settings_clear_all_grids_body">This deletes cached assets, per-grid WebView profiles, and reclaimable shared caches across all grids (%1$s total) and removes any legacy cache files.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">This deletes cached assets, snapshot thumbnails, per-grid WebView profiles, and reclaimable shared caches across all grids (%1$s total) and removes any legacy cache files. Travel Journal entries and World Map photo pins remain preserved.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Clear caches for all grids?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Clear All Saved Passwords (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Clear Grid Cache</string>
-    <string name="settings_cache_settings_clear_current_grid_body">This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, and downloads for %1$s (%2$s). Other grids remain cached.</string>
+    <string name="settings_cache_settings_clear_current_grid_body">This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, downloads, and snapshot thumbnails for %1$s (%2$s). Travel Journal entries, World Map photo pins, and other grids remain preserved.</string>
     <string name="settings_cache_settings_clear_current_grid_title">Clear cache for %1$s?</string>
     <string name="settings_cache_settings_clear_grid_confirm">Clear Grid</string>
     <string name="settings_cache_settings_clear_saved_passwords">Clear saved passwords?</string>
@@ -596,8 +596,12 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
+    <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
+    <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
+    <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>

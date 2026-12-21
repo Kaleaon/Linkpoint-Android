@@ -385,4 +385,46 @@ class LindenLedgerStoreTest {
         cells.add(current.toString())
         return cells
     }
+
+    @Test
+    fun perGridAndSharedLegacyBytesOnDiskReportWithoutDoubleCounting() {
+        val root = tempFolder.newFolder("linden_ledger_bytes")
+        val store = LindenLedgerStore(root)
+        val agniA = canonicalAccount("agni", 'a')
+        val agniB = canonicalAccount("agni", 'b')
+        val osgridA = canonicalAccount("osgrid", 'c')
+        val legacyAccount = "legacy_flat_account"
+
+        val baseRecord = LindenLedgerRecord(
+            recordKey = "tx_1",
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.fromString("11111111-1111-1111-1111-111111111111"),
+            targetName = "Vendor",
+            isResident = false,
+            amount = 100,
+            description = "Test purchase",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val _ = store.upsert(agniA, baseRecord)
+        val _ = store.upsert(agniB, baseRecord.copy(recordKey = "tx_2", amount = 250))
+        val _ = store.upsert(osgridA, baseRecord.copy(recordKey = "tx_3", amount = 50))
+        val _ = store.upsert(legacyAccount, baseRecord.copy(recordKey = "tx_legacy", amount = 10))
+
+        val agniExpected = java.io.File(store.dirForAccount(agniA), "ledger.tsv").length() +
+            java.io.File(store.dirForAccount(agniB), "ledger.tsv").length()
+        val osgridExpected = java.io.File(store.dirForAccount(osgridA), "ledger.tsv").length()
+        val legacyExpected = java.io.File(store.dirForAccount(legacyAccount), "ledger.tsv").length()
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(agniExpected, perGrid["agni"])
+        assertEquals(osgridExpected, perGrid["osgrid"])
+        assertFalse("Flat legacy directory must not appear in perGridBytesOnDisk", perGrid.containsKey(legacyAccount))
+        assertEquals(legacyExpected, store.sharedLegacyBytesOnDisk())
+
+        store.clearGrid("agni")
+        assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
+        assertEquals(osgridExpected, store.perGridBytesOnDisk()["osgrid"])
+        assertEquals(legacyExpected, store.sharedLegacyBytesOnDisk())
+    }
 }

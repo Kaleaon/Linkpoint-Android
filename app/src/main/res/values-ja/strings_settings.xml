@@ -498,7 +498,7 @@
     <string name="settings_cache_buckets_panel_subtitle">ローカル音声、ストリーミングメディア、テクスチャ、メッシュ、glTF、ダウンロード</string>
     <string name="settings_cache_buckets_panel_title">キャッシュ区分</string>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
-    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルとスナップショットのサムネイルを削除します。旅行ジャーナルの記録、ワールドマップの写真ピン、使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
     <string name="settings_cache_cached_grids_preserved_label">%1$s 保持（消去されません）</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="other">%2$d 件のグリッドに %1$s を保存中</item>
@@ -556,11 +556,11 @@
     <string name="settings_cache_settings_clear">クリア</string>
     <string name="settings_cache_settings_clear_all">全てクリア</string>
     <string name="settings_cache_settings_clear_all_grids">すべてのグリッドをクリアする</string>
-    <string name="settings_cache_settings_clear_all_grids_body">すべてのグリッドのキャッシュ済みアセット、グリッド別WebViewプロファイル、回収可能な共有キャッシュ（合計 %1$s）を削除し、古いキャッシュファイルも消去します。</string>
+    <string name="settings_cache_settings_clear_all_grids_body">すべてのグリッドのキャッシュ済みアセット、スナップショットのサムネイル、グリッド別WebViewプロファイル、回収可能な共有キャッシュ（合計 %1$s）を削除し、古いキャッシュファイルも消去します。旅行ジャーナルの記録とワールドマップの写真ピンは保持されます。</string>
     <string name="settings_cache_settings_clear_all_grids_title">すべてのグリッドのキャッシュをクリアしますか?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">保存したパスワードをすべてクリア (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">クリアグリッドキャッシュ</string>
-    <string name="settings_cache_settings_clear_current_grid_body">これは、キャッシュされたサウンド、ストリーミングセグメント、テクスチャ、メッシュ、glTF PBRアセット、アニメーションを削除し、%1$s(%2$s)用のダウンロードします。 他のグリッドはキャッシュされたままです。</string>
+    <string name="settings_cache_settings_clear_current_grid_body">%1$s（%2$s）のキャッシュ済みサウンド、ストリーミングセグメント、テクスチャ、メッシュ、glTF PBRアセット、アニメーション、ダウンロード、スナップショットのサムネイルを削除します。旅行ジャーナルの記録、ワールドマップの写真ピン、他のグリッドは保持されます。</string>
     <string name="settings_cache_settings_clear_current_grid_title">%1$sのキャッシュをクリアしますか?</string>
     <string name="settings_cache_settings_clear_grid_confirm">明確な格子</string>
     <string name="settings_cache_settings_clear_saved_passwords">保存したパスワードをクリア?</string>
@@ -577,8 +577,12 @@
     <string name="settings_cache_shared_bug_reports_label">診断バグレポート</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
+    <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
     <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>
+    <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
+    <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
+    <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
